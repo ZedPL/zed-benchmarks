@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "zed-benchmarks",
-  "description": "Standalone cross-language benchmark suite with idiomatic, single-threaded reference implementations across C, C++, Rust, Go, Java, Julia, Python, and Zed.",
+  "description": "Standalone cross-language benchmark suite (9 workloads x 8 languages) with idiomatic, single-threaded reference implementations across C, C++, Rust, Go, Java, Julia, Python, and Zed.",
   "languages": {
     "c": {
       "status": "active",
@@ -221,6 +221,25 @@
       "smoke_sha256": "9c54358135dd863daba748ae98fd9bec5b74f31a3756599fd6059da89d9ffb4c",
       "bench_stdout": "vertices=100000 edges=400000 reachable=100000 max_dist=5277 sum_dist=278360922 chk=2ae3ae7ad95ee2\n",
       "bench_sha256": "1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4"
+    },
+    "levenshtein_dp": {
+      "domain": "wavefront-dynamic-programming",
+      "description": "Deterministic unit-cost Levenshtein edit-distance 2D recurrence over two LCG-generated 4-letter sequences (m = N, n = N - N/4), O(min(m, n)) row reuse, final-row and final-column checksums",
+      "workload": {
+        "rng": "s = (s * 1103515245 + 12345) & 0x7FFFFFFF, seed 42, symbol (s >> 16) & 3; a drawn first, then b",
+        "rows_m": "N (clamped to 4..=100000)",
+        "cols_n": "N - N / 4",
+        "recurrence": "D[i][j] = min(D[i-1][j] + 1, D[i][j-1] + 1, D[i-1][j-1] + (a[i-1] != b[j-1])), D[i][0] = i, D[0][j] = j",
+        "checksums": "row_chk folds D[m][0..=n], col_chk folds D[0..=m][n], chk = (chk * 31 + v) & (2^56 - 1)",
+        "smoke_cells": 750000,
+        "bench_cells": 48000000
+      },
+      "smoke_n": 1000,
+      "bench_n": 8000,
+      "smoke_stdout": "m=1000 n=750 dist=506 row_chk=803b502c4a0a49 col_chk=ad93d64bdde536\n",
+      "smoke_sha256": "1239be235a71d8ddaa39c4939176a30a006496631e4093eac5475ae38dd96454",
+      "bench_stdout": "m=8000 n=6000 dist=3998 row_chk=e1ef0194ef5ca1 col_chk=9fa16194327d9e\n",
+      "bench_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1"
     }
   }
 }

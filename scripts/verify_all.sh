@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Build and verify all 8 x 8 = 64 benchmark implementations for bit-identical
+# Build and verify all 9 x 8 = 72 benchmark implementations for bit-identical
 # stdout parity across C, C++, Rust, Go, Java, Julia, Python, and Zed.
 #
 # Usage:
 #   scripts/verify_all.sh [--build-only | --run-only] [--mode smoke|bench] [--langs c,cpp,...]
+#                         [--benches nbody,levenshtein_dp,...]
 
 set -euo pipefail
 
@@ -15,6 +16,7 @@ DO_BUILD=1
 DO_RUN=1
 MODE="smoke"
 LANG_FILTER=""
+BENCH_FILTER=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -36,6 +38,10 @@ while [[ $# -gt 0 ]]; do
             LANG_FILTER="${2:-}"
             shift 2
             ;;
+        --benches)
+            BENCH_FILTER="${2:-}"
+            shift 2
+            ;;
         *)
             echo "Unknown option: $1" >&2
             exit 2
@@ -48,7 +54,7 @@ if [[ "$MODE" != "smoke" && "$MODE" != "bench" ]]; then
     exit 2
 fi
 
-BENCHMARKS=(
+ALL_BENCHMARKS=(
     nbody
     spectral_norm
     binary_trees
@@ -57,7 +63,13 @@ BENCHMARKS=(
     word_freq_hash
     json_escape_scan
     graph_dijkstra
+    levenshtein_dp
 )
+if [[ -n "$BENCH_FILTER" ]]; then
+    IFS=',' read -r -a BENCHMARKS <<< "$BENCH_FILTER"
+else
+    BENCHMARKS=("${ALL_BENCHMARKS[@]}")
+fi
 
 ALL_LANGS=(c cpp rust go java julia python zed)
 if [[ -n "$LANG_FILTER" ]]; then
@@ -86,6 +98,8 @@ get_n() {
         json_escape_scan:bench) echo 1000000 ;;
         graph_dijkstra:smoke)   echo 5000 ;;
         graph_dijkstra:bench)   echo 100000 ;;
+        levenshtein_dp:smoke)   echo 1000 ;;
+        levenshtein_dp:bench)   echo 8000 ;;
         *)
             echo "Unknown benchmark/mode: ${bench}:${mode}" >&2
             exit 2

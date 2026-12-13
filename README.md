@@ -2,7 +2,7 @@
 
 Standalone cross-language benchmark suite comparing single-threaded performance, memory footprint, executable size, and hardware performance counters across **C, C++, Rust, Go, Java, Julia, Python, and Zed** standalone AOT executables.
 
-## Benchmark Selection (8 Workloads Across 6+ Domains)
+## Benchmark Selection (9 Workloads Across 7+ Domains)
 
 | Benchmark | Domain | `smoke_n` | `bench_n` | Primary Workload Characteristics |
 | --- | --- | ---: | ---: | --- |
@@ -14,6 +14,7 @@ Standalone cross-language benchmark suite comparing single-threaded performance,
 | `word_freq_hash` | Text & hash tables | `50,000` | `500,000` | Deterministic Zipf ASCII corpus, lowercasing, hash counting, top-K sort |
 | `json_escape_scan` | Parsing & switch/LUT dispatch | `50,000` | `1,000,000` | JSON state machine, 256-byte escape classification, integer field parsing |
 | `graph_dijkstra` | Graphs & priority queues | `5,000` | `100,000` | Sparse CSR directed graphs (`E = 4V`), binary min-heap Dijkstra |
+| `levenshtein_dp` | Wavefront dynamic programming | `1,000` | `8,000` | Unit-cost edit-distance 2D recurrence (`m = N`, `n = N - N/4`, `4.8e7` cells), `O(min(m, n))` row reuse, row/column checksums |
 
 ## Fairness & Reproducibility Rules
 
@@ -27,7 +28,7 @@ Standalone cross-language benchmark suite comparing single-threaded performance,
    - **Python:** `python3 ...` (standard library only)
    - **Zed:** `zedc build --dot-assign --strip --no-dwarf --opt speed ...` (pure `DotAssign` Zed, zero `unsafe`, `< 1 MB` stripped standalone ELF, zero compiler symbols/RPATHs)
 2. **100% offline, zero external dependencies.** Every implementation builds and runs using only its language's standard library.
-3. **Bit-identical canonical stdout across all 8 languages.** Every benchmark accepts a single integer CLI parameter `N` and produces deterministic stdout verified by SHA-256 across all 8 implementations (`64/64`) on both `smoke_n` and `bench_n`.
+3. **Bit-identical canonical stdout across all 8 languages.** Every benchmark accepts a single integer CLI parameter `N` and produces deterministic stdout verified by SHA-256 across all 8 implementations (`72/72`) on both `smoke_n` and `bench_n`.
 4. **Honest measurement.** `scripts/run_bench.py` supports CPU core pinning (`--pin-cores`), multi-sample median and IQR wall-clock reporting, cold vs. warm timing for JIT runtimes (Java, Julia), peak RSS via `/usr/bin/time -v`, stripped native executable size, hardware PMU counters (`instructions:u`, `cycles:u`, `branch-misses:u`, `cache-misses:u`) via `perf stat`, and Markdown report generation (`--report BENCHMARK_REPORT.md`).
 
 ## Directory Layout
@@ -37,13 +38,16 @@ manifest.json                         Suite specification, flags, expected outpu
 BENCHMARK_REPORT.md                   Published pinned-core 8×8 comparative report & optimization priorities
 results/bench_full.json               Raw multi-sample wall, warm-JIT, RSS, ELF size & PMU JSON baseline
 benchmarks/<name>/{c,cpp,rust,go,java,julia,python,zed}/
-scripts/verify_all.sh                 Build and verify 64/64 bit-identical stdout parity
+benchmarks/levenshtein_dp/variants/   2D indexed-family Zed, hand-lowered Zed, and OpenMP tiled-wavefront C references
+benchmarks/levenshtein_dp/WAVEFRONT_ANALYSIS.md   What zedc emits for the recurrence & Track 2 optimization targets
+scripts/verify_all.sh                 Build and verify 72/72 bit-identical stdout parity
 scripts/run_bench.py                  Pinned-core timing, RSS, binary size, PMU & Markdown report runner
+scripts/run_scaling_1to16.py          1-to-16 core Zed scalability curve: wall, PMU, IPC, speedup, efficiency, RSS, parity
 ```
 
 ## Quick Start
 
-Verify all 64 implementations build cleanly and produce bit-identical output on `smoke_n` (override `ZEDC=/path/to/zedc` if `zedc` is not on `PATH`):
+Verify all 72 implementations build cleanly and produce bit-identical output on `smoke_n` (override `ZEDC=/path/to/zedc` if `zedc` is not on `PATH`):
 
 ```bash
 bash scripts/verify_all.sh --mode smoke
@@ -69,6 +73,36 @@ Run full-scale benchmarks (excluding slower interpreted runs if desired via `--l
 ```bash
 python3 scripts/run_bench.py --mode bench --samples 5 --no-build --pin-cores "$PIN_CORES" \
   --out results/bench.json --report BENCHMARK_REPORT.md
+```
+
+Verify a subset of workloads (e.g. while iterating on one benchmark):
+
+```bash
+bash scripts/verify_all.sh --mode smoke --benches levenshtein_dp,graph_dijkstra
+```
+
+## 1-to-16 Core Scalability Curve (Zed)
+
+`scripts/run_scaling_1to16.py` runs every Zed benchmark at core counts `1, 2, 4, 8, 12, 16` (`--all-cores` sweeps
+`1..=16`, `--cores 1,2,4` picks a custom list). Each point is pinned with `taskset -c 0-(k-1)` (shift with
+`--base-core B` or give an explicit SMT-aware order with `--cpu-order`) and launched with `ZED_THREADS=k` and
+`ZED_RT_WORKERS=k` (the worker override the current Zed runtime honours). It records median/IQR wall time, peak
+RSS, `instructions:u`, `cycles:u`, `cache-misses:u`, `branches:u`, `branch-misses:u` (multiplexed `perf stat`
+runs are rejected and retried, never extrapolated), IPC, `task-clock`-based CPUs utilized, speedup `T(1) / T(k)`,
+parallel efficiency `T(1) / (k * T(k))`, instruction inflation `I(k) / I(1)`, and stdout SHA-256 parity of every
+run against both the 1-core run and `manifest.json`. CPU sets containing SMT siblings are refused unless
+`--allow-smt` is passed.
+
+```bash
+# Light end-to-end check (smoke N, 1 sample) on two workloads, away from core 0:
+python3 scripts/run_scaling_1to16.py --quick --benches levenshtein_dp,nbody --cores 1,2,4 --base-core 4
+
+# Full curve on an idle host (JSON + Markdown ready to embed in BENCHMARK_REPORT.md):
+python3 scripts/run_scaling_1to16.py --mode bench --samples 5 --no-build --require-pmu \
+  --out results/scaling_1to16.json --report results/scaling_1to16.md
+
+# Re-render the Markdown from an existing JSON:
+python3 scripts/run_scaling_1to16.py --render-only results/scaling_1to16.json --report results/scaling_1to16.md
 ```
 
 ## License & Attribution
