@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zed Benchmarks — Cross-Language &amp; 1..16-Core Hardware-PMU Gallery</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #1f6feb;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+      padding: 2.5rem 1.5rem 2rem;
+      border-bottom: 3px solid var(--accent);
+    }
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 0 1.25rem;
+    }
+    header h1 {
+      margin: 0 0 0.5rem;
+      font-size: 1.9rem;
+      letter-spacing: -0.02em;
+    }
+    header p {
+      margin: 0;
+      color: #cbd5e1;
+      max-width: 820px;
+    }
+    nav {
+      margin-top: 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+    nav a {
+      color: #e2e8f0;
+      text-decoration: none;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    nav a:hover {
+      background: rgba(31, 111, 235, 0.35);
+      border-color: #60a5fa;
+    }
+    main {
+      padding: 2rem 0 3.5rem;
+    }
+    section {
+      margin-bottom: 2.75rem;
+    }
+    h2 {
+      font-size: 1.4rem;
+      margin: 0 0 0.4rem;
+      padding-bottom: 0.45rem;
+      border-bottom: 2px solid var(--border);
+    }
+    .section-desc {
+      color: var(--muted);
+      margin: 0 0 1.2rem;
+      font-size: 0.95rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+      gap: 1.25rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      display: flex;
+      flex-direction: column;
+    }
+    .card-head {
+      padding: 0.85rem 1rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.75rem;
+    }
+    .card-head h3 {
+      margin: 0;
+      font-size: 1rem;
+    }
+    .card-links {
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+    .card-links a {
+      color: var(--accent);
+      text-decoration: none;
+      margin-left: 0.5rem;
+    }
+    .card-links a:hover {
+      text-decoration: underline;
+    }
+    .card figure {
+      margin: 0;
+      padding: 0.75rem;
+      background: #ffffff;
+    }
+    .card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .card figcaption {
+      margin-top: 0.5rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+      overflow-x: auto;
+      font-size: 0.88rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 1.5rem 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    @media (max-width: 600px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>Zed Benchmarks — Visual Gallery</h1>
+      <p>
+        Automated Seaborn comparison figures covering single-core cross-language performance
+        (C, C++, Rust, Go, Java, Julia, Python, and Zed), 1..16-core hardware-PMU scalability,
+        pure-Zed ML workloads, and the HttpArena multi-protocol web stack.
+      </p>
+      <nav>
+        <a href="#overview">Cross-Language Overview</a>
+        <a href="#multicore">1..16-Core PMU Scalability</a>
+        <a href="#core">Core Benchmarks</a>
+        <a href="#ml">ML Suite</a>
+        <a href="#http-arena">HttpArena Suite</a>
+        <a href="#reproduce">Reproduce Locally</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="overview">
+      <h2>Cross-Language Overview</h2>
+      <p class="section-desc">
+        Pinned-core single-threaded comparisons against GCC <code>-O3 -march=native -flto</code> C,
+        plus stripped standalone native executable sizes.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>Overall Geometric Mean vs. C</h3>
+            <div class="card-links">
+              <a href="../charts/geomean_summary.png">PNG</a>
+              <a href="../charts/geomean_summary.svg">SVG</a>
+            </div>
+          </div>
+          <figure>
+            <img src="../charts/geomean_summary.png" alt="Overall geometric mean across all benchmarks relative to GCC -O3 C" loading="lazy" />
+            <figcaption>Geometric mean wall time across the full cross-language suite relative to GCC -O3 C.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>Per-Benchmark Overview vs. C</h3>
+            <div class="card-links">
+              <a href="../charts/overview_vs_c.png">PNG</a>
+              <a href="../charts/overview_vs_c.svg">SVG</a>
+            </div>
+          </div>
+          <figure>
+            <img src="../charts/overview_vs_c.png" alt="Cross-language overview relative to GCC -O3 C" loading="lazy" />
+            <figcaption>Relative wall-clock ratios across all 8 languages per workload.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>Stripped Standalone Binary Size</h3>
+            <div class="card-links">
+              <a href="../charts/binary_size.png">PNG</a>
+              <a href="../charts/binary_size.svg">SVG</a>
+            </div>
+          </div>
+          <figure>
+            <img src="../charts/binary_size.png" alt="Standalone stripped native executable sizes" loading="lazy" />
+            <figcaption>Stripped standalone ELF footprint across AOT-compiled languages.</figcaption>
+          </figure>
+        </article>
+      </div>
+    </section>
+
+    <section id="multicore">
+      <h2>1..16-Core Hardware-PMU Scalability</h2>
+      <p class="section-desc">
+        Core-pinned <code>taskset</code> scaling sweeps with <code>ZED_THREADS=k ZED_RT_WORKERS=k</code>,
+        hardware-PMU retired-instruction counters (<code>perf stat</code>), and 100% bit-identical stdout SHA-256 parity.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>Multicore Speedup Curves (1..16 Cores)</h3>
+            <div class="card-links">
+              <a href="../charts/multicore_speedup_curves.png">PNG</a>
+              <a href="../charts/multicore_speedup_curves.svg">SVG</a>
+            </div>
+          </div>
+          <figure>
+            <img src="../charts/multicore_speedup_curves.png" alt="Zed 1-to-16 core speedup curves with geometric mean and ideal linear reference" loading="lazy" />
+            <figcaption>Per-benchmark speedup curves with geometric mean and ideal linear (y = x) reference.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>Parallel Efficiency &amp; PMU Instruction Overhead</h3>
+            <div class="card-links">
+              <a href="../charts/multicore_efficiency_pmu.png">PNG</a>
+              <a href="../charts/multicore_efficiency_pmu.svg">SVG</a>
+            </div>
+          </div>
+          <figure>
+            <img src="../charts/multicore_efficiency_pmu.png" alt="Zed parallel efficiency and hardware-PMU retired-instruction overhead per core" loading="lazy" />
+            <figcaption>Parallel efficiency (% of ideal linear) alongside retired-instruction ratio (N cores / 1 core).</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>1..16-Core Summary Panel</h3>
+            <div class="card-links">
+              <a href="../charts/scaling_1to16.png">PNG</a>
+              <a href="../charts/scaling_1to16.svg">SVG</a>
+            </div>
+          </div>
+          <figure>
+            <img src="../charts/scaling_1to16.png" alt="Zed 1-to-16 physical-core scalability summary" loading="lazy" />
+            <figcaption>Combined 1..16 physical-core scaling breakdown including Levenshtein wavefront DP.</figcaption>
+          </figure>
+        </article>
+      </div>
+    </section>
+
+    <section id="core">
+      <h2>Core Benchmarks (3-Panel Per-Workload Breakdown)</h2>
+      <p class="section-desc">
+        Wall-clock time, hardware-PMU retired instructions, and peak RSS across all 8 languages.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>nbody</h3>
+            <div class="card-links"><a href="../charts/nbody.png">PNG</a><a href="../charts/nbody.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/nbody.png" alt="nbody cross-language benchmark chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>spectral_norm</h3>
+            <div class="card-links"><a href="../charts/spectral_norm.png">PNG</a><a href="../charts/spectral_norm.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/spectral_norm.png" alt="spectral_norm cross-language benchmark chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>binary_trees</h3>
+            <div class="card-links"><a href="../charts/binary_trees.png">PNG</a><a href="../charts/binary_trees.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/binary_trees.png" alt="binary_trees cross-language benchmark chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>mandelbrot</h3>
+            <div class="card-links"><a href="../charts/mandelbrot.png">PNG</a><a href="../charts/mandelbrot.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/mandelbrot.png" alt="mandelbrot cross-language benchmark chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>fannkuch_redux</h3>
+            <div class="card-links"><a href="../charts/fannkuch_redux.png">PNG</a><a href="../charts/fannkuch_redux.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/fannkuch_redux.png" alt="fannkuch_redux cross-language benchmark chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>word_freq_hash</h3>
+            <div class="card-links"><a href="../charts/word_freq_hash.png">PNG</a><a href="../charts/word_freq_hash.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/word_freq_hash.png" alt="word_freq_hash cross-language benchmark chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>json_escape_scan</h3>
+            <div class="card-links"><a href="../charts/json_escape_scan.png">PNG</a><a href="../charts/json_escape_scan.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/json_escape_scan.png" alt="json_escape_scan cross-language benchmark chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>graph_dijkstra</h3>
+            <div class="card-links"><a href="../charts/graph_dijkstra.png">PNG</a><a href="../charts/graph_dijkstra.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/graph_dijkstra.png" alt="graph_dijkstra cross-language benchmark chart" loading="lazy" /></figure>
+        </article>
+      </div>
+    </section>
+
+    <section id="ml">
+      <h2>Pure-Zed ML Suite</h2>
+      <p class="section-desc">
+        Standalone ML kernels (<code>ml_llama_q4_gemv</code>, <code>ml_torch_autograd</code>,
+        <code>ml_jax_vmap_scan</code>) benchmarked against GCC <code>-O3 -march=native -flto</code> C.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>ml_llama_q4_gemv</h3>
+            <div class="card-links"><a href="../charts/ml_llama_q4_gemv.png">PNG</a><a href="../charts/ml_llama_q4_gemv.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/ml_llama_q4_gemv.png" alt="ml_llama_q4_gemv benchmark chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>ml_torch_autograd</h3>
+            <div class="card-links"><a href="../charts/ml_torch_autograd.png">PNG</a><a href="../charts/ml_torch_autograd.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/ml_torch_autograd.png" alt="ml_torch_autograd benchmark chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>ml_jax_vmap_scan</h3>
+            <div class="card-links"><a href="../charts/ml_jax_vmap_scan.png">PNG</a><a href="../charts/ml_jax_vmap_scan.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/ml_jax_vmap_scan.png" alt="ml_jax_vmap_scan benchmark chart" loading="lazy" /></figure>
+        </article>
+      </div>
+    </section>
+
+    <section id="http-arena">
+      <h2>HttpArena Multi-Protocol Web Stack</h2>
+      <p class="section-desc">
+        Pure-Zed HTTP/1.1, HTTP/2 + HPACK, HTTP/3 + QPACK, gRPC, and WebSocket stack vs. C11 and safe Rust.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>Throughput &amp; Relative Performance vs. C</h3>
+            <div class="card-links"><a href="../charts/http_arena_throughput.png">PNG</a><a href="../charts/http_arena_throughput.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/http_arena_throughput.png" alt="HttpArena throughput chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>Latency &amp; PMU Instructions per Request</h3>
+            <div class="card-links"><a href="../charts/http_arena_latency_pmu.png">PNG</a><a href="../charts/http_arena_latency_pmu.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/http_arena_latency_pmu.png" alt="HttpArena latency and PMU chart" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>Multi-Protocol Breakdown, 1..16 Scaling &amp; Footprint</h3>
+            <div class="card-links"><a href="../charts/http_arena_protocols.png">PNG</a><a href="../charts/http_arena_protocols.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/http_arena_protocols.png" alt="HttpArena protocols and scaling chart" loading="lazy" /></figure>
+        </article>
+      </div>
+    </section>
+
+    <section id="reproduce">
+      <h2>Reproduce Benchmarks &amp; Charts Locally</h2>
+      <pre><code># Regenerate all Seaborn PNG + SVG charts from existing JSON results:
+make charts
+
+# Run 1..16-core hardware-PMU scalability sweep (fail-closed if perf is unavailable):
+make multicore-pmu
+
+# Full sweep over every core count 1..=16 across core + ML suites:
+python3 scripts/run_multicore_scaling.py --all-cores --suite all --mode bench --require-pmu
+
+# Unified single-core + multicore + Seaborn regeneration pipeline:
+./scripts/run_all.sh --mode bench --cores 1,2,4,8,16 --require-pmu</code></pre>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      Generated from <code>ZedPL/zed-benchmarks</code>. See <a href="../README.md">README.md</a>,
+      <a href="../BENCHMARK_REPORT.md">BENCHMARK_REPORT.md</a>, and
+      <a href="../HTTP_ARENA_REPORT.md">HTTP_ARENA_REPORT.md</a> for methodology and raw tables.
+    </div>
+  </footer>
+</body>
+</html>
