@@ -1,0 +1,136 @@
+//! Standalone pure-Zed HttpArena HTTP/2 multiplexed streams + HPACK benchmark driver
+//! (`benchmarks/http_arena/zed/h2_main.zed`).
+
+import arena_common.{
+  FnvAcc,
+  TimedOut,
+  fmt_parity_line,
+  fmt_timing_line,
+  fnv_fold_bytes,
+  parse_cli,
+  per_req_ns,
+  summarize_latencies,
+};
+
+import net.hpack.{hpack_context_new, hpack_encode};
+
+import net.http2.{
+  H2Conn,
+  H2Frame,
+  H2_FLAG_END_HEADERS,
+  H2_FLAG_END_STREAM,
+  H2_HEADERS,
+  h2_conn_new,
+  h2_encode_frame,
+};
+
+import net.http_arena.{arena_handle_http2};
+
+import net.http_arena_endpoints.{ArenaDb, arena_db_new, arena_router};
+
+import net.http_types.{HttpHeader, http_append_bytes, http_str_bytes};
+
+import net.router.{Router};
+
+/// Prebuilt 8-stream multiplexed HTTP/2 + HPACK fixture.
+local struct H2Fixture { router: Router, db: ArenaDb, conn: H2Conn, wire: [int] }
+
+/// Builds the 8-stream multiplexed HTTP/2 + HPACK wire buffer.
+local mk_h2_wire() -> [int] {
+  paths = ["/json", "/baseline11?a=10&b=32", "/db/5", "/queries?id=1&queries=4"];
+  loop i {
+    initial enc = hpack_context_new(4096);
+    initial .acc: [int] = [];
+    while i < 8;
+    p = paths[i mod 4];
+    hdrs = [
+      HttpHeader(name: http_str_bytes(":method"), value: http_str_bytes("GET")),
+      HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes(p)),
+    ];
+    e = hpack_encode(enc, hdrs, true);
+    fr: [int] = h2_encode_frame(
+      H2Frame(
+        frame_type: H2_HEADERS,
+        flags: H2_FLAG_END_STREAM + H2_FLAG_END_HEADERS,
+        stream_id: i * 2 + 1,
+        payload: e.wire,
+      ),
+      16384,
+    )
+      else (#h2FrameSizeError | #h2ProtocolError) -> [];
+    enc' = e.ctx;
+    acc' = http_append_bytes(acc, fr);
+  }.acc
+}
+
+/// Runs [steps] iterations of the 8-stream multiplexed HTTP/2 benchmark.
+local run_h2_batch(fx: H2Fixture, acc: FnvAcc, steps: int) -> FnvAcc = loop i {
+  initial .a = acc;
+  while i < steps;
+  out = arena_handle_http2(fx.router, fx.db, fx.conn, fx.wire);
+  a' = fnv_fold_bytes(a, out.wire, out.handled);
+}.a;
+
+/// Runs 10 monotonic-timed HTTP/2 batches using linear `Clock` threading.
+local run_h2_timed(fx: H2Fixture, iters: int) -> TimedOut {
+  if iters <= 0 { TimedOut() } else {
+    base = iters div 10;
+    rem = iters mod 10;
+    s0 = base + (if 0 < rem then 1 else 0);
+    s1 = base + (if 1 < rem then 1 else 0);
+    s2 = base + (if 2 < rem then 1 else 0);
+    s3 = base + (if 3 < rem then 1 else 0);
+    s4 = base + (if 4 < rem then 1 else 0);
+    s5 = base + (if 5 < rem then 1 else 0);
+    s6 = base + (if 6 < rem then 1 else 0);
+    s7 = base + (if 7 < rem then 1 else 0);
+    s8 = base + (if 8 < rem then 1 else 0);
+    s9 = base + (if 9 < rem then 1 else 0);
+    t0 = now() else _ -> 0;
+    a1 = run_h2_batch(fx, FnvAcc(), s0);
+    t1 = now() else _ -> t0;
+    a2 = run_h2_batch(fx, a1, s1);
+    t2 = now() else _ -> t1;
+    a3 = run_h2_batch(fx, a2, s2);
+    t3 = now() else _ -> t2;
+    a4 = run_h2_batch(fx, a3, s3);
+    t4 = now() else _ -> t3;
+    a5 = run_h2_batch(fx, a4, s4);
+    t5 = now() else _ -> t4;
+    a6 = run_h2_batch(fx, a5, s5);
+    t6 = now() else _ -> t5;
+    a7 = run_h2_batch(fx, a6, s6);
+    t7 = now() else _ -> t6;
+    a8 = run_h2_batch(fx, a7, s7);
+    t8 = now() else _ -> t7;
+    a9 = run_h2_batch(fx, a8, s8);
+    t9 = now() else _ -> t8;
+    a10 = run_h2_batch(fx, a9, s9);
+    t10 = now() else _ -> t9;
+    raw = [
+      per_req_ns(t1 - t0, s0, 8),
+      per_req_ns(t2 - t1, s1, 8),
+      per_req_ns(t3 - t2, s2, 8),
+      per_req_ns(t4 - t3, s3, 8),
+      per_req_ns(t5 - t4, s4, 8),
+      per_req_ns(t6 - t5, s5, 8),
+      per_req_ns(t7 - t6, s6, 8),
+      per_req_ns(t8 - t7, s7, 8),
+      per_req_ns(t9 - t8, s8, 8),
+      per_req_ns(t10 - t9, s9, 8),
+    ];
+    summarize_latencies(a10, t10 - t0, raw)
+  }
+}
+
+/// CLI entry point for HTTP/2 multiplexed + HPACK benchmarks (`h2_multiplex`).
+main(m: MainArgs) {
+  opts = parse_cli(m.args, "h2_multiplex");
+  fx = H2Fixture(router: arena_router(), db: arena_db_new(100), conn: h2_conn_new(), wire: mk_h2_wire());
+  acc = if opts.timing {
+    to = run_h2_timed(fx, opts.iters);
+    m.stderr <- fmt_timing_line(to);
+    to.acc
+  } else { run_h2_batch(fx, FnvAcc(), opts.iters) };
+  m.stdout <- fmt_parity_line("h2_multiplex", opts.iters, acc);
+}

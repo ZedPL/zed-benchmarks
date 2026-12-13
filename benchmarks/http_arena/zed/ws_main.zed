@@ -1,0 +1,144 @@
+//! Standalone pure-Zed HttpArena RFC 6455 WebSocket upgrade + masked frames + room broadcast driver
+//! (`benchmarks/http_arena/zed/ws_main.zed`).
+
+import arena_common.{
+  FnvAcc,
+  TimedOut,
+  fmt_parity_line,
+  fmt_timing_line,
+  fnv_fold_bytes,
+  parse_cli,
+  per_req_ns,
+  summarize_latencies,
+};
+
+import net.http_arena.{arena_handle_ws_frame, arena_handle_ws_upgrade};
+
+import net.http_types.{HttpLimits, http_str_bytes};
+
+import net.websocket.{WS_BINARY, WS_PING, WS_TEXT, WsDelivery, WsRoom, ws_encode_frame, ws_room_join};
+
+/// Prebuilt RFC 6455 WebSocket upgrade + 4-frame room-broadcast fixture.
+local struct WsFixture { lim: HttpLimits, upg: [int], room: WsRoom, frames: [[int]] }
+
+/// Builds the 4 masked RFC 6455 client frames (`TEXT`, `BINARY`, `PING`, `TEXT`).
+local mk_ws_frames() -> [[int]] {
+  mk = [0x37, 0xFA, 0x21, 0x3D];
+  bin = for i in 0..<128 { bitAnd(i * 31 + 7, 255) };
+  f0: [int] = ws_encode_frame(true, WS_TEXT, true, mk, http_str_bytes("hello-arena-room-broadcast"))
+    else #wsProtocolError -> [];
+  f1: [int] = ws_encode_frame(true, WS_BINARY, true, mk, bin) else #wsProtocolError -> [];
+  f2: [int] = ws_encode_frame(true, WS_PING, true, mk, http_str_bytes("keepalive"))
+    else #wsProtocolError -> [];
+  f3: [int] = ws_encode_frame(true, WS_TEXT, true, mk, http_str_bytes("final-frame"))
+    else #wsProtocolError -> [];
+  [f0, f1, f2, f3]
+}
+
+/// Runs [steps] iterations of the WebSocket upgrade + 4-frame room broadcast benchmark.
+local run_ws_batch(fx: WsFixture, acc: FnvAcc, steps: int) -> (WsFixture, FnvAcc) {
+  lp = loop i {
+    initial .rm = fx.room;
+    initial .a = acc;
+    while i < steps;
+    upg_resp = arena_handle_ws_upgrade(fx.upg, fx.lim);
+    a0 = fnv_fold_bytes(a, upg_resp, 1);
+    fl = loop j {
+      initial .cur_rm = rm;
+      initial .aj = a0;
+      while j < fx.frames.len;
+      fr: [int] = fx.frames[j] else #outOfBounds -> [];
+      (nrm, na) = match arena_handle_ws_frame(cur_rm, 1, fr, 4096) {
+        (#incomplete | #wsProtocolError | #payloadTooLarge) -> (cur_rm, aj),
+        out -> {
+          a1 = fnv_fold_bytes(aj, out.reply, 1);
+          a2 = loop k {
+            initial .ab = a1;
+            while k < out.broadcasts.len;
+            d = out.broadcasts[k] else #outOfBounds -> WsDelivery();
+            ab' = fnv_fold_bytes(ab, d.frame, 0);
+          }.ab;
+          (out.room, a2)
+        },
+      };
+      cur_rm' = nrm;
+      aj' = na;
+    };
+    rm' = fl.cur_rm;
+    a' = fl.aj;
+  };
+  (fx with { room = lp.rm }, lp.a)
+}
+
+/// Runs 10 monotonic-timed WebSocket batches using linear `Clock` threading.
+local run_ws_timed(fx: WsFixture, iters: int) -> TimedOut {
+  if iters <= 0 { TimedOut() } else {
+    base = iters div 10;
+    rem = iters mod 10;
+    s0 = base + (if 0 < rem then 1 else 0);
+    s1 = base + (if 1 < rem then 1 else 0);
+    s2 = base + (if 2 < rem then 1 else 0);
+    s3 = base + (if 3 < rem then 1 else 0);
+    s4 = base + (if 4 < rem then 1 else 0);
+    s5 = base + (if 5 < rem then 1 else 0);
+    s6 = base + (if 6 < rem then 1 else 0);
+    s7 = base + (if 7 < rem then 1 else 0);
+    s8 = base + (if 8 < rem then 1 else 0);
+    s9 = base + (if 9 < rem then 1 else 0);
+    t0 = now() else _ -> 0;
+    (f1, a1) = run_ws_batch(fx, FnvAcc(), s0);
+    t1 = now() else _ -> t0;
+    (f2, a2) = run_ws_batch(f1, a1, s1);
+    t2 = now() else _ -> t1;
+    (f3, a3) = run_ws_batch(f2, a2, s2);
+    t3 = now() else _ -> t2;
+    (f4, a4) = run_ws_batch(f3, a3, s3);
+    t4 = now() else _ -> t3;
+    (f5, a5) = run_ws_batch(f4, a4, s4);
+    t5 = now() else _ -> t4;
+    (f6, a6) = run_ws_batch(f5, a5, s5);
+    t6 = now() else _ -> t5;
+    (f7, a7) = run_ws_batch(f6, a6, s6);
+    t7 = now() else _ -> t6;
+    (f8, a8) = run_ws_batch(f7, a7, s7);
+    t8 = now() else _ -> t7;
+    (f9, a9) = run_ws_batch(f8, a8, s8);
+    t9 = now() else _ -> t8;
+    (_f10, a10) = run_ws_batch(f9, a9, s9);
+    t10 = now() else _ -> t9;
+    raw = [
+      per_req_ns(t1 - t0, s0, 5),
+      per_req_ns(t2 - t1, s1, 5),
+      per_req_ns(t3 - t2, s2, 5),
+      per_req_ns(t4 - t3, s3, 5),
+      per_req_ns(t5 - t4, s4, 5),
+      per_req_ns(t6 - t5, s5, 5),
+      per_req_ns(t7 - t6, s6, 5),
+      per_req_ns(t8 - t7, s7, 5),
+      per_req_ns(t9 - t8, s8, 5),
+      per_req_ns(t10 - t9, s9, 5),
+    ];
+    summarize_latencies(a10, t10 - t0, raw)
+  }
+}
+
+/// CLI entry point for RFC 6455 WebSocket upgrade + masked frames + room broadcast (`ws_room`).
+main(m: MainArgs) {
+  opts = parse_cli(m.args, "ws_room");
+  rm0 = ws_room_join(ws_room_join(ws_room_join(ws_room_join(WsRoom(room_id: 1), 1), 2), 3), 4);
+  upg = http_str_bytes(
+    "GET /ws HTTP/1.1\r\nHost: arena.zed\r\nUpgrade: websocket\r\n"
+      ++ "Connection: keep-alive, Upgrade\r\n"
+      ++ "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+  );
+  fx = WsFixture(lim: HttpLimits(max_pipeline: 64), upg:, room: rm0, frames: mk_ws_frames());
+  acc = if opts.timing {
+    to = run_ws_timed(fx, opts.iters);
+    m.stderr <- fmt_timing_line(to);
+    to.acc
+  } else {
+    (_nfx, res) = run_ws_batch(fx, FnvAcc(), opts.iters);
+    res
+  };
+  m.stdout <- fmt_parity_line("ws_room", opts.iters, acc);
+}

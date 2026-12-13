@@ -1,0 +1,296 @@
+//! Standalone pure-Zed HttpArena HTTP/1.1 benchmark driver covering all 9 HTTP/1.1 categories
+//! (`benchmarks/http_arena/zed/main.zed`).
+
+import arena_common.{
+  FnvAcc,
+  TimedOut,
+  fmt_parity_line,
+  fmt_timing_line,
+  fnv_fold_bytes,
+  parse_cli,
+  per_req_ns,
+  summarize_latencies,
+};
+
+import net.http1.{http1_encode_chunked, http1_parse_pipeline, http1_serialize_response};
+
+import net.http_arena.{arena_handle_http1};
+
+import net.http_arena_endpoints.{
+  ArenaDb,
+  arena_db_get,
+  arena_db_new,
+  arena_resp,
+  arena_router,
+  arena_static_files,
+};
+
+import net.http_types.{
+  HttpLimits,
+  HttpRequestView,
+  QueryParam,
+  http_append_bytes,
+  http_append_str,
+  http_append_uint,
+  http_bytes_eq_str,
+  http_parse_int_bytes,
+  http_parse_query,
+  http_str_bytes,
+};
+
+import net.router.{
+  Router,
+  StaticEntry,
+  json_encode_db_row,
+  router_add,
+  router_match,
+  router_method_id,
+  static_etag,
+};
+
+/// Prebuilt fixture for any of the 9 HTTP/1.1 HttpArena benchmark categories.
+local struct H1Fixture {
+  wid: int = 1,
+  rpi: int = 1,
+  router: Router = Router(),
+  files: [StaticEntry] = [],
+  db: ArenaDb = ArenaDb(),
+  lim: HttpLimits = HttpLimits(),
+  wire: [int] = [],
+}
+
+/// Maps HTTP/1.1 HttpArena workload name to ID (`1..=9`), or `0` if unknown.
+local h1_wid(name: Utf8String) -> int = match name {
+  "h1_plaintext" -> 1,
+  "h1_json" -> 2,
+  "h1_pipeline" -> 3,
+  "h1_chunked_upload" -> 4,
+  "h1_multipart" -> 5,
+  "h1_gzip" -> 6,
+  "h1_static_etag" -> 7,
+  "h1_db_queries" -> 8,
+  "h1_db_updates" -> 9,
+  _ -> 0,
+};
+
+/// Handles `GET /updates?id=I&queries=K` read-modify-write against [db], reusing `http1_parse_pipeline`.
+local h1_handle_db_update(router: Router, db: ArenaDb, wire: [int], lim: HttpLimits) -> (ArenaDb, [int]) {
+  ct_json = http_str_bytes("application/json");
+  match http1_parse_pipeline(wire, lim) {
+    (#badRequest | #payloadTooLarge | #headersTooLarge | #incomplete) -> (db, []),
+    reqs -> {
+      req = reqs[0] else #outOfBounds -> HttpRequestView();
+      mid = router_method_id(wire, req.method);
+      path = wire.slice(req.path.off, req.path.off + req.path.len);
+      if !(mid is int[0..=7]) { (db, []) } else {
+        match router_match(router, mid, path) {
+          (#notFound | #methodNotAllowed) -> (db, []),
+          rm -> if rm.handler_id != 7 { (db, []) } else {
+            params: [QueryParam] = http_parse_query(wire, req.query) else #badRequest -> [];
+            qv = loop i {
+              initial .id = 1;
+              initial .cnt = 1;
+              while i < params.len;
+              p = params[i] else #outOfBounds -> QueryParam();
+              if http_bytes_eq_str(p.key, "id", false) {
+                id' = http_parse_int_bytes(p.value) else #badRequest -> id;
+              } else if http_bytes_eq_str(p.key, "queries", false) {
+                cnt' = http_parse_int_bytes(p.value) else #badRequest -> 1;
+              };
+            };
+            cnt = if qv.cnt < 1 then 1 else if qv.cnt > 500 then 500 else qv.cnt;
+            dlen = db.rows.len;
+            n: int[1..] = if dlen > 0 then dlen else 1;
+            upd = loop i {
+              initial .cur_db = db;
+              initial .arr: [int] = [91];
+              while i < cnt;
+              rid = (qv.id + i - 1) mod n + 1;
+              old_v = arena_db_get(cur_db, rid);
+              nv = bitAnd(old_v * 1103515245 + 12345, 2147483647) mod 10000 + 1;
+              idx = rid - 1;
+              nrows = if idx >= 0 && idx < cur_db.rows.len {
+                cur_db.rows.set(idx, nv) else #outOfBounds -> []
+              } else { cur_db.rows };
+              p0 = if i > 0 then arr.push(44) else arr;
+              cur_db' = ArenaDb(rows: nrows);
+              arr' = http_append_bytes(p0, json_encode_db_row(rid, nv));
+            };
+            resp = arena_resp(200, req.keep_alive, ct_json, upd.arr.push(93));
+            (upd.cur_db, http1_serialize_response(resp, false) else #badRequest -> [])
+          },
+        }
+      }
+    },
+  }
+}
+
+/// Builds the 16-request HTTP/1.1 pipelined wire buffer.
+local mk_pipeline_wire() -> [int] {
+  blk = http_str_bytes(
+    "GET /baseline11?a=10&b=32 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"
+      ++ "GET /json HTTP/1.1\r\nHost: arena.zed\r\n\r\n"
+      ++ "POST /baseline11 HTTP/1.1\r\nHost: arena.zed\r\nContent-Length: 8\r\n\r\necho-zed"
+      ++ "GET /db/5 HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+  );
+  loop i {
+    initial .acc: [int] = [];
+    while i < 4;
+    acc' = http_append_bytes(acc, blk);
+  }.acc
+}
+
+/// Builds the 256-byte chunked upload HTTP/1.1 wire buffer.
+local mk_chunked_wire() -> [int] {
+  pl = for i in 0..<256 { 65 + (i * 7 + 3) mod 26 };
+  http_append_bytes(
+    http_str_bytes("POST /upload HTTP/1.1\r\nHost: arena.zed\r\nTransfer-Encoding: chunked\r\n\r\n"),
+    http1_encode_chunked(pl, 64),
+  )
+}
+
+/// Builds the 2-part `multipart/form-data` upload HTTP/1.1 wire buffer (`128 + 64` bytes).
+local mk_multipart_wire() -> [int] {
+  p1 = for i in 0..<128 { 48 + (i * 11 + 5) mod 42 };
+  p2 = for i in 0..<64 { 97 + (i * 5 + 1) mod 26 };
+  b0 = http_str_bytes(
+    "--ZEDARENA\r\nContent-Disposition: form-data; name=\"file\"; filename=\"payload.bin\"\r\n"
+      ++ "Content-Type: application/octet-stream\r\n\r\n",
+  );
+  b1 = http_append_str(
+    http_append_bytes(b0, p1),
+    "\r\n--ZEDARENA\r\nContent-Disposition: form-data; name=\"meta\"\r\n\r\n",
+  );
+  body = http_append_str(http_append_bytes(b1, p2), "\r\n--ZEDARENA--\r\n");
+  h0 = http_str_bytes(
+    "POST /upload HTTP/1.1\r\nHost: arena.zed\r\n"
+      ++ "Content-Type: multipart/form-data; boundary=ZEDARENA\r\nContent-Length: ",
+  );
+  http_append_bytes(http_append_str(http_append_uint(h0, body.len), "\r\n\r\n"), body)
+}
+
+/// Builds the 2-request static + ETag/304 conditional cache HTTP/1.1 wire buffer.
+local mk_static_etag_wire(files: [StaticEntry]) -> [int] {
+  f0 = files[0] else #outOfBounds -> StaticEntry();
+  tag = if f0.etag.len > 0 then f0.etag else static_etag(f0.body);
+  r1 = http_str_bytes("GET /static/index.html HTTP/1.1\r\nHost: arena.zed\r\n\r\n");
+  r2a = http_str_bytes("GET /static/index.html HTTP/1.1\r\nHost: arena.zed\r\nIf-None-Match: ");
+  http_append_str(http_append_bytes(http_append_bytes(r1, r2a), tag), "\r\n\r\n")
+}
+
+/// Builds the deterministic [H1Fixture] for workload [wid] (`1..=9`).
+local prepare_h1(wid: int) -> H1Fixture {
+  r = router_add(arena_router(), 0, "/updates", 7);
+  fs = arena_static_files();
+  db = arena_db_new(100);
+  lim = HttpLimits(max_pipeline: 64);
+  rpi = match wid { 3 -> 16, (7 | 8) -> 2, _ -> 1 };
+  wire = match wid {
+    1 -> http_str_bytes("GET /baseline11?a=10&b=32 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
+    2 -> http_str_bytes("GET /json HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
+    3 -> mk_pipeline_wire(),
+    4 -> mk_chunked_wire(),
+    5 -> mk_multipart_wire(),
+    6 -> http_str_bytes(
+      "GET /static/index.html HTTP/1.1\r\nHost: arena.zed\r\n"
+        ++ "Accept-Encoding: br, gzip, deflate\r\n\r\n",
+    ),
+    7 -> mk_static_etag_wire(fs),
+    8 -> http_str_bytes(
+      "GET /db/7 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"
+        ++ "GET /queries?id=3&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+    ),
+    _ -> http_str_bytes("GET /updates?id=1&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
+  };
+  H1Fixture(wid:, rpi:, router: r, files: fs, db:, lim:, wire:)
+}
+
+/// Runs [steps] iterations of HTTP/1.1 fixture [fx], returning updated `(fx, acc)`.
+local run_h1_batch(fx: H1Fixture, acc: FnvAcc, steps: int) -> (H1Fixture, FnvAcc) {
+  lp = loop i {
+    initial .cur_db = fx.db;
+    initial .a = acc;
+    while i < steps;
+    if fx.wid == 9 {
+      (ndb, resp) = h1_handle_db_update(fx.router, cur_db, fx.wire, fx.lim);
+      cur_db' = ndb;
+      a' = fnv_fold_bytes(a, resp, 1);
+    } else {
+      resp = arena_handle_http1(fx.router, fx.files, cur_db, fx.wire, fx.lim);
+      a' = fnv_fold_bytes(a, resp, fx.rpi);
+    };
+  };
+  (fx with { db = lp.cur_db }, lp.a)
+}
+
+/// Runs 10 monotonic-timed batches using linear `Clock` state threading.
+local run_h1_timed(fx: H1Fixture, iters: int) -> TimedOut {
+  if iters <= 0 { TimedOut() } else {
+    base = iters div 10;
+    rem = iters mod 10;
+    s0 = base + (if 0 < rem then 1 else 0);
+    s1 = base + (if 1 < rem then 1 else 0);
+    s2 = base + (if 2 < rem then 1 else 0);
+    s3 = base + (if 3 < rem then 1 else 0);
+    s4 = base + (if 4 < rem then 1 else 0);
+    s5 = base + (if 5 < rem then 1 else 0);
+    s6 = base + (if 6 < rem then 1 else 0);
+    s7 = base + (if 7 < rem then 1 else 0);
+    s8 = base + (if 8 < rem then 1 else 0);
+    s9 = base + (if 9 < rem then 1 else 0);
+    t0 = now() else _ -> 0;
+    (f1, a1) = run_h1_batch(fx, FnvAcc(), s0);
+    t1 = now() else _ -> t0;
+    (f2, a2) = run_h1_batch(f1, a1, s1);
+    t2 = now() else _ -> t1;
+    (f3, a3) = run_h1_batch(f2, a2, s2);
+    t3 = now() else _ -> t2;
+    (f4, a4) = run_h1_batch(f3, a3, s3);
+    t4 = now() else _ -> t3;
+    (f5, a5) = run_h1_batch(f4, a4, s4);
+    t5 = now() else _ -> t4;
+    (f6, a6) = run_h1_batch(f5, a5, s5);
+    t6 = now() else _ -> t5;
+    (f7, a7) = run_h1_batch(f6, a6, s6);
+    t7 = now() else _ -> t6;
+    (f8, a8) = run_h1_batch(f7, a7, s7);
+    t8 = now() else _ -> t7;
+    (f9, a9) = run_h1_batch(f8, a8, s8);
+    t9 = now() else _ -> t8;
+    (_f10, a10) = run_h1_batch(f9, a9, s9);
+    t10 = now() else _ -> t9;
+    raw = [
+      per_req_ns(t1 - t0, s0, fx.rpi),
+      per_req_ns(t2 - t1, s1, fx.rpi),
+      per_req_ns(t3 - t2, s2, fx.rpi),
+      per_req_ns(t4 - t3, s3, fx.rpi),
+      per_req_ns(t5 - t4, s4, fx.rpi),
+      per_req_ns(t6 - t5, s5, fx.rpi),
+      per_req_ns(t7 - t6, s6, fx.rpi),
+      per_req_ns(t8 - t7, s7, fx.rpi),
+      per_req_ns(t9 - t8, s8, fx.rpi),
+      per_req_ns(t10 - t9, s9, fx.rpi),
+    ];
+    summarize_latencies(a10, t10 - t0, raw)
+  }
+}
+
+/// CLI entry point for all 9 HTTP/1.1 HttpArena benchmark categories.
+main(m: MainArgs) {
+  opts = parse_cli(m.args, "h1_plaintext");
+  wid = h1_wid(opts.workload);
+  if wid == 0 {
+    m.stderr <- "ERROR: unknown HTTP/1.1 workload " ++ opts.workload ++ "\n";
+  } else {
+    fx = prepare_h1(wid);
+    acc = if opts.timing {
+      to = run_h1_timed(fx, opts.iters);
+      m.stderr <- fmt_timing_line(to);
+      to.acc
+    } else {
+      (_nfx, res) = run_h1_batch(fx, FnvAcc(), opts.iters);
+      res
+    };
+    m.stdout <- fmt_parity_line(opts.workload, opts.iters, acc);
+  };
+}

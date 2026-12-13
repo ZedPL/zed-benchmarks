@@ -528,6 +528,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Render Seaborn benchmark charts.")
     parser.add_argument("--bench-json", default="results/bench_full.json", help="Input benchmark JSON")
     parser.add_argument("--scaling-json", default="results/scaling_1to16.json", help="Optional 1..16 scaling JSON")
+    parser.add_argument("--http-arena-json", default="results/http_arena.json", help="Optional HttpArena JSON")
     parser.add_argument("--out-dir", default="charts", help="Output chart directory")
     args = parser.parse_args()
 
@@ -560,6 +561,27 @@ def main() -> int:
         plot_scaling_1to16(sdata, sp)
         if sp.exists():
             generated.append(str(sp))
+
+    arena_path = Path(args.http_arena_json)
+    if arena_path.is_file():
+        import importlib.util
+
+        arena_mod_path = Path(__file__).resolve().parent / "plot_http_arena.py"
+        if arena_mod_path.is_file():
+            spec = importlib.util.spec_from_file_location("plot_http_arena", arena_mod_path)
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                adata = json.loads(arena_path.read_text(encoding="utf-8"))
+                for fn, fname in [
+                    (mod.plot_throughput, "http_arena_throughput.png"),
+                    (mod.plot_latency_pmu, "http_arena_latency_pmu.png"),
+                    (mod.plot_protocols_and_resources, "http_arena_protocols.png"),
+                ]:
+                    ap = out_dir / fname
+                    fn(adata, ap)
+                    if ap.exists():
+                        generated.append(str(ap))
 
     print(f"PLOT_CHARTS_OK count={len(generated)} dir={out_dir}")
     for g in generated:

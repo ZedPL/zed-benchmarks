@@ -1,0 +1,40 @@
+# Reproducible HttpArena Production & Tuned Containerfile for Pure-Zed (`ZedPL/zed-benchmarks`)
+#
+# Build (Production profile, single stripped < 1 MB standalone Zed AOT ELF):
+#   docker build -f benchmarks/http_arena/Containerfile \
+#     --build-arg PROFILE=production -t zed-http-arena:prod .
+#
+# Build (Tuned profile, multi-worker share-nothing pinned cores):
+#   docker build -f benchmarks/http_arena/Containerfile \
+#     --build-arg PROFILE=tuned -t zed-http-arena:tuned .
+#
+# Requires a builder stage containing `zedc` (from https://github.com/ZedPL/zedc).
+ARG ZEDC_IMAGE=ghcr.io/zedpl/zedc:latest
+ARG PROFILE=production
+
+FROM ${ZEDC_IMAGE} AS builder
+WORKDIR /src
+COPY benchmarks/http_arena/zed/ /src/zed/
+
+# Verify 0-drift CanonFmt before AOT compilation
+RUN zedc fmt --check /src/zed/
+
+# Compile standalone stripped < 1 MB AOT ELF executables (zero DWARF, zero RPATH, zero compiler symbols)
+RUN mkdir -p /out && \
+    zedc build --dot-assign --strip --no-dwarf --opt speed --deny-warnings -o /out/http-arena-h1 /src/zed/main.zed && \
+    zedc build --dot-assign --strip --no-dwarf --opt speed --deny-warnings -o /out/http-arena-h2 /src/zed/h2_main.zed && \
+    zedc build --dot-assign --strip --no-dwarf --opt speed --deny-warnings -o /out/http-arena-h3 /src/zed/h3_main.zed && \
+    zedc build --dot-assign --strip --no-dwarf --opt speed --deny-warnings -o /out/http-arena-grpc /src/zed/grpc_main.zed && \
+    zedc build --dot-assign --strip --no-dwarf --opt speed --deny-warnings -o /out/http-arena-ws /src/zed/ws_main.zed && \
+    zedc build --dot-assign --strip --no-dwarf --opt speed --deny-warnings -o /out/http-arena-server /src/zed/serve_main.zed
+
+# Runtime image: minimal distroless/debian-slim runtime carrying only stripped < 1 MB standalone ELFs
+FROM debian:bookworm-slim AS runtime
+ARG PROFILE
+ENV HTTP_ARENA_PROFILE=${PROFILE}
+ENV HTTP_ARENA_PORT=8080
+COPY --from=builder /out/ /usr/local/bin/
+
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/http-arena-server"]
+CMD ["--serve", "--port", "8080"]

@@ -1,0 +1,81 @@
+//! Standalone capability-gated live loopback TCP HTTP/1.1 server for HttpArena
+//! (`benchmarks/http_arena/zed/serve_main.zed`, grants: `stdio, port(Socket)`).
+
+import net.http1.{http1_parse_pipeline, http1_request_body, http1_serialize_response};
+
+import net.http_arena_endpoints.{ArenaDb, arena_db_get, arena_db_new, arena_resp};
+
+import net.http_types.{HttpLimits, HttpRequestView, http_append_bytes, http_span_eq_str, http_str_bytes};
+
+import net.router.{json_encode_db_row, json_encode_message};
+
+/// Converts an ASCII byte vector [bs] into a `Utf8String` for loopback TCP wire transmission.
+local bytes_to_str(bs: [int]) -> Utf8String = loop i {
+  initial .s = "";
+  while i < bs.len;
+  b = bitAnd(bs[i] else #outOfBounds -> 0, 127);
+  cp: int[0..=127] = if b is int[0..=127] then b else 32;
+  s' = s ++ from_codepoint(cp);
+}.s;
+
+/// Dispatches one parsed HTTP/1.1 request against live HttpArena endpoints (`/baseline11`, `/json`, `/db`).
+local dispatch_req(db: ArenaDb, wire: [int], req: HttpRequestView) -> [int] {
+  ct_txt = http_str_bytes("text/plain; charset=utf-8");
+  ct_json = http_str_bytes("application/json");
+  resp = if http_span_eq_str(wire, req.path, "/baseline11", false) {
+    body = http1_request_body(wire, req);
+    out_b = if body.len > 0 then body else http_str_bytes("Hello, World!");
+    arena_resp(200, req.keep_alive, ct_txt, out_b)
+  } else if http_span_eq_str(wire, req.path, "/json", false) {
+    arena_resp(200, req.keep_alive, ct_json, json_encode_message("Hello, World!"))
+  } else if http_span_eq_str(wire, req.path, "/db", false) {
+    arena_resp(200, req.keep_alive, ct_json, json_encode_db_row(1, arena_db_get(db, 1)))
+  } else { arena_resp(404, req.keep_alive, ct_txt, http_str_bytes("not found")) };
+  http1_serialize_response(resp, false) else #badRequest -> []
+}
+
+/// Parses and responds to a pipelined HTTP/1.1 TCP read buffer [raw_s].
+local handle_live_http1(db: ArenaDb, raw_s: Utf8String) -> Utf8String {
+  if raw_s.byte_len == 0 { "" } else {
+    wire = http_str_bytes(raw_s);
+    bad = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 11\r\n\r\nbad request";
+    match http1_parse_pipeline(wire, HttpLimits(max_pipeline: 64)) {
+      (#badRequest | #payloadTooLarge | #headersTooLarge | #incomplete) -> bad,
+      reqs -> bytes_to_str(
+        loop i {
+          initial .out: [int] = [];
+          while i < reqs.len;
+          req = reqs[i] else #outOfBounds -> HttpRequestView();
+          out' = http_append_bytes(out, dispatch_req(db, wire, req));
+        }.out,
+      ),
+    }
+  }
+}
+
+/// Capability-gated live loopback TCP server entrypoint (`--serve --port <P>`).
+main(m: MainArgs) {
+  port_s = if m.args.len >= 4 && (m.args[2] else #outOfBounds -> "") == "--port" {
+    m.args[3] else #outOfBounds -> "8080"
+  } else if m.args.len >= 3 && (m.args[1] else #outOfBounds -> "") == "--port" {
+    m.args[2] else #outOfBounds -> "8080"
+  } else { "8080" };
+  addr_req = "127.0.0.1:" ++ port_s;
+  lis = netTcpListen(addr_req) else _ -> -1;
+  if lis < 0 {
+    m.stderr <- "ERROR: netTcpListen failed on " ++ addr_req ++ "\n";
+  } else {
+    bound = netLocalAddr(lis) else _ -> addr_req;
+    m.stdout <- "LISTENING " ++ bound ++ "\n";
+    db = arena_db_new(100);
+    c1 = netTcpAccept(lis) else _ -> -1;
+    o1 = if c1 >= 0 then handle_live_http1(db, netTcpRecv(c1, 65536) else _ -> "") else "";
+    _s1 = if c1 >= 0 && o1.byte_len > 0 then (netTcpSend(c1, o1) else _ -> -1) else 0;
+    _k1 = if c1 >= 0 then (netClose(c1) else _ -> #ok) else #ok;
+    c2 = netTcpAccept(lis) else _ -> -1;
+    o2 = if c2 >= 0 then handle_live_http1(db, netTcpRecv(c2, 65536) else _ -> "") else "";
+    _s2 = if c2 >= 0 && o2.byte_len > 0 then (netTcpSend(c2, o2) else _ -> -1) else 0;
+    _k2 = if c2 >= 0 then (netClose(c2) else _ -> #ok) else #ok;
+    _cl = netClose(lis) else _ -> #ok;
+  };
+}

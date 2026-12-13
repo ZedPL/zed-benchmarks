@@ -10,6 +10,16 @@ Standalone cross-language benchmark suite comparing single-threaded performance,
 
 Full per-benchmark 3-panel Seaborn charts (Wall Time, Retired Instructions, and Peak RSS across all 8 languages) and raw tables live in **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** and are regenerated automatically on every `scripts/run_bench.py` and `scripts/run_scaling_1to16.py` run.
 
+## HttpArena Multi-Protocol Web Stack Suite (Seaborn)
+
+In addition to the 9×8 compute kernels, `benchmarks/http_arena/` benchmarks the complete **pure-Zed multi-protocol network stack** (HTTP/1.1 plaintext/JSON/pipelining/chunked/multipart/gzip/static-ETag/DB-queries/DB-updates, HTTP/2 + HPACK, HTTP/3 + QPACK over QUIC 1-RTT, gRPC + Protobuf over HTTP/2, and RFC 6455 WebSocket upgrade + room broadcast, plus capability-gated live loopback TCP serving) against idiomatic **C11 (`gcc -O3 -flto`)** and **safe Rust (`rustc -O3 -C lto`)** with 39/39 verified byte-for-byte FNV-1a response parity. Full tables, hardware-PMU `1x → 8x` & `1..16` core scaling results, `< 1 MB` stripped ELF audits, and root-cause analysis live in **[`HTTP_ARENA_REPORT.md`](HTTP_ARENA_REPORT.md)**.
+
+![HttpArena Throughput & Relative Performance vs C](charts/http_arena_throughput.png)
+
+![HttpArena Latency & Hardware-PMU Instructions per Request](charts/http_arena_latency_pmu.png)
+
+![HttpArena Multi-Protocol Breakdown, 1-to-16 Core Scaling, ELF Size & Peak RSS](charts/http_arena_protocols.png)
+
 ## Benchmark Selection (9 Workloads Across 7+ Domains)
 
 | Benchmark | Domain | `smoke_n` | `bench_n` | Primary Workload Characteristics |
@@ -44,14 +54,19 @@ Full per-benchmark 3-panel Seaborn charts (Wall Time, Retired Instructions, and 
 ```text
 manifest.json                         Suite specification, flags, expected outputs & SHA-256 digests
 BENCHMARK_REPORT.md                   Published pinned-core 8×8 comparative report & optimization priorities
+HTTP_ARENA_REPORT.md                  Published 13-category HttpArena multi-protocol report (Zed vs. C & Rust)
 results/bench_full.json               Raw multi-sample wall, warm-JIT, RSS, ELF size & PMU JSON baseline
+results/http_arena.json               Raw HttpArena throughput, p50/p99/p99.9 latency, PMU 1x->8x & 1..16 scaling JSON
 benchmarks/<name>/{c,cpp,rust,go,java,julia,python,zed}/
+benchmarks/http_arena/                13-category HttpArena suite (pure-Zed stack, C11, safe Rust, Containerfile, README)
 benchmarks/levenshtein_dp/variants/   2D indexed-family Zed, hand-lowered Zed, and OpenMP tiled-wavefront C references
 benchmarks/levenshtein_dp/WAVEFRONT_ANALYSIS.md   What zedc emits for the recurrence & Track 2 optimization targets
-charts/                               Auto-generated Seaborn comparison charts (overview, binary sizes, per-benchmark, 1-16 scaling)
-scripts/plot_charts.py                Seaborn chart generator (auto-invoked by run_bench.py & run_scaling_1to16.py)
+charts/                               Auto-generated Seaborn comparison charts (overview, binary sizes, per-benchmark, HttpArena, 1-16 scaling)
+scripts/plot_charts.py                Seaborn chart generator (auto-invoked by run_bench.py & run_scaling_1to16.py; auto-renders HttpArena charts)
+scripts/plot_http_arena.py            Seaborn chart generator for charts/http_arena_*.png
 scripts/verify_all.sh                 Build and verify 72/72 bit-identical stdout parity
 scripts/run_bench.py                  Pinned-core timing, RSS, binary size, PMU & Markdown report runner
+scripts/run_http_arena.py             HttpArena build, ELF audit, 39/39 parity, Core-0 PMU 1x->8x, live TCP & 1..16 scaling runner
 scripts/run_scaling_1to16.py          1-to-16 core Zed scalability curve: wall, PMU, IPC, speedup, efficiency, RSS, parity
 ```
 
@@ -126,6 +141,21 @@ python3 scripts/run_scaling_1to16.py --mode bench --samples 5 --no-build --requi
 
 # Re-render the Markdown from an existing JSON:
 python3 scripts/run_scaling_1to16.py --render-only results/scaling_1to16.json --report results/scaling_1to16.md
+```
+
+## HttpArena Multi-Protocol Benchmark Runner
+
+Run the complete 13-category HttpArena suite (0-drift `zedc fmt --check`, `< 1 MB` stripped ELF audit, 39/39 exact byte-level FNV-1a checksum parity, live loopback TCP verification, fail-closed negative controls, Core-0 serialized hardware-PMU `1x -> 8x` scaling, 1-to-16 physical-core scaling, JSON/Markdown report, and Seaborn charts):
+
+```bash
+ZED_BENCH_REQUIRE_PMU=1 python3 scripts/run_http_arena.py \
+  --samples 5 --out results/http_arena.json --report HTTP_ARENA_REPORT.md
+```
+
+Regenerate `HTTP_ARENA_REPORT.md` and `charts/http_arena_*.png` from `results/http_arena.json` without re-running:
+
+```bash
+python3 scripts/run_http_arena.py --render-only results/http_arena.json --report HTTP_ARENA_REPORT.md
 ```
 
 ## License & Attribution
