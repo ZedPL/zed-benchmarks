@@ -2,6 +2,14 @@
 
 Standalone cross-language benchmark suite comparing single-threaded performance, memory footprint, executable size, and hardware performance counters across **C, C++, Rust, Go, Java, Julia, Python, and Zed** standalone AOT executables.
 
+## Cross-Language Visual Summary (Seaborn)
+
+![Cross-language overview relative to GCC -O3 C](charts/overview_vs_c.png)
+
+![Standalone stripped native executable sizes](charts/binary_size.png)
+
+Full per-benchmark 3-panel Seaborn charts (Wall Time, Retired Instructions, and Peak RSS across all 8 languages) and raw tables live in **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** and are regenerated automatically on every `scripts/run_bench.py` and `scripts/run_scaling_1to16.py` run.
+
 ## Benchmark Selection (9 Workloads Across 7+ Domains)
 
 | Benchmark | Domain | `smoke_n` | `bench_n` | Primary Workload Characteristics |
@@ -40,6 +48,8 @@ results/bench_full.json               Raw multi-sample wall, warm-JIT, RSS, ELF 
 benchmarks/<name>/{c,cpp,rust,go,java,julia,python,zed}/
 benchmarks/levenshtein_dp/variants/   2D indexed-family Zed, hand-lowered Zed, and OpenMP tiled-wavefront C references
 benchmarks/levenshtein_dp/WAVEFRONT_ANALYSIS.md   What zedc emits for the recurrence & Track 2 optimization targets
+charts/                               Auto-generated Seaborn comparison charts (overview, binary sizes, per-benchmark, 1-16 scaling)
+scripts/plot_charts.py                Seaborn chart generator (auto-invoked by run_bench.py & run_scaling_1to16.py)
 scripts/verify_all.sh                 Build and verify 72/72 bit-identical stdout parity
 scripts/run_bench.py                  Pinned-core timing, RSS, binary size, PMU & Markdown report runner
 scripts/run_scaling_1to16.py          1-to-16 core Zed scalability curve: wall, PMU, IPC, speedup, efficiency, RSS, parity
@@ -73,6 +83,19 @@ Run full-scale benchmarks (excluding slower interpreted runs if desired via `--l
 ```bash
 python3 scripts/run_bench.py --mode bench --samples 5 --no-build --pin-cores "$PIN_CORES" \
   --out results/bench.json --report BENCHMARK_REPORT.md
+```
+
+Re-benchmark only Zed after a compiler optimization and merge cleanly into `results/bench_full.json` (auto-regenerating `BENCHMARK_REPORT.md` and all Seaborn `charts/*.png`):
+
+```bash
+python3 scripts/run_bench.py --mode bench --langs zed --samples 5 --pin-cores 0 \
+  --merge-from results/bench_full.json --out results/bench_full.json --report BENCHMARK_REPORT.md
+```
+
+Regenerate `BENCHMARK_REPORT.md` and all Seaborn charts from an existing JSON without re-running:
+
+```bash
+python3 scripts/run_bench.py --render-only results/bench_full.json --report BENCHMARK_REPORT.md
 ```
 
 Verify a subset of workloads (e.g. while iterating on one benchmark):

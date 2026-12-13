@@ -230,7 +230,28 @@ def fmt_kb(bytes_val: int | None) -> str:
     return f"{bytes_val / 1024.0:.1f} KiB ({bytes_val:,} B)"
 
 
-def render_markdown_report(report: dict) -> str:
+def invoke_plot_charts(
+    bench_json: Path | None,
+    scaling_json: Path | None,
+    charts_dir: Path,
+) -> bool:
+    script = ROOT / "scripts" / "plot_charts.py"
+    if not script.is_file():
+        return False
+    uv_bin = shutil.which("uv")
+    if uv_bin:
+        cmd = [uv_bin, "run", str(script), "--out-dir", str(charts_dir)]
+    else:
+        cmd = [sys.executable, str(script), "--out-dir", str(charts_dir)]
+    if bench_json and bench_json.is_file():
+        cmd += ["--bench-json", str(bench_json)]
+    if scaling_json and scaling_json.is_file():
+        cmd += ["--scaling-json", str(scaling_json)]
+    res = subprocess.run(cmd, cwd=ROOT)
+    return res.returncode == 0
+
+
+def render_markdown_report(report: dict, charts_rel: str | None = "charts") -> str:
     lines: list[str] = [
         f"# zed-benchmarks Report (`mode={report['mode']}`)",
         "",
@@ -250,12 +271,101 @@ def render_markdown_report(report: dict) -> str:
         lines.append(f"| `{lang}` | `{ver}` |")
     lines.append("")
 
+    # Build summary comparison table (Zed vs. C & Python)
+    summary_rows: list[str] = []
+    wall_ratios: list[float] = []
+    py_speedups: list[float] = []
+    insn_ratios: list[float] = []
+    zed_elfs: list[int] = []
+    for bench, bdata in report.get("results", {}).items():
+        lmap = bdata.get("languages", {})
+        z = lmap.get("zed")
+        c = lmap.get("c")
+        py = lmap.get("python")
+        if not (z and c):
+            continue
+        z_ms = (z.get("cold") or {}).get("median_ms")
+        c_ms = (c.get("cold") or {}).get("median_ms")
+        py_ms = (py.get("cold") or {}).get("median_ms") if py else None
+        z_in = (z.get("pmu") or {}).get("instructions")
+        c_in = (c.get("pmu") or {}).get("instructions")
+        z_rss = z.get("peak_rss_kib")
+        c_rss = c.get("peak_rss_kib")
+        z_elf = z.get("stripped_binary_bytes")
+        wr = (z_ms / c_ms) if (z_ms and c_ms) else None
+        ps = (py_ms / z_ms) if (py_ms and z_ms) else None
+        ir = (z_in / c_in) if (z_in and c_in) else None
+        if wr:
+            wall_ratios.append(wr)
+        if ps:
+            py_speedups.append(ps)
+        if ir:
+            insn_ratios.append(ir)
+        if z_elf:
+            zed_elfs.append(z_elf)
+        rss_cell = (
+            f"{z_rss:,} KiB ({c_rss:,} C)"
+            if (z_rss is not None and c_rss is not None)
+            else (f"{z_rss:,} KiB" if z_rss is not None else "—")
+        )
+        summary_rows.append(
+            f"| `{bench}` | {z_ms:.2f} ms | {c_ms:.2f} ms | "
+            + (f"**{wr:.2f}×**" if wr else "—")
+            + " | "
+            + (f"**{ps:.2f}×**" if ps else "—")
+            + " | "
+            + (f"{ir:.2f}×" if ir else "—")
+            + f" | {rss_cell} | {fmt_kb(z_elf)} |"
+        )
+
+    if summary_rows:
+        import math
+
+        gm_wall = math.exp(sum(math.log(x) for x in wall_ratios) / len(wall_ratios)) if wall_ratios else None
+        gm_py = math.exp(sum(math.log(x) for x in py_speedups) / len(py_speedups)) if py_speedups else None
+        gm_insn = math.exp(sum(math.log(x) for x in insn_ratios) / len(insn_ratios)) if insn_ratios else None
+        mean_elf = (sum(zed_elfs) / len(zed_elfs) / 1024.0) if zed_elfs else None
+        lines.extend([
+            "## Summary Comparison (Zed vs. GCC -O3 C)",
+            "",
+            "| Benchmark | Zed Wall (Median) | C Wall (Median) | Zed / C Wall | Python / Zed Speedup | Zed / C Insns | Peak RSS (Zed vs C) | Zed Stripped ELF |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            *summary_rows,
+            f"| **Geometric mean** | — | — | "
+            + (f"**{gm_wall:.2f}×**" if gm_wall else "—")
+            + " | "
+            + (f"**{gm_py:.2f}×**" if gm_py else "—")
+            + " | "
+            + (f"**{gm_insn:.2f}×**" if gm_insn else "—")
+            + " | — | "
+            + (f"**{mean_elf:.1f} KiB** (mean)" if mean_elf else "—")
+            + " |",
+            "",
+        ])
+
+    if charts_rel:
+        lines.extend([
+            "### Cross-Language Overview Charts (Seaborn)",
+            "",
+            f"![Cross-language overview relative to GCC -O3 C]({charts_rel}/overview_vs_c.png)",
+            "",
+            f"![Standalone stripped native binary sizes]({charts_rel}/binary_size.png)",
+            "",
+        ])
+
     for bench, bdata in report.get("results", {}).items():
         lines.extend([
             f"## `{bench}` (`N = {bdata['n']:,}`, domain `{bdata['domain']}`)",
             "",
             f"- **Verified stdout SHA-256:** `{bdata['verified_sha256']}`",
             "",
+        ])
+        if charts_rel:
+            lines.extend([
+                f"![{bench} cross-language comparison]({charts_rel}/{bench}.png)",
+                "",
+            ])
+        lines.extend([
             "| Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | "
             "Cache Misses | Peak RSS | Stripped ELF |",
             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -298,7 +408,43 @@ def main() -> int:
         default="",
         help="Optional Markdown report output path (e.g. BENCHMARK_REPORT.md)",
     )
+    parser.add_argument(
+        "--merge-from",
+        default="",
+        help="Merge newly measured (bench, lang) results into an existing JSON baseline",
+    )
+    parser.add_argument(
+        "--render-only",
+        default="",
+        help="Re-render Markdown report and Seaborn charts from an existing JSON without running",
+    )
+    parser.add_argument(
+        "--charts-dir",
+        default="charts",
+        help="Directory for generated Seaborn PNG charts (default: charts)",
+    )
+    parser.add_argument(
+        "--no-charts",
+        action="store_true",
+        help="Skip Seaborn chart regeneration",
+    )
     args = parser.parse_args()
+
+    if args.render_only:
+        src_json = Path(args.render_only)
+        report = json.loads(src_json.read_text(encoding="utf-8"))
+        charts_rel = None
+        if not args.no_charts:
+            charts_dir = Path(args.charts_dir)
+            scaling_json = ROOT / "results" / "scaling_1to16.json"
+            if invoke_plot_charts(src_json, scaling_json if scaling_json.is_file() else None, charts_dir):
+                charts_rel = os.path.relpath(charts_dir, Path(args.report).parent if args.report else ROOT)
+        if args.report:
+            rep_path = Path(args.report)
+            rep_path.parent.mkdir(parents=True, exist_ok=True)
+            rep_path.write_text(render_markdown_report(report, charts_rel), encoding="utf-8")
+            print(f"RUN_BENCH_REPORT_OK report={rep_path}")
+        return 0
 
     manifest = load_manifest()
     benches = (
@@ -413,15 +559,36 @@ def main() -> int:
             "languages": bench_res,
         }
 
+    if args.merge_from and Path(args.merge_from).is_file():
+        base = json.loads(Path(args.merge_from).read_text(encoding="utf-8"))
+        merged_toolchains = dict(base.get("toolchains", {}))
+        merged_toolchains.update(report["toolchains"])
+        merged_results = dict(base.get("results", {}))
+        for bench, bdata in report["results"].items():
+            if bench in merged_results and merged_results[bench].get("n") == bdata["n"]:
+                lmap = dict(merged_results[bench].get("languages", {}))
+                lmap.update(bdata["languages"])
+                merged_results[bench] = {**bdata, "languages": lmap}
+            else:
+                merged_results[bench] = bdata
+        report["toolchains"] = merged_toolchains
+        report["results"] = merged_results
+
     out_path = Path(args.out) if args.out else (ROOT / "results" / f"{args.mode}.json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=2, sort_keys=False)
         fh.write("\n")
+    charts_rel = None
+    if not args.no_charts and (args.report or out_path.name == "bench_full.json"):
+        charts_dir = Path(args.charts_dir)
+        scaling_json = ROOT / "results" / "scaling_1to16.json"
+        if invoke_plot_charts(out_path, scaling_json if scaling_json.is_file() else None, charts_dir):
+            charts_rel = os.path.relpath(charts_dir, Path(args.report).parent if args.report else ROOT)
     if args.report:
         rep_path = Path(args.report)
         rep_path.parent.mkdir(parents=True, exist_ok=True)
-        rep_path.write_text(render_markdown_report(report), encoding="utf-8")
+        rep_path.write_text(render_markdown_report(report, charts_rel), encoding="utf-8")
         print(f"RUN_BENCH_REPORT_OK report={rep_path}")
     print(f"RUN_BENCH_OK out={out_path}")
     return 0

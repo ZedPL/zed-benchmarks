@@ -477,9 +477,24 @@ def write_outputs(report: dict, out_path: Path, report_path: Path | None) -> Non
         json.dump(report, fh, indent=2)
         fh.write("\n")
     print(f"SCALING_JSON_OK out={out_path}")
+    script = ROOT / "scripts" / "plot_charts.py"
+    chart_ok = False
+    if script.is_file():
+        uv_bin = shutil.which("uv")
+        cmd = (
+            [uv_bin, "run", str(script)] if uv_bin else [sys.executable, str(script)]
+        ) + ["--scaling-json", str(out_path), "--out-dir", str(ROOT / "charts")]
+        bench_json = ROOT / "results" / "bench_full.json"
+        if bench_json.is_file():
+            cmd += ["--bench-json", str(bench_json)]
+        chart_ok = subprocess.run(cmd, cwd=ROOT).returncode == 0
     if report_path:
         report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(render_markdown(report) + "\n", encoding="utf-8")
+        md = render_markdown(report)
+        if chart_ok and (ROOT / "charts" / "scaling_1to16.png").is_file():
+            rel = os.path.relpath(ROOT / "charts" / "scaling_1to16.png", report_path.parent)
+            md = f"![Zed 1-to-16 Core Scalability Curve]({rel})\n\n" + md
+        report_path.write_text(md + "\n", encoding="utf-8")
         print(f"SCALING_REPORT_OK report={report_path}")
 
 

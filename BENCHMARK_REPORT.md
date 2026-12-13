@@ -18,9 +18,7 @@
 | `python` | `Python 3.15.2` |
 | `zed` | `zedc 0.1.0` |
 
-## Summary & Next-Step Optimization Priorities
-
-All **64 / 64** benchmark runs (8 workloads × 8 languages) produced bit-identical canonical stdout verified by SHA-256 on an unloaded host pinned to core `0` (`5` cold samples per language + `5` warm-JIT iterations for Java and Julia). Across all 8 workloads, Zed standalone stripped AOT ELFs span **`483.0–568.0 KiB`** (`494,552–581,608 B`, ~`2.7×` smaller than Go's `1.5 MiB` static binaries, with zero compiler symbols), achieve a **`7.31×` geometric-mean speedup over Python** (`4.77×` geometric-mean wall ratio vs. GCC 16.2 `-O3 -march=native -flto` C), beat C on `fannkuch_redux` (**`0.94×`**), and match or beat C Peak RSS on 4 of 8 workloads (`nbody`, `binary_trees`, `mandelbrot`, `fannkuch_redux`).
+## Summary Comparison (Zed vs. GCC -O3 C)
 
 | Benchmark | Zed Wall (Median) | C Wall (Median) | Zed / C Wall | Python / Zed Speedup | Zed / C Insns | Peak RSS (Zed vs C) | Zed Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -32,17 +30,19 @@ All **64 / 64** benchmark runs (8 workloads × 8 languages) produced bit-identic
 | `word_freq_hash` | 344.90 ms | 18.28 ms | **18.87×** | **1.25×** | 23.59× | 12,488 KiB (6,812 C) | 548.5 KiB (561,640 B) |
 | `json_escape_scan` | 524.12 ms | 163.22 ms | **3.21×** | **12.15×** | 5.56× | 2,456 KiB (2,392 C) | 568.0 KiB (581,608 B) |
 | `graph_dijkstra` | 394.72 ms | 17.26 ms | **22.87×** | **0.83×** | 78.27× | 11,436 KiB (6,800 C) | 516.2 KiB (528,552 B) |
-| **Geometric mean** | — | — | **4.77×** | **7.31×** | **7.33×** | — | **525.3 KiB** (mean) |
+| **Geometric mean** | — | — | **4.77×** | **7.31×** | **7.33×** | — | **525.2 KiB** (mean) |
 
-### Prioritized Next-Step Compiler Optimizations (from PMU + RSS Data)
+### Cross-Language Overview Charts (Seaborn)
 
-1. **Unboxed homogeneous arrays (`[f64]`, `[int]`, `[u8]`) & unboxed scalar record/enum fields (`spectral_norm` `18.04×` insns, `graph_dijkstra` `78.27×` insns, `word_freq_hash` `23.59×` insns):** Eliminating 16-byte tagged `RtWord` boxing, dynamic helper calls, and per-element RC traffic inside tight loops is the single highest-impact codegen win, closing most of the remaining gap to C/Rust on dense numeric and graph workloads.
-2. **Region / bump-pool allocation for short-lived recursive trees (`binary_trees` `6.16×` wall / `4.40×` insns at identical `34.7 MiB` Peak RSS to C/Rust):** Prompt Perceus deallocation already matches C/Rust memory footprint, so batching small immutable tree nodes into slab/bump pools (with Perceus reuse when unique) directly targets allocator and per-node RC overhead.
-3. **Specialized open-addressed unboxed `Map(K, V)` fast paths & unique-owner in-place array/heap updates (`word_freq_hash`, `graph_dijkstra`):** Monomorphizing integer/short-byte-slice maps and hoisting uniqueness checks out of binary-heap sift loops removes the remaining persistent-tree lookup and copy overhead.
+![Cross-language overview relative to GCC -O3 C](charts/overview_vs_c.png)
+
+![Standalone stripped native binary sizes](charts/binary_size.png)
 
 ## `nbody` (`N = 5,000,000`, domain `numeric-fp64`)
 
 - **Verified stdout SHA-256:** `a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8`
+
+![nbody cross-language comparison](charts/nbody.png)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -59,6 +59,8 @@ All **64 / 64** benchmark runs (8 workloads × 8 languages) produced bit-identic
 
 - **Verified stdout SHA-256:** `a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f`
 
+![spectral_norm cross-language comparison](charts/spectral_norm.png)
+
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `c` | 100.20 ms (IQR 1.35) | — | 636,424,434 | 477,613,912 | 36,216 | 2,204 KiB | 14.7 KiB (15,064 B) |
@@ -73,6 +75,8 @@ All **64 / 64** benchmark runs (8 workloads × 8 languages) produced bit-identic
 ## `binary_trees` (`N = 18`, domain `memory-allocation-trees`)
 
 - **Verified stdout SHA-256:** `a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75`
+
+![binary_trees cross-language comparison](charts/binary_trees.png)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -89,6 +93,8 @@ All **64 / 64** benchmark runs (8 workloads × 8 languages) produced bit-identic
 
 - **Verified stdout SHA-256:** `5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0`
 
+![mandelbrot cross-language comparison](charts/mandelbrot.png)
+
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `c` | 709.21 ms (IQR 3.55) | — | 5,033,168,682 | 3,457,550,885 | 8,520 | 2,220 KiB | 10.7 KiB (10,936 B) |
@@ -103,6 +109,8 @@ All **64 / 64** benchmark runs (8 workloads × 8 languages) produced bit-identic
 ## `fannkuch_redux` (`N = 11`, domain `combinatorics-branching`)
 
 - **Verified stdout SHA-256:** `496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5`
+
+![fannkuch_redux cross-language comparison](charts/fannkuch_redux.png)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -119,6 +127,8 @@ All **64 / 64** benchmark runs (8 workloads × 8 languages) produced bit-identic
 
 - **Verified stdout SHA-256:** `7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4`
 
+![word_freq_hash cross-language comparison](charts/word_freq_hash.png)
+
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `c` | 18.28 ms (IQR 0.65) | — | 205,063,569 | 70,107,188 | 68,251 | 6,812 KiB | 10.7 KiB (10,960 B) |
@@ -134,6 +144,8 @@ All **64 / 64** benchmark runs (8 workloads × 8 languages) produced bit-identic
 
 - **Verified stdout SHA-256:** `acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b`
 
+![json_escape_scan cross-language comparison](charts/json_escape_scan.png)
+
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `c` | 163.22 ms (IQR 15.32) | — | 1,501,256,479 | 799,356,946 | 2,062,923 | 2,392 KiB | 10.7 KiB (10,960 B) |
@@ -148,6 +160,8 @@ All **64 / 64** benchmark runs (8 workloads × 8 languages) produced bit-identic
 ## `graph_dijkstra` (`N = 100,000`, domain `graphs-priority-queue`)
 
 - **Verified stdout SHA-256:** `1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4`
+
+![graph_dijkstra cross-language comparison](charts/graph_dijkstra.png)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
