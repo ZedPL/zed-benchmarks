@@ -72,11 +72,30 @@ SHORT_LABEL = {
     "h1_static": "H1 Static/304",
     "h1_db_queries": "H1 DB Queries",
     "h1_db_updates": "H1 DB Updates",
+    "h1_routing": "H1 Routing+404",
     "h2_multiplex": "H2 Multiplex",
     "h3_quic": "H3 QUIC/QPACK",
     "grpc_h2": "gRPC Unary+Stream",
     "ws_room": "WebSocket Room",
 }
+
+
+def _parse_formats(raw: str) -> list[str]:
+    fmts = [f.strip().lower().lstrip(".") for f in raw.split(",") if f.strip()]
+    return fmts or ["png", "svg"]
+
+
+def _save_fig(fig: plt.Figure, out_dir: Path, stem: str, formats: list[str]) -> list[Path]:
+    paths: list[Path] = []
+    for fmt in formats:
+        out_path = out_dir / f"{stem}.{fmt}"
+        kwargs: dict[str, Any] = {"bbox_inches": "tight"}
+        if fmt == "png":
+            kwargs["dpi"] = 220
+        fig.savefig(out_path, **kwargs)
+        paths.append(out_path)
+    plt.close(fig)
+    return paths
 
 
 def configure_theme() -> None:
@@ -159,7 +178,7 @@ def _nudge_vertical_positions(
     return out
 
 
-def plot_throughput(data: dict[str, Any], out_dir: Path) -> Path:
+def plot_throughput(data: dict[str, Any], out_dir: Path, formats: list[str] | None = None) -> list[Path]:
     workloads = data["workloads"]
     order = [SHORT_LABEL.get(w["id"], w["label"]) for w in workloads]
     rows_abs: list[dict[str, Any]] = []
@@ -324,13 +343,10 @@ def plot_throughput(data: dict[str, Any], out_dir: Path) -> Path:
     sns.despine(fig=fig)
     fig.tight_layout(rect=[0.0, 0.0, 0.86, 0.945])
 
-    out_path = out_dir / "http_arena_throughput.png"
-    fig.savefig(out_path, dpi=220, bbox_inches="tight")
-    plt.close(fig)
-    return out_path
+    return _save_fig(fig, out_dir, "http_arena_throughput", formats or ["png", "svg"])
 
 
-def plot_latency_pmu(data: dict[str, Any], out_dir: Path) -> Path:
+def plot_latency_pmu(data: dict[str, Any], out_dir: Path, formats: list[str] | None = None) -> list[Path]:
     workloads = data["workloads"]
     order = [SHORT_LABEL.get(w["id"], w["label"]) for w in workloads]
     rows_lat: list[dict[str, Any]] = []
@@ -522,13 +538,10 @@ def plot_latency_pmu(data: dict[str, Any], out_dir: Path) -> Path:
     sns.despine(fig=fig)
     fig.tight_layout(rect=[0.0, 0.0, 0.85, 0.945])
 
-    out_path = out_dir / "http_arena_latency_pmu.png"
-    fig.savefig(out_path, dpi=220, bbox_inches="tight")
-    plt.close(fig)
-    return out_path
+    return _save_fig(fig, out_dir, "http_arena_latency_pmu", formats or ["png", "svg"])
 
 
-def plot_protocols_and_resources(data: dict[str, Any], out_dir: Path) -> Path:
+def plot_protocols_and_resources(data: dict[str, Any], out_dir: Path, formats: list[str] | None = None) -> list[Path]:
     workloads = data["workloads"]
     proto_order = ["HTTP/1.1", "HTTP/2", "HTTP/3 / QUIC", "gRPC", "WebSocket"]
     hue_order = [LANG_DISPLAY[l] for l in LANG_ORDER]
@@ -807,10 +820,7 @@ def plot_protocols_and_resources(data: dict[str, Any], out_dir: Path) -> Path:
     sns.despine(fig=fig)
     fig.tight_layout(rect=[0.0, 0.0, 1.0, 0.96])
 
-    out_path = out_dir / "http_arena_protocols.png"
-    fig.savefig(out_path, dpi=220, bbox_inches="tight")
-    plt.close(fig)
-    return out_path
+    return _save_fig(fig, out_dir, "http_arena_protocols", formats or ["png", "svg"])
 
 
 def main() -> int:
@@ -819,7 +829,9 @@ def main() -> int:
         "--json", "--input", dest="input", type=Path, default=ROOT / "results" / "http_arena.json"
     )
     parser.add_argument("--out-dir", type=Path, default=ROOT / "charts")
+    parser.add_argument("--formats", default="png,svg", help="Comma-separated output formats (default: png,svg)")
     args = parser.parse_args()
+    formats = _parse_formats(args.formats)
 
     if not args.input.exists():
         raise SystemExit(f"input JSON not found: {args.input}")
@@ -828,11 +840,11 @@ def main() -> int:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     data = json.loads(args.input.read_text(encoding="utf-8"))
 
-    for path in (
-        plot_throughput(data, args.out_dir),
-        plot_latency_pmu(data, args.out_dir),
-        plot_protocols_and_resources(data, args.out_dir),
-    ):
+    generated: list[Path] = []
+    generated.extend(plot_throughput(data, args.out_dir, formats))
+    generated.extend(plot_latency_pmu(data, args.out_dir, formats))
+    generated.extend(plot_protocols_and_resources(data, args.out_dir, formats))
+    for path in generated:
         print(f"wrote {path}")
     return 0
 

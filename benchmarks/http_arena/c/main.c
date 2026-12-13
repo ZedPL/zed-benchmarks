@@ -457,12 +457,15 @@ static void router_add(Router *r, int mid, const char *pat, int hid) {
 typedef struct {
     int handler_id;
     Span param;
+    Span params[4];
+    int nparams;
     Span wildcard;
 } RouteMatch;
 
 static int router_match(const Router *r, int mid, const uint8_t *path, size_t plen, RouteMatch *out) {
     out->handler_id = -1;
     out->param = (Span){0, 0};
+    out->nparams = 0;
     out->wildcard = (Span){0, 0};
     size_t pos = 0;
     int cur = 0;
@@ -476,6 +479,7 @@ static int router_match(const Router *r, int mid, const uint8_t *path, size_t pl
         if (hit >= 0) cur = hit;
         else if (r->nodes[cur].param_child >= 0) {
             out->param = (Span){s, sl};
+            if (out->nparams < 4) out->params[out->nparams++] = (Span){s, sl};
             cur = r->nodes[cur].param_child;
         } else if (r->nodes[cur].wild_child >= 0) {
             out->wildcard = (Span){s, plen - s};
@@ -500,6 +504,7 @@ static void arena_router_init(Router *r) {
     router_add(r, 0, "/db/:id", 5);
     router_add(r, 0, "/queries", 6);
     router_add(r, 0, "/updates", 7);
+    router_add(r, 0, "/users/:id/posts/:post_id", 8);
 }
 
 /* --------------------------------------------------------------------------
@@ -814,6 +819,16 @@ static void dispatch_core(const Router *r, ArenaDb *db, int mid, const uint8_t *
             }
             buf_push(&resp->body, ']');
         }
+    } else if (rm.handler_id == 8) {
+        int64_t uid = 0, pid = 0;
+        if (rm.nparams > 0) parse_int_span(path, rm.params[0].off, rm.params[0].off + rm.params[0].len, &uid);
+        if (rm.nparams > 1) parse_int_span(path, rm.params[1].off, rm.params[1].off + rm.params[1].len, &pid);
+        resp_set(resp, 200, ka, "application/json");
+        buf_append_str(&resp->body, "{\"user\":");
+        buf_append_int(&resp->body, uid);
+        buf_append_str(&resp->body, ",\"post\":");
+        buf_append_int(&resp->body, pid);
+        buf_push(&resp->body, '}');
     }
 }
 
@@ -1577,12 +1592,13 @@ static int workload_id(const char *w) {
     if (strcmp(w, "h3_quic") == 0) return 11;
     if (strcmp(w, "grpc_h2") == 0) return 12;
     if (strcmp(w, "ws_room") == 0) return 13;
+    if (strcmp(w, "h1_routing") == 0) return 14;
     return 0;
 }
 
 static int reqs_per_iter(int wid) {
     switch (wid) {
-        case 3: return 16; case 7: return 2; case 8: return 2;
+        case 3: return 16; case 7: return 2; case 8: return 2; case 14: return 2;
         case 10: return 8; case 11: return 4; case 12: return 3; case 13: return 5;
         default: return 1;
     }
@@ -1658,6 +1674,8 @@ static void build_fixtures(BenchCtx *ctx, int wid) {
         buf_append_str(&ctx->wire, "GET /db/7 HTTP/1.1\r\nHost: arena.zed\r\n\r\nGET /queries?id=3&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n");
     } else if (wid == 9) {
         buf_append_str(&ctx->wire, "GET /updates?id=1&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n");
+    } else if (wid == 14) {
+        buf_append_str(&ctx->wire, "GET /users/42/posts/1337 HTTP/1.1\r\nHost: arena.zed\r\n\r\nGET /missing/route HTTP/1.1\r\nHost: arena.zed\r\n\r\n");
     } else if (wid == 10) {
         const char *paths[4] = {"/json", "/baseline11?a=10&b=32", "/db/5", "/queries?id=1&queries=4"};
         HpackCtx enc; hpack_init(&enc, 4096);
@@ -1721,7 +1739,7 @@ static void build_fixtures(BenchCtx *ctx, int wid) {
 static void run_batch(BenchCtx *ctx, FnvAcc *acc, int steps) {
     const uint8_t dcid[4] = {10, 20, 30, 40};
     for (int it = 0; it < steps; it++) {
-        if (ctx->wid <= 9) {
+        if (ctx->wid <= 9 || ctx->wid == 14) {
             handle_http1_wire(&ctx->router, &ctx->db, ctx->wire.data, ctx->wire.len,
                               &ctx->out, &ctx->req, &ctx->resp, &ctx->gz);
             fnv_fold(acc, ctx->out.data, ctx->out.len, (uint64_t)ctx->rpi);

@@ -229,7 +229,25 @@ def _get_binary_bytes(lrec: dict[str, Any]) -> int | None:
     return int(val) if val else None
 
 
-def plot_overview_vs_c(data: dict[str, Any], out_dir: Path) -> Path:
+def _parse_formats(raw: str) -> list[str]:
+    fmts = [f.strip().lower().lstrip(".") for f in raw.split(",") if f.strip()]
+    return fmts or ["png", "svg"]
+
+
+def _save_fig(fig: plt.Figure, out_dir: Path, stem: str, formats: list[str]) -> list[Path]:
+    paths: list[Path] = []
+    for fmt in formats:
+        out_path = out_dir / f"{stem}.{fmt}"
+        kwargs: dict[str, Any] = {"bbox_inches": "tight"}
+        if fmt == "png":
+            kwargs["dpi"] = 220
+        fig.savefig(out_path, **kwargs)
+        paths.append(out_path)
+    plt.close(fig)
+    return paths
+
+
+def plot_overview_vs_c(data: dict[str, Any], out_dir: Path, formats: list[str] | None = None) -> list[Path]:
     """Two-panel overview: (top) wall-time ratio vs C; (bottom) retired-insns ratio vs C."""
     rows: list[dict[str, Any]] = []
     bench_order: list[str] = []
@@ -360,13 +378,10 @@ def plot_overview_vs_c(data: dict[str, Any], out_dir: Path) -> Path:
     sns.despine(fig=fig)
     fig.tight_layout(rect=[0.0, 0.0, 0.87, 0.925])
 
-    out_path = out_dir / "overview_vs_c.png"
-    fig.savefig(out_path, dpi=220, bbox_inches="tight")
-    plt.close(fig)
-    return out_path
+    return _save_fig(fig, out_dir, "overview_vs_c", formats or ["png", "svg"])
 
 
-def plot_single_benchmark(bname: str, bdata: dict[str, Any], out_dir: Path) -> Path:
+def plot_single_benchmark(bname: str, bdata: dict[str, Any], out_dir: Path, formats: list[str] | None = None) -> list[Path]:
     """Three-panel chart for one benchmark: wall time (with vs-C ratio), PMU insns, Peak RSS."""
     langs = _get_langs_map(bdata)
     n_val = bdata.get("n", bdata.get("bench_n", 0))
@@ -596,13 +611,10 @@ def plot_single_benchmark(bname: str, bdata: dict[str, Any], out_dir: Path) -> P
     sns.despine(fig=fig)
     fig.tight_layout()
 
-    out_path = out_dir / f"{bname}.png"
-    fig.savefig(out_path, dpi=220, bbox_inches="tight")
-    plt.close(fig)
-    return out_path
+    return _save_fig(fig, out_dir, bname, formats or ["png", "svg"])
 
 
-def plot_binary_sizes(data: dict[str, Any], out_dir: Path) -> Path:
+def plot_binary_sizes(data: dict[str, Any], out_dir: Path, formats: list[str] | None = None) -> list[Path]:
     """Stripped native executable size comparison across AOT languages."""
     aot_langs = ["zed", "c", "cpp", "rust", "go"]
     rows: list[dict[str, Any]] = []
@@ -676,10 +688,7 @@ def plot_binary_sizes(data: dict[str, Any], out_dir: Path) -> Path:
     sns.despine(fig=fig)
     fig.tight_layout(rect=[0.0, 0.0, 0.86, 1.0])
 
-    out_path = out_dir / "binary_size.png"
-    fig.savefig(out_path, dpi=220, bbox_inches="tight")
-    plt.close(fig)
-    return out_path
+    return _save_fig(fig, out_dir, "binary_size", formats or ["png", "svg"])
 
 
 def _extract_point_wall_ms(pt: dict[str, Any]) -> float | None:
@@ -701,7 +710,7 @@ def _extract_point_wall_ms(pt: dict[str, Any]) -> float | None:
     return None
 
 
-def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path) -> Path:
+def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path, formats: list[str] | None = None) -> list[Path]:
     """Two-panel 1-to-16 core scaling chart: Speedup vs. Parallel Efficiency."""
     rows: list[dict[str, Any]] = []
     benches_map = scaling_data.get("benchmarks", scaling_data.get("results", {}))
@@ -858,10 +867,172 @@ def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path) -> Path:
     sns.despine(fig=fig)
     fig.tight_layout()
 
-    out_path = out_dir / "scaling_1to16.png"
-    fig.savefig(out_path, dpi=220, bbox_inches="tight")
-    plt.close(fig)
-    return out_path
+    return _save_fig(fig, out_dir, "scaling_1to16", formats or ["png", "svg"])
+
+
+def plot_geomean_summary(
+    data: dict[str, Any], out_dir: Path, formats: list[str] | None = None
+) -> list[Path]:
+    """Two-panel overall geometric mean summary across all benchmarks (Wall Time & Retired Insns vs C)."""
+    benches = _get_benches_map(data)
+    wall_by_lang: dict[str, list[float]] = {l: [] for l in LANG_ORDER}
+    insn_by_lang: dict[str, list[float]] = {l: [] for l in LANG_ORDER}
+    n_benches = 0
+
+    for _bname, bdata in benches.items():
+        langs = _get_langs_map(bdata)
+        if "c" not in langs:
+            continue
+        c_wall = _get_cold_ms(langs["c"])
+        c_insns = (langs["c"].get("pmu") or {}).get("instructions")
+        if c_wall <= 0:
+            continue
+        n_benches += 1
+        for lang in LANG_ORDER:
+            if lang not in langs:
+                continue
+            r = langs[lang]
+            w = _get_cold_ms(r)
+            if w > 0:
+                wall_by_lang[lang].append(w / c_wall)
+            iv = (r.get("pmu") or {}).get("instructions")
+            if iv and c_insns:
+                insn_by_lang[lang].append(float(iv) / float(c_insns))
+
+    rows: list[dict[str, Any]] = []
+    for lang in LANG_ORDER:
+        gm_w = geomean(wall_by_lang[lang])
+        gm_i = geomean(insn_by_lang[lang])
+        if gm_w is None:
+            continue
+        rows.append(
+            {
+                "lang_key": lang,
+                "language": LANG_DISPLAY[lang],
+                "gm_wall": gm_w,
+                "gm_insns": gm_i if gm_i is not None else np.nan,
+                "n_wall": len(wall_by_lang[lang]),
+            }
+        )
+
+    df = pd.DataFrame(rows)
+    if df.empty:
+        raise ValueError("No benchmark records available for geomean summary chart.")
+
+    df = df.sort_values("gm_wall", ascending=True).reset_index(drop=True)
+    order = df["language"].tolist()
+
+    fig, (ax_w, ax_i) = plt.subplots(1, 2, figsize=(13.2, 5.4), sharey=True)
+
+    # Panel 1: Overall Geometric Mean Wall-Clock Ratio vs C
+    sns.barplot(
+        data=df,
+        y="language",
+        x="gm_wall",
+        hue="language",
+        order=order,
+        hue_order=order,
+        palette=PALETTE,
+        dodge=False,
+        legend=False,
+        ax=ax_w,
+        edgecolor="#1E293B",
+        linewidth=0.65,
+        zorder=3,
+    )
+    ax_w.set_xscale("log")
+    w_max = float(df["gm_wall"].max())
+    ax_w.set_xlim(0.45, max(12.0, w_max * 2.8))
+    ax_w.axvline(1.0, color=PALETTE["C (GCC -O3)"], linestyle="--", linewidth=1.35, zorder=2)
+    ax_w.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}x"))
+    ax_w.set_xlabel("Geometric Mean Wall Time / C Wall Time [log]")
+    ax_w.set_ylabel("")
+    ax_w.set_title(f"Cold Wall-Clock Geomean ({n_benches} Benchmarks)", pad=8)
+
+    for patch, (_, row) in zip(ax_w.patches, df.iterrows()):
+        val = float(row["gm_wall"])
+        is_zed = row["lang_key"] == "zed"
+        if is_zed:
+            patch.set_edgecolor(ZED_EDGE)
+            patch.set_linewidth(1.7)
+            patch.set_zorder(4)
+        ax_w.annotate(
+            f"{fmt_ratio(val)} C",
+            xy=(val, patch.get_y() + patch.get_height() / 2.0),
+            xytext=(6, 0),
+            textcoords="offset points",
+            ha="left",
+            va="center",
+            fontsize=8.6,
+            fontweight="bold" if is_zed else "normal",
+            color=ZED_TEXT if is_zed else MUTED_TEXT,
+            bbox=PILL_BBOX,
+            zorder=10,
+        )
+
+    # Panel 2: Overall Geometric Mean Retired Instructions Ratio vs C
+    df_i = df.dropna(subset=["gm_insns"])
+    if not df_i.empty:
+        sns.barplot(
+            data=df_i,
+            y="language",
+            x="gm_insns",
+            hue="language",
+            order=order,
+            hue_order=order,
+            palette=PALETTE,
+            dodge=False,
+            legend=False,
+            ax=ax_i,
+            edgecolor="#1E293B",
+            linewidth=0.65,
+            zorder=3,
+        )
+        ax_i.set_xscale("log")
+        i_max = float(df_i["gm_insns"].max())
+        ax_i.set_xlim(0.45, max(12.0, i_max * 2.8))
+        ax_i.axvline(1.0, color=PALETTE["C (GCC -O3)"], linestyle="--", linewidth=1.35, zorder=2)
+        ax_i.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}x"))
+        # Map language -> gm_insns for exact patch annotation
+        insns_map = dict(zip(df_i["language"], df_i["gm_insns"]))
+        for patch, lang_lbl in zip(ax_i.patches, order):
+            val = insns_map.get(lang_lbl)
+            if val is None or not np.isfinite(val):
+                continue
+            is_zed = lang_lbl == "Zed"
+            if is_zed:
+                patch.set_edgecolor(ZED_EDGE)
+                patch.set_linewidth(1.7)
+                patch.set_zorder(4)
+            ax_i.annotate(
+                f"{fmt_ratio(float(val))} C",
+                xy=(float(val), patch.get_y() + patch.get_height() / 2.0),
+                xytext=(6, 0),
+                textcoords="offset points",
+                ha="left",
+                va="center",
+                fontsize=8.6,
+                fontweight="bold" if is_zed else "normal",
+                color=ZED_TEXT if is_zed else MUTED_TEXT,
+                bbox=PILL_BBOX,
+                zorder=10,
+            )
+    else:
+        ax_i.text(0.5, 0.5, "PMU instruction counts unavailable", ha="center", va="center", transform=ax_i.transAxes)
+
+    ax_i.set_xlabel("Geometric Mean Retired Insns / C Insns [log]")
+    ax_i.set_ylabel("")
+    ax_i.set_title("Hardware-PMU Retired Instructions Geomean", pad=8)
+
+    fig.suptitle(
+        f"Overall Geometric Mean Across All {n_benches} Benchmarks (1.0x = GCC -O3 C Parity, Lower is Better)",
+        fontsize=12.4,
+        fontweight="bold",
+        y=1.02,
+    )
+    sns.despine(fig=fig)
+    fig.tight_layout()
+    return _save_fig(fig, out_dir, "geomean_summary", formats or ["png", "svg"])
 
 
 def main() -> int:
@@ -873,7 +1044,9 @@ def main() -> int:
         "--scaling-json", "--scaling", dest="scaling", type=Path, default=ROOT / "results" / "scaling_1to16.json"
     )
     parser.add_argument("--out-dir", type=Path, default=ROOT / "charts")
+    parser.add_argument("--formats", default="png,svg", help="Comma-separated output formats (default: png,svg)")
     args = parser.parse_args()
+    formats = _parse_formats(args.formats)
 
     configure_theme()
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -881,16 +1054,17 @@ def main() -> int:
 
     if args.input.exists():
         data = json.loads(args.input.read_text(encoding="utf-8"))
-        generated.append(plot_overview_vs_c(data, args.out_dir))
+        generated.extend(plot_overview_vs_c(data, args.out_dir, formats))
+        generated.extend(plot_geomean_summary(data, args.out_dir, formats))
         for bname, bdata in _get_benches_map(data).items():
-            generated.append(plot_single_benchmark(bname, bdata, args.out_dir))
-        generated.append(plot_binary_sizes(data, args.out_dir))
+            generated.extend(plot_single_benchmark(bname, bdata, args.out_dir, formats))
+        generated.extend(plot_binary_sizes(data, args.out_dir, formats))
     else:
         print(f"note: {args.input} not found; skipping cross-language charts")
 
     if args.scaling.exists():
         scaling_data = json.loads(args.scaling.read_text(encoding="utf-8"))
-        generated.append(plot_scaling_1to16(scaling_data, args.out_dir))
+        generated.extend(plot_scaling_1to16(scaling_data, args.out_dir, formats))
     else:
         print(f"note: {args.scaling} not found; skipping scaling_1to16 chart")
 

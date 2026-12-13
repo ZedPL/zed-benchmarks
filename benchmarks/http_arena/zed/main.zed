@@ -1,4 +1,4 @@
-//! Standalone pure-Zed HttpArena HTTP/1.1 benchmark driver covering all 9 HTTP/1.1 categories
+//! Standalone pure-Zed HttpArena HTTP/1.1 benchmark driver covering all 10 HTTP/1.1 categories
 //! (`benchmarks/http_arena/zed/main.zed`).
 
 import arena_common.{
@@ -39,8 +39,10 @@ import net.http_types.{
 };
 
 import net.router.{
+  RouteParam,
   Router,
   StaticEntry,
+  json_append_kv_int,
   json_encode_db_row,
   router_add,
   router_match,
@@ -48,7 +50,7 @@ import net.router.{
   static_etag,
 };
 
-/// Prebuilt fixture for any of the 9 HTTP/1.1 HttpArena benchmark categories.
+/// Prebuilt fixture for any of the 10 HTTP/1.1 HttpArena benchmark categories.
 local struct H1Fixture {
   wid: int = 1,
   rpi: int = 1,
@@ -59,7 +61,7 @@ local struct H1Fixture {
   wire: [int] = [],
 }
 
-/// Maps HTTP/1.1 HttpArena workload name to ID (`1..=9`), or `0` if unknown.
+/// Maps HTTP/1.1 HttpArena workload name to ID (`1..=10`), or `0` if unknown.
 local h1_wid(name: Utf8String) -> int = match name {
   "h1_plaintext" -> 1,
   "h1_json" -> 2,
@@ -70,6 +72,7 @@ local h1_wid(name: Utf8String) -> int = match name {
   "h1_static_etag" -> 7,
   "h1_db_queries" -> 8,
   "h1_db_updates" -> 9,
+  "h1_routing" -> 10,
   _ -> 0,
 };
 
@@ -122,6 +125,40 @@ local h1_handle_db_update(router: Router, db: ArenaDb, wire: [int], lim: HttpLim
         }
       }
     },
+  }
+}
+
+/// Handles parameterized route dispatch (`GET /users/:id/posts/:post_id`) and `404 Not Found` fallback.
+local h1_handle_routing(router: Router, wire: [int], lim: HttpLimits) -> [int] {
+  ct_json = http_str_bytes("application/json");
+  ct_txt = http_str_bytes("text/plain; charset=utf-8");
+  match http1_parse_pipeline(wire, lim) {
+    (#badRequest | #payloadTooLarge | #headersTooLarge | #incomplete) -> [],
+    reqs -> loop i {
+      initial .out: [int] = [];
+      while i < reqs.len;
+      req = reqs[i] else #outOfBounds -> HttpRequestView();
+      mid = router_method_id(wire, req.method);
+      path = wire.slice(req.path.off, req.path.off + req.path.len);
+      resp = if !(mid is int[0..=7]) {
+        arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed"))
+      } else {
+        match router_match(router, mid, path) {
+          #notFound -> arena_resp(404, req.keep_alive, ct_txt, http_str_bytes("not found")),
+          #methodNotAllowed -> arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed")),
+          rm -> if rm.handler_id == 8 {
+            p0 = rm.params[0] else #outOfBounds -> RouteParam();
+            p1 = rm.params[1] else #outOfBounds -> RouteParam();
+            uid = http_parse_int_bytes(p0.value) else #badRequest -> 0;
+            pid = http_parse_int_bytes(p1.value) else #badRequest -> 0;
+            j0 = json_append_kv_int([123], "user", uid, true);
+            jb = json_append_kv_int(j0, "post", pid, false).push(125);
+            arena_resp(200, req.keep_alive, ct_json, jb)
+          } else { arena_resp(404, req.keep_alive, ct_txt, http_str_bytes("not found")) },
+        }
+      };
+      out' = http_append_bytes(out, http1_serialize_response(resp, false) else #badRequest -> []);
+    }.out,
   }
 }
 
@@ -178,13 +215,14 @@ local mk_static_etag_wire(files: [StaticEntry]) -> [int] {
   http_append_str(http_append_bytes(http_append_bytes(r1, r2a), tag), "\r\n\r\n")
 }
 
-/// Builds the deterministic [H1Fixture] for workload [wid] (`1..=9`).
+/// Builds the deterministic [H1Fixture] for workload [wid] (`1..=10`).
 local prepare_h1(wid: int) -> H1Fixture {
-  r = router_add(arena_router(), 0, "/updates", 7);
+  r0 = router_add(arena_router(), 0, "/updates", 7);
+  r = router_add(r0, 0, "/users/:id/posts/:post_id", 8);
   fs = arena_static_files();
   db = arena_db_new(100);
   lim = HttpLimits(max_pipeline: 64);
-  rpi = match wid { 3 -> 16, (7 | 8) -> 2, _ -> 1 };
+  rpi = match wid { 3 -> 16, (7 | 8 | 10) -> 2, _ -> 1 };
   wire = match wid {
     1 -> http_str_bytes("GET /baseline11?a=10&b=32 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
     2 -> http_str_bytes("GET /json HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
@@ -200,7 +238,11 @@ local prepare_h1(wid: int) -> H1Fixture {
       "GET /db/7 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"
         ++ "GET /queries?id=3&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
     ),
-    _ -> http_str_bytes("GET /updates?id=1&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
+    9 -> http_str_bytes("GET /updates?id=1&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
+    _ -> http_str_bytes(
+      "GET /users/42/posts/1337 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"
+        ++ "GET /missing/route HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+    ),
   };
   H1Fixture(wid:, rpi:, router: r, files: fs, db:, lim:, wire:)
 }
@@ -215,6 +257,9 @@ local run_h1_batch(fx: H1Fixture, acc: FnvAcc, steps: int) -> (H1Fixture, FnvAcc
       (ndb, resp) = h1_handle_db_update(fx.router, cur_db, fx.wire, fx.lim);
       cur_db' = ndb;
       a' = fnv_fold_bytes(a, resp, 1);
+    } else if fx.wid == 10 {
+      resp = h1_handle_routing(fx.router, fx.wire, fx.lim);
+      a' = fnv_fold_bytes(a, resp, fx.rpi);
     } else {
       resp = arena_handle_http1(fx.router, fx.files, cur_db, fx.wire, fx.lim);
       a' = fnv_fold_bytes(a, resp, fx.rpi);
@@ -275,7 +320,7 @@ local run_h1_timed(fx: H1Fixture, iters: int) -> TimedOut {
   }
 }
 
-/// CLI entry point for all 9 HTTP/1.1 HttpArena benchmark categories.
+/// CLI entry point for all 10 HTTP/1.1 HttpArena benchmark categories.
 main(m: MainArgs) {
   opts = parse_cli(m.args, "h1_plaintext");
   wid = h1_wid(opts.workload);

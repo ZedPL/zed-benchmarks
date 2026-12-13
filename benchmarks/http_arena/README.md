@@ -1,8 +1,8 @@
 # HttpArena Pure-Zed Multi-Protocol Benchmark Suite
 
-Complete, offline, bit-identical cross-language HttpArena benchmark suite comparing the **pure-Zed multi-protocol network stack** (`zed/net/`, originally from `ZedPL/zedc`'s `zed/lib/net/`) against idiomatic **C11 (`gcc -O3 -march=native -flto`)** and **safe Rust (`#![forbid(unsafe_code)]`, `rustc -C opt-level=3 -C target-cpu=native -C lto`)** across **all 13 HttpArena categories**.
+Complete, offline, bit-identical cross-language HttpArena benchmark suite comparing the **pure-Zed multi-protocol network stack** (`zed/net/`, originally from `ZedPL/zedc`'s `zed/lib/net/`) against idiomatic **C11 (`gcc -O3 -march=native -flto`)** and **safe Rust (`#![forbid(unsafe_code)]`, `rustc -C opt-level=3 -C target-cpu=native -C lto`)** across **all 14 HttpArena categories**.
 
-## Covered HttpArena Categories (13 Workloads Across 5 Protocols)
+## Covered HttpArena Categories (14 Workloads Across 5 Protocols)
 
 | # | Category ID | Protocol | Description | Reqs/Iter |
 | ---: | --- | --- | --- | ---: |
@@ -15,16 +15,17 @@ Complete, offline, bit-identical cross-language HttpArena benchmark suite compar
 | 7 | `h1_static_etag` | HTTP/1.1 | Path-confined `/static/*` serving with strong `ETag` & `304 Not Modified` | 2 |
 | 8 | `h1_db_queries` | HTTP/1.1 | Deterministic `ArenaDb` single-row (`/db/7`) + 10-row `/queries` JSON | 2 |
 | 9 | `h1_db_updates` | HTTP/1.1 | Stateful 10-row read-modify-write `/updates?id=1&queries=10` | 1 |
-| 10 | `h2_multiplex` | HTTP/2 | 8 multiplexed RFC 9113 streams + RFC 7541 HPACK (dynamic + Huffman) | 8 |
-| 11 | `h3_quic` | HTTP/3 / QUIC | 4 QUIC 1-RTT short-header packets + STREAM + RFC 9114 H3 + RFC 9204 QPACK | 4 |
-| 12 | `grpc_h2` | gRPC | 3 multiplexed gRPC streams (unary + client-stream + server-stream) + Protobuf + trailers | 3 |
-| 13 | `ws_room` | WebSocket | RFC 6455 SHA-1/Base64 `101` Upgrade + 4 masked frames + 4-member room broadcast | 5 |
+| 10 | `h1_routing` | HTTP/1.1 | Parameterized route dispatch (`GET /users/:id/posts/:post_id`) + `404 Not Found` | 2 |
+| 11 | `h2_multiplex` | HTTP/2 | 8 multiplexed RFC 9113 streams + RFC 7541 HPACK (dynamic + Huffman) | 8 |
+| 12 | `h3_quic` | HTTP/3 / QUIC | 4 QUIC 1-RTT short-header packets + STREAM + RFC 9114 H3 + RFC 9204 QPACK | 4 |
+| 13 | `grpc_h2` | gRPC | 3 multiplexed gRPC streams (unary + client-stream + server-stream) + Protobuf + trailers | 3 |
+| 14 | `ws_room` | WebSocket | RFC 6455 SHA-1/Base64 `101` Upgrade + 4 masked frames + 4-member room broadcast | 5 |
 
 ## Pure-Zed Architecture & Standalone ELF Budget (`< 1 MB`)
 
 All pure-Zed protocol modules live under `zed/net/` (`PortCaps = []`) and are compiled with least-privilege per-unit grants declared in `zed/zed.manifest`:
 
-- `zed/main.zed` (`grants: stdio, clock`): all 9 HTTP/1.1 categories (`< 1 MB` stripped AOT ELF)
+- `zed/main.zed` (`grants: stdio, clock`): all 10 HTTP/1.1 categories (`< 1 MB` stripped AOT ELF)
 - `zed/h2_main.zed` (`grants: stdio, clock`): HTTP/2 multiplexed + HPACK (`< 1 MB` stripped AOT ELF)
 - `zed/h3_main.zed` (`grants: stdio, clock`): HTTP/3 + QPACK over QUIC 1-RTT (`< 1 MB` stripped AOT ELF)
 - `zed/grpc_main.zed` (`grants: stdio, clock`): gRPC unary & streaming + Protobuf (`< 1 MB` stripped AOT ELF)
@@ -39,7 +40,7 @@ All pure-Zed protocol modules live under `zed/net/` (`PortCaps = []`) and are co
 ## Quick Start
 
 ```bash
-# Build, verify 39/39 exact FNV-1a checksum parity (Zed == C == Rust), run Core-0 PMU + 1x->8x scaling + 1..16 core scaling, and render Seaborn charts:
+# Build, verify 42/42 exact FNV-1a checksum parity (Zed == C == Rust), run Core-0 PMU + 1x->8x scaling + 1..16 core scaling, and render Seaborn charts:
 ZED_BENCH_REQUIRE_PMU=1 python3 scripts/run_http_arena.py \
   --out results/http_arena.json --report HTTP_ARENA_REPORT.md
 

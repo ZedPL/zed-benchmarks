@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Complete HttpArena multi-protocol benchmark, verification, PMU scaling, and report runner.
 
-Exercises all 13 HttpArena categories across pure Zed (`zed/lib/net/`), idiomatic C11 (`gcc -O3`),
+Exercises all 14 HttpArena categories across pure Zed (`zed/lib/net/`), idiomatic C11 (`gcc -O3`),
 and safe Rust (`#![forbid(unsafe_code)]`, `rustc -O3`), enforcing:
   1. 0-drift `zedc fmt --check` and standalone stripped AOT ELF audit (< 1 MB, 0 RPATHs, 0 compiler syms)
-  2. Strict 39/39 exact FNV-1a 64-bit byte-level checksum parity (Zed == C == Rust) BEFORE benchmarking
+  2. Strict 42/42 exact FNV-1a 64-bit byte-level checksum parity (Zed == C == Rust) BEFORE benchmarking
   3. Live loopback TCP verification (`--serve --port 0`) across Zed, C, and Rust
   4. Fail-closed negative-control self-tests (mismatched checksum rejection + missing PMU rejection)
   5. Core-0 serialized hardware PMU (`flock /tmp/zed_pmu.lock taskset -c 0 perf stat`) with 1x -> 8x
@@ -13,7 +13,7 @@ and safe Rust (`#![forbid(unsafe_code)]`, `rustc -O3`), enforcing:
   6. Multi-sample in-process monotonic latency quantiles (p50 / p99 / p99.9) & throughput (req/s) + RSS
   7. 1-to-16 physical-core (SMT-free) multi-worker scalability pass across all 5 protocols
   8. Structured JSON (`results/http_arena.json`), honest Markdown report (`HTTP_ARENA_REPORT.md`),
-     and crisp high-DPI Seaborn charts (`charts/http_arena_*.png`).
+     and crisp high-DPI Seaborn charts (`charts/http_arena_*.{png,svg}`).
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ MIN_LINEAR_SCALE = 5.0
 PMU_EVENTS = ["instructions:u", "cycles:u", "branch-misses:u", "cache-misses:u"]
 COMPILER_SYM_DENY = ("cranelift", "rustc", "llvm", "zed_driver", "zed_codegen")
 
-# 13 HttpArena categories with calibrated iteration counts so both Zed and C/Rust
+# 14 HttpArena categories with calibrated iteration counts so both Zed and C/Rust
 # run ~80-220 ms per timing run and >= 15M instructions on PMU 1x (zero startup noise).
 WORKLOADS: list[dict] = [
     {
@@ -142,6 +142,16 @@ WORKLOADS: list[dict] = [
         "pmu_1x": {"zed": 35, "c": 14000, "rust": 10000},
     },
     {
+        "id": "h1_routing",
+        "protocol": "HTTP/1.1",
+        "label": "H1 Routing+404",
+        "category": "Parameterized Routing (/users/:id/posts/:post_id) + 404",
+        "zed_bin": "zed_main",
+        "reqs_per_iter": 2,
+        "iters": {"zed": 300, "c": 140000, "rust": 100000},
+        "pmu_1x": {"zed": 45, "c": 20000, "rust": 15000},
+    },
+    {
         "id": "h2_multiplex",
         "protocol": "HTTP/2",
         "label": "H2 Multiplex",
@@ -184,7 +194,7 @@ WORKLOADS: list[dict] = [
 ]
 
 ZED_TARGETS = ["main", "h2_main", "h3_main", "grpc_main", "ws_main", "serve_main"]
-SCALING_WORKLOADS = ["h1_plaintext", "h1_json", "h2_multiplex", "h3_quic", "grpc_h2", "ws_room"]
+SCALING_WORKLOADS = ["h1_plaintext", "h1_json", "h1_routing", "h2_multiplex", "h3_quic", "grpc_h2", "ws_room"]
 SCALING_CORES_DEFAULT = [1, 2, 4, 8, 12, 16]
 
 
@@ -757,7 +767,7 @@ def render_markdown_report(data: dict) -> str:
         f"- **Host:** `{host['cpu_model']}` (`{host['physical_cores']}` physical cores / `{host['logical_cpus']}` threads, `{host['platform']}`)",
         f"- **Toolchains:** Zed `{tc.get('zed', 'unknown')}` | C `{tc.get('c', 'unknown')}` | Rust `{tc.get('rust', 'unknown')}`",
         f"- **PMU Isolation:** `ZED_BENCH_REQUIRE_PMU=1 flock /tmp/zed_pmu.lock taskset -c 0 perf stat -e instructions:u,cycles:u,branch-misses:u,cache-misses:u`",
-        f"- **Checksum Parity:** **39/39 (13 categories × 3 languages)** bit-identical 64-bit FNV-1a response digests verified before timing.",
+        f"- **Checksum Parity:** **{len(WORKLOADS)*3}/{len(WORKLOADS)*3} ({len(WORKLOADS)} categories × 3 languages)** bit-identical 64-bit FNV-1a response digests verified before timing.",
         f"- **Live Loopback TCP (`127.0.0.1`):** Zed (`zed_serve_main`), C, and Rust verified bit-identical over real TCP sockets.",
         f"- **Negative Controls:** Checksum mismatch rejection (`{data['negative_controls']['checksum_mismatch_rejected']}`) and missing-PMU fail-closed rejection (`{data['negative_controls']['missing_pmu_rejected']}`).",
         "",
@@ -769,7 +779,7 @@ def render_markdown_report(data: dict) -> str:
         "",
         "![HttpArena Multi-Protocol Breakdown, Binary Size, RSS & 1-16 Core Scaling](charts/http_arena_protocols.png)",
         "",
-        "## Throughput & Latency Across All 13 HttpArena Categories (Core-0 Pinned)",
+        f"## Throughput & Latency Across All {len(WORKLOADS)} HttpArena Categories (Core-0 Pinned)",
         "",
         "| Category | Protocol | Zed req/s | C req/s | Rust req/s | Zed / C | Zed p50 (µs) | Zed p99 (µs) | C p50 (µs) | Rust p50 (µs) | Verified FNV-1a (`iters=25`) |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
@@ -798,7 +808,7 @@ def render_markdown_report(data: dict) -> str:
         else None
     )
     lines.extend([
-        f"| **Geometric Mean** | All 13 | — | — | — | **{gm_tps*100:.2f}%** (`{1.0/gm_tps:.1f}×` slower) | — | — | — | — | `39/39 MATCH` |",
+        f"| **Geometric Mean** | All {len(WORKLOADS)} | — | — | — | **{gm_tps*100:.2f}%** (`{1.0/gm_tps:.1f}×` slower) | — | — | — | — | `{len(WORKLOADS)*3}/{len(WORKLOADS)*3} MATCH` |",
         "",
         "## Hardware-PMU Instructions, Cycles, IPC & `1x -> 8x` Scaling Verification",
         "",
@@ -849,8 +859,8 @@ def render_markdown_report(data: dict) -> str:
     c_sz = data["build"]["stripped_sizes_bytes"]["c"]
     r_sz = data["build"]["stripped_sizes_bytes"]["rust"]
     lines.extend([
-        f"| `c` | C11 GCC `-O3 -flto` (all 13 + server) | {c_sz/1024:.1f} KiB ({c_sz:,} B) | PASS | 0 | 0 | 0 |",
-        f"| `rust` | Safe Rust `-O3 -C lto` (all 13 + server) | {r_sz/1024:.1f} KiB ({r_sz:,} B) | PASS | 0 | 0 | 0 |",
+        f"| `c` | C11 GCC `-O3 -flto` (all {len(WORKLOADS)} + server) | {c_sz/1024:.1f} KiB ({c_sz:,} B) | PASS | 0 | 0 | 0 |",
+        f"| `rust` | Safe Rust `-O3 -C lto` (all {len(WORKLOADS)} + server) | {r_sz/1024:.1f} KiB ({r_sz:,} B) | PASS | 0 | 0 | 0 |",
         "",
         "## 1-to-16 Physical Core Multi-Worker Scalability (Zed, SMT-Free)",
         "",
@@ -1019,7 +1029,7 @@ def main() -> int:
     neg_ctrl = run_negative_controls()
     print(f"  NEG_CTRL_OK {neg_ctrl}", flush=True)
 
-    print(f"=== Step 3: Exact 3-Way Checksum Parity (39/39, iters={args.verify_iters}) ===", flush=True)
+    print(f"=== Step 3: Exact 3-Way Checksum Parity ({len(WORKLOADS)*3}/{len(WORKLOADS)*3}, iters={args.verify_iters}) ===", flush=True)
     parity_by_w: dict[str, dict] = {}
     for w in WORKLOADS:
         outs = {}

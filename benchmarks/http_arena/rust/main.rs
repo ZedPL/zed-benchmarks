@@ -358,6 +358,8 @@ struct Router {
 struct RouteMatch {
     handler_id: i32,
     param: Span,
+    params: [Span; 4],
+    nparams: usize,
     wildcard: Span,
 }
 
@@ -373,6 +375,7 @@ impl Router {
         r.add(0, b"/db/:id", 5);
         r.add(0, b"/queries", 6);
         r.add(0, b"/updates", 7);
+        r.add(0, b"/users/:id/posts/:post_id", 8);
         r
     }
 
@@ -423,6 +426,8 @@ impl Router {
         let mut cur = 0usize;
         let mut pos = 0;
         let mut param = Span::default();
+        let mut params = [Span::default(); 4];
+        let mut nparams = 0usize;
         let mut wildcard = Span::default();
         while pos < path.len() {
             while pos < path.len() && path[pos] == b'/' { pos += 1; }
@@ -435,6 +440,7 @@ impl Router {
                 cur = hit as usize;
             } else if self.nodes[cur].param_child >= 0 {
                 param = Span { off: s, len: pos - s };
+                if nparams < 4 { params[nparams] = param; nparams += 1; }
                 cur = self.nodes[cur].param_child as usize;
             } else if self.nodes[cur].wild_child >= 0 {
                 wildcard = Span { off: s, len: path.len() - s };
@@ -446,7 +452,7 @@ impl Router {
         }
         let hid = self.nodes[cur].handlers[mid];
         if hid >= 0 {
-            Ok(RouteMatch { handler_id: hid, param, wildcard })
+            Ok(RouteMatch { handler_id: hid, param, params, nparams, wildcard })
         } else if self.nodes[cur].handlers.iter().any(|&h| h >= 0) {
             Err(405)
         } else {
@@ -787,6 +793,20 @@ fn dispatch_core(
                 }
                 resp.body.push(b']');
             }
+        }
+        8 => {
+            let uid = if rm.nparams > 0 {
+                parse_int_bytes(&path[rm.params[0].off..rm.params[0].off + rm.params[0].len]).unwrap_or(0)
+            } else { 0 };
+            let pid = if rm.nparams > 1 {
+                parse_int_bytes(&path[rm.params[1].off..rm.params[1].off + rm.params[1].len]).unwrap_or(0)
+            } else { 0 };
+            resp.reset(200, ka, b"application/json");
+            resp.body.extend_from_slice(b"{\"user\":");
+            push_int(&mut resp.body, uid);
+            resp.body.extend_from_slice(b",\"post\":");
+            push_int(&mut resp.body, pid);
+            resp.body.push(b'}');
         }
         _ => {
             resp.reset(404, ka, b"text/plain; charset=utf-8");
@@ -1575,12 +1595,13 @@ fn workload_id(w: &str) -> u8 {
         "h3_quic" => 11,
         "grpc_h2" => 12,
         "ws_room" => 13,
+        "h1_routing" => 14,
         _ => 0,
     }
 }
 
 fn reqs_per_iter(wid: u8) -> u64 {
-    match wid { 3 => 16, 7 | 8 => 2, 10 => 8, 11 => 4, 12 => 3, 13 => 5, _ => 1 }
+    match wid { 3 => 16, 7 | 8 | 14 => 2, 10 => 8, 11 => 4, 12 => 3, 13 => 5, _ => 1 }
 }
 
 impl BenchCtx {
@@ -1640,6 +1661,7 @@ GET /db/5 HTTP/1.1\r\nHost: arena.zed\r\n\r\n";
             }
             8 => wire.extend_from_slice(b"GET /db/7 HTTP/1.1\r\nHost: arena.zed\r\n\r\nGET /queries?id=3&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
             9 => wire.extend_from_slice(b"GET /updates?id=1&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
+            14 => wire.extend_from_slice(b"GET /users/42/posts/1337 HTTP/1.1\r\nHost: arena.zed\r\n\r\nGET /missing/route HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
             10 => {
                 let paths: [&[u8]; 4] = [b"/json", b"/baseline11?a=10&b=32", b"/db/5", b"/queries?id=1&queries=4"];
                 let mut enc = HpackCtx::new(4096);
@@ -1708,7 +1730,7 @@ Sec-WebSocket-Version: 13\r\n\r\n",
     fn run_batch(&mut self, acc: &mut FnvAcc, steps: usize) {
         for _ in 0..steps {
             match self.wid {
-                1..=9 => {
+                1..=9 | 14 => {
                     handle_http1_wire(&self.crc_tbl, &self.router, &self.files, &mut self.db, &self.wire,
                                       &mut self.out, &mut self.req, &mut self.resp, &mut self.gz);
                     acc.fold(&self.out, self.rpi);
