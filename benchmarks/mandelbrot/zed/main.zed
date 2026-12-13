@@ -6,20 +6,15 @@
 //! FNV-1a (`offset = 0xcbf29ce484222325`, `prime = 0x100000001b3`).
 //!
 //! ## Performance Architecture
-//! - `[mandel_loop]` is a 5x-unrolled pure leaf self-tail-recursive escape kernel (`iter` steps
-//!   `0, 5, ..., 50`), reducing branch/back-edge overhead while executing the exact 50 IEEE-754 iterations
-//!   with zero heap allocations.
-//! - `[mandel_grid]` invokes `[mandel_loop]` directly (no wrapper) and updates 64-bit FNV-1a using two
-//!   bounded 32-bit limbs (`0..=2^32 - 1`) plus the exact unboxed XOR identity `a ^ b == a + b - 2 * (a & b)`
-//!   and `bitAnd` masking, avoiding `BigInt` / `zed_jit_prim_binary` boxing completely.
+//! - `[mandel_pair]` evaluates two adjacent pixels `(cr0, ci)` and `(cr1, ci)` in lockstep with interleaved
+//!   independent `f64` chains to saturate superscalar FP execution ports, tail-calling `[mandel_single]`
+//!   whenever one pixel escapes early (zero non-tail helper calls, zero `proof_taint`, bit-identical IEEE-754
+//!   arithmetic across all 50 iterations).
+//! - Peels iteration 1 (`zr1 = cr, zi1 = ci`) at the call site and splits the grid sweep into zero-frame
+//!   mutual tail calls (`[mandel_row]` <-> `[mandel_byte8]` <-> `[mandel_tail]`), hoisting `ci` and `ci^2`
+//!   once per row and folding 8 pixels per FNV-1a update.
 
 /// Final summary materialized once after all `n x n` pixels have been bit-packed and hashed.
-///
-/// ## Fields
-/// - [fnv_hi]: Upper 32 bits of the final 64-bit FNV-1a digest.
-/// - [fnv_lo]: Lower 32 bits of the final 64-bit FNV-1a digest.
-/// - [total_bytes]: Total emitted PBM bytes (`n * ceil(n / 8)`).
-/// - [inside]: Total pixels remaining inside the Mandelbrot set after 50 iterations.
 struct MandelSummary {
   fnv_hi: int[0..=4294967295],
   fnv_lo: int[0..=4294967295],
@@ -55,10 +50,6 @@ local fmt_hex32(v: int[0..=4294967295], rem: int[0..=8], acc: Utf8String) -> Utf
   == 0 then acc else fmt_hex32(v div 16, rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
 
 /// Parses positive CLI grid dimension `1..=100_000` from [s], returning [default_val] on error.
-///
-/// ## Params
-/// - [s]: Raw CLI argument text.
-/// - [default_val]: Bounded fallback dimension when [s] is empty, zero, or non-numeric.
 local parse_grid_arg(s: Utf8String, default_val: int[1..=100000]) -> int[1..=100000] {
   len = s.byte_len;
   if len <= 0 { default_val } else {
@@ -79,141 +70,283 @@ local parse_grid_arg(s: Utf8String, default_val: int[1..=100000]) -> int[1..=100
   }
 }
 
-/// Evaluates up to 50 Mandelbrot escape iterations at complex coordinate `([cr], [ci])`.
-///
-/// ## Params
-/// - [iter]: Completed iteration count (`0, 5, ..., 50`).
-/// - [cr]: Real component of `c`.
-/// - [ci]: Imaginary component of `c`.
-/// - [zr]: Current real iterate `Re(z)`.
-/// - [zi]: Current imaginary iterate `Im(z)`.
-/// - [tr]: Cached square `zr * zr`.
-/// - [ti]: Cached square `zi * zi`.
-///
-/// ## Returns
-/// `true` iff `zr^2 + zi^2 <= 4.0` holds across all 50 iterations (5x unrolled, bit-exact).
-local mandel_loop(iter: int[0..=50], cr: f64, ci: f64, zr: f64, zi: f64, tr: f64, ti: f64) -> bool = if tr
-  + ti
-  > 4.0 { false } else if iter >= 50 { true } else {
+/// Evaluates remaining escape iterations for a single pixel, returning [win] if inside or `0` if escaped.
+local mandel_single(
+  iter: int[1..=50],
+  cr: f64,
+  ci: f64,
+  zr: f64,
+  zi: f64,
+  tr: f64,
+  ti: f64,
+  win: int[1..=2],
+) -> int[0..=3] = if tr + ti > 4.0 { 0 } else if iter >= 50 { win } else {
   zi1 = 2.0 * zr * zi + ci;
   zr1 = tr - ti + cr;
   tr1 = zr1 * zr1;
   ti1 = zi1 * zi1;
-  if tr1 + ti1 > 4.0 { false } else {
+  if tr1 + ti1 > 4.0 { 0 } else if iter + 1 >= 50 { win } else {
     zi2 = 2.0 * zr1 * zi1 + ci;
     zr2 = tr1 - ti1 + cr;
     tr2 = zr2 * zr2;
     ti2 = zi2 * zi2;
-    if tr2 + ti2 > 4.0 { false } else {
+    if tr2 + ti2 > 4.0 { 0 } else if iter + 2 >= 50 { win } else {
       zi3 = 2.0 * zr2 * zi2 + ci;
       zr3 = tr2 - ti2 + cr;
       tr3 = zr3 * zr3;
       ti3 = zi3 * zi3;
-      if tr3 + ti3 > 4.0 { false } else {
+      if tr3 + ti3 > 4.0 { 0 } else if iter + 3 >= 50 { win } else {
         zi4 = 2.0 * zr3 * zi3 + ci;
         zr4 = tr3 - ti3 + cr;
-        tr4 = zr4 * zr4;
-        ti4 = zi4 * zi4;
-        if tr4 + ti4 > 4.0 { false } else {
-          zi5 = 2.0 * zr4 * zi4 + ci;
-          zr5 = tr4 - ti4 + cr;
-          mandel_loop(min(iter + 5, 50), cr, ci, zr5, zi5, zr5 * zr5, zi5 * zi5)
-        }
+        mandel_single(min(iter + 4, 50), cr, ci, zr4, zi4, zr4 * zr4, zi4 * zi4, win)
       }
     }
   }
 };
 
-/// Sweeps the `n x n` Mandelbrot grid in row-major order, packing PBM bytes and folding 64-bit FNV-1a.
-///
-/// ## Invariants
-/// - Single self-tail-recursive loop with `O(1)` stack and zero per-pixel heap allocations.
-/// - FNV-1a low/high 32-bit limbs stay strictly `< 2^42 << i64::MAX` via `a ^ b == a + b - 2*(a & b)`.
-local mandel_grid(
+/// Evaluates two adjacent pixels `(cr0, ci)` and `(cr1, ci)` in lockstep for dual-pipeline FP ILP.
+local mandel_pair(
+  iter: int[1..=50],
+  cr0: f64,
+  cr1: f64,
+  ci: f64,
+  zr0: f64,
+  zi0: f64,
+  tr0: f64,
+  ti0: f64,
+  zr1: f64,
+  zi1: f64,
+  tr1: f64,
+  ti1: f64,
+) -> int[0..=3] = if iter >= 50 { 3 } else {
+  nzi0 = 2.0 * zr0 * zi0 + ci;
+  nzr0 = tr0 - ti0 + cr0;
+  nzi1 = 2.0 * zr1 * zi1 + ci;
+  nzr1 = tr1 - ti1 + cr1;
+  ntr0 = nzr0 * nzr0;
+  nti0 = nzi0 * nzi0;
+  ntr1 = nzr1 * nzr1;
+  nti1 = nzi1 * nzi1;
+  e0 = ntr0 + nti0 > 4.0;
+  e1 = ntr1 + nti1 > 4.0;
+  ni = min(iter + 1, 50);
+  if e0 && e1 { 0 } else if e0 { mandel_single(ni, cr1, ci, nzr1, nzi1, ntr1, nti1, 1) } else if e1 {
+    mandel_single(ni, cr0, ci, nzr0, nzi0, ntr0, nti0, 2)
+  } else if ni >= 50 { 3 } else {
+    mzi0 = 2.0 * nzr0 * nzi0 + ci;
+    mzr0 = ntr0 - nti0 + cr0;
+    mzi1 = 2.0 * nzr1 * nzi1 + ci;
+    mzr1 = ntr1 - nti1 + cr1;
+    mtr0 = mzr0 * mzr0;
+    mti0 = mzi0 * mzi0;
+    mtr1 = mzr1 * mzr1;
+    mti1 = mzi1 * mzi1;
+    f0 = mtr0 + mti0 > 4.0;
+    f1 = mtr1 + mti1 > 4.0;
+    ni2 = min(ni + 1, 50);
+    if f0 && f1 { 0 } else if f0 { mandel_single(ni2, cr1, ci, mzr1, mzi1, mtr1, mti1, 1) } else if f1 {
+      mandel_single(ni2, cr0, ci, mzr0, mzi0, mtr0, mti0, 2)
+    } else { mandel_pair(ni2, cr0, cr1, ci, mzr0, mzi0, mtr0, mti0, mzr1, mzi1, mtr1, mti1) }
+  }
+};
+
+/// Outer row loop hoisting `ci` and `ci^2` once per row and dispatching full 8-pixel byte chunks.
+local mandel_row(
   y: int[0..=100000],
-  x: int[0..=100000],
   n: int[1..=100000],
+  n8: int[0..=100000],
   inv_n: f64,
   yf: f64,
-  ci: f64,
-  xf: f64,
   tail_mul: int[2..=256],
-  byte_acc: int[0..=127],
-  bit_num: int[0..=7],
   fnv_hi: int[0..=4294967295],
   fnv_lo: int[0..=4294967295],
   total_bytes: int[0..=2000000000],
   inside: int[0..=10000000000],
 ) -> MandelSummary = if y >= n { MandelSummary(fnv_hi:, fnv_lo:, total_bytes:, inside:) } else {
+  ci = inv_n * yf - 1.0;
+  mandel_byte8(y, 0, n, n8, inv_n, yf, ci, ci * ci, 0.0, tail_mul, fnv_hi, fnv_lo, total_bytes, inside)
+};
+
+/// Processes high nibble (pixels `x..x+3`) of an 8-pixel byte chunk and tail-calls `[mandel_byte8_lo]`.
+local mandel_byte8(
+  y: int[0..=100000],
+  x: int[0..=100000],
+  n: int[1..=100000],
+  n8: int[0..=100000],
+  inv_n: f64,
+  yf: f64,
+  ci: f64,
+  ci2: f64,
+  xf: f64,
+  tail_mul: int[2..=256],
+  fnv_hi: int[0..=4294967295],
+  fnv_lo: int[0..=4294967295],
+  total_bytes: int[0..=2000000000],
+  inside: int[0..=10000000000],
+) -> MandelSummary = if x >= n8 {
+  if x >= n {
+    mandel_row(min(y + 1, 100000), n, n8, inv_n, yf + 1.0, tail_mul, fnv_hi, fnv_lo, total_bytes, inside)
+  } else {
+    mandel_tail(y, x, n, n8, inv_n, yf, ci, ci2, xf, tail_mul, 0, fnv_hi, fnv_lo, total_bytes, inside)
+  }
+} else {
+  c0 = inv_n * xf - 1.5;
+  c1 = inv_n * (xf + 1.0) - 1.5;
+  t0 = c0 * c0;
+  t1 = c1 * c1;
+  e0 = t0 + ci2 > 4.0;
+  e1 = t1 + ci2 > 4.0;
+  p0: int[0..=3] = if e0 && e1 { 0 } else if e0 { mandel_single(1, c1, ci, c1, ci, t1, ci2, 1) } else if e1 {
+    mandel_single(1, c0, ci, c0, ci, t0, ci2, 2)
+  } else { mandel_pair(1, c0, c1, ci, c0, ci, t0, ci2, c1, ci, t1, ci2) };
+  c2 = inv_n * (xf + 2.0) - 1.5;
+  c3 = inv_n * (xf + 3.0) - 1.5;
+  t2 = c2 * c2;
+  t3 = c3 * c3;
+  e2 = t2 + ci2 > 4.0;
+  e3 = t3 + ci2 > 4.0;
+  p1: int[0..=3] = if e2 && e3 { 0 } else if e2 { mandel_single(1, c3, ci, c3, ci, t3, ci2, 1) } else if e3 {
+    mandel_single(1, c2, ci, c2, ci, t2, ci2, 2)
+  } else { mandel_pair(1, c2, c3, ci, c2, ci, t2, ci2, c3, ci, t3, ci2) };
+  mandel_byte8_lo(y, x, n, n8, inv_n, yf, ci, ci2, xf, tail_mul, p0, p1, fnv_hi, fnv_lo, total_bytes, inside)
+};
+
+/// Processes low nibble (pixels `x+4..x+7`), folds the full PBM byte into FNV-1a, and loops to
+/// `[mandel_byte8]`.
+local mandel_byte8_lo(
+  y: int[0..=100000],
+  x: int[0..=100000],
+  n: int[1..=100000],
+  n8: int[0..=100000],
+  inv_n: f64,
+  yf: f64,
+  ci: f64,
+  ci2: f64,
+  xf: f64,
+  tail_mul: int[2..=256],
+  p0: int[0..=3],
+  p1: int[0..=3],
+  fnv_hi: int[0..=4294967295],
+  fnv_lo: int[0..=4294967295],
+  total_bytes: int[0..=2000000000],
+  inside: int[0..=10000000000],
+) -> MandelSummary {
+  c4 = inv_n * (xf + 4.0) - 1.5;
+  c5 = inv_n * (xf + 5.0) - 1.5;
+  t4 = c4 * c4;
+  t5 = c5 * c5;
+  e4 = t4 + ci2 > 4.0;
+  e5 = t5 + ci2 > 4.0;
+  p2: int[0..=3] = if e4 && e5 { 0 } else if e4 { mandel_single(1, c5, ci, c5, ci, t5, ci2, 1) } else if e5 {
+    mandel_single(1, c4, ci, c4, ci, t4, ci2, 2)
+  } else { mandel_pair(1, c4, c5, ci, c4, ci, t4, ci2, c5, ci, t5, ci2) };
+  c6 = inv_n * (xf + 6.0) - 1.5;
+  c7 = inv_n * (xf + 7.0) - 1.5;
+  t6 = c6 * c6;
+  t7 = c7 * c7;
+  e6 = t6 + ci2 > 4.0;
+  e7 = t7 + ci2 > 4.0;
+  p3: int[0..=3] = if e6 && e7 { 0 } else if e6 { mandel_single(1, c7, ci, c7, ci, t7, ci2, 1) } else if e7 {
+    mandel_single(1, c6, ci, c6, ci, t6, ci2, 2)
+  } else { mandel_pair(1, c6, c7, ci, c6, ci, t6, ci2, c7, ci, t7, ci2) };
+  out_byte: int[0..=255] = p0 * 64 + p1 * 16 + p2 * 4 + p3;
+  add_in = p0 div 2
+    + bitAnd(p0, 1)
+    + (p1 div 2 + bitAnd(p1, 1))
+    + (p2 div 2 + bitAnd(p2, 1))
+    + (p3 div 2 + bitAnd(p3, 1));
+  xlo = bitAnd(fnv_lo + out_byte - 2 * bitAnd(fnv_lo, out_byte), 4294967295);
+  prod = xlo * 435;
+  nlo = bitAnd(prod, 4294967295);
+  carry = bitAnd(prod div 4294967296, 1023);
+  nhi = bitAnd(fnv_hi * 435 + xlo * 256 + carry, 4294967295);
+  mandel_byte8(
+    y,
+    min(x + 8, 100000),
+    n,
+    n8,
+    inv_n,
+    yf,
+    ci,
+    ci2,
+    xf + 8.0,
+    tail_mul,
+    nhi,
+    nlo,
+    min(total_bytes + 1, 2000000000),
+    min(inside + add_in, 10000000000),
+  )
+}
+
+/// Handles trailing `n mod 8` pixels on a row when `n` is not divisible by 8.
+local mandel_tail(
+  y: int[0..=100000],
+  x: int[0..=100000],
+  n: int[1..=100000],
+  n8: int[0..=100000],
+  inv_n: f64,
+  yf: f64,
+  ci: f64,
+  ci2: f64,
+  xf: f64,
+  tail_mul: int[2..=256],
+  byte_acc: int[0..=127],
+  fnv_hi: int[0..=4294967295],
+  fnv_lo: int[0..=4294967295],
+  total_bytes: int[0..=2000000000],
+  inside: int[0..=10000000000],
+) -> MandelSummary {
   cr = inv_n * xf - 1.5;
-  in_set = mandel_loop(0, cr, ci, 0.0, 0.0, 0.0, 0.0);
-  bit_val: int[0..=1] = if in_set then 1 else 0;
-  next_acc: int[0..=255] = byte_acc * 2 + bit_val;
-  next_inside: int[0..=10000000000] = if in_set then min(inside + 1, 10000000000) else inside;
-  last_x: int[0..=99999] = n - 1;
-  is_end = x >= last_x;
-  ny: int[0..=100000] = if is_end then min(y + 1, 100000) else y;
-  nx: int[0..=100000] = if is_end then 0 else min(x + 1, 100000);
-  nyf = if is_end then yf + 1.0 else yf;
-  nci = if is_end then inv_n * nyf - 1.0 else ci;
-  nxf = if is_end then 0.0 else xf + 1.0;
-  if bit_num == 7 || is_end {
-    out_byte: int[0..=255] = if bit_num == 7 then next_acc else bitAnd(next_acc * tail_mul, 255);
-    // Exact unboxed bitwise XOR identity avoids `bitXor` unbounded-int boxing.
+  tr1 = cr * cr;
+  b: int[0..=1] = if tr1 + ci2 > 4.0 then 0 else bitAnd(mandel_single(1, cr, ci, cr, ci, tr1, ci2, 1), 1);
+  next_acc: int[0..=255] = byte_acc * 2 + b;
+  next_inside: int[0..=10000000000] = min(inside + b, 10000000000);
+  if x + 1 >= n {
+    out_byte = bitAnd(next_acc * tail_mul, 255);
     xlo = bitAnd(fnv_lo + out_byte - 2 * bitAnd(fnv_lo, out_byte), 4294967295);
     prod = xlo * 435;
     nlo = bitAnd(prod, 4294967295);
     carry = bitAnd(prod div 4294967296, 1023);
     nhi = bitAnd(fnv_hi * 435 + xlo * 256 + carry, 4294967295);
-    mandel_grid(
-      ny,
-      nx,
+    mandel_row(
+      min(y + 1, 100000),
       n,
+      n8,
       inv_n,
-      nyf,
-      nci,
-      nxf,
+      yf + 1.0,
       tail_mul,
-      0,
-      0,
       nhi,
       nlo,
       min(total_bytes + 1, 2000000000),
       next_inside,
     )
   } else {
-    mandel_grid(
-      ny,
-      nx,
+    mandel_tail(
+      y,
+      min(x + 1, 100000),
       n,
+      n8,
       inv_n,
-      nyf,
-      nci,
-      nxf,
+      yf,
+      ci,
+      ci2,
+      xf + 1.0,
       tail_mul,
       bitAnd(next_acc, 127),
-      bit_num + 1,
       fnv_hi,
       fnv_lo,
       total_bytes,
       next_inside,
     )
   }
-};
+}
 
 /// Runs the complete `n x n` Mandelbrot PBM bit-packed checksum benchmark and formats stdout.
-///
-/// ## Params
-/// - [n]: Grid width and height in pixels (`1..=100_000`).
-///
-/// ## Returns
-/// Canonical single-line `P4 <n> <n> bytes=... inside=... fnv64=...` summary.
 run_bench(n: int[1..=100000]) -> Utf8String {
   inv_n = 2.0 / nonneg_int_to_f64(n);
-  // Left-shift factor `2^(8 - (n mod 8))` aligns partial trailing row bytes into MSB positions.
+  n8: int[0..=100000] = bitAnd(n, 131064);
   tail_mul: int[2..=256] = [256, 128, 64, 32, 16, 8, 4, 2][n mod 8];
-  // 64-bit FNV-1a offset basis `0xcbf29ce4_84222325` split into high/low 32-bit limbs.
-  fin = mandel_grid(0, 0, n, inv_n, 0.0, -1.0, 0.0, tail_mul, 0, 0, 3421674724, 2216829733, 0, 0);
+  fin = mandel_row(0, n, n8, inv_n, 0.0, tail_mul, 3421674724, 2216829733, 0, 0);
   n_str = int_to_dec(n);
   "P4 "
     ++ n_str
@@ -230,9 +363,6 @@ run_bench(n: int[1..=100000]) -> Utf8String {
 }
 
 /// CLI entry point reading grid size `N` from `m.args[1]` (default `400`) and writing to `m.stdout`.
-///
-/// ## Params
-/// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
   raw_n = m.args[1] else #outOfBounds -> "400";
   n = parse_grid_arg(raw_n, 400);

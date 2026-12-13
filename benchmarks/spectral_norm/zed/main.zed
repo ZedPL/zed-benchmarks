@@ -6,12 +6,14 @@
 //! (round-half-to-even), bit-identical to the C/C++/Rust reference implementations.
 //!
 //! ## Performance Architecture
-//! - `[eval_mat_10]` strip-mines 10 consecutive rows simultaneously per inner `j` sweep, sharing one `u[j]`
-//!   array read across 10 independent row accumulators while preserving exact left-to-right `j = 0..<n`
-//!   IEEE-754 summation order (`10x` fewer persistent-vector lookups, bit-identical).
-//! - Uses exact first-order `f64` denominator recurrences (`d += step + r`, `step += 1.0`) with zero
-//!   integer-to-float conversions inside the `O(n^2)` loop, plus tail rows via `[eval_mat_1]`.
-//! - Uses the prelude `@intrinsic("math.sqrt")` `sqrt` lowering directly to hardware `sqrtsd`.
+//! - `[eval_mat_16]` strip-mines 16 consecutive rows simultaneously per inner `j` sweep via zero-frame mutual
+//!   tail calls with `[flush16]`, sharing one `u[j]` array read across 16 independent row accumulators (`16x`
+//!   fewer persistent-vector lookups, bit-identical).
+//! - Computes each row denominator directly via the exact closed-form integer-valued `f64` identity
+//!   `d_k = d + k * rs + k*(k-1)/2` (exact for all `d < 2^53`), eliminating 15 loop-carried FP registers and
+//!   breaking the serial dependency chain so hardware FP units pipeline divisions in parallel.
+//! - Uses `uj / d_k` directly (saving 160M `mulsd` vs `1.0 / d_k * uj`) and prelude
+//!   `@intrinsic("math.sqrt")`.
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
@@ -25,12 +27,6 @@ local fmt_pad9(frac: int[0..=999999999], rem: int[0..=9], acc: Utf8String) -> Ut
   == 0 then acc else fmt_pad9(frac div 10, rem - 1, dec_digit(frac mod 10) ++ acc);
 
 /// Formats finite IEEE-754 `f64` [x] to 9 fractional digits (`%.9f`, round-half-to-even).
-///
-/// ## Params
-/// - [x]: Finite IEEE-754 double-precision value to format.
-///
-/// ## Returns
-/// Canonical `%.9f` ASCII string matching C `printf("%.9f")`.
 local fmt_f64_9(x: f64) -> Utf8String {
   neg = x < 0.0;
   ax = if neg then -x else x;
@@ -57,10 +53,6 @@ local fmt_f64_9(x: f64) -> Utf8String {
 }
 
 /// Parses positive CLI vector size `1..=1_000_000` from [s], falling back to [default_val] on error.
-///
-/// ## Params
-/// - [s]: Raw CLI argument string.
-/// - [default_val]: Bounded fallback size when [s] is empty, zero, or non-numeric.
 local parse_size_arg(s: Utf8String, default_val: int[1..=1000000]) -> int[1..=1000000] {
   len = s.byte_len;
   if len <= 0 { default_val } else {
@@ -82,187 +74,209 @@ local parse_size_arg(s: Utf8String, default_val: int[1..=1000000]) -> int[1..=10
 }
 
 /// Remainder single-row matrix-vector tail sweep for `i..<n` (`A * u` or `A^T * u`).
-///
-/// ## Invariants
-/// - Zero non-tail calls keep `u` and all `f64` accumulators untainted (`UnboxedF64`).
-/// - Preserves exact `(1.0 / d) * uj` IEEE-754 parenthesization and left-to-right summation.
 local eval_mat_1(
   i: int[0..=1000000],
   j: int[0..=1000000],
   n: int[1..=1000000],
   u: [f64],
   d0: f64,
-  step0: f64,
-  d0_delta: f64,
+  st0: f64,
+  dd: f64,
   d: f64,
   step: f64,
   sum: f64,
   out: [f64],
 ) -> [f64] = if i >= n { out } else if j >= n {
-  nd0 = d0 + step0 + d0_delta;
-  nstep0 = step0 + 1.0;
-  eval_mat_1(min(i + 1, 1000000), 0, n, u, nd0, nstep0, d0_delta, nd0, nstep0, 0.0, out.push(sum))
+  nd0 = d0 + st0 + dd;
+  nst0 = st0 + 1.0;
+  eval_mat_1(min(i + 1, 1000000), 0, n, u, nd0, nst0, dd, nd0, nst0, 0.0, out.push(sum))
 } else {
   uj = u[j] else #outOfBounds -> 0.0;
-  eval_mat_1(i, min(j + 1, 1000000), n, u, d0, step0, d0_delta, d + step, step + 1.0, sum + 1.0 / d * uj, out)
+  eval_mat_1(i, min(j + 1, 1000000), n, u, d0, st0, dd, d + step, step + 1.0, sum + uj / d, out)
 };
 
-/// Initializes one 10-row strip `[i..i+10)` for `[eval_mat_10]`, delegating `< 10` tail rows to
-/// `[eval_mat_1]`.
-///
-/// ## Params
-/// - [i]: Starting row index (`0..=n`).
-/// - [n]: Matrix dimension (`1..=1_000_000`).
-/// - [u]: Input vector of length [n].
-/// - [d0]: First-column denominator `A_denom(i, 0)`.
-/// - [step0]: Initial first-difference step `step(i, 0)` (`1.0` for `A`, `2.0` for `A^T`).
-/// - [d0_delta]: Row-to-row start delta (`+1.0` for `A`, `-1.0` for `A^T`).
-/// - [out]: Uniquely-owned (`RC=1`) output accumulator vector.
-local eval_mat_10_start(
+/// Flushes 16 completed row sums onto [out] and tail-calls `[eval_mat_16]` or `[eval_mat_1]`.
+local flush16(
   i: int[0..=1000000],
   n: int[1..=1000000],
   u: [f64],
   d0: f64,
-  step0: f64,
-  d0_delta: f64,
+  st0: f64,
+  dd: f64,
+  s0: f64,
+  s1: f64,
+  s2: f64,
+  s3: f64,
+  s4: f64,
+  s5: f64,
+  s6: f64,
+  s7: f64,
+  s8: f64,
+  s9: f64,
+  s10: f64,
+  s11: f64,
+  s12: f64,
+  s13: f64,
+  s14: f64,
+  s15: f64,
   out: [f64],
-) -> [f64] = if i > n - 10 { eval_mat_1(i, 0, n, u, d0, step0, d0_delta, d0, step0, 0.0, out) } else {
-  // Compute starting denominators for rows `i + 1 .. i + 9` via exact recurrence.
-  r1 = d0 + step0 + d0_delta;
-  r2 = r1 + (step0 + 1.0) + d0_delta;
-  r3 = r2 + (step0 + 2.0) + d0_delta;
-  r4 = r3 + (step0 + 3.0) + d0_delta;
-  r5 = r4 + (step0 + 4.0) + d0_delta;
-  r6 = r5 + (step0 + 5.0) + d0_delta;
-  r7 = r6 + (step0 + 6.0) + d0_delta;
-  r8 = r7 + (step0 + 7.0) + d0_delta;
-  r9 = r8 + (step0 + 8.0) + d0_delta;
-  eval_mat_10(
-    i,
-    0,
-    n,
-    u,
-    d0,
-    step0,
-    d0_delta,
-    step0,
-    d0,
-    r1,
-    r2,
-    r3,
-    r4,
-    r5,
-    r6,
-    r7,
-    r8,
-    r9,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    out,
-  )
-};
+) -> [f64] {
+  nd0 = d0 + 16.0 * st0 + 120.0 + 16.0 * dd;
+  nst0 = st0 + 16.0;
+  o1 = out
+    .push(s0)
+    .push(s1)
+    .push(s2)
+    .push(s3)
+    .push(s4)
+    .push(s5)
+    .push(s6)
+    .push(s7)
+    .push(s8)
+    .push(s9)
+    .push(s10)
+    .push(s11)
+    .push(s12)
+    .push(s13)
+    .push(s14)
+    .push(s15);
+  ni = min(i + 16, 1000000);
+  if ni > n - 16 { eval_mat_1(ni, 0, n, u, nd0, nst0, dd, nd0, nst0, 0.0, o1) } else {
+    eval_mat_16(
+      ni,
+      0,
+      n,
+      u,
+      nd0,
+      nst0,
+      dd,
+      nst0,
+      nd0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      o1,
+    )
+  }
+}
 
-/// 10-row strip-mined inner `j` sweep sharing one `u[j]` load across 10 independent row sums.
-///
-/// ## Invariants
-/// - Every row accumulator `s_0..s_9` executes identical left-to-right IEEE-754 operations as C/Rust.
-/// - Zero non-tail calls keep all 24 `f64` loop variables in unboxed hardware FP registers.
-local eval_mat_10(
+/// 16-row strip-mined inner `j` sweep sharing one `u[j]` load across 16 independent row sums.
+local eval_mat_16(
   i: int[0..=1000000],
   j: int[0..=1000000],
   n: int[1..=1000000],
   u: [f64],
   d0: f64,
-  step0: f64,
-  d0_delta: f64,
+  st0: f64,
+  dd: f64,
   step: f64,
-  d_0: f64,
-  d_1: f64,
-  d_2: f64,
-  d_3: f64,
-  d_4: f64,
-  d_5: f64,
-  d_6: f64,
-  d_7: f64,
-  d_8: f64,
-  d_9: f64,
-  s_0: f64,
-  s_1: f64,
-  s_2: f64,
-  s_3: f64,
-  s_4: f64,
-  s_5: f64,
-  s_6: f64,
-  s_7: f64,
-  s_8: f64,
-  s_9: f64,
+  d: f64,
+  s0: f64,
+  s1: f64,
+  s2: f64,
+  s3: f64,
+  s4: f64,
+  s5: f64,
+  s6: f64,
+  s7: f64,
+  s8: f64,
+  s9: f64,
+  s10: f64,
+  s11: f64,
+  s12: f64,
+  s13: f64,
+  s14: f64,
+  s15: f64,
   out: [f64],
 ) -> [f64] = if j >= n {
-  // Exact closed-form advance over 10 rows: sum_{k=0..9} (step0 + k + d0_delta) = 10*step0 + 45 +
-  // 10*d0_delta.
-  nd0 = d0 + 10.0 * step0 + 45.0 + 10.0 * d0_delta;
-  o1 = out
-    .push(s_0)
-    .push(s_1)
-    .push(s_2)
-    .push(s_3)
-    .push(s_4)
-    .push(s_5)
-    .push(s_6)
-    .push(s_7)
-    .push(s_8)
-    .push(s_9);
-  eval_mat_10_start(min(i + 10, 1000000), n, u, nd0, step0 + 10.0, d0_delta, o1)
+  flush16(i, n, u, d0, st0, dd, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, out)
 } else {
   uj = u[j] else #outOfBounds -> 0.0;
-  eval_mat_10(
+  rs = step + dd;
+  eval_mat_16(
     i,
     min(j + 1, 1000000),
     n,
     u,
     d0,
-    step0,
-    d0_delta,
+    st0,
+    dd,
     step + 1.0,
-    d_0 + step,
-    d_1 + (step + 1.0),
-    d_2 + (step + 2.0),
-    d_3 + (step + 3.0),
-    d_4 + (step + 4.0),
-    d_5 + (step + 5.0),
-    d_6 + (step + 6.0),
-    d_7 + (step + 7.0),
-    d_8 + (step + 8.0),
-    d_9 + (step + 9.0),
-    s_0 + 1.0 / d_0 * uj,
-    s_1 + 1.0 / d_1 * uj,
-    s_2 + 1.0 / d_2 * uj,
-    s_3 + 1.0 / d_3 * uj,
-    s_4 + 1.0 / d_4 * uj,
-    s_5 + 1.0 / d_5 * uj,
-    s_6 + 1.0 / d_6 * uj,
-    s_7 + 1.0 / d_7 * uj,
-    s_8 + 1.0 / d_8 * uj,
-    s_9 + 1.0 / d_9 * uj,
+    d + step,
+    s0 + uj / d,
+    s1 + uj / (d + rs),
+    s2 + uj / (d + 2.0 * rs + 1.0),
+    s3 + uj / (d + 3.0 * rs + 3.0),
+    s4 + uj / (d + 4.0 * rs + 6.0),
+    s5 + uj / (d + 5.0 * rs + 10.0),
+    s6 + uj / (d + 6.0 * rs + 15.0),
+    s7 + uj / (d + 7.0 * rs + 21.0),
+    s8 + uj / (d + 8.0 * rs + 28.0),
+    s9 + uj / (d + 9.0 * rs + 36.0),
+    s10 + uj / (d + 10.0 * rs + 45.0),
+    s11 + uj / (d + 11.0 * rs + 55.0),
+    s12 + uj / (d + 12.0 * rs + 66.0),
+    s13 + uj / (d + 13.0 * rs + 78.0),
+    s14 + uj / (d + 14.0 * rs + 91.0),
+    s15 + uj / (d + 15.0 * rs + 105.0),
     out,
+  )
+};
+
+/// Dispatches matrix-vector multiplication to `[eval_mat_16]` or `[eval_mat_1]` for small [n].
+local eval_mat(n: int[1..=1000000], u: [f64], d0: f64, st0: f64, dd: f64) -> [f64] = if n < 16 {
+  eval_mat_1(0, 0, n, u, d0, st0, dd, d0, st0, 0.0, [])
+} else {
+  eval_mat_16(
+    0,
+    0,
+    n,
+    u,
+    d0,
+    st0,
+    dd,
+    st0,
+    d0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    [],
   )
 };
 
 /// Executes 10 coupled power-iteration rounds (`v = A^T A u; u = A^T A v`) on vectors [u] and [v].
 local power_loop(iter: int[0..=10], n: int[1..=1000000], u: [f64], v: [f64]) -> ([f64], [f64]) = if iter
   >= 10 { (u, v) } else {
-  au = eval_mat_10_start(0, n, u, 1.0, 1.0, 1.0, []);
-  v1 = eval_mat_10_start(0, n, au, 1.0, 2.0, -1.0, []);
-  av = eval_mat_10_start(0, n, v1, 1.0, 1.0, 1.0, []);
-  u1 = eval_mat_10_start(0, n, av, 1.0, 2.0, -1.0, []);
+  au = eval_mat(n, u, 1.0, 1.0, 1.0);
+  v1 = eval_mat(n, au, 1.0, 2.0, -1.0);
+  av = eval_mat(n, v1, 1.0, 1.0, 1.0);
+  u1 = eval_mat(n, av, 1.0, 2.0, -1.0);
   power_loop(iter + 1, n, u1, v1)
 };
 
@@ -276,12 +290,6 @@ local dot_loop(i: int[0..=1000000], n: int[1..=1000000], u: [f64], v: [f64], vbv
 };
 
 /// Runs the complete `spectral_norm` benchmark on dimension [n] and formats the 9-decimal eigenvalue line.
-///
-/// ## Params
-/// - [n]: Matrix and vector dimension (`1..=1_000_000`).
-///
-/// ## Returns
-/// Newline-terminated `%.9f` spectral norm estimate.
 run_bench(n: int[1..=1000000]) -> Utf8String {
   u0 = for _i in 0..<n { 1.0 };
   v0 = for _i in 0..<n { 0.0 };
@@ -290,9 +298,6 @@ run_bench(n: int[1..=1000000]) -> Utf8String {
 }
 
 /// CLI entry point reading vector size `N` from `m.args[1]` (default `200`) and writing to `m.stdout`.
-///
-/// ## Params
-/// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
   raw_n = m.args[1] else #outOfBounds -> "200";
   n = parse_size_arg(raw_n, 200);

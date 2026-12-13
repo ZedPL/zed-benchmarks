@@ -63,8 +63,54 @@ def resolve_cmd(template: list[str], bench: str, n_val: int) -> list[str]:
 
 def maybe_pin(cmd: list[str], pin_cores: str | None) -> list[str]:
     if pin_cores:
+        if not shutil.which("taskset"):
+            raise RuntimeError(f"--pin-cores {pin_cores!r} requested, but `taskset` is not in PATH")
         return ["taskset", "-c", pin_cores] + cmd
     return cmd
+
+
+def make_run_env(threads: int | None, extra: dict[str, str] | None = None) -> dict[str, str]:
+    env = os.environ.copy()
+    if threads is not None and threads > 0:
+        env["ZED_THREADS"] = str(threads)
+        env["ZED_RT_WORKERS"] = str(threads)
+    if extra:
+        env.update(extra)
+    return env
+
+
+def expected_artifact_and_source(bench: str, lang: str) -> tuple[Path | None, Path | None]:
+    src_map = {
+        "c": ROOT / "benchmarks" / bench / "c" / "main.c",
+        "cpp": ROOT / "benchmarks" / bench / "cpp" / "main.cpp",
+        "rust": ROOT / "benchmarks" / bench / "rust" / "main.rs",
+        "go": ROOT / "benchmarks" / bench / "go" / "main.go",
+        "java": ROOT / "benchmarks" / bench / "java" / "Main.java",
+        "julia": ROOT / "benchmarks" / bench / "julia" / "main.jl",
+        "python": ROOT / "benchmarks" / bench / "python" / "main.py",
+        "zed": ROOT / "benchmarks" / bench / "zed" / "main.zed",
+    }
+    if lang in NATIVE_LANGS:
+        return BUILD_DIR / bench / lang, src_map.get(lang)
+    if lang == "java":
+        return BUILD_DIR / bench / "java" / "Main.class", src_map.get(lang)
+    return None, src_map.get(lang)
+
+
+def verify_build_artifact(bench: str, lang: str) -> None:
+    artifact, src = expected_artifact_and_source(bench, lang)
+    if artifact is None:
+        return
+    if not artifact.is_file():
+        raise FileNotFoundError(
+            f"--no-build specified, but compiled artifact is missing: {artifact} "
+            f"(re-run without --no-build to compile {bench}/{lang})"
+        )
+    if src and src.is_file() and src.stat().st_mtime > artifact.stat().st_mtime:
+        print(
+            f"  WARN [{bench}/{lang}] stale binary detected: {src.name} is newer than {artifact}",
+            file=sys.stderr,
+        )
 
 
 def build_target(manifest: dict, bench: str, lang: str) -> None:
@@ -78,7 +124,12 @@ def build_target(manifest: dict, bench: str, lang: str) -> None:
     cmd = resolve_cmd(build_tmpl, bench, 0)
     if lang == "zed" and cmd and cmd[0] == "zedc":
         cmd[0] = resolve_zedc()
-    subprocess.run(cmd, cwd=ROOT, check=True)
+        if "--dot-assign" not in cmd:
+            cmd.insert(2, "--dot-assign")
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip()[-1200:]
+        raise RuntimeError(f"build failed for {bench}/{lang} (exit {proc.returncode}): {' '.join(cmd)}\n{tail}")
 
 
 def stripped_binary_size(bench: str, lang: str) -> int | None:
@@ -113,15 +164,18 @@ def run_wall_sample(
         env=env,
         capture_output=True,
         timeout=timeout_s,
-        check=True,
     )
     elapsed_ms = (time.perf_counter_ns() - t0) / 1e6
+    if proc.returncode != 0:
+        tail = proc.stderr.decode("utf-8", errors="replace")[-1000:]
+        raise RuntimeError(f"command failed (exit {proc.returncode}): {' '.join(full_cmd)}\n{tail}")
     return elapsed_ms, proc.stdout, proc.stderr
 
 
 def measure_rss_kib(
     cmd: list[str],
     pin_cores: str | None,
+    env: dict[str, str] | None = None,
     timeout_s: float | None = None,
 ) -> int | None:
     time_bin = shutil.which("/usr/bin/time") or shutil.which("time")
@@ -131,10 +185,13 @@ def measure_rss_kib(
     proc = subprocess.run(
         full_cmd,
         cwd=ROOT,
+        env=env,
         capture_output=True,
         timeout=timeout_s,
-        check=True,
     )
+    if proc.returncode != 0:
+        tail = proc.stderr.decode("utf-8", errors="replace")[-1000:]
+        raise RuntimeError(f"RSS measurement failed (exit {proc.returncode}): {' '.join(full_cmd)}\n{tail}")
     stderr_text = proc.stderr.decode("utf-8", errors="replace")
     m = re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", stderr_text)
     return int(m.group(1)) if m else None
@@ -143,6 +200,7 @@ def measure_rss_kib(
 def measure_perf_pmu(
     cmd: list[str],
     pin_cores: str | None,
+    env: dict[str, str] | None = None,
     timeout_s: float | None = None,
 ) -> dict[str, int] | None:
     perf_bin = shutil.which("perf")
@@ -153,6 +211,7 @@ def measure_perf_pmu(
     proc = subprocess.run(
         full_cmd,
         cwd=ROOT,
+        env=env,
         capture_output=True,
         timeout=timeout_s,
     )
@@ -175,6 +234,8 @@ def measure_perf_pmu(
 
 
 def summarize_samples(samples: list[float]) -> dict[str, float]:
+    if not samples:
+        raise ValueError("summarize_samples requires at least one sample")
     ordered = sorted(samples)
     median = statistics.median(ordered)
     if len(ordered) >= 4:
@@ -247,7 +308,11 @@ def invoke_plot_charts(
         cmd += ["--bench-json", str(bench_json)]
     if scaling_json and scaling_json.is_file():
         cmd += ["--scaling-json", str(scaling_json)]
-    res = subprocess.run(cmd, cwd=ROOT)
+    plot_env = os.environ.copy()
+    plot_env.setdefault("MPLBACKEND", "Agg")
+    res = subprocess.run(cmd, cwd=ROOT, env=plot_env)
+    if res.returncode != 0:
+        print(f"  WARN: plot_charts.py exited with status {res.returncode}", file=sys.stderr)
     return res.returncode == 0
 
 
@@ -399,6 +464,19 @@ def main() -> int:
         help="In-process warmup iterations for Java/Julia warm timing (0 disables)",
     )
     parser.add_argument("--pin-cores", default="", help="Optional taskset CPU list")
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=1,
+        help="Set ZED_THREADS and ZED_RT_WORKERS (default: 1 for single-core parity; 0 = inherit host default)",
+    )
+    parser.add_argument(
+        "--warmup",
+        type=int,
+        default=0,
+        help="Optional untimed warmup runs per (bench, lang) before cold samples (default: 0)",
+    )
+    parser.add_argument("--dry-run", action="store_true", help="Print resolved commands/env and exit without running")
     parser.add_argument("--no-build", action="store_true", help="Skip compilation step")
     parser.add_argument("--skip-pmu", action="store_true", help="Skip perf stat PMU capture")
     parser.add_argument("--timeout", type=float, default=300.0, help="Per-run timeout (s)")
@@ -432,6 +510,8 @@ def main() -> int:
 
     if args.render_only:
         src_json = Path(args.render_only)
+        if not src_json.is_file():
+            raise FileNotFoundError(f"--render-only input JSON not found: {src_json}")
         report = json.loads(src_json.read_text(encoding="utf-8"))
         charts_rel = None
         if not args.no_charts:
@@ -457,12 +537,36 @@ def main() -> int:
         if args.langs
         else [k for k, v in manifest["languages"].items() if v.get("status") == "active"]
     )
+    if args.samples < 1:
+        parser.error("--samples must be >= 1")
     pin_cores = args.pin_cores.strip() or None
+    zed_threads = args.threads if args.threads > 0 else None
+    run_env = make_run_env(zed_threads)
+
+    if args.dry_run:
+        print(
+            f"DRY_RUN mode={args.mode} benches={','.join(benches)} langs={','.join(langs)} "
+            f"pin_cores={pin_cores} zed_threads={zed_threads} samples={args.samples} warmup={args.warmup}"
+        )
+        for bench in benches:
+            bcfg = manifest["benchmarks"][bench]
+            n_val = bcfg["smoke_n"] if args.mode == "smoke" else bcfg["bench_n"]
+            for lang in langs:
+                run_tmpl = manifest["languages"][lang].get("run_cmd")
+                if not run_tmpl:
+                    continue
+                cmd = maybe_pin(resolve_cmd(run_tmpl, bench, n_val), pin_cores)
+                print(f"  [{bench:16s} {lang:6s}] cmd={' '.join(cmd)}")
+        return 0
 
     if not args.no_build:
         for bench in benches:
             for lang in langs:
                 build_target(manifest, bench, lang)
+    else:
+        for bench in benches:
+            for lang in langs:
+                verify_build_artifact(bench, lang)
 
     report = {
         "schema_version": 1,
@@ -471,6 +575,7 @@ def main() -> int:
         "samples": args.samples,
         "warm_iters": args.warm_iters,
         "pin_cores": pin_cores,
+        "zed_threads": zed_threads,
         "host": {
             "platform": platform.platform(),
             "machine": platform.machine(),
@@ -493,10 +598,12 @@ def main() -> int:
             if not run_tmpl:
                 continue
             cmd = resolve_cmd(run_tmpl, bench, n_val)
+            for _ in range(max(0, args.warmup)):
+                run_wall_sample(cmd, pin_cores, env=run_env, timeout_s=args.timeout)
             cold_samples: list[float] = []
             last_sha = ""
             for _ in range(args.samples):
-                ms, stdout_bytes, _ = run_wall_sample(cmd, pin_cores, timeout_s=args.timeout)
+                ms, stdout_bytes, _ = run_wall_sample(cmd, pin_cores, env=run_env, timeout_s=args.timeout)
                 sha = hashlib.sha256(stdout_bytes).hexdigest()
                 if ref_sha is None:
                     ref_sha = sha
@@ -510,8 +617,7 @@ def main() -> int:
 
             warm_summary = None
             if args.warm_iters > 0 and lang in WARM_SUPPORTED_LANGS:
-                warm_env = os.environ.copy()
-                warm_env["ZED_BENCH_WARM_ITERS"] = str(args.warm_iters)
+                warm_env = make_run_env(zed_threads, {"ZED_BENCH_WARM_ITERS": str(args.warm_iters)})
                 warm_samples: list[float] = []
                 for _ in range(args.samples):
                     _, stdout_bytes, stderr_bytes = run_wall_sample(
@@ -529,8 +635,8 @@ def main() -> int:
                 if warm_samples:
                     warm_summary = summarize_samples(warm_samples)
 
-            rss_kib = measure_rss_kib(cmd, pin_cores, timeout_s=args.timeout)
-            pmu = None if args.skip_pmu else measure_perf_pmu(cmd, pin_cores, timeout_s=args.timeout)
+            rss_kib = measure_rss_kib(cmd, pin_cores, env=run_env, timeout_s=args.timeout)
+            pmu = None if args.skip_pmu else measure_perf_pmu(cmd, pin_cores, env=run_env, timeout_s=args.timeout)
             bin_bytes = stripped_binary_size(bench, lang)
 
             entry = {

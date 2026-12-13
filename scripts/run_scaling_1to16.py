@@ -83,17 +83,101 @@ def resolve_cmd(template: list[str], bench: str, n_val: int) -> list[str]:
     return out
 
 
-def build_target(manifest: dict, bench: str, lang: str) -> None:
-    build_tmpl = manifest["languages"][lang].get("build_cmd")
-    if not build_tmpl:
-        return
+def resolve_variant_source(bench: str, lang: str, variant: str) -> tuple[str, Path, Path]:
+    """Resolves `--variant <name|path>` to (variant_name, source_path, output_binary_path)."""
+    cand = Path(variant)
+    if cand.is_file():
+        src = cand.resolve()
+        vname = src.stem
+    else:
+        ext = ".zed" if lang == "zed" else (".c" if lang == "c" else f".{lang}")
+        vdir = ROOT / "benchmarks" / bench / "variants"
+        direct = vdir / (variant if variant.endswith(ext) else f"{variant}{ext}")
+        if not direct.is_file():
+            avail = sorted(f.stem for f in vdir.glob("*")) if vdir.is_dir() else []
+            raise HarnessError(
+                f"variant {variant!r} not found for {bench}/{lang} (expected {direct}; available: {avail})"
+            )
+        src = direct
+        vname = src.stem
+    out_bin = BUILD_DIR / bench / f"{lang}_{vname}"
+    return vname, src, out_bin
+
+
+def build_target(manifest: dict, bench: str, lang: str, variant: str = "") -> tuple[list[str], Path | None, str | None, Path | None]:
+    """Builds the benchmark (or named variant) and returns (run_cmd_template, artifact_path, variant_name, source_path)."""
     (BUILD_DIR / bench).mkdir(parents=True, exist_ok=True)
+    if variant:
+        vname, src, out_bin = resolve_variant_source(bench, lang, variant)
+        if src.suffix == ".zed":
+            cmd = [
+                resolve_zedc(),
+                "build",
+                "--dot-assign",
+                "--strip",
+                "--no-dwarf",
+                "--opt",
+                "speed",
+                "-o",
+                str(out_bin),
+                str(src),
+            ]
+        elif src.suffix == ".c":
+            cmd = [
+                "gcc",
+                "-O3",
+                "-march=native",
+                "-flto",
+                "-ffp-contract=off",
+                "-fopenmp",
+                "-std=c11",
+                str(src),
+                "-o",
+                str(out_bin),
+                "-lm",
+            ]
+        else:
+            raise HarnessError(f"unsupported variant source extension: {src}")
+        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        if proc.returncode != 0:
+            tail = (proc.stderr or proc.stdout or "").strip()[-1200:]
+            raise HarnessError(f"variant build failed ({bench}/{vname}, exit {proc.returncode}): {' '.join(cmd)}\n{tail}")
+        return [str(out_bin), "{n}"], out_bin, vname, src
+
+    build_tmpl = manifest["languages"][lang].get("build_cmd")
+    run_tmpl = manifest["languages"][lang]["run_cmd"]
+    artifact = (BUILD_DIR / bench / lang) if lang in ("c", "cpp", "rust", "go", "zed") else None
+    src_ext = {"c": "c/main.c", "cpp": "cpp/main.cpp", "rust": "rust/main.rs", "go": "go/main.go", "zed": "zed/main.zed"}.get(lang)
+    src_path = (ROOT / "benchmarks" / bench / src_ext) if src_ext else None
+    if not build_tmpl:
+        return run_tmpl, artifact, None, src_path
     if lang == "java":
         (BUILD_DIR / bench / "java").mkdir(parents=True, exist_ok=True)
     cmd = resolve_cmd(build_tmpl, bench, 0)
     if lang == "zed" and cmd and cmd[0] == "zedc":
         cmd[0] = resolve_zedc()
-    subprocess.run(cmd, cwd=ROOT, check=True)
+        if "--dot-assign" not in cmd:
+            cmd.insert(2, "--dot-assign")
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip()[-1200:]
+        raise HarnessError(f"build failed ({bench}/{lang}, exit {proc.returncode}): {' '.join(cmd)}\n{tail}")
+    return run_tmpl, artifact, None, src_path
+
+
+def verify_artifact_ready(bench: str, lang: str, artifact: Path | None, src: Path | None) -> None:
+    if artifact is None:
+        return
+    if not artifact.is_file():
+        raise HarnessError(
+            f"--no-build specified, but compiled binary is missing: {artifact} "
+            f"(re-run without --no-build to build {bench}/{lang})"
+        )
+    if src and src.is_file() and src.stat().st_mtime > artifact.stat().st_mtime:
+        print(
+            f"  WARN [{bench}/{lang}] stale binary detected: {src.name} is newer than {artifact}",
+            file=sys.stderr,
+        )
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -201,17 +285,18 @@ def select_cpus(k: int, cpu_order: list[int] | None, base_core: int) -> list[int
 # --------------------------------------------------------------------------------------------------------
 
 
-def run_wall_rss(cmd: list[str], env: dict[str, str], timeout_s: float) -> tuple[float, int | None, bytes]:
-    """Runs [cmd] once; returns (wall ms, peak RSS KiB of the benchmark process, stdout bytes).
+def run_wall_rss(
+    cmd: list[str], cpus: str, env: dict[str, str], timeout_s: float
+) -> tuple[float, int | None, bytes]:
+    """Runs [cmd] pinned to [cpus] once; returns (wall ms, peak RSS KiB, stdout bytes).
 
-    Peak RSS comes from GNU `/usr/bin/time -f %M`, whose tiny forked child execs `taskset`, which in turn
-    execs the benchmark in place. (Reading `wait4` rusage directly from this Python process is wrong: the
-    `vfork` + `exec` path inherits the interpreter's ~20 MiB high-water mark.) The wrapper adds well under
-    1 ms of constant wall overhead, identical across core counts.
+    `taskset` wraps `/usr/bin/time -f %M` so `/usr/bin/time` measures the benchmark binary directly
+    without `taskset` exec overhead (consistent with `run_perf`).
     """
     time_bin = "/usr/bin/time" if Path("/usr/bin/time").exists() else None
     with tempfile.NamedTemporaryFile(mode="r", suffix=".rss") as rss_fh:
-        full = ([time_bin, "-f", "%M", "-o", rss_fh.name] if time_bin else []) + cmd
+        inner = ([time_bin, "-f", "%M", "-o", rss_fh.name] if time_bin else []) + cmd
+        full = ["taskset", "-c", cpus] + inner
         t0 = time.perf_counter_ns()
         try:
             proc = subprocess.run(full, cwd=ROOT, env=env, capture_output=True, timeout=timeout_s)
@@ -471,28 +556,44 @@ def finalize(report: dict) -> None:
     report["all_parity_ok"] = all(b.get("parity_ok") for b in report["results"].values())
 
 
-def write_outputs(report: dict, out_path: Path, report_path: Path | None) -> None:
+def invoke_plot_scaling(scaling_json: Path, charts_dir: Path) -> bool:
+    script = ROOT / "scripts" / "plot_charts.py"
+    if not script.is_file():
+        return False
+    uv_bin = shutil.which("uv")
+    cmd = (
+        [uv_bin, "run", str(script)] if uv_bin else [sys.executable, str(script)]
+    ) + ["--scaling-json", str(scaling_json), "--out-dir", str(charts_dir)]
+    bench_json = ROOT / "results" / "bench_full.json"
+    if bench_json.is_file():
+        cmd += ["--bench-json", str(bench_json)]
+    env = os.environ.copy()
+    env.setdefault("MPLBACKEND", "Agg")
+    res = subprocess.run(cmd, cwd=ROOT, env=env)
+    if res.returncode != 0:
+        print(f"  WARN: plot_charts.py exited with status {res.returncode}", file=sys.stderr)
+    return res.returncode == 0
+
+
+def write_outputs(
+    report: dict,
+    out_path: Path,
+    report_path: Path | None,
+    charts_dir: Path = ROOT / "charts",
+    no_charts: bool = False,
+) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=2)
         fh.write("\n")
     print(f"SCALING_JSON_OK out={out_path}")
-    script = ROOT / "scripts" / "plot_charts.py"
-    chart_ok = False
-    if script.is_file():
-        uv_bin = shutil.which("uv")
-        cmd = (
-            [uv_bin, "run", str(script)] if uv_bin else [sys.executable, str(script)]
-        ) + ["--scaling-json", str(out_path), "--out-dir", str(ROOT / "charts")]
-        bench_json = ROOT / "results" / "bench_full.json"
-        if bench_json.is_file():
-            cmd += ["--bench-json", str(bench_json)]
-        chart_ok = subprocess.run(cmd, cwd=ROOT).returncode == 0
+    chart_ok = False if no_charts else invoke_plot_scaling(out_path, charts_dir)
     if report_path:
         report_path.parent.mkdir(parents=True, exist_ok=True)
         md = render_markdown(report)
-        if chart_ok and (ROOT / "charts" / "scaling_1to16.png").is_file():
-            rel = os.path.relpath(ROOT / "charts" / "scaling_1to16.png", report_path.parent)
+        chart_png = charts_dir / "scaling_1to16.png"
+        if chart_ok and chart_png.is_file():
+            rel = os.path.relpath(chart_png, report_path.parent)
             md = f"![Zed 1-to-16 Core Scalability Curve]({rel})\n\n" + md
         report_path.write_text(md + "\n", encoding="utf-8")
         print(f"SCALING_REPORT_OK report={report_path}")
@@ -504,11 +605,17 @@ def main() -> int:
     ap.add_argument("--quick", action="store_true", help="Light verification: smoke N, 1 wall sample")
     ap.add_argument("--benches", default="", help="Comma-separated benchmark names (default: all)")
     ap.add_argument("--lang", default="zed", help="Manifest language to scale (default: zed)")
+    ap.add_argument(
+        "--variant",
+        default="",
+        help="Optional benchmark variant name or path (e.g. zed_family_2d, zed_rows_tailrec, c_wavefront_omp)",
+    )
     ap.add_argument("--cores", default="", help="Core counts, e.g. 1,2,4 or 1-16 (default 1,2,4,8,12,16)")
     ap.add_argument("--all-cores", action="store_true", help="Sweep every core count 1..=16")
     ap.add_argument("--base-core", type=int, default=0, help="First CPU id; k cores = base..base+k-1")
     ap.add_argument("--cpu-order", default="", help="Explicit CPU id order; k cores = first k entries")
     ap.add_argument("--samples", type=int, default=3, help="Wall-clock runs per point")
+    ap.add_argument("--warmup", type=int, default=0, help="Untimed warmup runs per (bench, k) (default: 0)")
     ap.add_argument("--pmu-runs", type=int, default=1, help="perf stat runs per point (median kept)")
     ap.add_argument("--pmu-retries", type=int, default=2, help="Retries after a multiplexed perf run")
     ap.add_argument("--skip-pmu", action="store_true", help="Skip perf stat")
@@ -523,15 +630,29 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=900.0, help="Per-run timeout (s)")
     ap.add_argument("--out", default=str(DEFAULT_OUT), help="Output JSON path")
     ap.add_argument("--report", default="", help="Optional Markdown report path")
-    ap.add_argument("--render-only", default="", help="Re-render --report from an existing JSON file")
+    ap.add_argument("--charts-dir", default=str(ROOT / "charts"), help="Output directory for scaling PNG chart")
+    ap.add_argument("--no-charts", action="store_true", help="Skip Seaborn chart regeneration")
+    ap.add_argument("--dry-run", action="store_true", help="Validate topology/variant/commands and exit without running")
+    ap.add_argument("--render-only", default="", help="Re-render --report and charts from an existing JSON file")
     args = ap.parse_args()
 
+    charts_dir = Path(args.charts_dir)
     if args.render_only:
-        report = json.loads(Path(args.render_only).read_text(encoding="utf-8"))
-        if not args.report:
-            ap.error("--render-only requires --report")
-        Path(args.report).write_text(render_markdown(report) + "\n", encoding="utf-8")
-        print(f"SCALING_REPORT_OK report={args.report}")
+        src_json = Path(args.render_only)
+        if not src_json.is_file():
+            raise HarnessError(f"--render-only JSON not found: {src_json}")
+        report = json.loads(src_json.read_text(encoding="utf-8"))
+        chart_ok = False if args.no_charts else invoke_plot_scaling(src_json, charts_dir)
+        if args.report:
+            rep_path = Path(args.report)
+            rep_path.parent.mkdir(parents=True, exist_ok=True)
+            md = render_markdown(report)
+            chart_png = charts_dir / "scaling_1to16.png"
+            if chart_ok and chart_png.is_file():
+                rel = os.path.relpath(chart_png, rep_path.parent)
+                md = f"![Zed 1-to-16 Core Scalability Curve]({rel})\n\n" + md
+            rep_path.write_text(md + "\n", encoding="utf-8")
+            print(f"SCALING_REPORT_OK report={rep_path}")
         return 0
 
     if args.quick:
@@ -576,18 +697,55 @@ def main() -> int:
             )
         cpu_sets[k] = cpus
 
-    if not args.no_build:
-        for b in benches:
-            build_target(manifest, b, args.lang)
+    if args.variant and args.lang == "c" and "OMP_NUM_THREADS" not in thread_envs:
+        thread_envs.append("OMP_NUM_THREADS")
 
-    run_tmpl = manifest["languages"][args.lang]["run_cmd"]
+    if args.dry_run:
+        print(
+            f"DRY_RUN mode={args.mode} lang={args.lang} variant={args.variant or 'default'} "
+            f"benches={','.join(benches)} cores={','.join(map(str, core_counts))} "
+            f"thread_envs={','.join(thread_envs)}"
+        )
+        for b in benches:
+            bcfg = manifest["benchmarks"][b]
+            n_val = bcfg["smoke_n" if args.mode == "smoke" else "bench_n"]
+            if args.variant:
+                vname, src, out_bin = resolve_variant_source(b, args.lang, args.variant)
+                base_cmd = [str(out_bin), str(n_val)]
+                print(f"  [{b:16s}] variant={vname} src={src.relative_to(ROOT) if src.is_relative_to(ROOT) else src}")
+            else:
+                base_cmd = resolve_cmd(manifest["languages"][args.lang]["run_cmd"], b, n_val)
+            for k in core_counts:
+                cpus = cpu_list_str(cpu_sets[k])
+                envs = " ".join(f"{e}={k}" for e in thread_envs)
+                print(f"    k={k:2d} cpus={cpus:>6s} {envs} taskset -c {cpus} {' '.join(base_cmd)}")
+        return 0
+
+    bench_run_info: dict[str, tuple[list[str], str | None, Path | None]] = {}
+    for b in benches:
+        if not args.no_build:
+            rtmpl, _art, vname, src = build_target(manifest, b, args.lang, variant=args.variant)
+        else:
+            if args.variant:
+                vname, src, art = resolve_variant_source(b, args.lang, args.variant)
+                rtmpl = [str(art), "{n}"]
+            else:
+                vname = None
+                rtmpl = manifest["languages"][args.lang]["run_cmd"]
+                art = (BUILD_DIR / b / args.lang) if args.lang in ("c", "cpp", "rust", "go", "zed") else None
+                src_ext = {"c": "c/main.c", "cpp": "cpp/main.cpp", "rust": "rust/main.rs", "go": "go/main.go", "zed": "zed/main.zed"}.get(args.lang)
+                src = (ROOT / "benchmarks" / b / src_ext) if src_ext else None
+            verify_artifact_ready(b, args.lang, art, src)
+        bench_run_info[b] = (rtmpl, vname, src)
     report = {
         "schema_version": 1,
         "kind": "scaling_1to16",
         "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "mode": args.mode,
         "lang": args.lang,
+        "variant": args.variant or None,
         "samples": args.samples,
+        "warmup": args.warmup,
         "pmu_runs": 0 if args.skip_pmu else args.pmu_runs,
         "pmu_events": PMU_EVENTS,
         "thread_envs": thread_envs,
@@ -602,6 +760,7 @@ def main() -> int:
         bcfg = manifest["benchmarks"][bench]
         n_val = bcfg["smoke_n" if args.mode == "smoke" else "bench_n"]
         expected = bcfg.get("smoke_sha256" if args.mode == "smoke" else "bench_sha256")
+        run_tmpl, vname, src_path = bench_run_info[bench]
         base_cmd = resolve_cmd(run_tmpl, bench, n_val)
         points: list[dict] = []
         sha_1core = None
@@ -611,11 +770,13 @@ def main() -> int:
             for name in thread_envs:
                 env[name] = str(k)
             cmd = ["taskset", "-c", cpus] + base_cmd
+            for _ in range(max(0, args.warmup)):
+                run_wall_rss(base_cmd, cpus, env, args.timeout)
             walls: list[float] = []
             rss_vals: list[int] = []
             shas: set[str] = set()
             for _ in range(args.samples):
-                ms, rss, stdout = run_wall_rss(cmd, env, args.timeout)
+                ms, rss, stdout = run_wall_rss(base_cmd, cpus, env, args.timeout)
                 walls.append(ms)
                 if rss is not None:
                     rss_vals.append(rss)
@@ -685,6 +846,8 @@ def main() -> int:
         report["results"][bench] = {
             "domain": bcfg.get("domain"),
             "n": n_val,
+            "variant": vname,
+            "source_path": str(src_path.relative_to(ROOT)) if (src_path and src_path.is_relative_to(ROOT)) else (str(src_path) if src_path else None),
             "expected_sha256": expected,
             "sha256_1core": sha_1core,
             "parity_ok": parity,
@@ -692,7 +855,13 @@ def main() -> int:
         }
 
     finalize(report)
-    write_outputs(report, Path(args.out), Path(args.report) if args.report else None)
+    write_outputs(
+        report,
+        Path(args.out),
+        Path(args.report) if args.report else None,
+        charts_dir=charts_dir,
+        no_charts=args.no_charts,
+    )
     if failures:
         print(f"SCALING_FAILED failures={failures}", file=sys.stderr)
         return 1

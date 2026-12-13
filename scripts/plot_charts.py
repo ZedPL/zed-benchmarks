@@ -1,23 +1,15 @@
 #!/usr/bin/env python3
-# /// script
-# requires-python = ">=3.10"
-# dependencies = [
-#   "matplotlib>=3.8",
-#   "pandas>=2.1",
-#   "seaborn>=0.13",
-# ]
-# ///
-"""Generate publication-grade Seaborn comparison charts for zed-benchmarks.
+"""Generate publication-grade Seaborn benchmark charts from results/bench_full.json
+and results/scaling_1to16.json.
 
-Reads `results/bench_full.json` (and optionally `results/scaling_1to16.json`)
-and writes crisp high-DPI PNG charts under `charts/`:
-  - `charts/overview_vs_c.png` : Relative wall time & retired instructions vs. C across all benchmarks
-  - `charts/binary_size.png`   : Stripped standalone binary size (KiB) across native languages
-  - `charts/<bench>.png`       : Per-benchmark 3-panel comparison (Wall Time, Retired Instructions, Peak RSS)
-  - `charts/scaling_1to16.png` : 1-to-16 core Zed hardware-PMU speedup & efficiency curves (when present)
+All charts render cleanly headless (MPLBACKEND=Agg) with consistent typography,
+explicit Zed visual emphasis, exact ratio-vs-C annotations, and dynamic axis
+headroom to prevent label clipping or legend overlap.
 
-Run standalone:
-  uv run scripts/plot_charts.py --bench-json results/bench_full.json --out-dir charts
+Usage:
+  python3 scripts/plot_charts.py [--input results/bench_full.json]
+                                 [--scaling results/scaling_1to16.json]
+                                 [--out-dir charts]
 """
 
 from __future__ import annotations
@@ -25,19 +17,26 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import sys
+import os
 from pathlib import Path
+from typing import Any
+
+os.environ.setdefault("MPLBACKEND", "Agg")
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.ticker as ticker
+import matplotlib.ticker as mticker
+import numpy as np
 import pandas as pd
 import seaborn as sns
 
+ROOT = Path(__file__).resolve().parent.parent
+
+# Cohesive, colorblind-friendly palette with Zed highlighted in vivid indigo.
 LANG_ORDER = ["zed", "c", "cpp", "rust", "go", "java", "julia", "python"]
-LANG_LABELS = {
+LANG_DISPLAY = {
     "zed": "Zed",
     "c": "C (GCC -O3)",
     "cpp": "C++ (G++ -O3)",
@@ -47,547 +46,858 @@ LANG_LABELS = {
     "julia": "Julia",
     "python": "Python",
 }
-LANG_PALETTE = {
-    "zed": "#4F46E5",     # Vivid indigo highlight for Zed
-    "c": "#0F766E",       # Deep teal for C baseline
-    "cpp": "#0D9488",     # Teal
-    "rust": "#EA580C",    # Rust orange
-    "go": "#0284C7",      # Go sky blue
-    "java": "#B45309",    # Amber
-    "julia": "#7C3AED",   # Violet
-    "python": "#64748B",  # Slate gray
+PALETTE = {
+    "Zed": "#5B4CE6",
+    "C (GCC -O3)": "#266B60",
+    "C++ (G++ -O3)": "#2D8A7B",
+    "Rust": "#D86234",
+    "Go": "#2380B2",
+    "Java": "#9F5B24",
+    "Julia": "#8D5AD7",
+    "Python": "#6E7B8B",
 }
+ZED_EDGE = "#1F148C"
+ZED_TEXT = "#1F148C"
+MUTED_TEXT = "#2A3441"
+BG_PANEL = "#F8FAFC"
+GRID_COLOR = "#D8E0EA"
+
+PILL_BBOX = dict(boxstyle="round,pad=0.14", facecolor="white", edgecolor="none", alpha=0.84)
 
 
 def configure_theme() -> None:
     sns.set_theme(
         style="whitegrid",
-        context="notebook",
+        context="paper",
+        font_scale=1.1,
         rc={
+            "font.family": "DejaVu Sans",
             "axes.edgecolor": "#CBD5E1",
             "axes.linewidth": 0.9,
-            "grid.color": "#E2E8F0",
+            "axes.facecolor": BG_PANEL,
+            "figure.facecolor": "white",
+            "grid.color": GRID_COLOR,
             "grid.linestyle": "--",
-            "grid.linewidth": 0.7,
-            "font.sans-serif": ["DejaVu Sans", "Inter", "Arial", "sans-serif"],
+            "grid.linewidth": 0.6,
+            "grid.alpha": 0.75,
             "axes.titleweight": "bold",
             "axes.labelweight": "bold",
-            "figure.facecolor": "#FFFFFF",
-            "axes.facecolor": "#FAFBFC",
+            "xtick.color": "#1E293B",
+            "ytick.color": "#1E293B",
+            "text.color": "#0F172A",
         },
     )
 
 
-def ordered_langs(lang_map: dict) -> list[str]:
-    known = [l for l in LANG_ORDER if l in lang_map]
-    extra = [l for l in lang_map if l not in known]
-    return known + extra
+def fmt_ms(ms: float) -> str:
+    if ms < 1.0:
+        return f"{ms * 1000.0:.0f} µs"
+    if ms < 10.0:
+        return f"{ms:.2f} ms"
+    if ms < 100.0:
+        return f"{ms:.1f} ms"
+    if ms < 10_000.0:
+        return f"{ms:.0f} ms"
+    return f"{ms / 1000.0:.2f} s"
 
 
-def fmt_metric_val(val: float, unit: str) -> str:
-    if unit == "ms":
-        if val >= 1000:
-            return f"{val / 1000.0:.2f} s"
-        if val >= 100:
-            return f"{val:.0f} ms"
-        return f"{val:.1f} ms"
-    if unit == "B_insns":
-        if val >= 100:
-            return f"{val:.0f}B"
-        if val >= 10:
-            return f"{val:.1f}B"
-        if val >= 1:
-            return f"{val:.2f}B"
-        return f"{val * 1000:.0f}M"
-    if unit == "MiB":
-        if val >= 100:
-            return f"{val:.0f} MiB"
-        return f"{val:.1f} MiB"
-    if unit == "KiB":
-        if val >= 1024:
-            return f"{val / 1024.0:.2f} MiB"
-        return f"{val:.1f} KiB"
-    return f"{val:.2f}x"
+def fmt_insns(n: float) -> str:
+    if n >= 1e12:
+        return f"{n / 1e12:.2f}T"
+    if n >= 1e9:
+        v = n / 1e9
+        return f"{v:.0f}B" if v >= 100 else (f"{v:.1f}B" if v >= 10 else f"{v:.2f}B")
+    if n >= 1e6:
+        return f"{n / 1e6:.1f}M"
+    if n >= 1e3:
+        return f"{n / 1e3:.0f}K"
+    return f"{n:.0f}"
 
 
-def plot_single_benchmark(bench: str, bdata: dict, out_path: Path) -> None:
-    lang_map = bdata.get("languages", {})
-    langs = ordered_langs(lang_map)
-    if not langs:
+def fmt_ratio(ratio: float) -> str:
+    if ratio < 10.0:
+        return f"{ratio:.2f}x"
+    if ratio < 100.0:
+        return f"{ratio:.1f}x"
+    return f"{ratio:.0f}x"
+
+
+def fmt_rss(kib: float) -> str:
+    mib = kib / 1024.0
+    if mib < 100.0:
+        return f"{mib:.1f} MiB"
+    return f"{mib:.0f} MiB"
+
+
+def geomean(vals: list[float]) -> float | None:
+    pos = [v for v in vals if v > 0]
+    if not pos:
+        return None
+    return math.exp(sum(math.log(v) for v in pos) / len(pos))
+
+
+def _style_zed_bars_vertical(
+    ax: plt.Axes,
+    hue_order: list[str],
+    n_groups: int,
+    zed_label: str = "Zed",
+    annotate_fmt: Any = None,
+) -> None:
+    """Emphasize Zed bars in a grouped vertical barplot and optionally annotate them."""
+    if zed_label not in hue_order or n_groups == 0:
         return
-
-    rows = []
-    for lang in langs:
-        entry = lang_map[lang]
-        cold = entry.get("cold") or {}
-        warm = entry.get("warm") or {}
-        pmu = entry.get("pmu") or {}
-        rss_kib = entry.get("peak_rss_kib")
-        rows.append(
-            {
-                "lang_key": lang,
-                "lang": LANG_LABELS.get(lang, lang),
-                "cold_ms": float(cold.get("median_ms", 0.0)),
-                "iqr_ms": float(cold.get("iqr_ms", 0.0)),
-                "warm_ms": float(warm["median_ms"]) if warm and "median_ms" in warm else None,
-                "insns_b": float(pmu["instructions"]) / 1e9 if "instructions" in pmu else None,
-                "rss_mib": float(rss_kib) / 1024.0 if rss_kib is not None else None,
-            }
-        )
-    df = pd.DataFrame(rows)
-    palette = {LANG_LABELS.get(k, k): LANG_PALETTE.get(k, "#475569") for k in langs}
-
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.8), sharey=True)
-    n_val = bdata.get("n", 0)
-    domain = bdata.get("domain", "")
-    fig.suptitle(
-        f"{bench}  (N = {n_val:,}  •  domain: {domain})",
-        fontsize=14,
-        fontweight="bold",
-        y=0.98,
-        color="#0F172A",
-    )
-
-    # Panel 1: Cold Wall Time (ms) + optional warm-JIT diamond marker
-    ax = axes[0]
-    positive_wall = [v for v in df["cold_ms"] if v > 0]
-    use_log_wall = bool(positive_wall) and (max(positive_wall) / max(min(positive_wall), 1e-6) > 8.0)
-    sns.barplot(
-        data=df,
-        y="lang",
-        x="cold_ms",
-        hue="lang",
-        palette=palette,
-        legend=False,
-        ax=ax,
-        edgecolor="#0F172A",
-        linewidth=0.6,
-        alpha=0.92,
-    )
-    if use_log_wall:
-        ax.set_xscale("log")
-    for idx, row in df.iterrows():
-        val = row["cold_ms"]
-        if val <= 0:
+    zed_hue_idx = hue_order.index(zed_label)
+    if zed_hue_idx >= len(ax.containers):
+        return
+    container = ax.containers[zed_hue_idx]
+    for patch in container:
+        h = patch.get_height()
+        if not np.isfinite(h) or h <= 0:
             continue
-        is_zed = row["lang_key"] == "zed"
-        if is_zed:
-            ax.patches[idx].set_linewidth(1.8)
-        x_pos = val * 1.12 if use_log_wall else val + max(positive_wall) * 0.02
-        label = fmt_metric_val(val, "ms")
-        if row["warm_ms"] is not None and not pd.isna(row["warm_ms"]):
-            ax.scatter(
-                [row["warm_ms"]],
-                [idx],
-                marker="D",
-                s=36,
-                color="#FACC15",
-                edgecolor="#0F172A",
-                zorder=5,
-                label="Warm JIT" if idx == df["warm_ms"].first_valid_index() else None,
+        patch.set_edgecolor(ZED_EDGE)
+        patch.set_linewidth(1.55)
+        patch.set_zorder(4)
+        if annotate_fmt is not None:
+            ax.annotate(
+                annotate_fmt(h),
+                xy=(patch.get_x() + patch.get_width() / 2.0, h),
+                xytext=(0, 4),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=7.6,
+                fontweight="bold",
+                color=ZED_TEXT,
+                rotation=65,
+                bbox=PILL_BBOX,
+                zorder=10,
             )
-            label += f" (warm {fmt_metric_val(row['warm_ms'], 'ms')})"
-        ax.text(
-            x_pos,
-            idx,
-            label,
-            va="center",
-            ha="left",
-            fontsize=8.5,
-            fontweight="bold" if is_zed else "normal",
-            color="#312E81" if is_zed else "#1E293B",
-        )
-    if use_log_wall:
-        ax.set_xlim(right=max(positive_wall) * 14.0)
-    else:
-        ax.set_xlim(right=max(positive_wall) * 1.48 if positive_wall else 1.0)
-    ax.set_title("Wall Time (lower is better)", fontsize=11, pad=8)
-    ax.set_xlabel("Median wall time (ms)" + (" [log]" if use_log_wall else ""))
-    ax.set_ylabel("")
-    if df["warm_ms"].notna().any():
-        ax.legend(loc="upper right", frameon=True, fontsize=8)
-
-    # Panel 2: Retired Instructions (Hardware PMU, billions)
-    ax = axes[1]
-    insns_df = df.dropna(subset=["insns_b"])
-    if not insns_df.empty:
-        pos_i = [v for v in insns_df["insns_b"] if v > 0]
-        use_log_i = bool(pos_i) and (max(pos_i) / max(min(pos_i), 1e-6) > 8.0)
-        sns.barplot(
-            data=df,
-            y="lang",
-            x="insns_b",
-            hue="lang",
-            palette=palette,
-            legend=False,
-            ax=ax,
-            edgecolor="#0F172A",
-            linewidth=0.6,
-            alpha=0.92,
-        )
-        if use_log_i:
-            ax.set_xscale("log")
-        for idx, row in df.iterrows():
-            val = row["insns_b"]
-            if val is None or pd.isna(val) or val <= 0:
-                continue
-            is_zed = row["lang_key"] == "zed"
-            if is_zed:
-                ax.patches[idx].set_linewidth(1.8)
-            x_pos = val * 1.12 if use_log_i else val + max(pos_i) * 0.02
-            ax.text(
-                x_pos,
-                idx,
-                fmt_metric_val(val, "B_insns"),
-                va="center",
-                ha="left",
-                fontsize=8.5,
-                fontweight="bold" if is_zed else "normal",
-                color="#312E81" if is_zed else "#1E293B",
-            )
-        if use_log_i:
-            ax.set_xlim(right=max(pos_i) * 5.0)
-        else:
-            ax.set_xlim(right=max(pos_i) * 1.32 if pos_i else 1.0)
-        ax.set_title("Retired Instructions (PMU, lower is better)", fontsize=11, pad=8)
-        ax.set_xlabel("Billions of instructions" + (" [log]" if use_log_i else ""))
-    else:
-        ax.text(0.5, 0.5, "PMU unavailable", ha="center", va="center", transform=ax.transAxes)
-        ax.set_title("Retired Instructions", fontsize=11, pad=8)
-    ax.set_ylabel("")
-
-    # Panel 3: Peak RSS (MiB)
-    ax = axes[2]
-    rss_df = df.dropna(subset=["rss_mib"])
-    if not rss_df.empty:
-        pos_r = [v for v in rss_df["rss_mib"] if v > 0]
-        use_log_r = bool(pos_r) and (max(pos_r) / max(min(pos_r), 1e-6) > 10.0)
-        sns.barplot(
-            data=df,
-            y="lang",
-            x="rss_mib",
-            hue="lang",
-            palette=palette,
-            legend=False,
-            ax=ax,
-            edgecolor="#0F172A",
-            linewidth=0.6,
-            alpha=0.92,
-        )
-        if use_log_r:
-            ax.set_xscale("log")
-        for idx, row in df.iterrows():
-            val = row["rss_mib"]
-            if val is None or pd.isna(val) or val <= 0:
-                continue
-            is_zed = row["lang_key"] == "zed"
-            if is_zed:
-                ax.patches[idx].set_linewidth(1.8)
-            x_pos = val * 1.12 if use_log_r else val + max(pos_r) * 0.02
-            ax.text(
-                x_pos,
-                idx,
-                fmt_metric_val(val, "MiB"),
-                va="center",
-                ha="left",
-                fontsize=8.5,
-                fontweight="bold" if is_zed else "normal",
-                color="#312E81" if is_zed else "#1E293B",
-            )
-        if use_log_r:
-            ax.set_xlim(right=max(pos_r) * 5.0)
-        else:
-            ax.set_xlim(right=max(pos_r) * 1.32 if pos_r else 1.0)
-        ax.set_title("Peak Memory RSS (lower is better)", fontsize=11, pad=8)
-        ax.set_xlabel("Peak RSS (MiB)" + (" [log]" if use_log_r else ""))
-    else:
-        ax.text(0.5, 0.5, "RSS unavailable", ha="center", va="center", transform=ax.transAxes)
-        ax.set_title("Peak Memory RSS", fontsize=11, pad=8)
-    ax.set_ylabel("")
-
-    sns.despine(fig=fig, left=False, bottom=False)
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=160, bbox_inches="tight")
-    plt.close(fig)
 
 
-def plot_overview_vs_c(report: dict, out_path: Path) -> None:
-    rows = []
-    for bench, bdata in report.get("results", {}).items():
-        lmap = bdata.get("languages", {})
-        c_entry = lmap.get("c")
-        if not c_entry:
+def _nudge_vertical_positions(
+    ys: list[float], min_sep: float, y_lo: float, y_hi: float
+) -> list[float]:
+    """Spread closely packed right-edge labels so curves never collide."""
+    if len(ys) <= 1:
+        return list(ys)
+    order = sorted(range(len(ys)), key=lambda i: ys[i])
+    placed = [ys[i] for i in order]
+    for k in range(1, len(placed)):
+        if placed[k] - placed[k - 1] < min_sep:
+            placed[k] = placed[k - 1] + min_sep
+    if placed[-1] > y_hi:
+        shift = placed[-1] - y_hi
+        placed = [p - shift for p in placed]
+        for k in range(len(placed) - 2, -1, -1):
+            if placed[k + 1] - placed[k] < min_sep:
+                placed[k] = placed[k + 1] - min_sep
+    placed = [max(y_lo, min(y_hi, p)) for p in placed]
+    out = [0.0] * len(ys)
+    for idx, val in zip(order, placed):
+        out[idx] = val
+    return out
+
+
+def _get_benches_map(data: dict[str, Any]) -> dict[str, Any]:
+    return data.get("results") or data.get("benchmarks") or {}
+
+
+def _get_langs_map(bdata: dict[str, Any]) -> dict[str, Any]:
+    return bdata.get("languages") or bdata.get("results") or {}
+
+
+def _get_cold_ms(lrec: dict[str, Any]) -> float:
+    cold = lrec.get("cold") or lrec.get("wall_ms") or {}
+    return float(cold.get("median_ms", cold.get("median", 0.0)))
+
+
+def _get_warm_ms(lrec: dict[str, Any]) -> float | None:
+    warm = lrec.get("warm") or lrec.get("warm_ms")
+    if not isinstance(warm, dict):
+        return None
+    val = warm.get("median_ms", warm.get("median"))
+    return float(val) if val is not None else None
+
+
+def _get_rss_kib(lrec: dict[str, Any]) -> float:
+    val = lrec.get("peak_rss_kib", lrec.get("max_rss_kib", 0))
+    return float(val or 0.0)
+
+
+def _get_binary_bytes(lrec: dict[str, Any]) -> int | None:
+    val = lrec.get("stripped_binary_bytes", lrec.get("binary_bytes"))
+    return int(val) if val else None
+
+
+def plot_overview_vs_c(data: dict[str, Any], out_dir: Path) -> Path:
+    """Two-panel overview: (top) wall-time ratio vs C; (bottom) retired-insns ratio vs C."""
+    rows: list[dict[str, Any]] = []
+    bench_order: list[str] = []
+    zed_wall_ratios: list[float] = []
+    zed_insn_ratios: list[float] = []
+
+    for bname, bdata in _get_benches_map(data).items():
+        langs = _get_langs_map(bdata)
+        if "c" not in langs:
             continue
-        c_ms = float((c_entry.get("cold") or {}).get("median_ms", 0.0))
-        c_insns = float((c_entry.get("pmu") or {}).get("instructions", 0) or 0)
-        if c_ms <= 0:
+        c_wall = _get_cold_ms(langs["c"])
+        c_insns = (langs["c"].get("pmu") or {}).get("instructions")
+        if c_wall <= 0:
             continue
-        for lang in ordered_langs(lmap):
-            if lang == "c":
+        bench_order.append(bname)
+        for lang in LANG_ORDER:
+            if lang == "c" or lang not in langs:
                 continue
-            entry = lmap[lang]
-            ms = float((entry.get("cold") or {}).get("median_ms", 0.0))
-            if ms <= 0:
-                continue
-            insns = float((entry.get("pmu") or {}).get("instructions", 0) or 0)
+            r = langs[lang]
+            w_ratio = _get_cold_ms(r) / c_wall
+            i_val = (r.get("pmu") or {}).get("instructions")
+            i_ratio = (i_val / c_insns) if (i_val and c_insns) else np.nan
+            if lang == "zed":
+                zed_wall_ratios.append(w_ratio)
+                if np.isfinite(i_ratio):
+                    zed_insn_ratios.append(float(i_ratio))
             rows.append(
                 {
-                    "benchmark": bench,
-                    "lang_key": lang,
-                    "language": LANG_LABELS.get(lang, lang),
-                    "wall_ratio_vs_c": ms / c_ms,
-                    "insn_ratio_vs_c": (insns / c_insns) if (c_insns > 0 and insns > 0) else None,
+                    "benchmark": bname,
+                    "language": LANG_DISPLAY[lang],
+                    "wall_ratio": w_ratio,
+                    "insns_ratio": i_ratio,
                 }
             )
-    if not rows:
-        return
 
     df = pd.DataFrame(rows)
-    langs_present = [l for l in LANG_ORDER if l != "c" and l in set(df["lang_key"])]
-    hue_order = [LANG_LABELS.get(l, l) for l in langs_present]
-    palette = {LANG_LABELS.get(l, l): LANG_PALETTE.get(l, "#475569") for l in langs_present}
+    if df.empty:
+        raise ValueError("No benchmark records with C baseline found for overview chart.")
 
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(13.5, 9.2), sharex=True)
-    fig.suptitle(
-        "Cross-Language Overview Relative to GCC -O3 C  (1.0x = C Parity, Lower is Better)",
-        fontsize=14,
-        fontweight="bold",
-        y=0.985,
-        color="#0F172A",
-    )
+    hue_order = [LANG_DISPLAY[l] for l in LANG_ORDER if l != "c" and LANG_DISPLAY[l] in df["language"].values]
+    n_benches = len(bench_order)
 
+    fig_w = max(12.2, 1.35 * n_benches + 2.6)
+    fig, (ax_w, ax_i) = plt.subplots(2, 1, figsize=(fig_w, 9.6), sharex=True)
+
+    # Panel 1: Cold wall-clock ratio vs C
     sns.barplot(
         data=df,
         x="benchmark",
-        y="wall_ratio_vs_c",
+        y="wall_ratio",
         hue="language",
+        order=bench_order,
         hue_order=hue_order,
-        palette=palette,
-        ax=ax1,
-        edgecolor="#0F172A",
-        linewidth=0.45,
-        alpha=0.93,
+        palette=PALETTE,
+        ax=ax_w,
+        edgecolor="#1E293B",
+        linewidth=0.55,
+        zorder=3,
     )
-    ax1.axhline(1.0, color="#0F766E", linestyle="--", linewidth=1.4, label="C (GCC -O3) = 1.0x")
-    ax1.set_yscale("log")
-    ax1.yaxis.set_major_formatter(ticker.FuncFormatter(lambda y, _: f"{y:g}x"))
-    ax1.set_ylabel("Wall Time / C Wall Time [log]")
-    ax1.set_xlabel("")
-    ax1.set_title("Cold Wall-Clock Ratio vs. C", fontsize=11.5, pad=6)
-    ax1.legend(
-        loc="upper left",
-        bbox_to_anchor=(1.01, 1.0),
-        borderaxespad=0,
-        frameon=True,
-        title="Language",
+    ax_w.set_yscale("log")
+    w_min = float(df["wall_ratio"].min())
+    w_max = float(df["wall_ratio"].max())
+    ax_w.set_ylim(min(0.25, w_min * 0.65), w_max * 3.6)
+    ax_w.axhline(
+        1.0,
+        color=PALETTE["C (GCC -O3)"],
+        linestyle="--",
+        linewidth=1.35,
+        zorder=2,
+        label="C (GCC -O3) = 1.0x",
     )
+    _style_zed_bars_vertical(ax_w, hue_order, n_benches, annotate_fmt=fmt_ratio)
+    ax_w.set_ylabel("Wall Time / C Wall Time [log]")
+    ax_w.set_xlabel("")
+    ax_w.set_title("Cold Wall-Clock Ratio vs. C (Zed Bars Annotated)", pad=8)
+    ax_w.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}x"))
+    ax_w.legend(title="Language", bbox_to_anchor=(1.01, 1.0), loc="upper left", frameon=True, fontsize=8.8)
 
-    idf = df.dropna(subset=["insn_ratio_vs_c"])
-    if not idf.empty:
+    # Panel 2: Retired instructions ratio vs C
+    df_i = df.dropna(subset=["insns_ratio"])
+    if not df_i.empty:
         sns.barplot(
-            data=idf,
+            data=df_i,
             x="benchmark",
-            y="insn_ratio_vs_c",
+            y="insns_ratio",
             hue="language",
+            order=bench_order,
             hue_order=hue_order,
-            palette=palette,
-            ax=ax2,
-            edgecolor="#0F172A",
-            linewidth=0.45,
-            alpha=0.93,
+            palette=PALETTE,
+            ax=ax_i,
+            edgecolor="#1E293B",
+            linewidth=0.55,
             legend=False,
+            zorder=3,
         )
-        ax2.axhline(1.0, color="#0F766E", linestyle="--", linewidth=1.4)
-        ax2.set_yscale("log")
-        ax2.yaxis.set_major_formatter(ticker.FuncFormatter(lambda y, _: f"{y:g}x"))
-        ax2.set_ylabel("Retired Insns / C Insns [log]")
-        ax2.set_xlabel("Benchmark")
-        ax2.set_title("Hardware-PMU Retired Instructions Ratio vs. C", fontsize=11.5, pad=6)
-    plt.setp(ax2.get_xticklabels(), rotation=20, ha="right")
+        ax_i.set_yscale("log")
+        i_min = float(df_i["insns_ratio"].min())
+        i_max = float(df_i["insns_ratio"].max())
+        ax_i.set_ylim(min(0.20, i_min * 0.65), i_max * 3.6)
+        ax_i.axhline(1.0, color=PALETTE["C (GCC -O3)"], linestyle="--", linewidth=1.35, zorder=2)
+        _style_zed_bars_vertical(ax_i, hue_order, n_benches, annotate_fmt=fmt_ratio)
+        ax_i.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}x"))
+    else:
+        ax_i.text(0.5, 0.5, "PMU instruction counts unavailable", ha="center", va="center", transform=ax_i.transAxes)
 
+    ax_i.set_ylabel("Retired Insns / C Insns [log]")
+    ax_i.set_xlabel("Benchmark")
+    ax_i.set_title("Hardware-PMU Retired Instructions Ratio vs. C (Zed Bars Annotated)", pad=8)
+    ax_i.tick_params(axis="x", rotation=22)
+    for lbl in ax_i.get_xticklabels():
+        lbl.set_ha("right")
+
+    gm_w = geomean(zed_wall_ratios)
+    gm_i = geomean(zed_insn_ratios)
+    subtitle_parts = ["1.0x = C Parity, Lower is Better"]
+    if gm_w is not None:
+        subtitle_parts.append(f"Zed Geomean Wall: {fmt_ratio(gm_w)} C")
+    if gm_i is not None:
+        subtitle_parts.append(f"Zed Geomean Insns: {fmt_ratio(gm_i)} C")
+
+    fig.suptitle(
+        "Cross-Language Overview Relative to GCC -O3 C\n" + "  •  ".join(subtitle_parts),
+        fontsize=12.4,
+        fontweight="bold",
+        x=0.45,
+        y=0.985,
+    )
     sns.despine(fig=fig)
-    fig.tight_layout(rect=[0, 0, 0.87, 0.95])
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=160, bbox_inches="tight")
+    fig.tight_layout(rect=[0.0, 0.0, 0.87, 0.925])
+
+    out_path = out_dir / "overview_vs_c.png"
+    fig.savefig(out_path, dpi=220, bbox_inches="tight")
     plt.close(fig)
+    return out_path
 
 
-def plot_binary_sizes(report: dict, out_path: Path) -> None:
-    rows = []
-    for bench, bdata in report.get("results", {}).items():
-        lmap = bdata.get("languages", {})
-        for lang in ordered_langs(lmap):
-            b = lmap[lang].get("stripped_binary_bytes")
-            if b is not None and b > 0:
+def plot_single_benchmark(bname: str, bdata: dict[str, Any], out_dir: Path) -> Path:
+    """Three-panel chart for one benchmark: wall time (with vs-C ratio), PMU insns, Peak RSS."""
+    langs = _get_langs_map(bdata)
+    n_val = bdata.get("n", bdata.get("bench_n", 0))
+    domain = bdata.get("domain", "")
+    c_wall = _get_cold_ms(langs["c"]) if "c" in langs else None
+    c_insns = (langs["c"].get("pmu") or {}).get("instructions") if "c" in langs else None
+
+    rows: list[dict[str, Any]] = []
+    for lang in LANG_ORDER:
+        if lang not in langs:
+            continue
+        r = langs[lang]
+        wall_med = _get_cold_ms(r)
+        warm_med = _get_warm_ms(r)
+        insns = (r.get("pmu") or {}).get("instructions")
+        rss_kib = _get_rss_kib(r)
+        rows.append(
+            {
+                "lang_key": lang,
+                "language": LANG_DISPLAY[lang],
+                "wall_ms": wall_med,
+                "wall_ratio": (wall_med / c_wall) if (c_wall and c_wall > 0) else np.nan,
+                "warm_ms": float(warm_med) if warm_med is not None else np.nan,
+                "insns_b": (float(insns) / 1e9) if insns else np.nan,
+                "insns_raw": float(insns) if insns else np.nan,
+                "insns_ratio": (float(insns) / c_insns) if (insns and c_insns and c_insns > 0) else np.nan,
+                "rss_mib": rss_kib / 1024.0 if rss_kib > 0 else np.nan,
+                "rss_kib": rss_kib,
+            }
+        )
+
+    df = pd.DataFrame(rows)
+    if df.empty:
+        raise ValueError(f"Benchmark '{bname}' has no language results.")
+
+    lang_order = df["language"].tolist()
+    fig, axes = plt.subplots(1, 3, figsize=(17.2, 5.0), sharey=True)
+
+    # Panel 1: Wall Time (ms) + exact ratio vs C
+    ax = axes[0]
+    sns.barplot(
+        data=df,
+        y="language",
+        x="wall_ms",
+        hue="language",
+        order=lang_order,
+        palette=PALETTE,
+        dodge=False,
+        legend=False,
+        ax=ax,
+        edgecolor="#1E293B",
+        linewidth=0.65,
+        zorder=3,
+    )
+    ax.set_xscale("log")
+    has_warm = bool(df["warm_ms"].notna().any())
+    w_min = float(df["wall_ms"].min())
+    w_max = float(df["wall_ms"].max())
+    # Wide log headroom so long labels like "648 ms (3.01x C; warm 242 ms)" never clip.
+    right_mult = 48.0 if has_warm else 16.0
+    ax.set_xlim(max(0.05, w_min * 0.45), w_max * right_mult)
+    ax.set_xlabel("Median wall time (ms) [log]")
+    ax.set_ylabel("")
+    ax.set_title("Wall Time & Ratio vs. C (lower is better)", pad=12)
+
+    warm_plotted = False
+    for patch, row in zip(ax.patches, df.itertuples(index=False)):
+        y_mid = patch.get_y() + patch.get_height() / 2.0
+        is_zed = row.lang_key == "zed"
+        if is_zed:
+            patch.set_edgecolor(ZED_EDGE)
+            patch.set_linewidth(1.65)
+            patch.set_zorder(4)
+        ratio_txt = f" ({fmt_ratio(row.wall_ratio)} C)" if np.isfinite(row.wall_ratio) else ""
+        if np.isfinite(row.warm_ms):
+            ax.scatter(
+                [row.warm_ms],
+                [y_mid],
+                marker="D",
+                s=44,
+                color="#FACC15",
+                edgecolor="#0F172A",
+                linewidth=0.9,
+                zorder=6,
+                label="Warm JIT" if not warm_plotted else None,
+            )
+            warm_plotted = True
+            label = f"{fmt_ms(row.wall_ms)}{ratio_txt}; warm {fmt_ms(row.warm_ms)}"
+        else:
+            label = f"{fmt_ms(row.wall_ms)}{ratio_txt}"
+        ax.text(
+            row.wall_ms * 1.15,
+            y_mid,
+            label,
+            va="center",
+            ha="left",
+            fontsize=8.0,
+            fontweight="bold" if is_zed else "normal",
+            color=ZED_TEXT if is_zed else MUTED_TEXT,
+            bbox=PILL_BBOX,
+            zorder=8,
+        )
+    if warm_plotted:
+        ax.legend(
+            loc="lower right",
+            bbox_to_anchor=(1.0, 1.01),
+            frameon=True,
+            fontsize=7.8,
+            borderpad=0.3,
+        )
+
+    # Panel 2: Hardware-PMU Retired Instructions + exact ratio vs C
+    ax = axes[1]
+    df_i = df.dropna(subset=["insns_b"])
+    if not df_i.empty:
+        sns.barplot(
+            data=df_i,
+            y="language",
+            x="insns_b",
+            hue="language",
+            order=lang_order,
+            palette=PALETTE,
+            dodge=False,
+            legend=False,
+            ax=ax,
+            edgecolor="#1E293B",
+            linewidth=0.65,
+            zorder=3,
+        )
+        ax.set_xscale("log")
+        i_min = float(df_i["insns_b"].min())
+        i_max = float(df_i["insns_b"].max())
+        ax.set_xlim(max(1e-4, i_min * 0.45), i_max * 16.0)
+        row_by_lang = {r.language: r for r in df_i.itertuples(index=False)}
+        for idx, patch in enumerate(ax.patches):
+            if idx >= len(lang_order):
+                break
+            lang_disp = lang_order[idx]
+            row = row_by_lang.get(lang_disp)
+            if row is None or not np.isfinite(row.insns_b) or row.insns_b <= 0:
+                continue
+            y_mid = patch.get_y() + patch.get_height() / 2.0
+            is_zed = row.lang_key == "zed"
+            if is_zed:
+                patch.set_edgecolor(ZED_EDGE)
+                patch.set_linewidth(1.65)
+                patch.set_zorder(4)
+            ratio_txt = f" ({fmt_ratio(row.insns_ratio)} C)" if np.isfinite(row.insns_ratio) else ""
+            ax.text(
+                row.insns_b * 1.15,
+                y_mid,
+                f"{fmt_insns(row.insns_raw)}{ratio_txt}",
+                va="center",
+                ha="left",
+                fontsize=8.0,
+                fontweight="bold" if is_zed else "normal",
+                color=ZED_TEXT if is_zed else MUTED_TEXT,
+                bbox=PILL_BBOX,
+                zorder=8,
+            )
+    else:
+        ax.text(0.5, 0.5, "PMU unavailable", ha="center", va="center", transform=ax.transAxes)
+    ax.set_xlabel("Billions of retired instructions [log]")
+    ax.set_ylabel("")
+    ax.set_title("Retired Instructions (PMU, lower is better)", pad=12)
+
+    # Panel 3: Peak RSS (MiB)
+    ax = axes[2]
+    df_r = df.dropna(subset=["rss_mib"])
+    if not df_r.empty:
+        sns.barplot(
+            data=df_r,
+            y="language",
+            x="rss_mib",
+            hue="language",
+            order=lang_order,
+            palette=PALETTE,
+            dodge=False,
+            legend=False,
+            ax=ax,
+            edgecolor="#1E293B",
+            linewidth=0.65,
+            zorder=3,
+        )
+        ax.set_xscale("log")
+        r_min = float(df_r["rss_mib"].min())
+        r_max = float(df_r["rss_mib"].max())
+        ax.set_xlim(max(0.25, r_min * 0.55), r_max * 5.8)
+        row_by_lang = {r.language: r for r in df_r.itertuples(index=False)}
+        for idx, patch in enumerate(ax.patches):
+            if idx >= len(lang_order):
+                break
+            lang_disp = lang_order[idx]
+            row = row_by_lang.get(lang_disp)
+            if row is None or not np.isfinite(row.rss_mib) or row.rss_mib <= 0:
+                continue
+            y_mid = patch.get_y() + patch.get_height() / 2.0
+            is_zed = row.lang_key == "zed"
+            if is_zed:
+                patch.set_edgecolor(ZED_EDGE)
+                patch.set_linewidth(1.65)
+                patch.set_zorder(4)
+            ax.text(
+                row.rss_mib * 1.15,
+                y_mid,
+                fmt_rss(row.rss_kib),
+                va="center",
+                ha="left",
+                fontsize=8.0,
+                fontweight="bold" if is_zed else "normal",
+                color=ZED_TEXT if is_zed else MUTED_TEXT,
+                bbox=PILL_BBOX,
+                zorder=8,
+            )
+    else:
+        ax.text(0.5, 0.5, "RSS unavailable", ha="center", va="center", transform=ax.transAxes)
+    ax.set_xlabel("Peak RSS (MiB) [log]")
+    ax.set_ylabel("")
+    ax.set_title("Peak Memory RSS (lower is better)", pad=12)
+
+    fig.suptitle(
+        f"{bname}  (N = {n_val:,}  •  domain: {domain})",
+        fontsize=13.0,
+        fontweight="bold",
+        y=1.02,
+    )
+    sns.despine(fig=fig)
+    fig.tight_layout()
+
+    out_path = out_dir / f"{bname}.png"
+    fig.savefig(out_path, dpi=220, bbox_inches="tight")
+    plt.close(fig)
+    return out_path
+
+
+def plot_binary_sizes(data: dict[str, Any], out_dir: Path) -> Path:
+    """Stripped native executable size comparison across AOT languages."""
+    aot_langs = ["zed", "c", "cpp", "rust", "go"]
+    rows: list[dict[str, Any]] = []
+    bench_order: list[str] = []
+
+    for bname, bdata in _get_benches_map(data).items():
+        langs = _get_langs_map(bdata)
+        bench_order.append(bname)
+        for lang in aot_langs:
+            if lang not in langs:
+                continue
+            sz = _get_binary_bytes(langs[lang])
+            if sz:
                 rows.append(
                     {
-                        "benchmark": bench,
-                        "lang_key": lang,
-                        "language": LANG_LABELS.get(lang, lang),
-                        "size_kib": float(b) / 1024.0,
+                        "benchmark": bname,
+                        "language": LANG_DISPLAY[lang],
+                        "size_kib": sz / 1024.0,
                     }
                 )
-    if not rows:
-        return
-    df = pd.DataFrame(rows)
-    langs_present = [l for l in LANG_ORDER if l in set(df["lang_key"])]
-    hue_order = [LANG_LABELS.get(l, l) for l in langs_present]
-    palette = {LANG_LABELS.get(l, l): LANG_PALETTE.get(l, "#475569") for l in langs_present}
 
-    fig, ax = plt.subplots(figsize=(12.5, 4.8))
+    df = pd.DataFrame(rows)
+    if df.empty:
+        raise ValueError("No AOT stripped_binary_bytes records found for binary_size chart.")
+
+    hue_order = [LANG_DISPLAY[l] for l in aot_langs if LANG_DISPLAY[l] in df["language"].values]
+    n_benches = len(bench_order)
+
+    fig_w = max(11.6, 1.25 * n_benches + 2.4)
+    fig, ax = plt.subplots(figsize=(fig_w, 5.5))
     sns.barplot(
         data=df,
         x="benchmark",
         y="size_kib",
         hue="language",
+        order=bench_order,
         hue_order=hue_order,
-        palette=palette,
+        palette=PALETTE,
         ax=ax,
-        edgecolor="#0F172A",
-        linewidth=0.5,
-        alpha=0.93,
+        edgecolor="#1E293B",
+        linewidth=0.55,
+        zorder=3,
     )
-    ax.axhline(1024.0, color="#DC2626", linestyle=":", linewidth=1.3, label="1 MiB Target Ceiling")
     ax.set_yscale("log")
-    ax.yaxis.set_major_formatter(ticker.FuncFormatter(lambda y, _: f"{y:g} KiB"))
+    s_min = float(df["size_kib"].min())
+    s_max = float(df["size_kib"].max())
+    ax.set_ylim(max(5.0, s_min * 0.65), max(1024.0 * 2.4, s_max * 2.3))
+    ax.axhline(
+        1024.0,
+        color="#DC2626",
+        linestyle=":",
+        linewidth=1.35,
+        zorder=2,
+        label="1 MiB Target Ceiling (1024 KiB)",
+    )
+    _style_zed_bars_vertical(
+        ax,
+        hue_order,
+        n_benches,
+        annotate_fmt=lambda v: f"{v:.0f} KiB",
+    )
     ax.set_ylabel("Stripped Binary Size (KiB) [log]")
     ax.set_xlabel("Benchmark")
-    ax.set_title("Standalone Stripped Native Executable Size (Lower is Better)", fontsize=12.5, pad=10)
-    plt.setp(ax.get_xticklabels(), rotation=20, ha="right")
-    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), frameon=True, title="Language")
+    ax.set_title("Standalone Stripped Native Executable Size (Lower is Better; Zed Bars Annotated)", pad=10)
+    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g} KiB"))
+    ax.tick_params(axis="x", rotation=22)
+    for lbl in ax.get_xticklabels():
+        lbl.set_ha("right")
+    ax.legend(title="Language", bbox_to_anchor=(1.01, 1.0), loc="upper left", frameon=True, fontsize=8.8)
+
     sns.despine(fig=fig)
-    fig.tight_layout(rect=[0, 0, 0.86, 1.0])
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=160, bbox_inches="tight")
+    fig.tight_layout(rect=[0.0, 0.0, 0.86, 1.0])
+
+    out_path = out_dir / "binary_size.png"
+    fig.savefig(out_path, dpi=220, bbox_inches="tight")
     plt.close(fig)
+    return out_path
 
 
-def plot_scaling_1to16(scaling_data: dict, out_path: Path) -> None:
-    rows = []
-    for bench, bdata in scaling_data.get("benchmarks", scaling_data.get("results", {})).items():
-        points = bdata.get("points", bdata.get("cores", []))
+def _extract_point_wall_ms(pt: dict[str, Any]) -> float | None:
+    for key in ("wall", "wall_ms"):
+        if key in pt and pt[key] is not None:
+            wm = pt[key]
+            if isinstance(wm, dict):
+                v = wm.get("median_ms", wm.get("median"))
+                return float(v) if v is not None else None
+            return float(wm)
+    if "wall_ms" in pt:
+        wm = pt["wall_ms"]
+        if isinstance(wm, dict):
+            v = wm.get("median_ms", wm.get("median"))
+            return float(v) if v is not None else None
+        return float(wm)
+    if "median_ms" in pt:
+        return float(pt["median_ms"])
+    return None
+
+
+def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path) -> Path:
+    """Two-panel 1-to-16 core scaling chart: Speedup vs. Parallel Efficiency."""
+    rows: list[dict[str, Any]] = []
+    benches_map = scaling_data.get("benchmarks", scaling_data.get("results", {}))
+    for bname, bdata in benches_map.items():
+        variant = bdata.get("variant")
+        label = f"{bname} [{variant}]" if variant else bname
+        points = bdata.get("points", bdata.get("cores", {}))
         if isinstance(points, dict):
             iter_pts = [(int(k), v) for k, v in points.items()]
         else:
-            iter_pts = [(int(p["cores"]), p) for p in points if "cores" in p]
-        for k, pt in sorted(iter_pts):
-            sp = pt.get("speedup")
-            eff = pt.get("efficiency")
-            if sp is not None:
-                rows.append(
-                    {
-                        "benchmark": bench,
-                        "cores": k,
-                        "speedup": float(sp),
-                        "efficiency_pct": float(eff) * 100.0 if eff is not None else (float(sp) / k) * 100.0,
-                    }
-                )
-    if not rows:
-        return
-    df = pd.DataFrame(rows)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 4.8))
-    fig.suptitle(
-        "Zed Hardware-PMU Multicore Scalability Curve (1 to 16 Pinned Cores)",
-        fontsize=13.5,
-        fontweight="bold",
-        y=0.98,
-    )
-    max_k = int(df["cores"].max())
-    sns.lineplot(data=df, x="cores", y="speedup", hue="benchmark", marker="o", linewidth=2.2, ax=ax1)
-    ax1.plot([1, max_k], [1, max_k], linestyle="--", color="#94A3B8", linewidth=1.2, label="Ideal Linear")
-    ax1.set_title("Speedup T(1) / T(k)")
-    ax1.set_xlabel("Pinned CPU Cores (k)")
-    ax1.set_ylabel("Speedup (x)")
-    ax1.legend(loc="upper left", fontsize=8.5, frameon=True)
+            iter_pts = [(int(p["cores"]), p) for p in points]
+        iter_pts.sort(key=lambda kv: kv[0])
+        if not iter_pts:
+            continue
+        t1 = None
+        for k, v in iter_pts:
+            if k == 1:
+                t1 = _extract_point_wall_ms(v)
+                break
+        if not t1 or t1 <= 0:
+            continue
+        for k, v in iter_pts:
+            tk = _extract_point_wall_ms(v)
+            if not tk or tk <= 0:
+                continue
+            speedup = t1 / tk
+            rows.append(
+                {
+                    "benchmark": label,
+                    "cores": k,
+                    "wall_ms": tk,
+                    "speedup": speedup,
+                    "efficiency": (speedup / k) * 100.0,
+                }
+            )
 
+    df = pd.DataFrame(rows)
+    if df.empty:
+        raise ValueError("scaling_1to16.json contained no valid scaling points.")
+
+    core_ticks = sorted(int(c) for c in df["cores"].unique())
+    max_k = max(core_ticks)
+    benches = list(dict.fromkeys(df["benchmark"].tolist()))
+    colors = sns.color_palette("tab10", n_colors=max(len(benches), 1))
+    b_palette = {b: colors[i] for i, b in enumerate(benches)}
+
+    fig, (ax_s, ax_e) = plt.subplots(1, 2, figsize=(13.8, 5.3), sharex=True)
+
+    # Panel 1: Speedup vs Ideal Linear
+    ax_s.plot(
+        [1, max_k],
+        [1, max_k],
+        linestyle="--",
+        color="#94A3B8",
+        linewidth=1.25,
+        label="Ideal Linear (k×)",
+        zorder=2,
+    )
     sns.lineplot(
         data=df,
         x="cores",
-        y="efficiency_pct",
+        y="speedup",
         hue="benchmark",
+        hue_order=benches,
+        palette=b_palette,
         marker="o",
-        linewidth=2.2,
-        ax=ax2,
-        legend=False,
+        linewidth=2.1,
+        markersize=6.2,
+        ax=ax_s,
+        zorder=4,
     )
-    ax2.axhline(100.0, linestyle="--", color="#94A3B8", linewidth=1.2)
-    ax2.set_title("Parallel Efficiency T(1) / (k * T(k))")
-    ax2.set_xlabel("Pinned CPU Cores (k)")
-    ax2.set_ylabel("Efficiency (%)")
-    ax2.set_ylim(0, 115)
+    max_speedup = max(float(df["speedup"].max()), float(max_k))
+    ax_s.set_xlim(0.5, max_k * 1.18)
+    ax_s.set_ylim(0.0, max_speedup * 1.10)
+    ax_s.set_xticks(core_ticks)
+    ax_s.set_xlabel("Pinned Physical Cores / ZED_THREADS (k)")
+    ax_s.set_ylabel("Speedup (T₁ / Tₖ)")
+    ax_s.set_title("Multi-Core Speedup vs. Ideal Linear", pad=8)
+    ax_s.legend(title="Workload", loc="upper left", frameon=True, fontsize=8.2)
 
+    end_rows = []
+    for b in benches:
+        sub = df[df["benchmark"] == b].sort_values("cores")
+        if not sub.empty:
+            last = sub.iloc[-1]
+            end_rows.append((b, int(last["cores"]), float(last["speedup"]), float(last["efficiency"])))
+    if end_rows:
+        placed_y = _nudge_vertical_positions(
+            [r[2] for r in end_rows], max_speedup * 0.055, 0.3, max_speedup * 1.04
+        )
+        for (b, c_end, sp, _), py in zip(end_rows, placed_y):
+            ax_s.text(
+                c_end + max_k * 0.025,
+                py,
+                f"{sp:.2f}x",
+                va="center",
+                ha="left",
+                fontsize=8.2,
+                fontweight="bold",
+                color=b_palette[b],
+                bbox=PILL_BBOX,
+                zorder=9,
+            )
+
+    # Panel 2: Parallel Efficiency (%)
+    ax_e.axhline(100.0, linestyle="--", color="#94A3B8", linewidth=1.25, zorder=2, label="100% Ideal")
+    sns.lineplot(
+        data=df,
+        x="cores",
+        y="efficiency",
+        hue="benchmark",
+        hue_order=benches,
+        palette=b_palette,
+        marker="o",
+        linewidth=2.1,
+        markersize=6.2,
+        ax=ax_e,
+        legend=False,
+        zorder=4,
+    )
+    eff_max = max(112.0, float(df["efficiency"].max()) * 1.12)
+    ax_e.set_ylim(0.0, eff_max)
+    ax_e.set_xticks(core_ticks)
+    ax_e.set_xlabel("Pinned Physical Cores / ZED_THREADS (k)")
+    ax_e.set_ylabel("Parallel Efficiency (Speedup / k, %)")
+    ax_e.set_title("Parallel Scaling Efficiency", pad=8)
+    ax_e.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+
+    if end_rows:
+        placed_e = _nudge_vertical_positions(
+            [r[3] for r in end_rows], eff_max * 0.055, 3.0, eff_max * 0.96
+        )
+        for (b, c_end, _, eff), py in zip(end_rows, placed_e):
+            ax_e.text(
+                c_end + max_k * 0.025,
+                py,
+                f"{eff:.0f}%",
+                va="center",
+                ha="left",
+                fontsize=8.2,
+                fontweight="bold",
+                color=b_palette[b],
+                bbox=PILL_BBOX,
+                zorder=9,
+            )
+
+    lang_lbl = str(scaling_data.get("lang", scaling_data.get("metadata", {}).get("language", "Zed"))).upper()
+    fig.suptitle(
+        f"{lang_lbl} 1-to-{max_k} Physical-Core Scaling (Pinned SMT-Free, ZED_THREADS = k)",
+        fontsize=12.6,
+        fontweight="bold",
+        y=1.02,
+    )
     sns.despine(fig=fig)
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=160, bbox_inches="tight")
+    fig.tight_layout()
+
+    out_path = out_dir / "scaling_1to16.png"
+    fig.savefig(out_path, dpi=220, bbox_inches="tight")
     plt.close(fig)
+    return out_path
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Render Seaborn benchmark charts.")
-    parser.add_argument("--bench-json", default="results/bench_full.json", help="Input benchmark JSON")
-    parser.add_argument("--scaling-json", default="results/scaling_1to16.json", help="Optional 1..16 scaling JSON")
-    parser.add_argument("--http-arena-json", default="results/http_arena.json", help="Optional HttpArena JSON")
-    parser.add_argument("--out-dir", default="charts", help="Output chart directory")
+    parser = argparse.ArgumentParser(description="Generate Seaborn benchmark charts.")
+    parser.add_argument(
+        "--bench-json", "--input", dest="input", type=Path, default=ROOT / "results" / "bench_full.json"
+    )
+    parser.add_argument(
+        "--scaling-json", "--scaling", dest="scaling", type=Path, default=ROOT / "results" / "scaling_1to16.json"
+    )
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "charts")
     args = parser.parse_args()
 
     configure_theme()
-    out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    generated: list[Path] = []
 
-    generated: list[str] = []
-    bench_path = Path(args.bench_json)
-    if bench_path.is_file():
-        report = json.loads(bench_path.read_text(encoding="utf-8"))
-        ov = out_dir / "overview_vs_c.png"
-        plot_overview_vs_c(report, ov)
-        if ov.exists():
-            generated.append(str(ov))
-        bs = out_dir / "binary_size.png"
-        plot_binary_sizes(report, bs)
-        if bs.exists():
-            generated.append(str(bs))
-        for bench, bdata in report.get("results", {}).items():
-            p = out_dir / f"{bench}.png"
-            plot_single_benchmark(bench, bdata, p)
-            if p.exists():
-                generated.append(str(p))
+    if args.input.exists():
+        data = json.loads(args.input.read_text(encoding="utf-8"))
+        generated.append(plot_overview_vs_c(data, args.out_dir))
+        for bname, bdata in _get_benches_map(data).items():
+            generated.append(plot_single_benchmark(bname, bdata, args.out_dir))
+        generated.append(plot_binary_sizes(data, args.out_dir))
+    else:
+        print(f"note: {args.input} not found; skipping cross-language charts")
 
-    scaling_path = Path(args.scaling_json)
-    if scaling_path.is_file():
-        sdata = json.loads(scaling_path.read_text(encoding="utf-8"))
-        sp = out_dir / "scaling_1to16.png"
-        plot_scaling_1to16(sdata, sp)
-        if sp.exists():
-            generated.append(str(sp))
+    if args.scaling.exists():
+        scaling_data = json.loads(args.scaling.read_text(encoding="utf-8"))
+        generated.append(plot_scaling_1to16(scaling_data, args.out_dir))
+    else:
+        print(f"note: {args.scaling} not found; skipping scaling_1to16 chart")
 
-    arena_path = Path(args.http_arena_json)
-    if arena_path.is_file():
-        import importlib.util
-
-        arena_mod_path = Path(__file__).resolve().parent / "plot_http_arena.py"
-        if arena_mod_path.is_file():
-            spec = importlib.util.spec_from_file_location("plot_http_arena", arena_mod_path)
-            if spec and spec.loader:
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                adata = json.loads(arena_path.read_text(encoding="utf-8"))
-                for fn, fname in [
-                    (mod.plot_throughput, "http_arena_throughput.png"),
-                    (mod.plot_latency_pmu, "http_arena_latency_pmu.png"),
-                    (mod.plot_protocols_and_resources, "http_arena_protocols.png"),
-                ]:
-                    ap = out_dir / fname
-                    fn(adata, ap)
-                    if ap.exists():
-                        generated.append(str(ap))
-
-    print(f"PLOT_CHARTS_OK count={len(generated)} dir={out_dir}")
-    for g in generated:
-        print(f"  {g}")
+    for path in generated:
+        print(f"wrote {path}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

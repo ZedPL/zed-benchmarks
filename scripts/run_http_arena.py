@@ -25,6 +25,7 @@ import math
 import os
 import platform
 import re
+import shlex
 import shutil
 import socket
 import statistics
@@ -265,8 +266,21 @@ def bin_path_for(lang: str, wcfg: dict) -> Path:
     return BUILD_DIR / lang
 
 
+def _single_thread_env() -> dict[str, str]:
+    """Pinned single-core / share-nothing worker env (prevents unintended W7 thread oversubscription)."""
+    env = os.environ.copy()
+    env["ZED_THREADS"] = "1"
+    env["ZED_RT_WORKERS"] = "1"
+    return env
+
+
 def audit_zed_elf(elf_path: Path) -> dict:
     """Enforces < 1 MB stripped standalone Zed ELF, 0 RPATHs, 0 compiler symbols, 0 DWARF."""
+    if not elf_path.is_file():
+        raise FileNotFoundError(f"expected compiled Zed ELF not found: {elf_path} (re-run without --no-build)")
+    for tool in ("readelf", "nm"):
+        if not shutil.which(tool):
+            raise RuntimeError(f"required ELF audit tool `{tool}` not found in PATH")
     size = elf_path.stat().st_size
     if size >= MAX_ZED_ELF_BYTES:
         raise RuntimeError(f"{elf_path.name}: {size} B >= {MAX_ZED_ELF_BYTES} B ceiling")
@@ -406,12 +420,23 @@ def verify_live_loopback_tcp() -> dict:
             if not line.startswith("LISTENING 127.0.0.1:"):
                 raise RuntimeError(f"[{lang}] live server failed to bind: {line!r}")
             port = int(line.rsplit(":", 1)[1])
+            def _recv_all(sock: socket.socket) -> bytes:
+                chunks: list[bytes] = []
+                while True:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                return b"".join(chunks)
+
             with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
                 s.sendall(req1)
-                r1 = s.recv(4096)
+                s.shutdown(socket.SHUT_WR)
+                r1 = _recv_all(s)
             with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
                 s.sendall(req2)
-                r2 = s.recv(4096)
+                s.shutdown(socket.SHUT_WR)
+                r2 = _recv_all(s)
             proc.wait(timeout=5)
             if proc.returncode != 0:
                 raise RuntimeError(f"[{lang}] server exited {proc.returncode}")
@@ -486,7 +511,7 @@ def run_pmu_locked(
             perf_cmd = [pbin, "stat", "-x,", "-o", csv_fh.name, "-e", ",".join(PMU_EVENTS), "--"] + cmd
             pinned = ["taskset", "-c", cpus] + perf_cmd
             full = ([flock_bin, PMU_LOCK] + pinned) if flock_bin else pinned
-            proc = subprocess.run(full, cwd=ROOT, capture_output=True, text=True)
+            proc = subprocess.run(full, cwd=ROOT, env=_single_thread_env(), capture_output=True, text=True)
             if proc.returncode != 0:
                 last_err = f"perf exited {proc.returncode}: {proc.stderr.strip()[-300:]}"
                 continue
@@ -540,7 +565,7 @@ def measure_rss_locked(cmd: list[str], cpus: str = "0") -> int | None:
     with tempfile.NamedTemporaryFile(mode="r", suffix=".rss") as fh:
         inner = ["taskset", "-c", cpus, time_bin, "-f", "%M", "-o", fh.name] + cmd
         full = ([flock_bin, PMU_LOCK] + inner) if flock_bin else inner
-        subprocess.run(full, cwd=ROOT, capture_output=True, check=True)
+        subprocess.run(full, cwd=ROOT, env=_single_thread_env(), capture_output=True, check=True)
         lines = [ln.strip() for ln in Path(fh.name).read_text(encoding="utf-8").splitlines() if ln.strip()]
         return int(lines[-1]) if lines and lines[-1].isdigit() else None
 
@@ -549,7 +574,7 @@ def run_timing_locked(cmd: list[str], cpus: str = "0") -> tuple[str, dict]:
     flock_bin = shutil.which("flock")
     inner = ["taskset", "-c", cpus] + cmd
     full = ([flock_bin, PMU_LOCK] + inner) if flock_bin else inner
-    proc = subprocess.run(full, cwd=ROOT, capture_output=True, text=True, check=True)
+    proc = subprocess.run(full, cwd=ROOT, env=_single_thread_env(), capture_output=True, text=True, check=True)
     return proc.stdout.strip(), parse_timing_line(proc.stderr)
 
 
@@ -601,8 +626,12 @@ def run_multicore_scaling(core_counts: list[int], require_pmu: bool) -> dict:
 
             def _launch_all() -> tuple[float, list[str]]:
                 t0 = time.perf_counter_ns()
+                worker_env = _single_thread_env()
                 with ThreadPoolExecutor(max_workers=k) as pool:
-                    futs = [pool.submit(subprocess.check_output, c, cwd=ROOT, text=True) for c in cmds]
+                    futs = [
+                        pool.submit(subprocess.check_output, c, cwd=ROOT, env=worker_env, text=True)
+                        for c in cmds
+                    ]
                     outs = [f.result().strip() for f in futs]
                 dt_s = (time.perf_counter_ns() - t0) / 1e9
                 return dt_s, outs
@@ -632,14 +661,21 @@ def run_multicore_scaling(core_counts: list[int], require_pmu: bool) -> dict:
             pmu_agg = None
             if perf_bin:
                 cpu_str = ",".join(str(c) for c in cpus_k)
-                shell_cmd = " & ".join(
-                    f"taskset -c {cpus_k[i]} {zbin} --workload {wid} --iters {iters} >/dev/null"
+                qz = shlex.quote(zbin)
+                qw = shlex.quote(wid)
+                spawn_lines = [
+                    f"taskset -c {cpus_k[i]} {qz} --workload {qw} --iters {iters} >/dev/null & pids+=($!)"
                     for i in range(k)
-                ) + " & wait"
+                ]
+                shell_cmd = (
+                    "pids=(); "
+                    + "; ".join(spawn_lines)
+                    + '; rc=0; for p in "${pids[@]}"; do wait "$p" || rc=1; done; exit $rc'
+                )
                 with tempfile.NamedTemporaryFile(mode="r", suffix=".csv") as fh:
                     pcmd = [perf_bin, "stat", "-x,", "-o", fh.name, "-e", "instructions:u,cycles:u", "--", "bash", "-c", shell_cmd]
                     full = ([flock_bin, PMU_LOCK] + pcmd) if flock_bin else pcmd
-                    pr = subprocess.run(full, cwd=ROOT, capture_output=True, text=True)
+                    pr = subprocess.run(full, cwd=ROOT, env=_single_thread_env(), capture_output=True, text=True)
                     if pr.returncode == 0:
                         cnts, probs = parse_perf_csv(
                             Path(fh.name).read_text(encoding="utf-8"), ["instructions:u", "cycles:u"]
@@ -746,8 +782,9 @@ def render_markdown_report(data: dict) -> str:
         r = w["languages"]["rust"]
         rc = z["throughput_req_s"] / c["throughput_req_s"]
         ratios_vs_c.append(rc)
-        ir = z["pmu"]["insns_per_req"] / c["pmu"]["insns_per_req"]
-        insn_ratios_vs_c.append(ir)
+        if z.get("pmu") and c.get("pmu") and c["pmu"].get("insns_per_req"):
+            ir = z["pmu"]["insns_per_req"] / c["pmu"]["insns_per_req"]
+            insn_ratios_vs_c.append(ir)
         lines.append(
             f"| `{w['id']}` | {w['protocol']} | {z['throughput_req_s']:,.0f} | {c['throughput_req_s']:,.0f} | "
             f"{r['throughput_req_s']:,.0f} | {rc*100:.2f}% | {z['latency_ns']['p50']/1000:.1f} | "
@@ -755,7 +792,11 @@ def render_markdown_report(data: dict) -> str:
             f"{r['latency_ns']['p50']/1000:.2f} | `{w['parity']['fnv64']}` |"
         )
     gm_tps = math.exp(sum(math.log(x) for x in ratios_vs_c) / len(ratios_vs_c))
-    gm_insn = math.exp(sum(math.log(x) for x in insn_ratios_vs_c) / len(insn_ratios_vs_c))
+    gm_insn = (
+        math.exp(sum(math.log(x) for x in insn_ratios_vs_c) / len(insn_ratios_vs_c))
+        if insn_ratios_vs_c
+        else None
+    )
     lines.extend([
         f"| **Geometric Mean** | All 13 | — | — | — | **{gm_tps*100:.2f}%** (`{1.0/gm_tps:.1f}×` slower) | — | — | — | — | `39/39 MATCH` |",
         "",
@@ -768,16 +809,24 @@ def render_markdown_report(data: dict) -> str:
     ])
     for w in data["workloads"]:
         z, c, r = w["languages"]["zed"], w["languages"]["c"], w["languages"]["rust"]
-        ir = z["pmu"]["insns_per_req"] / c["pmu"]["insns_per_req"]
-        lines.append(
-            f"| `{w['id']}` | {z['pmu']['insns_per_req']:,.0f} | {c['pmu']['insns_per_req']:,.0f} | "
-            f"{r['pmu']['insns_per_req']:,.0f} | {ir:.1f}× | {z['pmu']['ipc']:.2f} | "
-            f"{z['pmu']['scale_1x_to_8x']:.2f}× | {c['pmu']['scale_1x_to_8x']:.2f}× | "
-            f"{r['pmu']['scale_1x_to_8x']:.2f}× | "
-            f"{z['peak_rss_kib']:,} / {c['peak_rss_kib']:,} / {r['peak_rss_kib']:,} |"
-        )
+        zp, cp, rp = z.get("pmu"), c.get("pmu"), r.get("pmu")
+        if zp and cp and rp and cp.get("insns_per_req"):
+            ir = zp["insns_per_req"] / cp["insns_per_req"]
+            lines.append(
+                f"| `{w['id']}` | {zp['insns_per_req']:,.0f} | {cp['insns_per_req']:,.0f} | "
+                f"{rp['insns_per_req']:,.0f} | {ir:.1f}× | {zp['ipc']:.2f} | "
+                f"{zp['scale_1x_to_8x']:.2f}× | {cp['scale_1x_to_8x']:.2f}× | "
+                f"{rp['scale_1x_to_8x']:.2f}× | "
+                f"{z['peak_rss_kib']:,} / {c['peak_rss_kib']:,} / {r['peak_rss_kib']:,} |"
+            )
+        else:
+            lines.append(
+                f"| `{w['id']}` | — | — | — | — | — | — | — | — | "
+                f"{z['peak_rss_kib']:,} / {c['peak_rss_kib']:,} / {r['peak_rss_kib']:,} |"
+            )
+    gm_insn_str = f"**{gm_insn:.1f}×**" if gm_insn is not None else "—"
     lines.extend([
-        f"| **Geometric Mean** | — | — | — | **{gm_insn:.1f}×** | — | all `<= 9.0x` | all `<= 9.0x` | all `<= 9.0x` | — |",
+        f"| **Geometric Mean** | — | — | — | {gm_insn_str} | — | — | — | — | — |",
         "",
         "## Standalone Stripped Binary Size & ELF Security Audit",
         "",
@@ -822,14 +871,44 @@ def render_markdown_report(data: dict) -> str:
             f"{by_k.get(12, {}).get('speedup', 0):.2f}× | "
             f"{kmax['agg_req_per_s']:,.0f} | **{kmax['speedup']:.2f}×** | **{kmax['efficiency']*100:.1f}%** |"
         )
-    z_scales = [w["languages"]["zed"]["pmu"]["scale_1x_to_8x"] for w in data["workloads"]]
-    z_ipcs = [w["languages"]["zed"]["pmu"]["ipc"] for w in data["workloads"]]
-    z_rss_mib = [w["languages"]["zed"]["peak_rss_kib"] / 1024.0 for w in data["workloads"] if w["languages"]["zed"].get("peak_rss_kib")]
+    z_scales = [
+        w["languages"]["zed"]["pmu"]["scale_1x_to_8x"]
+        for w in data["workloads"]
+        if w["languages"]["zed"].get("pmu")
+    ]
+    z_ipcs = [
+        w["languages"]["zed"]["pmu"]["ipc"]
+        for w in data["workloads"]
+        if w["languages"]["zed"].get("pmu")
+    ]
+    z_rss_mib = [
+        w["languages"]["zed"]["peak_rss_kib"] / 1024.0
+        for w in data["workloads"]
+        if w["languages"]["zed"].get("peak_rss_kib")
+    ]
+    kmax_speedups = [
+        sdata["points"][-1]["speedup"]
+        for sdata in (data.get("scaling_1to16") or {}).get("workloads", {}).values()
+        if sdata.get("points")
+    ]
+    scale_clause = (
+        f"Zed `1x -> 8x` ratios `{min(z_scales):.2f}×–{max(z_scales):.2f}×`"
+        if z_scales
+        else "PMU scaling unavailable"
+    )
+    ipc_clause = f"`{min(z_ipcs):.2f}–{max(z_ipcs):.2f}`" if z_ipcs else "N/A"
+    rss_clause = f"`{min(z_rss_mib):.1f}–{max(z_rss_mib):.1f} MiB`" if z_rss_mib else "N/A"
+    mc_clause = (
+        f"`{min(kmax_speedups):.1f}×–{max(kmax_speedups):.1f}×` speedup at max tested cores"
+        if kmax_speedups
+        else "multi-core scaling skipped"
+    )
+    insn_clause = f"`{gm_insn:.0f}×` retired instructions/req" if gm_insn is not None else "PMU unavailable"
     lines.extend([
         "",
         "## Honest Root-Cause Analysis: Why Pure-Zed `zed/lib/net/` Currently Trails C & Rust",
         "",
-        f"Across all 13 HttpArena categories, the unmodified pure-Zed `zed/lib/net/` stack executes **100% bit-identical RFC responses** with clean `O(N)` scaling (Zed `1x -> 8x` ratios `{min(z_scales):.2f}×–{max(z_scales):.2f}×`), solid IPC (`{min(z_ipcs):.2f}–{max(z_ipcs):.2f}`), tiny memory footprint (`{min(z_rss_mib):.1f}–{max(z_rss_mib):.1f} MiB` Peak RSS), `< 1 MB` stripped standalone ELFs, and strong `1..16` physical-core multi-worker scaling (`8.1×–14.7×` speedup across 16 physical cores) — while currently trailing `-O3` C by a geometric mean of **`{1.0/gm_tps:.0f}×`** wall time (`{gm_insn:.0f}×` retired instructions/req).",
+        f"Across all {len(data['workloads'])} HttpArena categories, the pure-Zed `zed/lib/net/` stack executes **100% bit-identical RFC responses** with clean `O(N)` scaling ({scale_clause}), solid IPC ({ipc_clause}), tiny memory footprint ({rss_clause} Peak RSS), `< 1 MB` stripped standalone ELFs, and strong physical-core multi-worker scaling ({mc_clause}) — while currently trailing `-O3` C by a geometric mean of **`{1.0/gm_tps:.0f}×`** wall time ({insn_clause}).",
         "",
         "Hardware-PMU and `zedc size` inspection pinpoints **five concrete, fixable root causes** in the current `zed/lib/net/` reference implementation (not in Zed's core Cranelift codegen, which achieves `1.0x–1.7x` of C on compute kernels in `BENCHMARK_REPORT.md`):",
         "",
@@ -860,7 +939,11 @@ def invoke_plot_http_arena(json_path: Path, charts_dir: Path) -> bool:
         "--out-dir",
         str(charts_dir),
     ]
-    res = subprocess.run(cmd, cwd=ROOT)
+    env = os.environ.copy()
+    env.setdefault("MPLBACKEND", "Agg")
+    res = subprocess.run(cmd, cwd=ROOT, env=env)
+    if res.returncode != 0:
+        print(f"  WARN: plot_http_arena.py exited with status {res.returncode}", file=sys.stderr)
     return res.returncode == 0
 
 
@@ -874,6 +957,7 @@ def main() -> int:
     ap.add_argument("--out", default="results/http_arena.json", help="Output JSON path")
     ap.add_argument("--report", default="HTTP_ARENA_REPORT.md", help="Output Markdown report path")
     ap.add_argument("--charts-dir", default="charts", help="Output charts directory")
+    ap.add_argument("--dry-run", action="store_true", help="Print resolved workload plan and exit without executing")
     ap.add_argument("--render-only", default="", help="Re-render Markdown + charts from existing JSON")
     args = ap.parse_args()
 
@@ -883,16 +967,41 @@ def main() -> int:
 
     if args.render_only:
         src = Path(args.render_only)
+        if not src.is_file():
+            raise FileNotFoundError(f"--render-only input JSON not found: {src}")
         data = json.loads(src.read_text(encoding="utf-8"))
-        invoke_plot_http_arena(src, charts_dir)
+        charts_ok = invoke_plot_http_arena(src, charts_dir)
+        if not charts_ok:
+            raise RuntimeError("Seaborn chart generation failed during --render-only")
+        rep_path.parent.mkdir(parents=True, exist_ok=True)
         rep_path.write_text(render_markdown_report(data), encoding="utf-8")
         print(f"HTTP_ARENA_RENDER_OK report={rep_path}")
+        return 0
+
+    if args.dry_run:
+        phys = physical_cores_smt_free()
+        valid_cores = [k for k in SCALING_CORES_DEFAULT if k <= len(phys)]
+        try:
+            zedc_str = resolve_zedc()
+        except FileNotFoundError:
+            zedc_str = "<not found; set ZEDC>"
+        print(
+            f"DRY_RUN workloads={len(WORKLOADS)} samples={args.samples} verify_iters={args.verify_iters} "
+            f"zedc={zedc_str} phys_cores={len(phys)} scaling_cores={valid_cores}"
+        )
+        for w in WORKLOADS:
+            print(f"  {w['id']:18s} proto={w['protocol']:14s} zed_bin={w['zed_bin']}")
         return 0
 
     require_pmu = args.require_pmu or (os.environ.get("ZED_BENCH_REQUIRE_PMU", "0") == "1")
 
     print("=== Step 1: Build & Audit (Zed 0-drift fmt + <1MB ELF audit, C -O3, Rust -O3) ===", flush=True)
     if args.no_build:
+        for req_bin in [BUILD_DIR / "c", BUILD_DIR / "rust", *(BUILD_DIR / f"zed_{t}" for t in ZED_TARGETS)]:
+            if not req_bin.is_file():
+                raise FileNotFoundError(
+                    f"--no-build specified, but compiled binary is missing: {req_bin} (re-run without --no-build)"
+                )
         build_info = {
             "zed_elf_audits": {f"zed_{t}": audit_zed_elf(BUILD_DIR / f"zed_{t}") for t in ZED_TARGETS},
             "stripped_sizes_bytes": {
@@ -977,19 +1086,38 @@ def main() -> int:
             c8, o8 = run_pmu_locked(
                 [bpath, "--workload", wid, "--iters", str(n8)], cpus="0", require_pmu=require_pmu
             )
-            parse_parity_line(o1)
-            parse_parity_line(o8)
-            ratio = c8["instructions"] / c1["instructions"]
-            if ratio < MIN_LINEAR_SCALE or ratio >= HARD_SCALE_MAX:
-                raise ScalingLimitError(
-                    f"[{wid}/{lang}] PMU 1x->8x scaling {ratio:.3f}x outside [{MIN_LINEAR_SCALE}x, {HARD_SCALE_MAX}x)"
-                )
-            d_insns = c8["instructions"] - c1["instructions"]
-            d_cycles = c8["cycles"] - c1["cycles"]
-            d_reqs = 7 * n1 * rpi
-            insns_per_req = d_insns / d_reqs
-            cycles_per_req = d_cycles / d_reqs
-            ipc = d_insns / d_cycles if d_cycles > 0 else 0.0
+            pmu_entry: dict | None = None
+            pmu_log = "pmu=unavailable"
+            if c1 and c8:
+                parse_parity_line(o1)
+                parse_parity_line(o8)
+                ratio = c8["instructions"] / c1["instructions"]
+                if ratio < MIN_LINEAR_SCALE or ratio >= HARD_SCALE_MAX:
+                    raise ScalingLimitError(
+                        f"[{wid}/{lang}] PMU 1x->8x scaling {ratio:.3f}x outside [{MIN_LINEAR_SCALE}x, {HARD_SCALE_MAX}x)"
+                    )
+                d_insns = c8["instructions"] - c1["instructions"]
+                d_cycles = c8["cycles"] - c1["cycles"]
+                d_reqs = 7 * n1 * rpi
+                insns_per_req = d_insns / d_reqs
+                cycles_per_req = d_cycles / d_reqs
+                ipc = d_insns / d_cycles if d_cycles > 0 else 0.0
+                pmu_entry = {
+                    "n1": n1,
+                    "n8": n8,
+                    "instructions_1x": c1["instructions"],
+                    "instructions_8x": c8["instructions"],
+                    "cycles_1x": c1["cycles"],
+                    "cycles_8x": c8["cycles"],
+                    "branch_misses_8x": c8.get("branch-misses", 0),
+                    "cache_misses_8x": c8.get("cache-misses", 0),
+                    "scale_1x_to_8x": round(ratio, 3),
+                    "within_preferred_9x": ratio <= PREFERRED_SCALE_MAX,
+                    "insns_per_req": round(insns_per_req, 1),
+                    "cycles_per_req": round(cycles_per_req, 1),
+                    "ipc": round(ipc, 3),
+                }
+                pmu_log = f"insn/req={insns_per_req:10,.0f} ipc={ipc:.2f} 1x->8x={ratio:.2f}x"
             bin_bytes = (
                 build_info["stripped_sizes_bytes"][w["zed_bin"]]
                 if lang == "zed"
@@ -1008,27 +1136,13 @@ def main() -> int:
                 },
                 "peak_rss_kib": rss_kib,
                 "stripped_binary_bytes": bin_bytes,
-                "pmu": {
-                    "n1": n1,
-                    "n8": n8,
-                    "instructions_1x": c1["instructions"],
-                    "instructions_8x": c8["instructions"],
-                    "cycles_1x": c1["cycles"],
-                    "cycles_8x": c8["cycles"],
-                    "branch_misses_8x": c8.get("branch-misses", 0),
-                    "cache_misses_8x": c8.get("cache-misses", 0),
-                    "scale_1x_to_8x": round(ratio, 3),
-                    "within_preferred_9x": ratio <= PREFERRED_SCALE_MAX,
-                    "insns_per_req": round(insns_per_req, 1),
-                    "cycles_per_req": round(cycles_per_req, 1),
-                    "ipc": round(ipc, 3),
-                },
+                "pmu": pmu_entry,
             }
             print(
                 f"  [{wid:18s} {lang:4s}] tps={med_tps:10,.0f}/s "
                 f"p50={lang_results[lang]['latency_ns']['p50']/1000:7.2f}us "
                 f"p99={lang_results[lang]['latency_ns']['p99']/1000:7.2f}us "
-                f"insn/req={insns_per_req:10,.0f} ipc={ipc:.2f} 1x->8x={ratio:.2f}x rss={rss_kib}KiB",
+                f"{pmu_log} rss={rss_kib}KiB",
                 flush=True,
             )
 

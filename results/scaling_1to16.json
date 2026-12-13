@@ -1,0 +1,2642 @@
+{
+  "schema_version": 1,
+  "kind": "scaling_1to16",
+  "timestamp_utc": "2026-12-13T14:02:47.947705+00:00",
+  "mode": "bench",
+  "lang": "zed",
+  "variant": null,
+  "samples": 5,
+  "warmup": 0,
+  "pmu_runs": 1,
+  "pmu_events": [
+    "instructions:u",
+    "cycles:u",
+    "cache-misses:u",
+    "branches:u",
+    "branch-misses:u"
+  ],
+  "thread_envs": [
+    "ZED_THREADS",
+    "ZED_RT_WORKERS"
+  ],
+  "core_counts": [
+    1,
+    2,
+    4,
+    8,
+    12,
+    16
+  ],
+  "cpu_sets": {
+    "1": "0",
+    "2": "0-1",
+    "4": "0-3",
+    "8": "0-7",
+    "12": "0-11",
+    "16": "0-15"
+  },
+  "host": {
+    "platform": "Linux-7.3.6-300.fc45.x86_64-x86_64-with-glibc2.44",
+    "machine": "x86_64",
+    "cpu_model": "AMD Ryzen 9 5950X 16-Core Processor",
+    "cpu_count": 32,
+    "allowed_cpus": "0-31",
+    "scaling_governor_cpu0": "powersave",
+    "perf_event_paranoid": "0",
+    "nmi_watchdog": "1"
+  },
+  "results": {
+    "nbody": {
+      "domain": "numeric-fp64",
+      "n": 5000000,
+      "variant": null,
+      "source_path": "benchmarks/nbody/zed/main.zed",
+      "expected_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+      "sha256_1core": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+      "parity_ok": true,
+      "points": [
+        {
+          "cores": 1,
+          "cpus": "0",
+          "command": [
+            "env",
+            "ZED_THREADS=1",
+            "ZED_RT_WORKERS=1",
+            "taskset",
+            "-c",
+            "0",
+            "build/nbody/zed",
+            "5000000"
+          ],
+          "wall": {
+            "median_ms": 545.032,
+            "iqr_ms": 9.615,
+            "min_ms": 539.666,
+            "max_ms": 551.303,
+            "samples_ms": [
+              549.784,
+              551.303,
+              545.032,
+              542.191,
+              539.666
+            ]
+          },
+          "peak_rss_kib": 2200,
+          "pmu": {
+            "instructions": 3785625858,
+            "cycles": 2316547737,
+            "cache-misses": 7265,
+            "branches": 20126777,
+            "branch-misses": 5826,
+            "task-clock-ms": 543.83
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.634,
+          "speedup": 1.0,
+          "efficiency": 1.0,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.998
+        },
+        {
+          "cores": 2,
+          "cpus": "0-1",
+          "command": [
+            "env",
+            "ZED_THREADS=2",
+            "ZED_RT_WORKERS=2",
+            "taskset",
+            "-c",
+            "0-1",
+            "build/nbody/zed",
+            "5000000"
+          ],
+          "wall": {
+            "median_ms": 549.506,
+            "iqr_ms": 43.009,
+            "min_ms": 486.239,
+            "max_ms": 552.993,
+            "samples_ms": [
+              530.772,
+              550.036,
+              552.993,
+              549.506,
+              486.239
+            ]
+          },
+          "peak_rss_kib": 2060,
+          "pmu": {
+            "instructions": 3785625864,
+            "cycles": 2316362214,
+            "cache-misses": 7043,
+            "branches": 20126783,
+            "branch-misses": 5843,
+            "task-clock-ms": 548.65
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.634,
+          "speedup": 0.992,
+          "efficiency": 0.496,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.998
+        },
+        {
+          "cores": 4,
+          "cpus": "0-3",
+          "command": [
+            "env",
+            "ZED_THREADS=4",
+            "ZED_RT_WORKERS=4",
+            "taskset",
+            "-c",
+            "0-3",
+            "build/nbody/zed",
+            "5000000"
+          ],
+          "wall": {
+            "median_ms": 535.467,
+            "iqr_ms": 35.62,
+            "min_ms": 513.222,
+            "max_ms": 549.794,
+            "samples_ms": [
+              549.794,
+              513.222,
+              514.446,
+              535.467,
+              549.114
+            ]
+          },
+          "peak_rss_kib": 1972,
+          "pmu": {
+            "instructions": 3785625859,
+            "cycles": 2316111577,
+            "cache-misses": 7111,
+            "branches": 20126778,
+            "branch-misses": 5697,
+            "task-clock-ms": 545.65
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.634,
+          "speedup": 1.018,
+          "efficiency": 0.254,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.019
+        },
+        {
+          "cores": 8,
+          "cpus": "0-7",
+          "command": [
+            "env",
+            "ZED_THREADS=8",
+            "ZED_RT_WORKERS=8",
+            "taskset",
+            "-c",
+            "0-7",
+            "build/nbody/zed",
+            "5000000"
+          ],
+          "wall": {
+            "median_ms": 439.732,
+            "iqr_ms": 35.954,
+            "min_ms": 406.347,
+            "max_ms": 454.856,
+            "samples_ms": [
+              441.088,
+              417.689,
+              454.856,
+              439.732,
+              406.347
+            ]
+          },
+          "peak_rss_kib": 2060,
+          "pmu": {
+            "instructions": 3785625740,
+            "cycles": 1776240638,
+            "cache-misses": 30364,
+            "branches": 20126659,
+            "branch-misses": 5918,
+            "task-clock-ms": 407.13
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.131,
+          "speedup": 1.239,
+          "efficiency": 0.155,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.926
+        },
+        {
+          "cores": 12,
+          "cpus": "0-11",
+          "command": [
+            "env",
+            "ZED_THREADS=12",
+            "ZED_RT_WORKERS=12",
+            "taskset",
+            "-c",
+            "0-11",
+            "build/nbody/zed",
+            "5000000"
+          ],
+          "wall": {
+            "median_ms": 426.662,
+            "iqr_ms": 33.531,
+            "min_ms": 412.563,
+            "max_ms": 452.362,
+            "samples_ms": [
+              412.563,
+              452.362,
+              449.688,
+              426.662,
+              422.426
+            ]
+          },
+          "peak_rss_kib": 1996,
+          "pmu": {
+            "instructions": 3785625803,
+            "cycles": 1749134701,
+            "cache-misses": 31880,
+            "branches": 20126678,
+            "branch-misses": 6000,
+            "task-clock-ms": 409.78
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.164,
+          "speedup": 1.277,
+          "efficiency": 0.106,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.96
+        },
+        {
+          "cores": 16,
+          "cpus": "0-15",
+          "command": [
+            "env",
+            "ZED_THREADS=16",
+            "ZED_RT_WORKERS=16",
+            "taskset",
+            "-c",
+            "0-15",
+            "build/nbody/zed",
+            "5000000"
+          ],
+          "wall": {
+            "median_ms": 415.73,
+            "iqr_ms": 9.774,
+            "min_ms": 406.288,
+            "max_ms": 422.98,
+            "samples_ms": [
+              415.73,
+              417.133,
+              414.277,
+              422.98,
+              406.288
+            ]
+          },
+          "peak_rss_kib": 1968,
+          "pmu": {
+            "instructions": 3785625783,
+            "cycles": 1763028970,
+            "cache-misses": 38020,
+            "branches": 20126686,
+            "branch-misses": 5867,
+            "task-clock-ms": 414.74
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.147,
+          "speedup": 1.311,
+          "efficiency": 0.082,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.998
+        }
+      ]
+    },
+    "spectral_norm": {
+      "domain": "linear-algebra-cache",
+      "n": 2000,
+      "variant": null,
+      "source_path": "benchmarks/spectral_norm/zed/main.zed",
+      "expected_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+      "sha256_1core": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+      "parity_ok": true,
+      "points": [
+        {
+          "cores": 1,
+          "cpus": "0",
+          "command": [
+            "env",
+            "ZED_THREADS=1",
+            "ZED_RT_WORKERS=1",
+            "taskset",
+            "-c",
+            "0",
+            "build/spectral_norm/zed",
+            "2000"
+          ],
+          "wall": {
+            "median_ms": 171.811,
+            "iqr_ms": 2.978,
+            "min_ms": 169.947,
+            "max_ms": 173.809,
+            "samples_ms": [
+              173.809,
+              172.203,
+              171.811,
+              170.108,
+              169.947
+            ]
+          },
+          "peak_rss_kib": 2140,
+          "pmu": {
+            "instructions": 1653041708,
+            "cycles": 730331736,
+            "cache-misses": 108358,
+            "branches": 42397749,
+            "branch-misses": 16843,
+            "task-clock-ms": 168.95
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.263,
+          "speedup": 1.0,
+          "efficiency": 1.0,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.983
+        },
+        {
+          "cores": 2,
+          "cpus": "0-1",
+          "command": [
+            "env",
+            "ZED_THREADS=2",
+            "ZED_RT_WORKERS=2",
+            "taskset",
+            "-c",
+            "0-1",
+            "build/spectral_norm/zed",
+            "2000"
+          ],
+          "wall": {
+            "median_ms": 174.244,
+            "iqr_ms": 0.857,
+            "min_ms": 173.37,
+            "max_ms": 174.689,
+            "samples_ms": [
+              174.538,
+              173.37,
+              174.689,
+              174.144,
+              174.244
+            ]
+          },
+          "peak_rss_kib": 2000,
+          "pmu": {
+            "instructions": 1653041712,
+            "cycles": 735580560,
+            "cache-misses": 230881,
+            "branches": 42397753,
+            "branch-misses": 12331,
+            "task-clock-ms": 172.77
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.247,
+          "speedup": 0.986,
+          "efficiency": 0.493,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.992
+        },
+        {
+          "cores": 4,
+          "cpus": "0-3",
+          "command": [
+            "env",
+            "ZED_THREADS=4",
+            "ZED_RT_WORKERS=4",
+            "taskset",
+            "-c",
+            "0-3",
+            "build/spectral_norm/zed",
+            "2000"
+          ],
+          "wall": {
+            "median_ms": 173.757,
+            "iqr_ms": 2.854,
+            "min_ms": 173.422,
+            "max_ms": 178.656,
+            "samples_ms": [
+              173.757,
+              174.049,
+              173.575,
+              173.422,
+              178.656
+            ]
+          },
+          "peak_rss_kib": 2008,
+          "pmu": {
+            "instructions": 1653041776,
+            "cycles": 736342605,
+            "cache-misses": 152954,
+            "branches": 42397817,
+            "branch-misses": 13583,
+            "task-clock-ms": 177.41
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.245,
+          "speedup": 0.989,
+          "efficiency": 0.247,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.021
+        },
+        {
+          "cores": 8,
+          "cpus": "0-7",
+          "command": [
+            "env",
+            "ZED_THREADS=8",
+            "ZED_RT_WORKERS=8",
+            "taskset",
+            "-c",
+            "0-7",
+            "build/spectral_norm/zed",
+            "2000"
+          ],
+          "wall": {
+            "median_ms": 175.482,
+            "iqr_ms": 1.997,
+            "min_ms": 174.181,
+            "max_ms": 176.524,
+            "samples_ms": [
+              174.725,
+              176.376,
+              174.181,
+              176.524,
+              175.482
+            ]
+          },
+          "peak_rss_kib": 2008,
+          "pmu": {
+            "instructions": 1653041708,
+            "cycles": 737000405,
+            "cache-misses": 273418,
+            "branches": 42397749,
+            "branch-misses": 12292,
+            "task-clock-ms": 174.45
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.243,
+          "speedup": 0.979,
+          "efficiency": 0.122,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.994
+        },
+        {
+          "cores": 12,
+          "cpus": "0-11",
+          "command": [
+            "env",
+            "ZED_THREADS=12",
+            "ZED_RT_WORKERS=12",
+            "taskset",
+            "-c",
+            "0-11",
+            "build/spectral_norm/zed",
+            "2000"
+          ],
+          "wall": {
+            "median_ms": 175.39,
+            "iqr_ms": 7.811,
+            "min_ms": 168.696,
+            "max_ms": 177.337,
+            "samples_ms": [
+              177.337,
+              168.696,
+              170.059,
+              177.04,
+              175.39
+            ]
+          },
+          "peak_rss_kib": 1988,
+          "pmu": {
+            "instructions": 1653041621,
+            "cycles": 733042345,
+            "cache-misses": 94924,
+            "branches": 42397721,
+            "branch-misses": 18300,
+            "task-clock-ms": 175.81
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.255,
+          "speedup": 0.98,
+          "efficiency": 0.082,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.002
+        },
+        {
+          "cores": 16,
+          "cpus": "0-15",
+          "command": [
+            "env",
+            "ZED_THREADS=16",
+            "ZED_RT_WORKERS=16",
+            "taskset",
+            "-c",
+            "0-15",
+            "build/spectral_norm/zed",
+            "2000"
+          ],
+          "wall": {
+            "median_ms": 173.802,
+            "iqr_ms": 3.082,
+            "min_ms": 170.702,
+            "max_ms": 174.805,
+            "samples_ms": [
+              173.802,
+              170.702,
+              171.833,
+              173.893,
+              174.805
+            ]
+          },
+          "peak_rss_kib": 2000,
+          "pmu": {
+            "instructions": 1653041633,
+            "cycles": 728080314,
+            "cache-misses": 63156,
+            "branches": 42397733,
+            "branch-misses": 16876,
+            "task-clock-ms": 173.88
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.27,
+          "speedup": 0.989,
+          "efficiency": 0.062,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.0
+        }
+      ]
+    },
+    "binary_trees": {
+      "domain": "memory-allocation-trees",
+      "n": 18,
+      "variant": null,
+      "source_path": "benchmarks/binary_trees/zed/main.zed",
+      "expected_sha256": "a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75",
+      "sha256_1core": "a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75",
+      "parity_ok": true,
+      "points": [
+        {
+          "cores": 1,
+          "cpus": "0",
+          "command": [
+            "env",
+            "ZED_THREADS=1",
+            "ZED_RT_WORKERS=1",
+            "taskset",
+            "-c",
+            "0",
+            "build/binary_trees/zed",
+            "18"
+          ],
+          "wall": {
+            "median_ms": 10013.644,
+            "iqr_ms": 146.145,
+            "min_ms": 9967.399,
+            "max_ms": 10136.542,
+            "samples_ms": [
+              10129.258,
+              10136.542,
+              9967.399,
+              10006.11,
+              10013.644
+            ]
+          },
+          "peak_rss_kib": 34772,
+          "pmu": {
+            "instructions": 79002801558,
+            "cycles": 42748727576,
+            "cache-misses": 20811304,
+            "branches": 16870895680,
+            "branch-misses": 30009119,
+            "task-clock-ms": 10115.46
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.848,
+          "speedup": 1.0,
+          "efficiency": 1.0,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.01
+        },
+        {
+          "cores": 2,
+          "cpus": "0-1",
+          "command": [
+            "env",
+            "ZED_THREADS=2",
+            "ZED_RT_WORKERS=2",
+            "taskset",
+            "-c",
+            "0-1",
+            "build/binary_trees/zed",
+            "18"
+          ],
+          "wall": {
+            "median_ms": 10352.721,
+            "iqr_ms": 324.553,
+            "min_ms": 9851.765,
+            "max_ms": 10454.956,
+            "samples_ms": [
+              10352.584,
+              9851.765,
+              10398.499,
+              10454.956,
+              10352.721
+            ]
+          },
+          "peak_rss_kib": 34968,
+          "pmu": {
+            "instructions": 79002801587,
+            "cycles": 42625403146,
+            "cache-misses": 32496130,
+            "branches": 16870895685,
+            "branch-misses": 36262762,
+            "task-clock-ms": 10141.63
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.853,
+          "speedup": 0.967,
+          "efficiency": 0.484,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.98
+        },
+        {
+          "cores": 4,
+          "cpus": "0-3",
+          "command": [
+            "env",
+            "ZED_THREADS=4",
+            "ZED_RT_WORKERS=4",
+            "taskset",
+            "-c",
+            "0-3",
+            "build/binary_trees/zed",
+            "18"
+          ],
+          "wall": {
+            "median_ms": 9983.282,
+            "iqr_ms": 229.788,
+            "min_ms": 9898.711,
+            "max_ms": 10190.816,
+            "samples_ms": [
+              10127.241,
+              9983.282,
+              10190.816,
+              9898.711,
+              9959.77
+            ]
+          },
+          "peak_rss_kib": 34732,
+          "pmu": {
+            "instructions": 79002810917,
+            "cycles": 42900840738,
+            "cache-misses": 26897568,
+            "branches": 16870905037,
+            "branch-misses": 31142064,
+            "task-clock-ms": 10234.97
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.842,
+          "speedup": 1.003,
+          "efficiency": 0.251,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.025
+        },
+        {
+          "cores": 8,
+          "cpus": "0-7",
+          "command": [
+            "env",
+            "ZED_THREADS=8",
+            "ZED_RT_WORKERS=8",
+            "taskset",
+            "-c",
+            "0-7",
+            "build/binary_trees/zed",
+            "18"
+          ],
+          "wall": {
+            "median_ms": 7105.502,
+            "iqr_ms": 2457.222,
+            "min_ms": 6309.751,
+            "max_ms": 10045.055,
+            "samples_ms": [
+              8045.844,
+              6309.751,
+              7105.502,
+              6866.706,
+              10045.055
+            ]
+          },
+          "peak_rss_kib": 34800,
+          "pmu": {
+            "instructions": 79002802468,
+            "cycles": 41995693615,
+            "cache-misses": 26557268,
+            "branches": 16870896591,
+            "branch-misses": 32350057,
+            "task-clock-ms": 9981.46
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.881,
+          "speedup": 1.409,
+          "efficiency": 0.176,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.405
+        },
+        {
+          "cores": 12,
+          "cpus": "0-11",
+          "command": [
+            "env",
+            "ZED_THREADS=12",
+            "ZED_RT_WORKERS=12",
+            "taskset",
+            "-c",
+            "0-11",
+            "build/binary_trees/zed",
+            "18"
+          ],
+          "wall": {
+            "median_ms": 10418.225,
+            "iqr_ms": 645.819,
+            "min_ms": 10063.867,
+            "max_ms": 10787.425,
+            "samples_ms": [
+              10685.34,
+              10418.225,
+              10063.867,
+              10787.425,
+              10117.26
+            ]
+          },
+          "peak_rss_kib": 34772,
+          "pmu": {
+            "instructions": 79002801948,
+            "cycles": 42872450112,
+            "cache-misses": 43513167,
+            "branches": 16870896064,
+            "branch-misses": 36489617,
+            "task-clock-ms": 10392.22
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.843,
+          "speedup": 0.961,
+          "efficiency": 0.08,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.998
+        },
+        {
+          "cores": 16,
+          "cpus": "0-15",
+          "command": [
+            "env",
+            "ZED_THREADS=16",
+            "ZED_RT_WORKERS=16",
+            "taskset",
+            "-c",
+            "0-15",
+            "build/binary_trees/zed",
+            "18"
+          ],
+          "wall": {
+            "median_ms": 6668.285,
+            "iqr_ms": 1430.337,
+            "min_ms": 6460.551,
+            "max_ms": 8616.046,
+            "samples_ms": [
+              8616.046,
+              7331.901,
+              6668.285,
+              6626.721,
+              6460.551
+            ]
+          },
+          "peak_rss_kib": 34800,
+          "pmu": {
+            "instructions": 79002798148,
+            "cycles": 27672453121,
+            "cache-misses": 20886728,
+            "branches": 16870892240,
+            "branch-misses": 29855634,
+            "task-clock-ms": 6559.65
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.855,
+          "speedup": 1.502,
+          "efficiency": 0.094,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.984
+        }
+      ]
+    },
+    "mandelbrot": {
+      "domain": "branching-simd-bitpack",
+      "n": 4000,
+      "variant": null,
+      "source_path": "benchmarks/mandelbrot/zed/main.zed",
+      "expected_sha256": "5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0",
+      "sha256_1core": "5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0",
+      "parity_ok": true,
+      "points": [
+        {
+          "cores": 1,
+          "cpus": "0",
+          "command": [
+            "env",
+            "ZED_THREADS=1",
+            "ZED_RT_WORKERS=1",
+            "taskset",
+            "-c",
+            "0",
+            "build/mandelbrot/zed",
+            "4000"
+          ],
+          "wall": {
+            "median_ms": 911.684,
+            "iqr_ms": 198.854,
+            "min_ms": 724.168,
+            "max_ms": 978.13,
+            "samples_ms": [
+              934.762,
+              978.13,
+              911.684,
+              791.014,
+              724.168
+            ]
+          },
+          "peak_rss_kib": 2196,
+          "pmu": {
+            "instructions": 10609469130,
+            "cycles": 3788798921,
+            "cache-misses": 305802,
+            "branches": 930100070,
+            "branch-misses": 4318768,
+            "task-clock-ms": 897.26
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.8,
+          "speedup": 1.0,
+          "efficiency": 1.0,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.984
+        },
+        {
+          "cores": 2,
+          "cpus": "0-1",
+          "command": [
+            "env",
+            "ZED_THREADS=2",
+            "ZED_RT_WORKERS=2",
+            "taskset",
+            "-c",
+            "0-1",
+            "build/mandelbrot/zed",
+            "4000"
+          ],
+          "wall": {
+            "median_ms": 860.711,
+            "iqr_ms": 98.605,
+            "min_ms": 741.479,
+            "max_ms": 924.705,
+            "samples_ms": [
+              860.711,
+              924.705,
+              741.479,
+              857.703,
+              871.686
+            ]
+          },
+          "peak_rss_kib": 2004,
+          "pmu": {
+            "instructions": 10609469118,
+            "cycles": 3819305533,
+            "cache-misses": 163251,
+            "branches": 930100058,
+            "branch-misses": 4316608,
+            "task-clock-ms": 874.51
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.778,
+          "speedup": 1.059,
+          "efficiency": 0.53,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.016
+        },
+        {
+          "cores": 4,
+          "cpus": "0-3",
+          "command": [
+            "env",
+            "ZED_THREADS=4",
+            "ZED_RT_WORKERS=4",
+            "taskset",
+            "-c",
+            "0-3",
+            "build/mandelbrot/zed",
+            "4000"
+          ],
+          "wall": {
+            "median_ms": 826.19,
+            "iqr_ms": 46.471,
+            "min_ms": 819.501,
+            "max_ms": 879.597,
+            "samples_ms": [
+              826.19,
+              855.495,
+              822.648,
+              819.501,
+              879.597
+            ]
+          },
+          "peak_rss_kib": 1972,
+          "pmu": {
+            "instructions": 10609469124,
+            "cycles": 3818918275,
+            "cache-misses": 246941,
+            "branches": 930100064,
+            "branch-misses": 4404466,
+            "task-clock-ms": 887.64
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.778,
+          "speedup": 1.103,
+          "efficiency": 0.276,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.074
+        },
+        {
+          "cores": 8,
+          "cpus": "0-7",
+          "command": [
+            "env",
+            "ZED_THREADS=8",
+            "ZED_RT_WORKERS=8",
+            "taskset",
+            "-c",
+            "0-7",
+            "build/mandelbrot/zed",
+            "4000"
+          ],
+          "wall": {
+            "median_ms": 815.56,
+            "iqr_ms": 67.367,
+            "min_ms": 750.242,
+            "max_ms": 829.666,
+            "samples_ms": [
+              750.242,
+              815.56,
+              820.934,
+              765.625,
+              829.666
+            ]
+          },
+          "peak_rss_kib": 2040,
+          "pmu": {
+            "instructions": 10609469156,
+            "cycles": 3798007082,
+            "cache-misses": 292636,
+            "branches": 930100096,
+            "branch-misses": 4394856,
+            "task-clock-ms": 908.66
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.793,
+          "speedup": 1.118,
+          "efficiency": 0.14,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.114
+        },
+        {
+          "cores": 12,
+          "cpus": "0-11",
+          "command": [
+            "env",
+            "ZED_THREADS=12",
+            "ZED_RT_WORKERS=12",
+            "taskset",
+            "-c",
+            "0-11",
+            "build/mandelbrot/zed",
+            "4000"
+          ],
+          "wall": {
+            "median_ms": 874.452,
+            "iqr_ms": 233.417,
+            "min_ms": 650.618,
+            "max_ms": 908.823,
+            "samples_ms": [
+              874.452,
+              880.247,
+              908.823,
+              650.618,
+              671.617
+            ]
+          },
+          "peak_rss_kib": 2192,
+          "pmu": {
+            "instructions": 10609468896,
+            "cycles": 2643588867,
+            "cache-misses": 21132,
+            "branches": 930099828,
+            "branch-misses": 4133305,
+            "task-clock-ms": 635.05
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 4.013,
+          "speedup": 1.043,
+          "efficiency": 0.087,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.726
+        },
+        {
+          "cores": 16,
+          "cpus": "0-15",
+          "command": [
+            "env",
+            "ZED_THREADS=16",
+            "ZED_RT_WORKERS=16",
+            "taskset",
+            "-c",
+            "0-15",
+            "build/mandelbrot/zed",
+            "4000"
+          ],
+          "wall": {
+            "median_ms": 662.446,
+            "iqr_ms": 46.947,
+            "min_ms": 651.925,
+            "max_ms": 729.866,
+            "samples_ms": [
+              656.064,
+              651.925,
+              672.017,
+              662.446,
+              729.866
+            ]
+          },
+          "peak_rss_kib": 1980,
+          "pmu": {
+            "instructions": 10609468887,
+            "cycles": 2622575027,
+            "cache-misses": 20342,
+            "branches": 930099819,
+            "branch-misses": 4122921,
+            "task-clock-ms": 634.36
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 4.045,
+          "speedup": 1.376,
+          "efficiency": 0.086,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.958
+        }
+      ]
+    },
+    "fannkuch_redux": {
+      "domain": "combinatorics-branching",
+      "n": 11,
+      "variant": null,
+      "source_path": "benchmarks/fannkuch_redux/zed/main.zed",
+      "expected_sha256": "496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5",
+      "sha256_1core": "496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5",
+      "parity_ok": true,
+      "points": [
+        {
+          "cores": 1,
+          "cpus": "0",
+          "command": [
+            "env",
+            "ZED_THREADS=1",
+            "ZED_RT_WORKERS=1",
+            "taskset",
+            "-c",
+            "0",
+            "build/fannkuch_redux/zed",
+            "11"
+          ],
+          "wall": {
+            "median_ms": 1895.059,
+            "iqr_ms": 139.025,
+            "min_ms": 1810.86,
+            "max_ms": 1993.269,
+            "samples_ms": [
+              1993.269,
+              1895.059,
+              1932.829,
+              1810.86,
+              1837.187
+            ]
+          },
+          "peak_rss_kib": 2244,
+          "pmu": {
+            "instructions": 15318418648,
+            "cycles": 8079337052,
+            "cache-misses": 96636,
+            "branches": 1949003804,
+            "branch-misses": 174843067,
+            "task-clock-ms": 1899.66
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.896,
+          "speedup": 1.0,
+          "efficiency": 1.0,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.002
+        },
+        {
+          "cores": 2,
+          "cpus": "0-1",
+          "command": [
+            "env",
+            "ZED_THREADS=2",
+            "ZED_RT_WORKERS=2",
+            "taskset",
+            "-c",
+            "0-1",
+            "build/fannkuch_redux/zed",
+            "11"
+          ],
+          "wall": {
+            "median_ms": 2358.038,
+            "iqr_ms": 275.932,
+            "min_ms": 2116.091,
+            "max_ms": 2518.702,
+            "samples_ms": [
+              2289.111,
+              2116.091,
+              2518.702,
+              2358.038,
+              2438.365
+            ]
+          },
+          "peak_rss_kib": 2224,
+          "pmu": {
+            "instructions": 15318418518,
+            "cycles": 7791758866,
+            "cache-misses": 19820,
+            "branches": 1949003674,
+            "branch-misses": 175514867,
+            "task-clock-ms": 1782.37
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.966,
+          "speedup": 0.804,
+          "efficiency": 0.402,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.756
+        },
+        {
+          "cores": 4,
+          "cpus": "0-3",
+          "command": [
+            "env",
+            "ZED_THREADS=4",
+            "ZED_RT_WORKERS=4",
+            "taskset",
+            "-c",
+            "0-3",
+            "build/fannkuch_redux/zed",
+            "11"
+          ],
+          "wall": {
+            "median_ms": 2256.932,
+            "iqr_ms": 323.275,
+            "min_ms": 1895.924,
+            "max_ms": 2359.522,
+            "samples_ms": [
+              1895.924,
+              2355.688,
+              2256.932,
+              2359.522,
+              2172.737
+            ]
+          },
+          "peak_rss_kib": 2244,
+          "pmu": {
+            "instructions": 15318418709,
+            "cycles": 8478920045,
+            "cache-misses": 21136,
+            "branches": 1949003865,
+            "branch-misses": 179272370,
+            "task-clock-ms": 1980.25
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.807,
+          "speedup": 0.84,
+          "efficiency": 0.21,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.877
+        },
+        {
+          "cores": 8,
+          "cpus": "0-7",
+          "command": [
+            "env",
+            "ZED_THREADS=8",
+            "ZED_RT_WORKERS=8",
+            "taskset",
+            "-c",
+            "0-7",
+            "build/fannkuch_redux/zed",
+            "11"
+          ],
+          "wall": {
+            "median_ms": 1975.119,
+            "iqr_ms": 137.426,
+            "min_ms": 1880.121,
+            "max_ms": 2051.653,
+            "samples_ms": [
+              2051.653,
+              1938.569,
+              1880.121,
+              2041.889,
+              1975.119
+            ]
+          },
+          "peak_rss_kib": 2060,
+          "pmu": {
+            "instructions": 15318421577,
+            "cycles": 8258933042,
+            "cache-misses": 77679,
+            "branches": 1949006733,
+            "branch-misses": 186058071,
+            "task-clock-ms": 1953.92
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.855,
+          "speedup": 0.959,
+          "efficiency": 0.12,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.989
+        },
+        {
+          "cores": 12,
+          "cpus": "0-11",
+          "command": [
+            "env",
+            "ZED_THREADS=12",
+            "ZED_RT_WORKERS=12",
+            "taskset",
+            "-c",
+            "0-11",
+            "build/fannkuch_redux/zed",
+            "11"
+          ],
+          "wall": {
+            "median_ms": 1905.483,
+            "iqr_ms": 87.15,
+            "min_ms": 1827.493,
+            "max_ms": 1949.898,
+            "samples_ms": [
+              1949.898,
+              1905.483,
+              1923.343,
+              1827.493,
+              1871.449
+            ]
+          },
+          "peak_rss_kib": 1992,
+          "pmu": {
+            "instructions": 15318418551,
+            "cycles": 7739876010,
+            "cache-misses": 32822,
+            "branches": 1949003727,
+            "branch-misses": 173832740,
+            "task-clock-ms": 1808.82
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.979,
+          "speedup": 0.995,
+          "efficiency": 0.083,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.949
+        },
+        {
+          "cores": 16,
+          "cpus": "0-15",
+          "command": [
+            "env",
+            "ZED_THREADS=16",
+            "ZED_RT_WORKERS=16",
+            "taskset",
+            "-c",
+            "0-15",
+            "build/fannkuch_redux/zed",
+            "11"
+          ],
+          "wall": {
+            "median_ms": 1868.189,
+            "iqr_ms": 71.916,
+            "min_ms": 1813.269,
+            "max_ms": 1925.69,
+            "samples_ms": [
+              1925.69,
+              1868.189,
+              1813.269,
+              1839.751,
+              1871.162
+            ]
+          },
+          "peak_rss_kib": 2060,
+          "pmu": {
+            "instructions": 15318418668,
+            "cycles": 8442810941,
+            "cache-misses": 49660,
+            "branches": 1949003844,
+            "branch-misses": 206352520,
+            "task-clock-ms": 1950.76
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.814,
+          "speedup": 1.014,
+          "efficiency": 0.063,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.044
+        }
+      ]
+    },
+    "word_freq_hash": {
+      "domain": "hashing-text-sort",
+      "n": 500000,
+      "variant": null,
+      "source_path": "benchmarks/word_freq_hash/zed/main.zed",
+      "expected_sha256": "7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4",
+      "sha256_1core": "7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4",
+      "parity_ok": true,
+      "points": [
+        {
+          "cores": 1,
+          "cpus": "0",
+          "command": [
+            "env",
+            "ZED_THREADS=1",
+            "ZED_RT_WORKERS=1",
+            "taskset",
+            "-c",
+            "0",
+            "build/word_freq_hash/zed",
+            "500000"
+          ],
+          "wall": {
+            "median_ms": 155.653,
+            "iqr_ms": 3.805,
+            "min_ms": 153.135,
+            "max_ms": 158.224,
+            "samples_ms": [
+              155.653,
+              153.135,
+              153.178,
+              155.699,
+              158.224
+            ]
+          },
+          "peak_rss_kib": 10424,
+          "pmu": {
+            "instructions": 1156272629,
+            "cycles": 481624911,
+            "cache-misses": 1017095,
+            "branches": 138861116,
+            "branch-misses": 1383376,
+            "task-clock-ms": 121.89
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.401,
+          "speedup": 1.0,
+          "efficiency": 1.0,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.783
+        },
+        {
+          "cores": 2,
+          "cpus": "0-1",
+          "command": [
+            "env",
+            "ZED_THREADS=2",
+            "ZED_RT_WORKERS=2",
+            "taskset",
+            "-c",
+            "0-1",
+            "build/word_freq_hash/zed",
+            "500000"
+          ],
+          "wall": {
+            "median_ms": 144.997,
+            "iqr_ms": 21.24,
+            "min_ms": 110.897,
+            "max_ms": 152.767,
+            "samples_ms": [
+              110.897,
+              145.58,
+              144.97,
+              152.767,
+              144.997
+            ]
+          },
+          "peak_rss_kib": 10428,
+          "pmu": {
+            "instructions": 1156272661,
+            "cycles": 593884841,
+            "cache-misses": 1236956,
+            "branches": 138861148,
+            "branch-misses": 1434957,
+            "task-clock-ms": 147.97
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.947,
+          "speedup": 1.073,
+          "efficiency": 0.537,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.021
+        },
+        {
+          "cores": 4,
+          "cpus": "0-3",
+          "command": [
+            "env",
+            "ZED_THREADS=4",
+            "ZED_RT_WORKERS=4",
+            "taskset",
+            "-c",
+            "0-3",
+            "build/word_freq_hash/zed",
+            "500000"
+          ],
+          "wall": {
+            "median_ms": 159.043,
+            "iqr_ms": 41.345,
+            "min_ms": 111.188,
+            "max_ms": 165.0,
+            "samples_ms": [
+              131.527,
+              111.188,
+              165.0,
+              160.404,
+              159.043
+            ]
+          },
+          "peak_rss_kib": 10448,
+          "pmu": {
+            "instructions": 1156272726,
+            "cycles": 665264435,
+            "cache-misses": 1644669,
+            "branches": 138861213,
+            "branch-misses": 1546736,
+            "task-clock-ms": 167.56
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.738,
+          "speedup": 0.979,
+          "efficiency": 0.245,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.054
+        },
+        {
+          "cores": 8,
+          "cpus": "0-7",
+          "command": [
+            "env",
+            "ZED_THREADS=8",
+            "ZED_RT_WORKERS=8",
+            "taskset",
+            "-c",
+            "0-7",
+            "build/word_freq_hash/zed",
+            "500000"
+          ],
+          "wall": {
+            "median_ms": 141.756,
+            "iqr_ms": 33.306,
+            "min_ms": 110.625,
+            "max_ms": 160.25,
+            "samples_ms": [
+              144.755,
+              160.25,
+              110.625,
+              141.756,
+              127.767
+            ]
+          },
+          "peak_rss_kib": 10428,
+          "pmu": {
+            "instructions": 1156272671,
+            "cycles": 641546882,
+            "cache-misses": 1306499,
+            "branches": 138861158,
+            "branch-misses": 1437677,
+            "task-clock-ms": 159.06
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.802,
+          "speedup": 1.098,
+          "efficiency": 0.137,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.122
+        },
+        {
+          "cores": 12,
+          "cpus": "0-11",
+          "command": [
+            "env",
+            "ZED_THREADS=12",
+            "ZED_RT_WORKERS=12",
+            "taskset",
+            "-c",
+            "0-11",
+            "build/word_freq_hash/zed",
+            "500000"
+          ],
+          "wall": {
+            "median_ms": 123.004,
+            "iqr_ms": 6.306,
+            "min_ms": 119.018,
+            "max_ms": 125.897,
+            "samples_ms": [
+              120.129,
+              125.897,
+              123.004,
+              125.862,
+              119.018
+            ]
+          },
+          "peak_rss_kib": 10428,
+          "pmu": {
+            "instructions": 1156272648,
+            "cycles": 453584002,
+            "cache-misses": 811118,
+            "branches": 138861115,
+            "branch-misses": 1394000,
+            "task-clock-ms": 113.03
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.549,
+          "speedup": 1.265,
+          "efficiency": 0.105,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.919
+        },
+        {
+          "cores": 16,
+          "cpus": "0-15",
+          "command": [
+            "env",
+            "ZED_THREADS=16",
+            "ZED_RT_WORKERS=16",
+            "taskset",
+            "-c",
+            "0-15",
+            "build/word_freq_hash/zed",
+            "500000"
+          ],
+          "wall": {
+            "median_ms": 115.056,
+            "iqr_ms": 19.706,
+            "min_ms": 112.56,
+            "max_ms": 140.79,
+            "samples_ms": [
+              126.032,
+              114.849,
+              112.56,
+              140.79,
+              115.056
+            ]
+          },
+          "peak_rss_kib": 10488,
+          "pmu": {
+            "instructions": 1156272698,
+            "cycles": 589117209,
+            "cache-misses": 1434104,
+            "branches": 138861165,
+            "branch-misses": 1399869,
+            "task-clock-ms": 145.31
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.963,
+          "speedup": 1.353,
+          "efficiency": 0.085,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.263
+        }
+      ]
+    },
+    "json_escape_scan": {
+      "domain": "parsing-switch-lut",
+      "n": 1000000,
+      "variant": null,
+      "source_path": "benchmarks/json_escape_scan/zed/main.zed",
+      "expected_sha256": "acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b",
+      "sha256_1core": "acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b",
+      "parity_ok": true,
+      "points": [
+        {
+          "cores": 1,
+          "cpus": "0",
+          "command": [
+            "env",
+            "ZED_THREADS=1",
+            "ZED_RT_WORKERS=1",
+            "taskset",
+            "-c",
+            "0",
+            "build/json_escape_scan/zed",
+            "1000000"
+          ],
+          "wall": {
+            "median_ms": 325.089,
+            "iqr_ms": 18.712,
+            "min_ms": 309.905,
+            "max_ms": 339.526,
+            "samples_ms": [
+              323.808,
+              339.526,
+              331.611,
+              309.905,
+              325.089
+            ]
+          },
+          "peak_rss_kib": 2256,
+          "pmu": {
+            "instructions": 3248558694,
+            "cycles": 1453022583,
+            "cache-misses": 2292140,
+            "branches": 439034356,
+            "branch-misses": 6151917,
+            "task-clock-ms": 343.7
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.236,
+          "speedup": 1.0,
+          "efficiency": 1.0,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.057
+        },
+        {
+          "cores": 2,
+          "cpus": "0-1",
+          "command": [
+            "env",
+            "ZED_THREADS=2",
+            "ZED_RT_WORKERS=2",
+            "taskset",
+            "-c",
+            "0-1",
+            "build/json_escape_scan/zed",
+            "1000000"
+          ],
+          "wall": {
+            "median_ms": 306.842,
+            "iqr_ms": 115.272,
+            "min_ms": 191.36,
+            "max_ms": 308.858,
+            "samples_ms": [
+              308.775,
+              308.858,
+              195.728,
+              191.36,
+              306.842
+            ]
+          },
+          "peak_rss_kib": 2256,
+          "pmu": {
+            "instructions": 3248558592,
+            "cycles": 991008143,
+            "cache-misses": 1872441,
+            "branches": 439034254,
+            "branch-misses": 5926273,
+            "task-clock-ms": 238.97
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 3.278,
+          "speedup": 1.059,
+          "efficiency": 0.53,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.779
+        },
+        {
+          "cores": 4,
+          "cpus": "0-3",
+          "command": [
+            "env",
+            "ZED_THREADS=4",
+            "ZED_RT_WORKERS=4",
+            "taskset",
+            "-c",
+            "0-3",
+            "build/json_escape_scan/zed",
+            "1000000"
+          ],
+          "wall": {
+            "median_ms": 317.933,
+            "iqr_ms": 37.252,
+            "min_ms": 301.92,
+            "max_ms": 342.583,
+            "samples_ms": [
+              317.933,
+              303.66,
+              301.92,
+              342.583,
+              337.5
+            ]
+          },
+          "peak_rss_kib": 2256,
+          "pmu": {
+            "instructions": 3248558658,
+            "cycles": 1279601589,
+            "cache-misses": 3106571,
+            "branches": 439034320,
+            "branch-misses": 6061972,
+            "task-clock-ms": 296.31
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 2.539,
+          "speedup": 1.023,
+          "efficiency": 0.256,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.932
+        },
+        {
+          "cores": 8,
+          "cpus": "0-7",
+          "command": [
+            "env",
+            "ZED_THREADS=8",
+            "ZED_RT_WORKERS=8",
+            "taskset",
+            "-c",
+            "0-7",
+            "build/json_escape_scan/zed",
+            "1000000"
+          ],
+          "wall": {
+            "median_ms": 227.254,
+            "iqr_ms": 50.372,
+            "min_ms": 189.733,
+            "max_ms": 245.095,
+            "samples_ms": [
+              227.254,
+              245.095,
+              239.005,
+              189.733,
+              193.622
+            ]
+          },
+          "peak_rss_kib": 2248,
+          "pmu": {
+            "instructions": 3248558556,
+            "cycles": 894558131,
+            "cache-misses": 1219902,
+            "branches": 439034218,
+            "branch-misses": 5666006,
+            "task-clock-ms": 209.04
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 3.631,
+          "speedup": 1.431,
+          "efficiency": 0.179,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.92
+        },
+        {
+          "cores": 12,
+          "cpus": "0-11",
+          "command": [
+            "env",
+            "ZED_THREADS=12",
+            "ZED_RT_WORKERS=12",
+            "taskset",
+            "-c",
+            "0-11",
+            "build/json_escape_scan/zed",
+            "1000000"
+          ],
+          "wall": {
+            "median_ms": 209.925,
+            "iqr_ms": 38.183,
+            "min_ms": 198.453,
+            "max_ms": 266.365,
+            "samples_ms": [
+              198.453,
+              210.827,
+              209.925,
+              266.365,
+              202.373
+            ]
+          },
+          "peak_rss_kib": 2248,
+          "pmu": {
+            "instructions": 3248558556,
+            "cycles": 880891590,
+            "cache-misses": 1507051,
+            "branches": 439034245,
+            "branch-misses": 5712663,
+            "task-clock-ms": 212.59
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 3.688,
+          "speedup": 1.549,
+          "efficiency": 0.129,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.013
+        },
+        {
+          "cores": 16,
+          "cpus": "0-15",
+          "command": [
+            "env",
+            "ZED_THREADS=16",
+            "ZED_RT_WORKERS=16",
+            "taskset",
+            "-c",
+            "0-15",
+            "build/json_escape_scan/zed",
+            "1000000"
+          ],
+          "wall": {
+            "median_ms": 199.834,
+            "iqr_ms": 14.385,
+            "min_ms": 195.885,
+            "max_ms": 215.086,
+            "samples_ms": [
+              215.086,
+              198.644,
+              208.212,
+              199.834,
+              195.885
+            ]
+          },
+          "peak_rss_kib": 2248,
+          "pmu": {
+            "instructions": 3248558520,
+            "cycles": 816688704,
+            "cache-misses": 1054625,
+            "branches": 439034209,
+            "branch-misses": 5615892,
+            "task-clock-ms": 194.76
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 3.978,
+          "speedup": 1.627,
+          "efficiency": 0.102,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.975
+        }
+      ]
+    },
+    "graph_dijkstra": {
+      "domain": "graphs-priority-queue",
+      "n": 100000,
+      "variant": null,
+      "source_path": "benchmarks/graph_dijkstra/zed/main.zed",
+      "expected_sha256": "1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4",
+      "sha256_1core": "1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4",
+      "parity_ok": true,
+      "points": [
+        {
+          "cores": 1,
+          "cpus": "0",
+          "command": [
+            "env",
+            "ZED_THREADS=1",
+            "ZED_RT_WORKERS=1",
+            "taskset",
+            "-c",
+            "0",
+            "build/graph_dijkstra/zed",
+            "100000"
+          ],
+          "wall": {
+            "median_ms": 74.951,
+            "iqr_ms": 1.534,
+            "min_ms": 72.815,
+            "max_ms": 75.35,
+            "samples_ms": [
+              75.159,
+              74.951,
+              72.815,
+              75.35,
+              74.625
+            ]
+          },
+          "peak_rss_kib": 6852,
+          "pmu": {
+            "instructions": 382069632,
+            "cycles": 292230938,
+            "cache-misses": 726981,
+            "branches": 59087151,
+            "branch-misses": 1285093,
+            "task-clock-ms": 74.3
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.307,
+          "speedup": 1.0,
+          "efficiency": 1.0,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.991
+        },
+        {
+          "cores": 2,
+          "cpus": "0-1",
+          "command": [
+            "env",
+            "ZED_THREADS=2",
+            "ZED_RT_WORKERS=2",
+            "taskset",
+            "-c",
+            "0-1",
+            "build/graph_dijkstra/zed",
+            "100000"
+          ],
+          "wall": {
+            "median_ms": 73.089,
+            "iqr_ms": 1.853,
+            "min_ms": 71.757,
+            "max_ms": 75.236,
+            "samples_ms": [
+              75.236,
+              72.936,
+              73.163,
+              73.089,
+              71.757
+            ]
+          },
+          "peak_rss_kib": 6852,
+          "pmu": {
+            "instructions": 382069630,
+            "cycles": 281863190,
+            "cache-misses": 944908,
+            "branches": 59087149,
+            "branch-misses": 1290179,
+            "task-clock-ms": 72.23
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.356,
+          "speedup": 1.025,
+          "efficiency": 0.513,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.988
+        },
+        {
+          "cores": 4,
+          "cpus": "0-3",
+          "command": [
+            "env",
+            "ZED_THREADS=4",
+            "ZED_RT_WORKERS=4",
+            "taskset",
+            "-c",
+            "0-3",
+            "build/graph_dijkstra/zed",
+            "100000"
+          ],
+          "wall": {
+            "median_ms": 72.518,
+            "iqr_ms": 4.333,
+            "min_ms": 68.991,
+            "max_ms": 76.147,
+            "samples_ms": [
+              72.878,
+              71.368,
+              68.991,
+              76.147,
+              72.518
+            ]
+          },
+          "peak_rss_kib": 6864,
+          "pmu": {
+            "instructions": 382069625,
+            "cycles": 267589372,
+            "cache-misses": 722538,
+            "branches": 59087144,
+            "branch-misses": 1285441,
+            "task-clock-ms": 69.34
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.428,
+          "speedup": 1.034,
+          "efficiency": 0.258,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.956
+        },
+        {
+          "cores": 8,
+          "cpus": "0-7",
+          "command": [
+            "env",
+            "ZED_THREADS=8",
+            "ZED_RT_WORKERS=8",
+            "taskset",
+            "-c",
+            "0-7",
+            "build/graph_dijkstra/zed",
+            "100000"
+          ],
+          "wall": {
+            "median_ms": 60.478,
+            "iqr_ms": 11.796,
+            "min_ms": 51.243,
+            "max_ms": 66.338,
+            "samples_ms": [
+              60.478,
+              51.243,
+              52.939,
+              66.338,
+              61.436
+            ]
+          },
+          "peak_rss_kib": 6852,
+          "pmu": {
+            "instructions": 382069623,
+            "cycles": 261612973,
+            "cache-misses": 725401,
+            "branches": 59087142,
+            "branch-misses": 1285713,
+            "task-clock-ms": 66.85
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.46,
+          "speedup": 1.239,
+          "efficiency": 0.155,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.105
+        },
+        {
+          "cores": 12,
+          "cpus": "0-11",
+          "command": [
+            "env",
+            "ZED_THREADS=12",
+            "ZED_RT_WORKERS=12",
+            "taskset",
+            "-c",
+            "0-11",
+            "build/graph_dijkstra/zed",
+            "100000"
+          ],
+          "wall": {
+            "median_ms": 51.453,
+            "iqr_ms": 8.37,
+            "min_ms": 48.904,
+            "max_ms": 59.555,
+            "samples_ms": [
+              51.453,
+              59.555,
+              57.328,
+              48.904,
+              51.239
+            ]
+          },
+          "peak_rss_kib": 6856,
+          "pmu": {
+            "instructions": 382069647,
+            "cycles": 211041699,
+            "cache-misses": 835575,
+            "branches": 59087146,
+            "branch-misses": 1285793,
+            "task-clock-ms": 55.86
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.81,
+          "speedup": 1.457,
+          "efficiency": 0.121,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.086
+        },
+        {
+          "cores": 16,
+          "cpus": "0-15",
+          "command": [
+            "env",
+            "ZED_THREADS=16",
+            "ZED_RT_WORKERS=16",
+            "taskset",
+            "-c",
+            "0-15",
+            "build/graph_dijkstra/zed",
+            "100000"
+          ],
+          "wall": {
+            "median_ms": 56.732,
+            "iqr_ms": 15.899,
+            "min_ms": 55.492,
+            "max_ms": 77.783,
+            "samples_ms": [
+              55.672,
+              77.783,
+              65.179,
+              55.492,
+              56.732
+            ]
+          },
+          "peak_rss_kib": 6860,
+          "pmu": {
+            "instructions": 382069645,
+            "cycles": 206963767,
+            "cache-misses": 873760,
+            "branches": 59087144,
+            "branch-misses": 1285285,
+            "task-clock-ms": 56.35
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 1.846,
+          "speedup": 1.321,
+          "efficiency": 0.083,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.993
+        }
+      ]
+    },
+    "levenshtein_dp": {
+      "domain": "wavefront-dynamic-programming",
+      "n": 8000,
+      "variant": null,
+      "source_path": "benchmarks/levenshtein_dp/zed/main.zed",
+      "expected_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1",
+      "sha256_1core": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1",
+      "parity_ok": true,
+      "points": [
+        {
+          "cores": 1,
+          "cpus": "0",
+          "command": [
+            "env",
+            "ZED_THREADS=1",
+            "ZED_RT_WORKERS=1",
+            "taskset",
+            "-c",
+            "0",
+            "build/levenshtein_dp/zed",
+            "8000"
+          ],
+          "wall": {
+            "median_ms": 273.866,
+            "iqr_ms": 125.031,
+            "min_ms": 191.325,
+            "max_ms": 367.856,
+            "samples_ms": [
+              367.856,
+              202.95,
+              273.866,
+              276.481,
+              191.325
+            ]
+          },
+          "peak_rss_kib": 2496,
+          "pmu": {
+            "instructions": 4408644436,
+            "cycles": 808793583,
+            "cache-misses": 2030984,
+            "branches": 510824760,
+            "branch-misses": 180816,
+            "task-clock-ms": 191.75
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 5.451,
+          "speedup": 1.0,
+          "efficiency": 1.0,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.7
+        },
+        {
+          "cores": 2,
+          "cpus": "0-1",
+          "command": [
+            "env",
+            "ZED_THREADS=2",
+            "ZED_RT_WORKERS=2",
+            "taskset",
+            "-c",
+            "0-1",
+            "build/levenshtein_dp/zed",
+            "8000"
+          ],
+          "wall": {
+            "median_ms": 299.687,
+            "iqr_ms": 138.28,
+            "min_ms": 220.704,
+            "max_ms": 374.783,
+            "samples_ms": [
+              220.704,
+              374.783,
+              348.439,
+              225.958,
+              299.687
+            ]
+          },
+          "peak_rss_kib": 2496,
+          "pmu": {
+            "instructions": 4408644519,
+            "cycles": 1149052763,
+            "cache-misses": 1616664,
+            "branches": 510824843,
+            "branch-misses": 175846,
+            "task-clock-ms": 273.98
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 3.837,
+          "speedup": 0.914,
+          "efficiency": 0.457,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.914
+        },
+        {
+          "cores": 4,
+          "cpus": "0-3",
+          "command": [
+            "env",
+            "ZED_THREADS=4",
+            "ZED_RT_WORKERS=4",
+            "taskset",
+            "-c",
+            "0-3",
+            "build/levenshtein_dp/zed",
+            "8000"
+          ],
+          "wall": {
+            "median_ms": 368.369,
+            "iqr_ms": 3.228,
+            "min_ms": 364.62,
+            "max_ms": 369.582,
+            "samples_ms": [
+              368.464,
+              369.582,
+              366.971,
+              364.62,
+              368.369
+            ]
+          },
+          "peak_rss_kib": 2460,
+          "pmu": {
+            "instructions": 4408644464,
+            "cycles": 924127284,
+            "cache-misses": 2473047,
+            "branches": 510824788,
+            "branch-misses": 179323,
+            "task-clock-ms": 217.8
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 4.771,
+          "speedup": 0.743,
+          "efficiency": 0.186,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.591
+        },
+        {
+          "cores": 8,
+          "cpus": "0-7",
+          "command": [
+            "env",
+            "ZED_THREADS=8",
+            "ZED_RT_WORKERS=8",
+            "taskset",
+            "-c",
+            "0-7",
+            "build/levenshtein_dp/zed",
+            "8000"
+          ],
+          "wall": {
+            "median_ms": 232.495,
+            "iqr_ms": 109.474,
+            "min_ms": 199.826,
+            "max_ms": 311.665,
+            "samples_ms": [
+              232.495,
+              199.826,
+              308.62,
+              311.665,
+              201.511
+            ]
+          },
+          "peak_rss_kib": 2244,
+          "pmu": {
+            "instructions": 4408644445,
+            "cycles": 836926572,
+            "cache-misses": 2422796,
+            "branches": 510824769,
+            "branch-misses": 177063,
+            "task-clock-ms": 198.62
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 5.268,
+          "speedup": 1.178,
+          "efficiency": 0.147,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.854
+        },
+        {
+          "cores": 12,
+          "cpus": "0-11",
+          "command": [
+            "env",
+            "ZED_THREADS=12",
+            "ZED_RT_WORKERS=12",
+            "taskset",
+            "-c",
+            "0-11",
+            "build/levenshtein_dp/zed",
+            "8000"
+          ],
+          "wall": {
+            "median_ms": 194.756,
+            "iqr_ms": 10.022,
+            "min_ms": 192.882,
+            "max_ms": 203.111,
+            "samples_ms": [
+              192.882,
+              194.756,
+              192.996,
+              203.111,
+              202.812
+            ]
+          },
+          "peak_rss_kib": 2240,
+          "pmu": {
+            "instructions": 4408644460,
+            "cycles": 800899003,
+            "cache-misses": 1783545,
+            "branches": 510824768,
+            "branch-misses": 178308,
+            "task-clock-ms": 190.67
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 5.505,
+          "speedup": 1.406,
+          "efficiency": 0.117,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 0.979
+        },
+        {
+          "cores": 16,
+          "cpus": "0-15",
+          "command": [
+            "env",
+            "ZED_THREADS=16",
+            "ZED_RT_WORKERS=16",
+            "taskset",
+            "-c",
+            "0-15",
+            "build/levenshtein_dp/zed",
+            "8000"
+          ],
+          "wall": {
+            "median_ms": 198.243,
+            "iqr_ms": 14.37,
+            "min_ms": 192.323,
+            "max_ms": 212.152,
+            "samples_ms": [
+              192.516,
+              192.323,
+              212.152,
+              201.426,
+              198.243
+            ]
+          },
+          "peak_rss_kib": 2496,
+          "pmu": {
+            "instructions": 4408644473,
+            "cycles": 832987334,
+            "cache-misses": 2887547,
+            "branches": 510824781,
+            "branch-misses": 185834,
+            "task-clock-ms": 201.53
+          },
+          "pmu_error": null,
+          "pmu_attempts": 1,
+          "stdout_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1",
+          "sha_matches_1core": true,
+          "sha_matches_manifest": true,
+          "ipc": 5.293,
+          "speedup": 1.381,
+          "efficiency": 0.086,
+          "insn_inflation": 1.0,
+          "cpus_utilized": 1.017
+        }
+      ]
+    }
+  },
+  "geomean_speedup": {
+    "1": 1.0,
+    "2": 0.983,
+    "4": 0.964,
+    "8": 1.173,
+    "12": 1.196,
+    "16": 1.304
+  },
+  "all_parity_ok": true
+}

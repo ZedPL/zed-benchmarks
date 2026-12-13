@@ -205,3 +205,27 @@ done
 "$ZEDC" inspect --emit clif --fn edit_rows benchmarks/levenshtein_dp/zed/main.zed
 "$ZEDC" mem --help       # Perceus dup/drop/reuse/restitute counts per function
 ```
+
+## 9. W7 Tiled Wavefront `ZED_THREADS=1..16` Scaling Harness
+
+With the W7 tiled `R × C` parallel anti-diagonal wavefront runtime and unified `ZED_THREADS` / `ZED_RT_WORKERS` worker control (`ZedPL/zedc` commit `f0ef799`), `scripts/run_scaling_1to16.py` directly supports sweeping `ZED_THREADS=k` across SMT-free physical cores for both the default `zed/main.zed` and any `variants/` source via `--variant`:
+
+```bash
+# Sweep the literal 2D indexed-family wavefront target across 1..16 physical cores
+python3 scripts/run_scaling_1to16.py \
+  --benches levenshtein_dp --lang zed --variant zed_family_2d \
+  --cores 1,2,4,8,12,16 --mode bench --warmup 1 --samples 3 \
+  --out results/scaling_levenshtein_w7.json --report results/SCALING_LEVENSHTEIN_W7.md
+
+# Sweep the hand-lowered single-row tailrec variant or OpenMP C parallel reference
+python3 scripts/run_scaling_1to16.py \
+  --benches levenshtein_dp --lang zed --variant zed_rows_tailrec --cores 1,2,4,8,12,16
+python3 scripts/run_scaling_1to16.py \
+  --benches levenshtein_dp --lang c --variant c_wavefront_omp --cores 1,2,4,8,12,16
+
+# Dry-run topology, SMT-conflict, and ZED_THREADS=k command check
+python3 scripts/run_scaling_1to16.py \
+  --benches levenshtein_dp --lang zed --variant zed_family_2d --cores 1,2,4,8 --dry-run
+```
+
+For single-core cross-language parity (`scripts/run_bench.py`), the harness now defaults to `--threads 1` (setting `ZED_THREADS=1` and `ZED_RT_WORKERS=1` across wall, warm, RSS, and PMU runs) so W7's automatic host parallelism never oversubscribes a single pinned core.
