@@ -1,0 +1,216 @@
+{
+  "schema": "zed-benchmarks.ml.v1",
+  "generated_utc": "2026-12-13T20:38:06Z",
+  "mode": "bench",
+  "samples": 5,
+  "warmup": 1,
+  "host": {
+    "os": "Linux",
+    "arch": "x86_64",
+    "cpu_model": "Intel(R) Xeon(R) 6985P-C",
+    "cpu_count": 2
+  },
+  "toolchains": {
+    "zed": "zedc 0.1.0",
+    "c": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "thread_counts": [
+    1,
+    2
+  ],
+  "summary": {
+    "benchmarks_passed": 3,
+    "parity_all_ok": true,
+    "all_binaries_under_1mb": true,
+    "zero_leaked_symbols": true,
+    "geomean_zed_over_c": 83.5058
+  },
+  "benchmarks": [
+    {
+      "id": "ml_llama_q4_gemv",
+      "label": "Llama Q4_0 GEMV\n+ RoPE + SwiGLU",
+      "short_label": "Llama Q4 GEMV",
+      "domain": "ml-quantized-llm",
+      "n": 120,
+      "parity_ok": true,
+      "checksum": "2e58920687a36ebf",
+      "sha256": "555719b3b80451fea09b8684642d4b5fb4cca09439aba80550fd2cd2e8e56a85",
+      "stdout": "steps=120 dim=128 hidden=256 l2=81.227596 sum=-914.251107 chk=2e58920687a36ebf",
+      "c": {
+        "median_ms": 9.6164,
+        "mean_ms": 9.6068,
+        "min_ms": 9.4244,
+        "p95_ms": 9.8465,
+        "samples_ms": [
+          9.6164,
+          9.7002,
+          9.4467,
+          9.4244,
+          9.8465
+        ],
+        "binary_bytes": 26824
+      },
+      "zed": {
+        "median_ms": 924.1791,
+        "mean_ms": 921.0368,
+        "min_ms": 911.5642,
+        "p95_ms": 926.6378,
+        "samples_ms": [
+          911.5642,
+          924.1791,
+          917.1612,
+          925.6416,
+          926.6378
+        ],
+        "binary_bytes": 412136,
+        "leaked_symbols": 0
+      },
+      "zed_over_c_ratio": 96.1045,
+      "speedup_vs_c": 0.0104,
+      "scaling": [
+        {
+          "threads": 1,
+          "median_ms": 924.1791,
+          "min_ms": 911.5642,
+          "speedup": 1.0,
+          "efficiency_pct": 100.0,
+          "checksum": "2e58920687a36ebf",
+          "deterministic": true
+        },
+        {
+          "threads": 2,
+          "median_ms": 903.9124,
+          "min_ms": 892.6443,
+          "speedup": 1.0224,
+          "efficiency_pct": 51.12,
+          "checksum": "2e58920687a36ebf",
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "id": "ml_torch_autograd",
+      "label": "PyTorch MLP VJP\n+ AdamW",
+      "short_label": "Torch Autograd",
+      "domain": "ml-autograd-adamw",
+      "n": 120,
+      "parity_ok": true,
+      "checksum": "c2d0de7a8fd1c486",
+      "sha256": "1ddb13a62814aff8bcfea70b717d436408a605b345f4f220ecc4ffff38e438b4",
+      "stdout": "steps=120 batch=16 loss0=0.302564 lossN=0.000762 chk=c2d0de7a8fd1c486",
+      "c": {
+        "median_ms": 5.817,
+        "mean_ms": 6.0299,
+        "min_ms": 5.802,
+        "p95_ms": 6.6174,
+        "samples_ms": [
+          5.802,
+          5.817,
+          5.8044,
+          6.1085,
+          6.6174
+        ],
+        "binary_bytes": 26800
+      },
+      "zed": {
+        "median_ms": 1223.0935,
+        "mean_ms": 1224.3536,
+        "min_ms": 1207.8358,
+        "p95_ms": 1241.3778,
+        "samples_ms": [
+          1228.8867,
+          1220.5741,
+          1207.8358,
+          1223.0935,
+          1241.3778
+        ],
+        "binary_bytes": 387560,
+        "leaked_symbols": 0
+      },
+      "zed_over_c_ratio": 210.2619,
+      "speedup_vs_c": 0.0048,
+      "scaling": [
+        {
+          "threads": 1,
+          "median_ms": 1223.0935,
+          "min_ms": 1207.8358,
+          "speedup": 1.0,
+          "efficiency_pct": 100.0,
+          "checksum": "c2d0de7a8fd1c486",
+          "deterministic": true
+        },
+        {
+          "threads": 2,
+          "median_ms": 1220.0497,
+          "min_ms": 1209.4424,
+          "speedup": 1.0025,
+          "efficiency_pct": 50.12,
+          "checksum": "c2d0de7a8fd1c486",
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "id": "ml_jax_vmap_scan",
+      "label": "JAX vmap(grad)\n+ SSM/Units Scan",
+      "short_label": "JAX vmap+scan",
+      "domain": "ml-vmap-scan-units",
+      "n": 500,
+      "parity_ok": true,
+      "checksum": "32d0476c42db1755",
+      "sha256": "f3c0319e09d14ca10be7ea1c3996b6f655702cbc42524dad1d984ab243993614",
+      "stdout": "steps=500 batch=32 state=32 energy=-15.806715 scan_l2=1.124598 pos_m=2.482385 chk=32d0476c42db1755",
+      "c": {
+        "median_ms": 1.4064,
+        "mean_ms": 1.5482,
+        "min_ms": 1.1723,
+        "p95_ms": 2.5023,
+        "samples_ms": [
+          1.2533,
+          1.1723,
+          1.4064,
+          2.5023,
+          1.4068
+        ],
+        "binary_bytes": 14496
+      },
+      "zed": {
+        "median_ms": 40.528,
+        "mean_ms": 40.5731,
+        "min_ms": 40.1712,
+        "p95_ms": 41.2934,
+        "samples_ms": [
+          40.528,
+          40.1712,
+          40.3231,
+          40.5497,
+          41.2934
+        ],
+        "binary_bytes": 346600,
+        "leaked_symbols": 0
+      },
+      "zed_over_c_ratio": 28.8168,
+      "speedup_vs_c": 0.0347,
+      "scaling": [
+        {
+          "threads": 1,
+          "median_ms": 40.528,
+          "min_ms": 40.1712,
+          "speedup": 1.0,
+          "efficiency_pct": 100.0,
+          "checksum": "32d0476c42db1755",
+          "deterministic": true
+        },
+        {
+          "threads": 2,
+          "median_ms": 41.4703,
+          "min_ms": 40.3669,
+          "speedup": 0.9773,
+          "efficiency_pct": 48.86,
+          "checksum": "32d0476c42db1755",
+          "deterministic": true
+        }
+      ]
+    }
+  ]
+}
