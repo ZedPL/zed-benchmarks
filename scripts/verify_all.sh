@@ -100,6 +100,12 @@ get_n() {
         graph_dijkstra:bench)   echo 100000 ;;
         levenshtein_dp:smoke)   echo 1000 ;;
         levenshtein_dp:bench)   echo 8000 ;;
+        ml_llama_q4_gemv:smoke) echo 20 ;;
+        ml_llama_q4_gemv:bench) echo 120 ;;
+        ml_torch_autograd:smoke) echo 20 ;;
+        ml_torch_autograd:bench) echo 120 ;;
+        ml_jax_vmap_scan:smoke) echo 50 ;;
+        ml_jax_vmap_scan:bench) echo 500 ;;
         *)
             echo "Unknown benchmark/mode: ${bench}:${mode}" >&2
             exit 2
@@ -178,11 +184,14 @@ if [[ "$DO_BUILD" -eq 1 ]]; then
     echo "=== Building ${#BENCHMARKS[@]} benchmarks x ${#LANGS[@]} languages ==="
     built=0
     for bench in "${BENCHMARKS[@]}"; do
+        b_cnt=0
         for lang in "${LANGS[@]}"; do
+            [[ -d "$ROOT_DIR/benchmarks/$bench/$lang" ]] || continue
             build_one "$bench" "$lang"
             built=$((built + 1))
+            b_cnt=$((b_cnt + 1))
         done
-        echo "  built: $bench (${#LANGS[@]} langs)"
+        echo "  built: $bench ($b_cnt langs)"
     done
     echo "BUILD_OK count=$built"
 fi
@@ -201,7 +210,10 @@ if [[ "$DO_RUN" -eq 1 ]]; then
         ref_sha=""
         ref_file=""
 
+        b_langs=0
         for lang in "${LANGS[@]}"; do
+            [[ -d "$ROOT_DIR/benchmarks/$bench/$lang" ]] || continue
+            b_langs=$((b_langs + 1))
             out_file="$tmp_dir/${bench}_${lang}.out"
             run_one "$bench" "$lang" "$n" > "$out_file"
             sha="$(sha256sum "$out_file" | awk '{print $1}')"

@@ -38,6 +38,16 @@ In addition to the 9×8 compute kernels, `benchmarks/http_arena/` benchmarks the
 | `graph_dijkstra` | Graphs & priority queues | `5,000` | `100,000` | Sparse CSR directed graphs (`E = 4V`), binary min-heap Dijkstra |
 | `levenshtein_dp` | Wavefront dynamic programming | `1,000` | `8,000` | Unit-cost edit-distance 2D recurrence (`m = N`, `n = N - N/4`, `4.8e7` cells), `O(min(m, n))` row reuse, row/column checksums |
 
+## Lightweight Pure-Zed ML Benchmarks (3 Workloads — Zed vs. GCC `-O3` C)
+
+Following Zed's compiler-pushdown architecture (thin declarative library kernels, heavy lowering/vectorization in `zedc`), three standalone ML benchmarks mirror `zed/lib/ml/{llama,torch,jax}` against GCC `-O3 -march=native -flto` C references with bit-identical SHA-256 stdout parity:
+
+| Benchmark | Domain | `smoke_n` | `bench_n` | Primary Workload Characteristics |
+| --- | --- | ---: | ---: | --- |
+| `ml_llama_q4_gemv` | Quantized LLM decode | `20` | `120` | GGUF `Q4_0 × Q8_0` GEMV, RMSNorm, RoPE, rolling KV-cache attention, SwiGLU MLP |
+| `ml_torch_autograd` | Autograd & AdamW | `20` | `120` | Dependent-shape 2-layer MLP forward, analytic reverse-mode VJP/AD, decoupled AdamW |
+| `ml_jax_vmap_scan` | Functional ML & SI units | `50` | `500` | Batched `vmap(grad(f))` + diagonal SSM/RNN `lax.scan` + compile-time erased SI physical units |
+
 ## Fairness & Reproducibility Rules
 
 1. **Idiomatic, optimal single-threaded code in every language.** No reference language is artificially slowed down or restricted from standard release optimizations:

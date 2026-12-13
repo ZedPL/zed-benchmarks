@@ -449,6 +449,19 @@ def render_markdown_report(report: dict, charts_rel: str | None = "charts") -> s
     return "\n".join(lines)
 
 
+def bench_langs(manifest: dict, bench: str, requested: list[str]) -> list[str]:
+    allowed = manifest["benchmarks"][bench].get("languages")
+    out: list[str] = []
+    for lang in requested:
+        if allowed is not None and lang not in allowed:
+            continue
+        src_rel = manifest["languages"][lang].get("source_rel", "")
+        if src_rel and not (ROOT / "benchmarks" / bench / src_rel).exists():
+            continue
+        out.append(lang)
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Pinned-core cross-language benchmark measurement runner."
@@ -551,7 +564,7 @@ def main() -> int:
         for bench in benches:
             bcfg = manifest["benchmarks"][bench]
             n_val = bcfg["smoke_n"] if args.mode == "smoke" else bcfg["bench_n"]
-            for lang in langs:
+            for lang in bench_langs(manifest, bench, langs):
                 run_tmpl = manifest["languages"][lang].get("run_cmd")
                 if not run_tmpl:
                     continue
@@ -561,11 +574,11 @@ def main() -> int:
 
     if not args.no_build:
         for bench in benches:
-            for lang in langs:
+            for lang in bench_langs(manifest, bench, langs):
                 build_target(manifest, bench, lang)
     else:
         for bench in benches:
-            for lang in langs:
+            for lang in bench_langs(manifest, bench, langs):
                 verify_build_artifact(bench, lang)
 
     report = {
@@ -592,7 +605,7 @@ def main() -> int:
         bench_res: dict[str, dict] = {}
         ref_sha = expected_sha
 
-        for lang in langs:
+        for lang in bench_langs(manifest, bench, langs):
             lcfg = manifest["languages"][lang]
             run_tmpl = lcfg.get("run_cmd")
             if not run_tmpl:

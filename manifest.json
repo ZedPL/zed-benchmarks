@@ -240,6 +240,48 @@
       "smoke_sha256": "1239be235a71d8ddaa39c4939176a30a006496631e4093eac5475ae38dd96454",
       "bench_stdout": "m=8000 n=6000 dist=3998 row_chk=e1ef0194ef5ca1 col_chk=9fa16194327d9e\n",
       "bench_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1"
+    },
+    "ml_llama_q4_gemv": {
+      "domain": "ml-quantized-llm",
+      "description": "Lightweight pure-Zed Llama Q4_0 x Q8_0 GGUF RMSNorm + RoPE + rolling KV-cache attention + SwiGLU MLP token decode step",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 20,
+      "bench_n": 120,
+      "smoke_stdout": "steps=20 dim=128 hidden=256 l2=10.750360 sum=-108.494372 chk=5399f1d07f475bd6\n",
+      "smoke_sha256": "55910b7e7d4c9ddd4b3a8695a0a9d01dc46cd72a5e36bb1cbebbfb7ff4a07bb0",
+      "bench_stdout": "steps=120 dim=128 hidden=256 l2=81.227596 sum=-914.251107 chk=2e58920687a36ebf\n",
+      "bench_sha256": "555719b3b80451fea09b8684642d4b5fb4cca09439aba80550fd2cd2e8e56a85"
+    },
+    "ml_torch_autograd": {
+      "domain": "ml-autograd-adamw",
+      "description": "Lightweight pure-Zed dependent-shape 2-layer MLP forward + reverse-mode VJP/AD + decoupled-weight-decay AdamW training loop",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 20,
+      "bench_n": 120,
+      "smoke_stdout": "steps=20 batch=16 loss0=0.302564 lossN=0.024874 chk=9cc79cdfed59525e\n",
+      "smoke_sha256": "c518ba35d77a9a34782cbe49f71daa5458849edb45d3b521dbac4aea4c724d4a",
+      "bench_stdout": "steps=120 batch=16 loss0=0.302564 lossN=0.000762 chk=c2d0de7a8fd1c486\n",
+      "bench_sha256": "1ddb13a62814aff8bcfea70b717d436408a605b345f4f220ecc4ffff38e438b4"
+    },
+    "ml_jax_vmap_scan": {
+      "domain": "ml-vmap-scan-units",
+      "description": "Lightweight pure-Zed JAX-style batched vmap(grad(f)) + sequential SSM/RNN lax.scan with compile-time erased SI physical units",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 50,
+      "bench_n": 500,
+      "smoke_stdout": "steps=50 batch=32 state=32 energy=29.759893 scan_l2=0.368383 pos_m=0.249897 chk=76b821380dedd9ed\n",
+      "smoke_sha256": "9158ed16f41e01d30beb7963bac5714e1ec833366c3fce07485a05efd4c1511b",
+      "bench_stdout": "steps=500 batch=32 state=32 energy=-15.806715 scan_l2=1.124598 pos_m=2.482385 chk=32d0476c42db1755\n",
+      "bench_sha256": "f3c0319e09d14ca10be7ea1c3996b6f655702cbc42524dad1d984ab243993614"
     }
   }
 }

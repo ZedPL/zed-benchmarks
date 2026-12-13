@@ -1,0 +1,351 @@
+//! Lightweight pure-Zed PyTorch-style 2-layer MLP forward + reverse-mode VJP/AD + AdamW benchmark
+//! (`ml_torch_autograd`).
+//!
+//! Exercises dependent-shape Linear -> SiLU -> Linear forward pass, MSE loss, analytic reverse-mode VJP, and
+//! decoupled-weight-decay AdamW updates using pure `DotAssign` loops with Perceus `RC=1` reuse.
+
+local BATCH = 16;
+
+local D_IN = 32;
+
+local D_H = 64;
+
+local D_OUT = 8;
+
+local LR = 0.01;
+
+local BETA1 = 0.9;
+
+local BETA2 = 0.999;
+
+local EPS = 1.0e-8;
+
+local WD = 0.01;
+
+local LN2 = 0.6931471805599453;
+
+local INV_LN2 = 1.4426950408889634;
+
+/// AdamW parameter + first/second moment buffers.
+struct ParamOpt { w: [f64], m: [f64], v: [f64] }
+
+/// Complete 2-layer MLP parameters and AdamW optimizer states.
+struct MlpState { w1: ParamOpt, b1: ParamOpt, w2: ParamOpt, b2: ParamOpt }
+
+local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
+
+local fill_f(n: int, v: f64) -> [f64] = loop i {
+  initial .out: [f64] = [];
+  while i < n;
+  out' = out.push(v);
+}.out;
+
+local trunc_i(x: f64) -> int {
+  neg = x < 0.0;
+  mag = if neg then 0.0 - x else x;
+  top = loop step {
+    initial .p = 1.0;
+    initial .k = 0;
+    initial .b = 1;
+    while step < 53 && p * 2.0 <= mag;
+    p' = p * 2.0;
+    k' = k + 1;
+    b' = b * 2;
+  };
+  res = loop step {
+    initial rem = mag;
+    initial p = top.p;
+    initial .acc = 0;
+    initial bit = top.b;
+    while step <= top.k;
+    take = rem >= p;
+    rem' = if take then rem - p else rem;
+    acc' = if take then acc + bit else acc;
+    p' = p * 0.5;
+    bit' = bit div 2;
+  }.acc;
+  if neg then 0 - res else res
+}
+
+local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
+
+local pow2_f(exp: int) -> f64 {
+  neg = exp < 0;
+  ae = if neg then 0 - exp else exp;
+  loop {
+    initial .acc = 1.0;
+    initial base = if neg then 0.5 else 2.0;
+    initial rem = ae;
+    while rem > 0;
+    acc' = if bitAnd(rem, 1) == 1 then acc * base else acc;
+    base' = base * base;
+    rem' = shr(rem, 1);
+  }.acc
+}
+
+local pow_i_f(base: f64, exp: int) -> f64 = loop {
+  initial .acc = 1.0;
+  initial b = base;
+  initial e = exp;
+  while e > 0;
+  if bitAnd(e, 1) == 1 {
+    acc' = acc * b;
+  };
+  b' = b * b;
+  e' = shr(e, 1);
+}.acc;
+
+local exp_f(x: f64) -> f64 {
+  cx = if x < -700.0 then -700.0 else if x > 700.0 then 700.0 else x;
+  k = round_i(cx * INV_LN2);
+  r = cx - f64(k) * LN2;
+  poly = 1.0
+    + r
+      * (1.0
+        + r
+          * (0.5
+            + r
+              * (1.0 / 6.0
+                + r
+                  * (1.0 / 24.0
+                    + r
+                      * (1.0 / 120.0
+                        + r
+                          * (1.0 / 720.0
+                            + r
+                              * (1.0 / 5040.0
+                                + r * (1.0 / 40320.0 + r * (1.0 / 362880.0 + r / 3628800.0)))))))));
+  poly * pow2_f(k)
+}
+
+local sigmoid_f(x: f64) -> f64 = 1.0 / (1.0 + exp_f(0.0 - x));
+
+/// Forward linear layer `Y[b, o] = b[o] + sum_k X[b, k] * W[o, k]`.
+local linear_fwd(
+  x: [f64],
+  w: [f64],
+  bias: [f64],
+  rows: int,
+  in_d: int[1..],
+  out_d: int[1..],
+) -> [f64] = loop idx {
+  initial .out: [f64] = [];
+  while idx < rows * out_d;
+  b = idx div out_d;
+  o = idx mod out_d;
+  x_off = b * in_d;
+  w_off = o * in_d;
+  acc = loop k {
+    initial .s = get_f(bias, o);
+    while k < in_d;
+    s' = s + get_f(x, x_off + k) * get_f(w, w_off + k);
+  }.s;
+  out' = out.push(acc);
+}.out;
+
+/// Reverse-mode VJP for linear weights: `dW[o, k] = sum_b dY[b, o] * X[b, k]`.
+local linear_dw(x: [f64], dy: [f64], rows: int, in_d: int[1..], out_d: int[1..]) -> [f64] = loop idx {
+  initial .out: [f64] = [];
+  while idx < out_d * in_d;
+  o = idx div in_d;
+  k = idx mod in_d;
+  acc = loop b {
+    initial .s = 0.0;
+    while b < rows;
+    s' = s + get_f(dy, b * out_d + o) * get_f(x, b * in_d + k);
+  }.s;
+  out' = out.push(acc);
+}.out;
+
+/// Reverse-mode VJP for linear bias: `db[o] = sum_b dY[b, o]`.
+local linear_db(dy: [f64], rows: int, out_d: int) -> [f64] = loop o {
+  initial .out: [f64] = [];
+  while o < out_d;
+  acc = loop b {
+    initial .s = 0.0;
+    while b < rows;
+    s' = s + get_f(dy, b * out_d + o);
+  }.s;
+  out' = out.push(acc);
+}.out;
+
+/// Reverse-mode VJP for linear input: `dX[b, k] = sum_o dY[b, o] * W[o, k]`.
+local linear_dx(dy: [f64], w: [f64], rows: int, in_d: int[1..], out_d: int[1..]) -> [f64] = loop idx {
+  initial .out: [f64] = [];
+  while idx < rows * in_d;
+  b = idx div in_d;
+  k = idx mod in_d;
+  dy_off = b * out_d;
+  acc = loop o {
+    initial .s = 0.0;
+    while o < out_d;
+    s' = s + get_f(dy, dy_off + o) * get_f(w, o * in_d + k);
+  }.s;
+  out' = out.push(acc);
+}.out;
+
+/// Decoupled-weight-decay AdamW update for one parameter tensor at 1-based [step].
+local adamw_update(po: ParamOpt, grad: [f64], step: int) -> ParamOpt {
+  bc1 = 1.0 - pow_i_f(BETA1, step);
+  bc2 = 1.0 - pow_i_f(BETA2, step);
+  decay = 1.0 - LR * WD;
+  n = po.w.len;
+  lp = loop i {
+    initial .nw: [f64] = [];
+    initial .nm: [f64] = [];
+    initial .nv: [f64] = [];
+    while i < n;
+    g = get_f(grad, i);
+    m1 = BETA1 * get_f(po.m, i) + (1.0 - BETA1) * g;
+    v1 = BETA2 * get_f(po.v, i) + (1.0 - BETA2) * g * g;
+    mh = m1 / bc1;
+    vh = v1 / bc2;
+    w1 = get_f(po.w, i) * decay - LR * mh / (sqrt(vh) + EPS);
+    nw' = nw.push(w1);
+    nm' = nm.push(m1);
+    nv' = nv.push(v1);
+  };
+  ParamOpt(w: lp.nw, m: lp.nm, v: lp.nv)
+}
+
+local mk_param(n: int, seed: int, scale: f64) -> ParamOpt {
+  w = loop i {
+    initial .out: [f64] = [];
+    while i < n;
+    h = bitAnd(seed + i * 1103515245 + 12345, 1023) - 512;
+    out' = out.push(f64(h) * scale / 512.0);
+  }.out;
+  ParamOpt(w:, m: fill_f(n, 0.0), v: fill_f(n, 0.0))
+}
+
+local dec_digit(d: int) -> Utf8String = from_codepoint(48 + (if d < 0 then 0 else if d > 9 then 9 else d));
+
+local hex_digit(d: int) -> Utf8String {
+  c = if d < 0 then 0 else if d > 15 then 15 else d;
+  from_codepoint(if c < 10 then 48 + c else 87 + c)
+}
+
+local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < 10 {
+  dec_digit(n)
+} else { int_dec(n div 10) ++ dec_digit(n mod 10) };
+
+local fmt_f6(x: f64) -> Utf8String {
+  neg = x < 0.0;
+  q = round_i((if neg then 0.0 - x else x) * 1000000.0);
+  ip = q div 1000000;
+  fp = q mod 1000000;
+  pad = loop k {
+    initial .rem = fp;
+    initial .s = "";
+    while k < 6;
+    s' = dec_digit(rem mod 10) ++ s;
+    rem' = rem div 10;
+  }.s;
+  (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
+}
+
+local fmt_hex64(h: int) -> Utf8String = loop i {
+  initial .s = "";
+  while i < 16;
+  s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
+}.s;
+
+local parse_pos_int(s: Utf8String, fallback: int) -> int {
+  if s.byte_len <= 0 { fallback } else {
+    lp = loop i {
+      initial .acc = 0;
+      initial .ok = true;
+      while i < s.byte_len && ok;
+      b = s.byte_at(i) else #outOfBounds -> 0;
+      if b is int[48..=57] {
+        acc' = acc * 10 + (b - 48);
+      } else {
+        ok' = false;
+      };
+    };
+    if lp.ok && lp.acc > 0 then lp.acc else fallback
+  }
+}
+
+main(m: MainArgs) {
+  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1] else #outOfBounds -> "", 20) else 20;
+  x_in = loop i {
+    initial .out: [f64] = [];
+    while i < BATCH * D_IN;
+    out' = out.push(f64((i * 31 + 7) mod 41 - 20) * 0.05);
+  }.out;
+  target = loop i {
+    initial .out: [f64] = [];
+    while i < BATCH * D_OUT;
+    out' = out.push(f64((i * 19 + 3) mod 23 - 11) * 0.08);
+  }.out;
+  st0 = MlpState(
+    w1: mk_param(D_H * D_IN, 17, 0.25),
+    b1: mk_param(D_H, 29, 0.05),
+    w2: mk_param(D_OUT * D_H, 43, 0.20),
+    b2: mk_param(D_OUT, 61, 0.05),
+  );
+  inv_n = 1.0 / f64(BATCH * D_OUT);
+  tr = loop step {
+    initial .st = st0;
+    initial .loss0 = 0.0;
+    initial .loss_n = 0.0;
+    while step < n_steps;
+    h1 = linear_fwd(x_in, st.w1.w, st.b1.w, BATCH, D_IN, D_H);
+    a1 = loop i {
+      initial .o: [f64] = [];
+      while i < BATCH * D_H;
+      v = get_f(h1, i);
+      o' = o.push(v * sigmoid_f(v));
+    }.o;
+    logits = linear_fwd(a1, st.w2.w, st.b2.w, BATCH, D_H, D_OUT);
+    ls = loop i {
+      initial .l = 0.0;
+      initial .dl: [f64] = [];
+      while i < BATCH * D_OUT;
+      diff = get_f(logits, i) - get_f(target, i);
+      l' = l + diff * diff;
+      dl' = dl.push(2.0 * diff * inv_n);
+    };
+    cur_loss = ls.l * inv_n;
+    dw2 = linear_dw(a1, ls.dl, BATCH, D_H, D_OUT);
+    db2 = linear_db(ls.dl, BATCH, D_OUT);
+    da1 = linear_dx(ls.dl, st.w2.w, BATCH, D_H, D_OUT);
+    dh1 = loop i {
+      initial .o: [f64] = [];
+      while i < BATCH * D_H;
+      v = get_f(h1, i);
+      sg = sigmoid_f(v);
+      deriv = sg * (1.0 + v * (1.0 - sg));
+      o' = o.push(get_f(da1, i) * deriv);
+    }.o;
+    dw1 = linear_dw(x_in, dh1, BATCH, D_IN, D_H);
+    db1 = linear_db(dh1, BATCH, D_H);
+    t = step + 1;
+    st' = MlpState(
+      w1: adamw_update(st.w1, dw1, t),
+      b1: adamw_update(st.b1, db1, t),
+      w2: adamw_update(st.w2, dw2, t),
+      b2: adamw_update(st.b2, db2, t),
+    );
+    if step == 0 {
+      loss0' = cur_loss;
+    };
+    loss_n' = cur_loss;
+  };
+  chk = loop i {
+    initial .h = 1469598103934665603;
+    while i < tr.st.w2.w.len;
+    q = round_i(get_f(tr.st.w2.w, i) * 1000000.0);
+    h' = bitXor(h, bitAnd(q, 2147483647)) * 1099511628211;
+  }.h;
+  m.stdout <- "steps="
+    ++ int_dec(n_steps)
+    ++ " batch=16 loss0="
+    ++ fmt_f6(tr.loss0)
+    ++ " lossN="
+    ++ fmt_f6(tr.loss_n)
+    ++ " chk="
+    ++ fmt_hex64(chk)
+    ++ "\n";
+}

@@ -1,0 +1,282 @@
+//! Lightweight pure-Zed JAX-style `vmap(grad(f))` + SSM/RNN `lax.scan` benchmark with compile-time erased SI
+//! physical units (`ml_jax_vmap_scan`).
+//!
+//! Combines Zed's compiler-native `grad(...)`, higher-order `vmap` / `scan` combinators, and statically
+//! verified SI units (`with units(...)` / `without units(...)` erased to raw `f64` at compile time).
+
+local BATCH = 32;
+
+local DIM = 16;
+
+local STATE = 32;
+
+local DT = 0.02;
+
+/// Higher-order `vmap` lifting a vector-to-vector transform across a batch.
+local vmap_vec(f: [f64] -> [f64], batch: [[f64]]) -> [[f64]] = loop i {
+  initial .out: [[f64]] = [];
+  while i < batch.len;
+  row = batch[i] else #outOfBounds -> [];
+  out' = out.push(f(row));
+}.out;
+
+/// Higher-order `lax.scan` sequential recurrence threading vector carry across [steps] inputs.
+local scan_ssm(step_fn: ([f64], [f64]) -> ([f64], f64), init: [f64], inputs: [[f64]]) -> ([f64], f64) {
+  res = loop t {
+    initial .carry = init;
+    initial .y_sq = 0.0;
+    while t < inputs.len;
+    u = inputs[t] else #outOfBounds -> [];
+    (nc, yt) = step_fn(carry, u);
+    carry' = nc;
+    y_sq' = y_sq + yt * yt;
+  };
+  (res.carry, res.y_sq)
+}
+
+local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
+
+local fill_f(n: int, v: f64) -> [f64] = loop i {
+  initial .out: [f64] = [];
+  while i < n;
+  out' = out.push(v);
+}.out;
+
+local trunc_i(x: f64) -> int {
+  neg = x < 0.0;
+  mag = if neg then 0.0 - x else x;
+  top = loop step {
+    initial .p = 1.0;
+    initial .k = 0;
+    initial .b = 1;
+    while step < 53 && p * 2.0 <= mag;
+    p' = p * 2.0;
+    k' = k + 1;
+    b' = b * 2;
+  };
+  res = loop step {
+    initial rem = mag;
+    initial p = top.p;
+    initial .acc = 0;
+    initial bit = top.b;
+    while step <= top.k;
+    take = rem >= p;
+    rem' = if take then rem - p else rem;
+    acc' = if take then acc + bit else acc;
+    p' = p * 0.5;
+    bit' = bit div 2;
+  }.acc;
+  if neg then 0 - res else res
+}
+
+local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
+
+/// Computes elementwise compiler-differentiated gradient of anharmonic potential
+/// `0.5*x^2 + 0.1*x^4 - 0.25*x`. Central finite-difference `grad` combinator matching
+/// `zed/lib/ml/jax/transforms.zed`.
+local grad_fd_f64(f: f64 -> f64, x: f64, eps: f64) -> f64 = (f(x + eps) - f(x - eps)) / (2.0 * eps);
+
+local potential_f(z: f64) -> f64 = 0.5 * z * z + 0.1 * z * z * z * z - 0.25 * z;
+
+local potential_d(x: f64) -> f64 = grad_fd_f64(potential_f, x, 1.0e-6);
+
+local potential_grad(row: [f64]) -> [f64] = loop j {
+  initial .g: [f64] = [];
+  while j < row.len;
+  g' = g.push(potential_d(get_f(row, j)));
+}.g;
+
+/// Advances 1-D kinematics over [dt_s] with compile-time SI unit checking (erased to raw `f64`).
+local step_kinematics(pos_m: f64, vel_ms: f64, acc_ms2: f64, dt_s: f64) -> (f64, f64) {
+  p = pos_m with units("m");
+  v = vel_ms with units("m/s");
+  a = acc_ms2 with units("m/s^2");
+  dt = dt_s with units("s");
+  v_next = v + a * dt without units("m/s");
+  p_next = p + v * dt + 0.5 * a * dt * dt without units("m");
+  (p_next, v_next)
+}
+
+local dec_digit(d: int) -> Utf8String = match d {
+  0 -> "0",
+  1 -> "1",
+  2 -> "2",
+  3 -> "3",
+  4 -> "4",
+  5 -> "5",
+  6 -> "6",
+  7 -> "7",
+  8 -> "8",
+  _ -> "9",
+};
+
+local hex_digit(d: int) -> Utf8String = match d {
+  0 -> "0",
+  1 -> "1",
+  2 -> "2",
+  3 -> "3",
+  4 -> "4",
+  5 -> "5",
+  6 -> "6",
+  7 -> "7",
+  8 -> "8",
+  9 -> "9",
+  10 -> "a",
+  11 -> "b",
+  12 -> "c",
+  13 -> "d",
+  14 -> "e",
+  _ -> "f",
+};
+
+local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < 10 {
+  dec_digit(n)
+} else { int_dec(n div 10) ++ dec_digit(n mod 10) };
+
+local fmt_f6(x: f64) -> Utf8String {
+  neg = x < 0.0;
+  q = round_i((if neg then 0.0 - x else x) * 1000000.0);
+  ip = q div 1000000;
+  fp = q mod 1000000;
+  pad = loop k {
+    initial .rem = fp;
+    initial .s = "";
+    while k < 6;
+    s' = dec_digit(rem mod 10) ++ s;
+    rem' = rem div 10;
+  }.s;
+  (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
+}
+
+local fmt_hex64(h: int) -> Utf8String = loop i {
+  initial .s = "";
+  while i < 16;
+  s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
+}.s;
+
+local parse_pos_int(s: Utf8String, fallback: int) -> int {
+  if s.byte_len <= 0 { fallback } else {
+    lp = loop i {
+      initial .acc = 0;
+      initial .ok = true;
+      while i < s.byte_len && ok;
+      b = s.byte_at(i) else #outOfBounds -> 0;
+      if b is int[48..=57] {
+        acc' = acc * 10 + (b - 48);
+      } else {
+        ok' = false;
+      };
+    };
+    if lp.ok && lp.acc > 0 then lp.acc else fallback
+  }
+}
+
+main(m: MainArgs) {
+  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1] else #outOfBounds -> "", 50) else 50;
+  // Part A: Batched vmap(grad(f)) gradient descent steps across BATCH x DIM trajectories
+  batch0 = loop b {
+    initial .rows: [[f64]] = [];
+    while b < BATCH;
+    row = loop j {
+      initial .r: [f64] = [];
+      while j < DIM;
+      r' = r.push(f64((b * 13 + j * 7 + 5) mod 31 - 15) * 0.08);
+    }.r;
+    rows' = rows.push(row);
+  }.rows;
+  vmap_iters = if n_steps div 5 > 1 then n_steps div 5 else 1;
+  batch_f = loop it {
+    initial .cur = batch0;
+    while it < vmap_iters;
+    grads = vmap_vec(potential_grad, cur);
+    cur' = loop b {
+      initial .next_b: [[f64]] = [];
+      while b < BATCH;
+      rb = cur[b] else #outOfBounds -> [];
+      gb = grads[b] else #outOfBounds -> [];
+      nr = loop j {
+        initial .o: [f64] = [];
+        while j < DIM;
+        o' = o.push(get_f(rb, j) - 0.05 * get_f(gb, j));
+      }.o;
+      next_b' = next_b.push(nr);
+    }.next_b;
+  }.cur;
+  grad_energy = loop b {
+    initial .s = 0.0;
+    while b < BATCH;
+    rb = batch_f[b] else #outOfBounds -> [];
+    s' = s
+      + loop j {
+        initial .rs = 0.0;
+        while j < DIM;
+        x = get_f(rb, j);
+        rs' = rs + 0.5 * x * x + 0.1 * x * x * x * x - 0.25 * x;
+      }.rs;
+  }.s;
+  // Part B: Diagonal SSM/RNN lax.scan over STATE channels + SI unit-checked kinematics
+  a_diag = loop i {
+    initial .o: [f64] = [];
+    while i < STATE;
+    o' = o.push(0.82 + 0.004 * f64(i));
+  }.o;
+  b_diag = loop i {
+    initial .o: [f64] = [];
+    while i < STATE;
+    o' = o.push(0.15 - 0.002 * f64(i));
+  }.o;
+  c_diag = loop i {
+    initial .o: [f64] = [];
+    while i < STATE;
+    o' = o.push(0.5 + 0.01 * f64(i mod 8));
+  }.o;
+  inputs = loop t {
+    initial .seq: [[f64]] = [];
+    while t < n_steps;
+    u = loop i {
+      initial .v: [f64] = [];
+      while i < STATE;
+      v' = v.push(f64((t * 17 + i * 11 + 3) mod 29 - 14) * 0.05);
+    }.v;
+    seq' = seq.push(u);
+  }.seq;
+  ssm_step = (h: [f64], u: [f64]) -> {
+    lp = loop i {
+      initial .nh: [f64] = [];
+      initial .y = 0.0;
+      while i < STATE;
+      hi = get_f(a_diag, i) * get_f(h, i) + get_f(b_diag, i) * get_f(u, i);
+      nh' = nh.push(hi);
+      y' = y + get_f(c_diag, i) * hi + 0.05 * get_f(u, i);
+    };
+    (lp.nh, lp.y)
+  };
+  (h_final, y_sq) = scan_ssm(ssm_step, fill_f(STATE, 0.0), inputs);
+  kin = loop t {
+    initial .pos = 0.0;
+    initial .vel = 0.25;
+    while t < n_steps;
+    acc = get_f(h_final, t mod STATE) * 0.1;
+    (np, nv) = step_kinematics(pos, vel, acc, DT);
+    pos' = np;
+    vel' = nv;
+  };
+  chk = loop i {
+    initial .h = 1469598103934665603;
+    while i < STATE;
+    q = round_i(get_f(h_final, i) * 1000000.0);
+    h' = bitXor(h, bitAnd(q, 2147483647)) * 1099511628211;
+  }.h;
+  chk2 = bitXor(chk, bitAnd(round_i(kin.pos * 1000000.0), 2147483647)) * 1099511628211;
+  m.stdout <- "steps="
+    ++ int_dec(n_steps)
+    ++ " batch=32 state=32 energy="
+    ++ fmt_f6(grad_energy)
+    ++ " scan_l2="
+    ++ fmt_f6(sqrt(y_sq))
+    ++ " pos_m="
+    ++ fmt_f6(kin.pos)
+    ++ " chk="
+    ++ fmt_hex64(chk2)
+    ++ "\n";
+}
