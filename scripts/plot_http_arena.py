@@ -67,12 +67,15 @@ SHORT_LABEL = {
     "h1_json": "H1 JSON",
     "h1_pipeline": "H1 Pipeline (16x)",
     "h1_chunked": "H1 Chunked",
+    "h1_chunked_upload": "H1 Chunked",
     "h1_multipart": "H1 Multipart",
     "h1_gzip": "H1 Gzip",
     "h1_static": "H1 Static/304",
+    "h1_static_etag": "H1 Static/304",
     "h1_db_queries": "H1 DB Queries",
     "h1_db_updates": "H1 DB Updates",
     "h1_routing": "H1 Routing+404",
+    "h1_headers": "H1 Headers",
     "h2_multiplex": "H2 Multiplex",
     "h3_quic": "H3 QUIC/QPACK",
     "grpc_h2": "gRPC Unary+Stream",
@@ -556,7 +559,7 @@ def plot_protocols_and_resources(data: dict[str, Any], out_dir: Path, formats: l
             rps_vals = [float(w["languages"][lang]["throughput_req_s"]) for w in ws]
             gm = geomean(rps_vals) or 0.0
             proto_rows.append({"protocol": proto, "language": LANG_DISPLAY[lang], "gm_rps": gm})
-            max_rss_mib = max(float(w["languages"][lang]["peak_rss_kib"]) for w in ws) / 1024.0
+            max_rss_mib = max(float(w["languages"][lang].get("peak_rss_kib") or 0.0) for w in ws) / 1024.0
             rss_rows.append({"protocol": proto, "language": LANG_DISPLAY[lang], "rss_mib": max_rss_mib})
 
     df_proto = pd.DataFrame(proto_rows)
@@ -782,7 +785,7 @@ def plot_protocols_and_resources(data: dict[str, Any], out_dir: Path, formats: l
         zorder=3,
     )
     max_rss = float(df_rss["rss_mib"].max()) if not df_rss.empty else 4.0
-    ax.set_ylim(0, max_rss * 1.38)
+    ax.set_ylim(0, max(max_rss * 1.38, 1.0))
     ax.set_ylabel("Peak RSS (MiB, lower is better)")
     ax.set_xlabel("")
     ax.set_title("Peak Memory RSS by Protocol (Core-0 Execution)", pad=8)

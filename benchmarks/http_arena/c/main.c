@@ -505,6 +505,7 @@ static void arena_router_init(Router *r) {
     router_add(r, 0, "/queries", 6);
     router_add(r, 0, "/updates", 7);
     router_add(r, 0, "/users/:id/posts/:post_id", 8);
+    router_add(r, 0, "/headers", 9);
 }
 
 /* --------------------------------------------------------------------------
@@ -832,13 +833,56 @@ static void dispatch_core(const Router *r, ArenaDb *db, int mid, const uint8_t *
     }
 }
 
-static void handle_http1_wire(const Router *r, ArenaDb *db, const uint8_t *wire, size_t wlen,
+static void buf_append_json_escaped(Buf *b, const uint8_t *s, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        uint8_t c = s[i];
+        if (c == '"' || c == '\\') { buf_push(b, '\\'); buf_push(b, c); }
+        else if (c == '\n') { buf_append_str(b, "\\n"); }
+        else if (c == '\r') { buf_append_str(b, "\\r"); }
+        else if (c == '\t') { buf_append_str(b, "\\t"); }
+        else if (c >= 32) { buf_push(b, c); }
+    }
+}
+
+static void handle_headers_req(const uint8_t *wire, const H1Req *req, HttpResp *resp) {
+    Span rid = {0, 0}, tok = {0, 0}, ck = {0, 0}, ua = {0, 0};
+    bool has_rid = h1_find_header(wire, req, "x-request-id", &rid);
+    bool has_tok = h1_find_header(wire, req, "x-arena-token", &tok);
+    bool has_ck = h1_find_header(wire, req, "cookie", &ck);
+    bool has_ua = h1_find_header(wire, req, "user-agent", &ua);
+    resp_set(resp, 200, req->keep_alive, "application/json");
+    if (has_rid && rid.len > 0) resp_add_hdr(resp, "x-arena-echo", (const char *)(wire + rid.off), rid.len);
+    else resp_add_hdr(resp, "x-arena-echo", "none", 4);
+    char cnt_buf[32];
+    int cnt_len = snprintf(cnt_buf, sizeof(cnt_buf), "%d", req->nheaders);
+    resp_add_hdr(resp, "x-header-count", cnt_buf, (size_t)cnt_len);
+    buf_append_str(&resp->body, "{\"count\":");
+    buf_append_uint(&resp->body, (uint64_t)req->nheaders);
+    buf_append_str(&resp->body, ",\"request_id\":\"");
+    if (has_rid) buf_append_json_escaped(&resp->body, wire + rid.off, rid.len);
+    buf_append_str(&resp->body, "\",\"token\":\"");
+    if (has_tok) buf_append_json_escaped(&resp->body, wire + tok.off, tok.len);
+    buf_append_str(&resp->body, "\",\"cookie\":\"");
+    if (has_ck) buf_append_json_escaped(&resp->body, wire + ck.off, ck.len);
+    buf_append_str(&resp->body, "\",\"user_agent\":\"");
+    if (has_ua) buf_append_json_escaped(&resp->body, wire + ua.off, ua.len);
+    buf_append_str(&resp->body, "\"}");
+}
+
+static bool handle_http1_wire(const Router *r, ArenaDb *db, const uint8_t *wire, size_t wlen,
                               Buf *out, H1Req *req, HttpResp *resp, Buf *gz_tmp) {
     out->len = 0;
     size_t pos = 0;
+    bool keep_alive = true;
     while (pos < wlen) {
-        if (h1_parse_request(wire, wlen, pos, req) < 0) break;
+        if (h1_parse_request(wire, wlen, pos, req) < 0) {
+            resp_set(resp, 400, false, "text/plain; charset=utf-8");
+            buf_append_str(&resp->body, "request rejected");
+            h1_serialize(resp, out);
+            return false;
+        }
         pos = req->consumed;
+        keep_alive = req->keep_alive;
         int mid = method_id(wire, req->method);
         const uint8_t *path = wire + req->path.off;
         size_t plen = req->path.len;
@@ -851,6 +895,8 @@ static void handle_http1_wire(const Router *r, ArenaDb *db, const uint8_t *wire,
         if (err != 0) {
             resp_set(resp, err, req->keep_alive, "text/plain; charset=utf-8");
             buf_append_str(&resp->body, err == 405 ? "method not allowed" : "not found");
+        } else if (rm.handler_id == 9) {
+            handle_headers_req(wire, req, resp);
         } else if (rm.handler_id == 3) {
             Span ct = {0, 0};
             bool has_ct = h1_find_header(wire, req, "content-type", &ct);
@@ -858,23 +904,36 @@ static void handle_http1_wire(const Router *r, ArenaDb *db, const uint8_t *wire,
         } else if (rm.handler_id == 4) {
             Span inm = {0, 0};
             bool has_inm = h1_find_header(wire, req, "if-none-match", &inm);
-            char clean[128];
-            clean[0] = '/';
-            size_t cl = rm.wildcard.len < 126 ? rm.wildcard.len : 126;
-            memcpy(clean + 1, path + rm.wildcard.off, cl);
-            clean[cl + 1] = '\0';
-            int hit = -1;
-            for (int k = 0; k < 4; k++) if (strcmp(STATIC_FILES[k].path, clean) == 0) { hit = k; break; }
-            if (hit < 0) {
-                resp_set(resp, 404, req->keep_alive, "text/plain; charset=utf-8");
-                buf_append_str(&resp->body, "not found");
+            bool bad_rel = false;
+            for (size_t k = 0; k < rm.wildcard.len; k++) {
+                uint8_t ch = path[rm.wildcard.off + k];
+                if (ch == '\\' || ch == 0 || (ch == '.' && k + 1 < rm.wildcard.len && path[rm.wildcard.off + k + 1] == '.')) {
+                    bad_rel = true;
+                    break;
+                }
+            }
+            if (bad_rel) {
+                resp_set(resp, 403, req->keep_alive, "text/plain; charset=utf-8");
+                buf_append_str(&resp->body, "forbidden");
             } else {
-                const StaticFile *sf = &STATIC_FILES[hit];
-                bool matched = has_inm && span_eq_str(wire, inm, sf->etag, false);
-                resp_set(resp, matched ? 304 : 200, req->keep_alive, sf->ctype);
-                resp_add_hdr(resp, "etag", sf->etag, strlen(sf->etag));
-                resp_add_hdr(resp, "cache-control", "public, max-age=3600", 20);
-                if (!matched) buf_append(&resp->body, (const uint8_t *)sf->body, sf->body_len);
+                char clean[128];
+                clean[0] = '/';
+                size_t cl = rm.wildcard.len < 126 ? rm.wildcard.len : 126;
+                memcpy(clean + 1, path + rm.wildcard.off, cl);
+                clean[cl + 1] = '\0';
+                int hit = -1;
+                for (int k = 0; k < 4; k++) if (strcmp(STATIC_FILES[k].path, clean) == 0) { hit = k; break; }
+                if (hit < 0) {
+                    resp_set(resp, 404, req->keep_alive, "text/plain; charset=utf-8");
+                    buf_append_str(&resp->body, "not found");
+                } else {
+                    const StaticFile *sf = &STATIC_FILES[hit];
+                    bool matched = has_inm && span_eq_str(wire, inm, sf->etag, false);
+                    resp_set(resp, matched ? 304 : 200, req->keep_alive, sf->ctype);
+                    resp_add_hdr(resp, "etag", sf->etag, strlen(sf->etag));
+                    resp_add_hdr(resp, "cache-control", "public, max-age=3600", 20);
+                    if (!matched) buf_append(&resp->body, (const uint8_t *)sf->body, sf->body_len);
+                }
             }
         } else {
             dispatch_core(r, db, mid, path, plen, query, qlen, body, blen, req->keep_alive, resp);
@@ -895,6 +954,7 @@ static void handle_http1_wire(const Router *r, ArenaDb *db, const uint8_t *wire,
         }
         h1_serialize(resp, out);
     }
+    return keep_alive;
 }
 
 /* --------------------------------------------------------------------------
@@ -1593,6 +1653,7 @@ static int workload_id(const char *w) {
     if (strcmp(w, "grpc_h2") == 0) return 12;
     if (strcmp(w, "ws_room") == 0) return 13;
     if (strcmp(w, "h1_routing") == 0) return 14;
+    if (strcmp(w, "h1_headers") == 0) return 15;
     return 0;
 }
 
@@ -1676,6 +1737,8 @@ static void build_fixtures(BenchCtx *ctx, int wid) {
         buf_append_str(&ctx->wire, "GET /updates?id=1&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n");
     } else if (wid == 14) {
         buf_append_str(&ctx->wire, "GET /users/42/posts/1337 HTTP/1.1\r\nHost: arena.zed\r\n\r\nGET /missing/route HTTP/1.1\r\nHost: arena.zed\r\n\r\n");
+    } else if (wid == 15) {
+        buf_append_str(&ctx->wire, "GET /headers HTTP/1.1\r\nHost: arena.zed\r\nX-Request-Id: req-9042\r\nx-arena-token: tok_alpha_7\r\nCOOKIE: sid=abc123; theme=dark\r\nUser-Agent: HttpArena/1.0\r\nX-Custom-One: v1\r\nX-Custom-Two: v2\r\n\r\n");
     } else if (wid == 10) {
         const char *paths[4] = {"/json", "/baseline11?a=10&b=32", "/db/5", "/queries?id=1&queries=4"};
         HpackCtx enc; hpack_init(&enc, 4096);
@@ -1739,7 +1802,7 @@ static void build_fixtures(BenchCtx *ctx, int wid) {
 static void run_batch(BenchCtx *ctx, FnvAcc *acc, int steps) {
     const uint8_t dcid[4] = {10, 20, 30, 40};
     for (int it = 0; it < steps; it++) {
-        if (ctx->wid <= 9 || ctx->wid == 14) {
+        if (ctx->wid <= 9 || ctx->wid == 14 || ctx->wid == 15) {
             handle_http1_wire(&ctx->router, &ctx->db, ctx->wire.data, ctx->wire.len,
                               &ctx->out, &ctx->req, &ctx->resp, &ctx->gz);
             fnv_fold(acc, ctx->out.data, ctx->out.len, (uint64_t)ctx->rpi);
@@ -1876,10 +1939,12 @@ static int run_serve(int port, int max_conns) {
     for (int c = 0; max_conns <= 0 || c < max_conns; c++) {
         int cli = accept(fd, NULL, NULL);
         if (cli < 0) break;
-        ssize_t n = recv(cli, rbuf, sizeof(rbuf), 0);
-        if (n > 0) {
-            handle_http1_wire(&ctx.router, &ctx.db, rbuf, (size_t)n, &ctx.out, &ctx.req, &ctx.resp, &ctx.gz);
-            ssize_t _w = send(cli, ctx.out.data, ctx.out.len, 0); (void)_w;
+        for (int req_b = 0; req_b < 1024; req_b++) {
+            ssize_t n = recv(cli, rbuf, sizeof(rbuf), 0);
+            if (n <= 0) break;
+            bool ka = handle_http1_wire(&ctx.router, &ctx.db, rbuf, (size_t)n, &ctx.out, &ctx.req, &ctx.resp, &ctx.gz);
+            ssize_t w = ctx.out.len > 0 ? send(cli, ctx.out.data, ctx.out.len, 0) : 0;
+            if (!ka || w <= 0) break;
         }
         close(cli);
     }

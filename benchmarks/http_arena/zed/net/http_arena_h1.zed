@@ -1,0 +1,88 @@
+//! Pure-Zed HTTP/1.1 HttpArena transport dispatcher (pipelined, keep-alive, chunked, multipart, headers,
+//! parameterized routing, static ETag/304, gzip) decoupled from H2/H3/gRPC/WS modules (`PortCaps = []`).
+
+import net.http1.{http1_find_header, http1_parse_pipeline, http1_request_body, http1_serialize_response};
+
+import net.http_arena_core.{ArenaDb, arena_handle_headers, arena_resp};
+
+import net.http_arena_endpoints.{arena_dispatch_http};
+
+import net.http_types.{
+  ByteSpan,
+  HttpLimits,
+  HttpRequestView,
+  http_append_bytes,
+  http_span_eq_str,
+  http_str_bytes,
+};
+
+import net.router.{Router, StaticEntry, router_method_id};
+
+/// Serializes an HTTP/1.1 plain-text error response with [status] and [msg].
+arena_err_wire(status: int, msg: Utf8String) -> [int] = http1_serialize_response(
+  arena_resp(status, false, http_str_bytes("text/plain; charset=utf-8"), http_str_bytes(msg)),
+  false,
+)
+  else #badRequest -> [];
+
+/// Extracts header [name] bytes from [wire] for parsed request [req], or `[]` if absent.
+local hdr_bytes(wire: [int], req: HttpRequestView, name: Utf8String) -> [int] {
+  sp = http1_find_header(wire, req, name) else #notFound -> ByteSpan();
+  if sp.len == 0 then [] else wire.slice(sp.off, sp.off + sp.len)
+}
+
+/// Dispatches one parsed HTTP/1.1 request against the HttpArena router.
+local arena_exec_h1_req(
+  router: Router,
+  files: [StaticEntry],
+  db: ArenaDb,
+  wire: [int],
+  req: HttpRequestView,
+) -> [int] {
+  mid = router_method_id(wire, req.method);
+  resp = if mid == 0 && http_span_eq_str(wire, req.path, "/headers", false) {
+    arena_handle_headers(
+      hdr_bytes(wire, req, "x-request-id"),
+      hdr_bytes(wire, req, "x-arena-token"),
+      hdr_bytes(wire, req, "cookie"),
+      hdr_bytes(wire, req, "user-agent"),
+      req.headers.len,
+      req.keep_alive,
+    )
+  } else {
+    arena_dispatch_http(
+      router,
+      files,
+      db,
+      mid,
+      wire.slice(req.path.off, req.path.off + req.path.len),
+      wire.slice(req.query.off, req.query.off + req.query.len),
+      hdr_bytes(wire, req, "content-type"),
+      hdr_bytes(wire, req, "if-none-match"),
+      hdr_bytes(wire, req, "accept-encoding"),
+      http1_request_body(wire, req),
+      req.keep_alive,
+    )
+  };
+  http1_serialize_response(resp, false) else #badRequest -> []
+}
+
+/// Handles a single or pipelined HTTP/1.1 connection buffer [wire] under DoS limits [lim].
+arena_handle_http1(router: Router, files: [StaticEntry], db: ArenaDb, wire: [int], lim: HttpLimits) -> [int] {
+  empty_rs: [HttpRequestView] = [];
+  (err_st, reqs) = match http1_parse_pipeline(wire, lim) {
+    #badRequest -> (400, empty_rs),
+    #payloadTooLarge -> (413, empty_rs),
+    #headersTooLarge -> (431, empty_rs),
+    #incomplete -> (400, empty_rs),
+    rs -> (0, rs),
+  };
+  if err_st != 0 { arena_err_wire(err_st, "request rejected") } else {
+    loop i {
+      initial .out: [int] = [];
+      while i < reqs.len;
+      req = reqs[i] else #outOfBounds -> HttpRequestView();
+      out' = http_append_bytes(out, arena_exec_h1_req(router, files, db, wire, req));
+    }.out
+  }
+}

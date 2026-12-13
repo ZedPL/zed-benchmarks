@@ -376,6 +376,7 @@ impl Router {
         r.add(0, b"/queries", 6);
         r.add(0, b"/updates", 7);
         r.add(0, b"/users/:id/posts/:post_id", 8);
+        r.add(0, b"/headers", 9);
         r
     }
 
@@ -816,6 +817,41 @@ fn dispatch_core(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn push_json_escaped(out: &mut Vec<u8>, s: &[u8]) {
+    for &c in s {
+        match c {
+            b'"' | b'\\' => { out.push(b'\\'); out.push(c); }
+            b'\n' => out.extend_from_slice(b"\\n"),
+            b'\r' => out.extend_from_slice(b"\\r"),
+            b'\t' => out.extend_from_slice(b"\\t"),
+            32..=255 => out.push(c),
+            _ => {}
+        }
+    }
+}
+
+fn handle_headers_req(wire: &[u8], req: &H1Req, resp: &mut HttpResp) {
+    let rid = req.find_header(wire, b"x-request-id").unwrap_or(b"");
+    let tok = req.find_header(wire, b"x-arena-token").unwrap_or(b"");
+    let ck = req.find_header(wire, b"cookie").unwrap_or(b"");
+    let ua = req.find_header(wire, b"user-agent").unwrap_or(b"");
+    resp.reset(200, req.keep_alive, b"application/json");
+    resp.headers.push(HttpHdr::new(b"x-arena-echo", if rid.is_empty() { b"none" } else { rid }));
+    let cnt_s = req.headers.len().to_string();
+    resp.headers.push(HttpHdr::new(b"x-header-count", cnt_s.as_bytes()));
+    resp.body.extend_from_slice(b"{\"count\":");
+    resp.body.extend_from_slice(cnt_s.as_bytes());
+    resp.body.extend_from_slice(b",\"request_id\":\"");
+    push_json_escaped(&mut resp.body, rid);
+    resp.body.extend_from_slice(b"\",\"token\":\"");
+    push_json_escaped(&mut resp.body, tok);
+    resp.body.extend_from_slice(b"\",\"cookie\":\"");
+    push_json_escaped(&mut resp.body, ck);
+    resp.body.extend_from_slice(b"\",\"user_agent\":\"");
+    push_json_escaped(&mut resp.body, ua);
+    resp.body.extend_from_slice(b"\"}");
+}
+
 fn handle_http1_wire(
     crc_tbl: &Crc32Tbl,
     router: &Router,
@@ -826,12 +862,19 @@ fn handle_http1_wire(
     req: &mut H1Req,
     resp: &mut HttpResp,
     gz_tmp: &mut Vec<u8>,
-) {
+) -> bool {
     out.clear();
     let mut pos = 0;
+    let mut keep_alive = true;
     while pos < wire.len() {
-        if !parse_h1_request(wire, pos, req) { break; }
+        if !parse_h1_request(wire, pos, req) {
+            resp.reset(400, false, b"text/plain; charset=utf-8");
+            resp.body.extend_from_slice(b"request rejected");
+            serialize_h1(resp, out);
+            return false;
+        }
         pos = req.consumed;
+        keep_alive = req.keep_alive;
         let mid_opt = method_id(&wire[req.method.off..req.method.off + req.method.len]);
         let path = &wire[req.path.off..req.path.off + req.path.len];
         let query = &wire[req.query.off..req.query.off + req.query.len];
@@ -846,24 +889,34 @@ fn handle_http1_wire(
                 resp.reset(st, req.keep_alive, b"text/plain; charset=utf-8");
                 resp.body.extend_from_slice(if st == 405 { b"method not allowed" } else { b"not found" });
             }
+            Ok(rm) if rm.handler_id == 9 => {
+                handle_headers_req(wire, req, resp);
+            }
             Ok(rm) if rm.handler_id == 3 => {
                 let ct = req.find_header(wire, b"content-type").unwrap_or(b"");
                 handle_upload(crc_tbl, ct, body, req.keep_alive, resp);
             }
             Ok(rm) if rm.handler_id == 4 => {
                 let inm = req.find_header(wire, b"if-none-match").unwrap_or(b"");
-                let mut clean = Vec::with_capacity(rm.wildcard.len + 1);
-                clean.push(b'/');
-                clean.extend_from_slice(&path[rm.wildcard.off..rm.wildcard.off + rm.wildcard.len]);
-                if let Some(sf) = files.iter().find(|f| f.path == clean.as_slice()) {
-                    let matched = !inm.is_empty() && inm == sf.etag.as_slice();
-                    resp.reset(if matched { 304 } else { 200 }, req.keep_alive, sf.ctype);
-                    resp.headers.push(HttpHdr::new(b"etag", &sf.etag));
-                    resp.headers.push(HttpHdr::new(b"cache-control", b"public, max-age=3600"));
-                    if !matched { resp.body.extend_from_slice(sf.body); }
+                let rel = &path[rm.wildcard.off..rm.wildcard.off + rm.wildcard.len];
+                let bad_rel = rel.contains(&b'\\') || rel.contains(&0) || rel.windows(2).any(|w| w == b"..");
+                if bad_rel {
+                    resp.reset(403, req.keep_alive, b"text/plain; charset=utf-8");
+                    resp.body.extend_from_slice(b"forbidden");
                 } else {
-                    resp.reset(404, req.keep_alive, b"text/plain; charset=utf-8");
-                    resp.body.extend_from_slice(b"not found");
+                    let mut clean = Vec::with_capacity(rel.len() + 1);
+                    clean.push(b'/');
+                    clean.extend_from_slice(rel);
+                    if let Some(sf) = files.iter().find(|f| f.path == clean.as_slice()) {
+                        let matched = !inm.is_empty() && inm == sf.etag.as_slice();
+                        resp.reset(if matched { 304 } else { 200 }, req.keep_alive, sf.ctype);
+                        resp.headers.push(HttpHdr::new(b"etag", &sf.etag));
+                        resp.headers.push(HttpHdr::new(b"cache-control", b"public, max-age=3600"));
+                        if !matched { resp.body.extend_from_slice(sf.body); }
+                    } else {
+                        resp.reset(404, req.keep_alive, b"text/plain; charset=utf-8");
+                        resp.body.extend_from_slice(b"not found");
+                    }
                 }
             }
             Ok(_) => {
@@ -884,6 +937,7 @@ fn handle_http1_wire(
         }
         serialize_h1(resp, out);
     }
+    keep_alive
 }
 
 // ---------------------------------------------------------------------------
@@ -1596,6 +1650,7 @@ fn workload_id(w: &str) -> u8 {
         "grpc_h2" => 12,
         "ws_room" => 13,
         "h1_routing" => 14,
+        "h1_headers" => 15,
         _ => 0,
     }
 }
@@ -1662,6 +1717,7 @@ GET /db/5 HTTP/1.1\r\nHost: arena.zed\r\n\r\n";
             8 => wire.extend_from_slice(b"GET /db/7 HTTP/1.1\r\nHost: arena.zed\r\n\r\nGET /queries?id=3&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
             9 => wire.extend_from_slice(b"GET /updates?id=1&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
             14 => wire.extend_from_slice(b"GET /users/42/posts/1337 HTTP/1.1\r\nHost: arena.zed\r\n\r\nGET /missing/route HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
+            15 => wire.extend_from_slice(b"GET /headers HTTP/1.1\r\nHost: arena.zed\r\nX-Request-Id: req-9042\r\nx-arena-token: tok_alpha_7\r\nCOOKIE: sid=abc123; theme=dark\r\nUser-Agent: HttpArena/1.0\r\nX-Custom-One: v1\r\nX-Custom-Two: v2\r\n\r\n"),
             10 => {
                 let paths: [&[u8]; 4] = [b"/json", b"/baseline11?a=10&b=32", b"/db/5", b"/queries?id=1&queries=4"];
                 let mut enc = HpackCtx::new(4096);
@@ -1730,7 +1786,7 @@ Sec-WebSocket-Version: 13\r\n\r\n",
     fn run_batch(&mut self, acc: &mut FnvAcc, steps: usize) {
         for _ in 0..steps {
             match self.wid {
-                1..=9 | 14 => {
+                1..=9 | 14 | 15 => {
                     handle_http1_wire(&self.crc_tbl, &self.router, &self.files, &mut self.db, &self.wire,
                                       &mut self.out, &mut self.req, &mut self.resp, &mut self.gz);
                     acc.fold(&self.out, self.rpi);
@@ -1842,11 +1898,15 @@ fn run_serve(port: u16, max_conns: usize) {
     let mut served = 0usize;
     for stream in listener.incoming() {
         let Ok(mut s) = stream else { break };
-        if let Ok(n) = s.read(&mut rbuf) {
-            if n > 0 {
-                handle_http1_wire(&ctx.crc_tbl, &ctx.router, &ctx.files, &mut ctx.db, &rbuf[..n],
-                                  &mut ctx.out, &mut ctx.req, &mut ctx.resp, &mut ctx.gz);
-                let _ = s.write_all(&ctx.out);
+        for _ in 0..1024 {
+            match s.read(&mut rbuf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    let ka = handle_http1_wire(&ctx.crc_tbl, &ctx.router, &ctx.files, &mut ctx.db, &rbuf[..n],
+                                               &mut ctx.out, &mut ctx.req, &mut ctx.resp, &mut ctx.gz);
+                    if !ctx.out.is_empty() && s.write_all(&ctx.out).is_err() { break; }
+                    if !ka { break; }
+                }
             }
         }
         served += 1;

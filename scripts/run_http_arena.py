@@ -48,7 +48,7 @@ MIN_LINEAR_SCALE = 5.0
 PMU_EVENTS = ["instructions:u", "cycles:u", "branch-misses:u", "cache-misses:u"]
 COMPILER_SYM_DENY = ("cranelift", "rustc", "llvm", "zed_driver", "zed_codegen")
 
-# 14 HttpArena categories with calibrated iteration counts so both Zed and C/Rust
+# 15 HttpArena categories with calibrated iteration counts so both Zed and C/Rust
 # run ~80-220 ms per timing run and >= 15M instructions on PMU 1x (zero startup noise).
 WORKLOADS: list[dict] = [
     {
@@ -150,6 +150,16 @@ WORKLOADS: list[dict] = [
         "reqs_per_iter": 2,
         "iters": {"zed": 300, "c": 140000, "rust": 100000},
         "pmu_1x": {"zed": 45, "c": 20000, "rust": 15000},
+    },
+    {
+        "id": "h1_headers",
+        "protocol": "HTTP/1.1",
+        "label": "H1 Headers",
+        "category": "Case-Insensitive Header + Cookie Echo (/headers)",
+        "zed_bin": "zed_main",
+        "reqs_per_iter": 1,
+        "iters": {"zed": 600, "c": 180000, "rust": 140000},
+        "pmu_1x": {"zed": 80, "c": 22000, "rust": 18000},
     },
     {
         "id": "h2_multiplex",
@@ -410,18 +420,103 @@ def build_all() -> dict:
     }
 
 
+def _recv_http_responses(sock: socket.socket, count: int) -> bytes:
+    """Reads [count] complete HTTP/1.1 responses from a live keep-alive TCP socket."""
+    buf = bytearray()
+    pos = 0
+    for _ in range(count):
+        while True:
+            hdr_end = buf.find(b"\r\n\r\n", pos)
+            if hdr_end >= 0:
+                break
+            chunk = sock.recv(8192)
+            if not chunk:
+                raise RuntimeError(f"EOF before HTTP headers (got {bytes(buf[pos:])!r})")
+            buf.extend(chunk)
+        hdr_block = bytes(buf[pos:hdr_end]).decode("latin-1")
+        cl = 0
+        for line in hdr_block.split("\r\n")[1:]:
+            if line.lower().startswith("content-length:"):
+                cl = int(line.split(":", 1)[1].strip())
+        body_start = hdr_end + 4
+        need_end = body_start + cl
+        while len(buf) < need_end:
+            chunk = sock.recv(8192)
+            if not chunk:
+                raise RuntimeError(f"EOF before HTTP body ({len(buf)} < {need_end})")
+            buf.extend(chunk)
+        pos = need_end
+    return bytes(buf)
+
+
 def verify_live_loopback_tcp() -> dict:
-    """Verifies real live loopback TCP serving (`--serve --port 0`) for Zed, C, and Rust."""
+    """Verifies live loopback TCP serving across all HTTP/1.1 profiles, persistent keep-alive,
+    pipelining, and fail-closed negative controls (400/403/404/405) for Zed, C, and Rust."""
     results: dict[str, dict] = {}
     targets = [
-        ("zed", [str(BUILD_DIR / "zed_serve_main"), "--serve", "--port", "0"]),
+        ("zed", [str(BUILD_DIR / "zed_serve_main"), "--serve", "--port", "0", "--max-conns", "2"]),
         ("c", [str(BUILD_DIR / "c"), "--serve", "--port", "0", "--max-conns", "2"]),
         ("rust", [str(BUILD_DIR / "rust"), "--serve", "--port", "0", "--max-conns", "2"]),
     ]
-    req1 = b"GET /json HTTP/1.1\r\nHost: arena.zed\r\n\r\nGET /baseline11 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"
-    req2 = b"GET /db HTTP/1.1\r\nHost: arena.zed\r\n\r\n"
-    ref_r1 = None
-    ref_r2 = None
+    ka_steps: list[tuple[str, bytes, int]] = [
+        (
+            "pipeline_json_baseline",
+            b"GET /json HTTP/1.1\r\nHost: arena.zed\r\n\r\n"
+            b"GET /baseline11 HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+            2,
+        ),
+        (
+            "routing_params",
+            b"GET /users/42/posts/1337 HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+            1,
+        ),
+        (
+            "headers_echo",
+            b"GET /headers HTTP/1.1\r\nHost: arena.zed\r\nX-Request-Id: req-9042\r\n"
+            b"x-arena-token: tok_alpha_7\r\nCOOKIE: sid=abc123; theme=dark\r\n"
+            b"User-Agent: HttpArena/1.0\r\nX-Custom-One: v1\r\nX-Custom-Two: v2\r\n\r\n",
+            1,
+        ),
+        (
+            "upload_content_length",
+            b"POST /upload HTTP/1.1\r\nHost: arena.zed\r\nContent-Length: 11\r\n\r\nhello-arena",
+            1,
+        ),
+        (
+            "upload_chunked",
+            b"POST /upload HTTP/1.1\r\nHost: arena.zed\r\nTransfer-Encoding: chunked\r\n\r\n"
+            b"5\r\nhello\r\n6\r\n-chunk\r\n0\r\n\r\n",
+            1,
+        ),
+        (
+            "static_200",
+            b"GET /static/index.html HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+            1,
+        ),
+        (
+            "neg_403_traversal",
+            b"GET /static/../etc/passwd HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+            1,
+        ),
+        (
+            "neg_404_missing",
+            b"GET /missing/route HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+            1,
+        ),
+        (
+            "neg_405_method",
+            b"DELETE /json HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+            1,
+        ),
+        (
+            "db_close",
+            b"GET /db HTTP/1.1\r\nHost: arena.zed\r\nConnection: close\r\n\r\n",
+            1,
+        ),
+    ]
+    bad_req = b"BROKEN_MALFORMED_LINE\r\n\r\n"
+
+    ref_transcript: dict[str, bytes] | None = None
     for lang, cmd in targets:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
@@ -430,43 +525,69 @@ def verify_live_loopback_tcp() -> dict:
             if not line.startswith("LISTENING 127.0.0.1:"):
                 raise RuntimeError(f"[{lang}] live server failed to bind: {line!r}")
             port = int(line.rsplit(":", 1)[1])
-            def _recv_all(sock: socket.socket) -> bytes:
-                chunks: list[bytes] = []
-                while True:
-                    chunk = sock.recv(4096)
-                    if not chunk:
-                        break
-                    chunks.append(chunk)
-                return b"".join(chunks)
-
+            transcript: dict[str, bytes] = {}
             with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
-                s.sendall(req1)
-                s.shutdown(socket.SHUT_WR)
-                r1 = _recv_all(s)
+                s.settimeout(5.0)
+                etag_val = b""
+                for step_name, payload, n_resp in ka_steps:
+                    s.sendall(payload)
+                    resp_b = _recv_http_responses(s, n_resp)
+                    transcript[step_name] = resp_b
+                    if step_name == "static_200":
+                        for hline in resp_b.split(b"\r\n"):
+                            if hline.lower().startswith(b"etag:"):
+                                etag_val = hline.split(b":", 1)[1].strip()
+                        assert etag_val, f"[{lang}] missing ETag on /static/index.html"
+                        s.sendall(
+                            b"GET /static/index.html HTTP/1.1\r\nHost: arena.zed\r\n"
+                            b"If-None-Match: " + etag_val + b"\r\n\r\n"
+                        )
+                        transcript["static_304"] = _recv_http_responses(s, 1)
             with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
-                s.sendall(req2)
-                s.shutdown(socket.SHUT_WR)
-                r2 = _recv_all(s)
+                s.settimeout(5.0)
+                s.sendall(bad_req)
+                transcript["neg_400_malformed"] = _recv_http_responses(s, 1)
             proc.wait(timeout=5)
             if proc.returncode != 0:
                 raise RuntimeError(f"[{lang}] server exited {proc.returncode}")
-            if ref_r1 is None:
-                ref_r1, ref_r2 = r1, r2
-            elif r1 != ref_r1 or r2 != ref_r2:
-                raise ChecksumMismatchError(f"[{lang}] live TCP response mismatch vs reference")
-            assert b'{"message":"Hello, World!"}' in r1 and b"Hello, World!" in r1
-            assert b'"id":1,"randomNumber":2228' in r2
+
+            assert b'{"message":"Hello, World!"}' in transcript["pipeline_json_baseline"]
+            assert b"Hello, World!" in transcript["pipeline_json_baseline"]
+            assert b'{"user":42,"post":1337}' in transcript["routing_params"]
+            assert b"x-arena-echo: req-9042" in transcript["headers_echo"]
+            assert b'"count":7' in transcript["headers_echo"]
+            assert b'"bytes":11' in transcript["upload_content_length"]
+            assert b'"bytes":11' in transcript["upload_chunked"]
+            assert b"HTTP/1.1 200 OK" in transcript["static_200"]
+            assert b"cache-control: public, max-age=3600" in transcript["static_200"].lower()
+            assert b"HTTP/1.1 304 Not Modified" in transcript["static_304"]
+            assert b"HTTP/1.1 403 Forbidden" in transcript["neg_403_traversal"]
+            assert b"HTTP/1.1 404 Not Found" in transcript["neg_404_missing"]
+            assert b"HTTP/1.1 405 Method Not Allowed" in transcript["neg_405_method"]
+            assert b'"id":1,"randomNumber":2228' in transcript["db_close"]
+            assert b"HTTP/1.1 400 Bad Request" in transcript["neg_400_malformed"]
+
+            if ref_transcript is None:
+                ref_transcript = transcript
+            else:
+                for k, v in transcript.items():
+                    if v != ref_transcript[k]:
+                        raise ChecksumMismatchError(
+                            f"[{lang}] live TCP mismatch on {k!r}:\n  got={v!r}\n  ref={ref_transcript[k]!r}"
+                        )
             results[lang] = {
                 "ok": True,
-                "pipelined_resp_bytes": len(r1),
-                "db_resp_bytes": len(r2),
+                "keepalive_steps": len(transcript) - 1,
+                "negative_controls_passed": ["400", "403", "404", "405"],
+                "pipelined_resp_bytes": len(transcript["pipeline_json_baseline"]),
+                "headers_resp_bytes": len(transcript["headers_echo"]),
+                "db_resp_bytes": len(transcript["db_close"]),
             }
         finally:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
     return results
-
 
 def parse_perf_csv(text: str, required_events: list[str]) -> tuple[dict[str, int], list[str]]:
     counters: dict[str, int] = {}
@@ -732,10 +853,13 @@ def collect_toolchains() -> dict[str, str]:
         ("rust", ["rustc", "--version"]),
         ("perf", ["perf", "--version"]),
     ]:
-        p = subprocess.run(cmd, capture_output=True, text=True)
-        lines = (p.stdout or p.stderr).strip().splitlines()
-        if lines:
-            out[k] = lines[0].strip()
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True)
+            lines = (p.stdout or p.stderr).strip().splitlines()
+            if lines:
+                out[k] = lines[0].strip()
+        except FileNotFoundError:
+            out[k] = "unavailable"
     return out
 
 

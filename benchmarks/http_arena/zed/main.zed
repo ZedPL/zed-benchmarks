@@ -14,12 +14,12 @@ import arena_common.{
 
 import net.http1.{http1_encode_chunked, http1_parse_pipeline, http1_serialize_response};
 
-import net.http_arena.{arena_handle_http1};
+import net.http_arena_h1.{arena_handle_http1};
 
-import net.http_arena_endpoints.{
+import net.http_arena_core.{
   ArenaDb,
-  arena_db_get,
   arena_db_new,
+  arena_parse_id_cnt,
   arena_resp,
   arena_router,
   arena_static_files,
@@ -32,23 +32,11 @@ import net.http_types.{
   http_append_bytes,
   http_append_str,
   http_append_uint,
-  http_bytes_eq_str,
-  http_parse_int_bytes,
   http_parse_query,
   http_str_bytes,
 };
 
-import net.router.{
-  RouteParam,
-  Router,
-  StaticEntry,
-  json_append_kv_int,
-  json_encode_db_row,
-  router_add,
-  router_match,
-  router_method_id,
-  static_etag,
-};
+import net.router.{Router, StaticEntry, json_encode_db_row, static_etag};
 
 /// Prebuilt fixture for any of the 10 HTTP/1.1 HttpArena benchmark categories.
 local struct H1Fixture {
@@ -73,92 +61,34 @@ local h1_wid(name: Utf8String) -> int = match name {
   "h1_db_queries" -> 8,
   "h1_db_updates" -> 9,
   "h1_routing" -> 10,
+  "h1_headers" -> 11,
   _ -> 0,
 };
 
 /// Handles `GET /updates?id=I&queries=K` read-modify-write against [db], reusing `http1_parse_pipeline`.
-local h1_handle_db_update(router: Router, db: ArenaDb, wire: [int], lim: HttpLimits) -> (ArenaDb, [int]) {
-  ct_json = http_str_bytes("application/json");
+local h1_handle_db_update(db: ArenaDb, wire: [int], lim: HttpLimits) -> (ArenaDb, [int]) {
   match http1_parse_pipeline(wire, lim) {
     (#badRequest | #payloadTooLarge | #headersTooLarge | #incomplete) -> (db, []),
     reqs -> {
       req = reqs[0] else #outOfBounds -> HttpRequestView();
-      mid = router_method_id(wire, req.method);
-      path = wire.slice(req.path.off, req.path.off + req.path.len);
-      if !(mid is int[0..=7]) { (db, []) } else {
-        match router_match(router, mid, path) {
-          (#notFound | #methodNotAllowed) -> (db, []),
-          rm -> if rm.handler_id != 7 { (db, []) } else {
-            params: [QueryParam] = http_parse_query(wire, req.query) else #badRequest -> [];
-            qv = loop i {
-              initial .id = 1;
-              initial .cnt = 1;
-              while i < params.len;
-              p = params[i] else #outOfBounds -> QueryParam();
-              if http_bytes_eq_str(p.key, "id", false) {
-                id' = http_parse_int_bytes(p.value) else #badRequest -> id;
-              } else if http_bytes_eq_str(p.key, "queries", false) {
-                cnt' = http_parse_int_bytes(p.value) else #badRequest -> 1;
-              };
-            };
-            cnt = if qv.cnt < 1 then 1 else if qv.cnt > 500 then 500 else qv.cnt;
-            dlen = db.rows.len;
-            n: int[1..] = if dlen > 0 then dlen else 1;
-            upd = loop i {
-              initial .cur_db = db;
-              initial .arr: [int] = [91];
-              while i < cnt;
-              rid = (qv.id + i - 1) mod n + 1;
-              old_v = arena_db_get(cur_db, rid);
-              nv = bitAnd(old_v * 1103515245 + 12345, 2147483647) mod 10000 + 1;
-              idx = rid - 1;
-              nrows = if idx >= 0 && idx < cur_db.rows.len {
-                cur_db.rows.set(idx, nv) else #outOfBounds -> []
-              } else { cur_db.rows };
-              p0 = if i > 0 then arr.push(44) else arr;
-              cur_db' = ArenaDb(rows: nrows);
-              arr' = http_append_bytes(p0, json_encode_db_row(rid, nv));
-            };
-            resp = arena_resp(200, req.keep_alive, ct_json, upd.arr.push(93));
-            (upd.cur_db, http1_serialize_response(resp, false) else #badRequest -> [])
-          },
-        }
-      }
-    },
-  }
-}
-
-/// Handles parameterized route dispatch (`GET /users/:id/posts/:post_id`) and `404 Not Found` fallback.
-local h1_handle_routing(router: Router, wire: [int], lim: HttpLimits) -> [int] {
-  ct_json = http_str_bytes("application/json");
-  ct_txt = http_str_bytes("text/plain; charset=utf-8");
-  match http1_parse_pipeline(wire, lim) {
-    (#badRequest | #payloadTooLarge | #headersTooLarge | #incomplete) -> [],
-    reqs -> loop i {
-      initial .out: [int] = [];
-      while i < reqs.len;
-      req = reqs[i] else #outOfBounds -> HttpRequestView();
-      mid = router_method_id(wire, req.method);
-      path = wire.slice(req.path.off, req.path.off + req.path.len);
-      resp = if !(mid is int[0..=7]) {
-        arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed"))
-      } else {
-        match router_match(router, mid, path) {
-          #notFound -> arena_resp(404, req.keep_alive, ct_txt, http_str_bytes("not found")),
-          #methodNotAllowed -> arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed")),
-          rm -> if rm.handler_id == 8 {
-            p0 = rm.params[0] else #outOfBounds -> RouteParam();
-            p1 = rm.params[1] else #outOfBounds -> RouteParam();
-            uid = http_parse_int_bytes(p0.value) else #badRequest -> 0;
-            pid = http_parse_int_bytes(p1.value) else #badRequest -> 0;
-            j0 = json_append_kv_int([123], "user", uid, true);
-            jb = json_append_kv_int(j0, "post", pid, false).push(125);
-            arena_resp(200, req.keep_alive, ct_json, jb)
-          } else { arena_resp(404, req.keep_alive, ct_txt, http_str_bytes("not found")) },
-        }
+      params: [QueryParam] = http_parse_query(wire, req.query) else #badRequest -> [];
+      (qid, qcnt) = arena_parse_id_cnt(params, 1);
+      cnt = if qcnt < 1 then 1 else if qcnt > 500 then 500 else qcnt;
+      dlen = db.rows.len;
+      n: int[1..] = if dlen > 0 then dlen else 1;
+      upd = loop i {
+        initial .rows = db.rows;
+        initial .arr: [int] = [91];
+        while i < cnt;
+        rid = (qid + i - 1) mod n + 1;
+        old_v = rows[rid - 1] else #outOfBounds -> 0;
+        nv = bitAnd(old_v * 1103515245 + 12345, 2147483647) mod 10000 + 1;
+        rows' = rows.set(rid - 1, nv) else #outOfBounds -> rows;
+        arr' = http_append_bytes(if i > 0 then arr.push(44) else arr, json_encode_db_row(rid, nv));
       };
-      out' = http_append_bytes(out, http1_serialize_response(resp, false) else #badRequest -> []);
-    }.out,
+      resp = arena_resp(200, req.keep_alive, http_str_bytes("application/json"), upd.arr.push(93));
+      (ArenaDb(rows: upd.rows), http1_serialize_response(resp, false) else #badRequest -> [])
+    },
   }
 }
 
@@ -217,8 +147,7 @@ local mk_static_etag_wire(files: [StaticEntry]) -> [int] {
 
 /// Builds the deterministic [H1Fixture] for workload [wid] (`1..=10`).
 local prepare_h1(wid: int) -> H1Fixture {
-  r0 = router_add(arena_router(), 0, "/updates", 7);
-  r = router_add(r0, 0, "/users/:id/posts/:post_id", 8);
+  r = arena_router();
   fs = arena_static_files();
   db = arena_db_new(100);
   lim = HttpLimits(max_pipeline: 64);
@@ -239,9 +168,14 @@ local prepare_h1(wid: int) -> H1Fixture {
         ++ "GET /queries?id=3&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
     ),
     9 -> http_str_bytes("GET /updates?id=1&queries=10 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"),
-    _ -> http_str_bytes(
+    10 -> http_str_bytes(
       "GET /users/42/posts/1337 HTTP/1.1\r\nHost: arena.zed\r\n\r\n"
         ++ "GET /missing/route HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
+    ),
+    _ -> http_str_bytes(
+      "GET /headers HTTP/1.1\r\nHost: arena.zed\r\nX-Request-Id: req-9042\r\n"
+        ++ "x-arena-token: tok_alpha_7\r\nCOOKIE: sid=abc123; theme=dark\r\n"
+        ++ "User-Agent: HttpArena/1.0\r\nX-Custom-One: v1\r\nX-Custom-Two: v2\r\n\r\n",
     ),
   };
   H1Fixture(wid:, rpi:, router: r, files: fs, db:, lim:, wire:)
@@ -254,12 +188,9 @@ local run_h1_batch(fx: H1Fixture, acc: FnvAcc, steps: int) -> (H1Fixture, FnvAcc
     initial .a = acc;
     while i < steps;
     if fx.wid == 9 {
-      (ndb, resp) = h1_handle_db_update(fx.router, cur_db, fx.wire, fx.lim);
+      (ndb, resp) = h1_handle_db_update(cur_db, fx.wire, fx.lim);
       cur_db' = ndb;
       a' = fnv_fold_bytes(a, resp, 1);
-    } else if fx.wid == 10 {
-      resp = h1_handle_routing(fx.router, fx.wire, fx.lim);
-      a' = fnv_fold_bytes(a, resp, fx.rpi);
     } else {
       resp = arena_handle_http1(fx.router, fx.files, cur_db, fx.wire, fx.lim);
       a' = fnv_fold_bytes(a, resp, fx.rpi);
@@ -268,55 +199,39 @@ local run_h1_batch(fx: H1Fixture, acc: FnvAcc, steps: int) -> (H1Fixture, FnvAcc
   (fx with { db = lp.cur_db }, lp.a)
 }
 
+/// Tail-recursively runs 10 monotonic-timed batches using linear `Clock` state threading.
+local run_h1_timed_loop(
+  fx: H1Fixture,
+  acc: FnvAcc,
+  base: int,
+  rem: int,
+  idx: int,
+  t_start: int,
+  t_prev: int,
+  raw: [int],
+) -> TimedOut {
+  if idx >= 10 { summarize_latencies(acc, t_prev - t_start, raw) } else {
+    step = base + (if idx < rem then 1 else 0);
+    (nfx, nacc) = run_h1_batch(fx, acc, step);
+    t_now = now() else _ -> t_prev;
+    run_h1_timed_loop(
+      nfx,
+      nacc,
+      base,
+      rem,
+      idx + 1,
+      t_start,
+      t_now,
+      raw.push(per_req_ns(t_now - t_prev, step, fx.rpi)),
+    )
+  }
+}
+
 /// Runs 10 monotonic-timed batches using linear `Clock` state threading.
 local run_h1_timed(fx: H1Fixture, iters: int) -> TimedOut {
   if iters <= 0 { TimedOut() } else {
-    base = iters div 10;
-    rem = iters mod 10;
-    s0 = base + (if 0 < rem then 1 else 0);
-    s1 = base + (if 1 < rem then 1 else 0);
-    s2 = base + (if 2 < rem then 1 else 0);
-    s3 = base + (if 3 < rem then 1 else 0);
-    s4 = base + (if 4 < rem then 1 else 0);
-    s5 = base + (if 5 < rem then 1 else 0);
-    s6 = base + (if 6 < rem then 1 else 0);
-    s7 = base + (if 7 < rem then 1 else 0);
-    s8 = base + (if 8 < rem then 1 else 0);
-    s9 = base + (if 9 < rem then 1 else 0);
     t0 = now() else _ -> 0;
-    (f1, a1) = run_h1_batch(fx, FnvAcc(), s0);
-    t1 = now() else _ -> t0;
-    (f2, a2) = run_h1_batch(f1, a1, s1);
-    t2 = now() else _ -> t1;
-    (f3, a3) = run_h1_batch(f2, a2, s2);
-    t3 = now() else _ -> t2;
-    (f4, a4) = run_h1_batch(f3, a3, s3);
-    t4 = now() else _ -> t3;
-    (f5, a5) = run_h1_batch(f4, a4, s4);
-    t5 = now() else _ -> t4;
-    (f6, a6) = run_h1_batch(f5, a5, s5);
-    t6 = now() else _ -> t5;
-    (f7, a7) = run_h1_batch(f6, a6, s6);
-    t7 = now() else _ -> t6;
-    (f8, a8) = run_h1_batch(f7, a7, s7);
-    t8 = now() else _ -> t7;
-    (f9, a9) = run_h1_batch(f8, a8, s8);
-    t9 = now() else _ -> t8;
-    (_f10, a10) = run_h1_batch(f9, a9, s9);
-    t10 = now() else _ -> t9;
-    raw = [
-      per_req_ns(t1 - t0, s0, fx.rpi),
-      per_req_ns(t2 - t1, s1, fx.rpi),
-      per_req_ns(t3 - t2, s2, fx.rpi),
-      per_req_ns(t4 - t3, s3, fx.rpi),
-      per_req_ns(t5 - t4, s4, fx.rpi),
-      per_req_ns(t6 - t5, s5, fx.rpi),
-      per_req_ns(t7 - t6, s6, fx.rpi),
-      per_req_ns(t8 - t7, s7, fx.rpi),
-      per_req_ns(t9 - t8, s8, fx.rpi),
-      per_req_ns(t10 - t9, s9, fx.rpi),
-    ];
-    summarize_latencies(a10, t10 - t0, raw)
+    run_h1_timed_loop(fx, FnvAcc(), iters div 10, iters mod 10, 0, t0, t0, [])
   }
 }
 
