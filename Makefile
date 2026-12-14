@@ -1,25 +1,40 @@
 PYTHON ?= python3
+UV := $(shell command -v uv 2>/dev/null)
+PLOT_PY = $(if $(UV),$(UV) run --with matplotlib --with seaborn python3 -W error,$(PYTHON) -W error)
 CORES ?= 1,2,4,8,12,16
+PIN_CORES ?= 0
+SAMPLES ?= 5
 MODE ?= bench
+BENCH_OUT = $(if $(filter bench,$(MODE)),results/bench_full.json,results/$(MODE).json)
+BENCH_REPORT = $(if $(filter bench,$(MODE)),--report BENCHMARK_REPORT.md,)
 
-.PHONY: all bench multicore multicore-all charts verify smoke
+.PHONY: all bench bench-zed multicore multicore-pmu multicore-all ml http-arena charts verify smoke
 
-all: bench multicore charts
+all: bench multicore ml charts
 
 bench:
-	$(PYTHON) scripts/run_bench.py --mode $(MODE)
+	$(PYTHON) scripts/run_bench.py --mode $(MODE) --samples $(SAMPLES) --pin-cores $(PIN_CORES) --out $(BENCH_OUT) $(BENCH_REPORT)
 
-multicore:
+bench-zed:
+	$(PYTHON) scripts/run_bench.py --mode $(MODE) --langs zed --samples $(SAMPLES) --pin-cores $(PIN_CORES) --merge-from results/bench_full.json --out results/bench_full.json --report BENCHMARK_REPORT.md
+
+multicore multicore-pmu:
 	$(PYTHON) scripts/run_multicore_scaling.py --mode $(MODE) --cores $(CORES) --require-pmu
 
 multicore-all:
 	$(PYTHON) scripts/run_multicore_scaling.py --mode $(MODE) --all-cores --require-pmu
 
+ml:
+	$(PYTHON) scripts/run_ml_benchmarks.py --mode $(MODE) --samples $(SAMPLES)
+
+http-arena:
+	ZED_BENCH_REQUIRE_PMU=1 $(PYTHON) scripts/run_http_arena.py --samples $(SAMPLES) --out results/http_arena.json --report HTTP_ARENA_REPORT.md
+
 charts:
-	$(PYTHON) scripts/plot_charts.py
-	$(PYTHON) scripts/plot_http_arena.py
-	$(PYTHON) scripts/plot_ml_charts.py
-	$(PYTHON) scripts/plot_multicore_charts.py
+	$(PLOT_PY) scripts/plot_charts.py
+	$(PLOT_PY) scripts/plot_http_arena.py
+	$(PLOT_PY) scripts/plot_ml_charts.py
+	$(PLOT_PY) scripts/plot_multicore_charts.py
 
 verify:
 	bash scripts/verify_all.sh --mode smoke

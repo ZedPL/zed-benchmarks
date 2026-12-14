@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "matplotlib>=3.9",
+#   "seaborn>=0.13.2",
+# ]
+# ///
 """Generate publication-grade Seaborn 1..16-core scalability charts for Zed.
 
 Reads ``results/multicore_scaling.json`` (falling back to ``results/scaling_1to16.json``)
 and emits PNG + SVG figures into ``charts/``:
-  1. ``charts/multicore_speedup_curves.{png,svg}`` — per-benchmark speedup curves
-     plus geometric mean and ideal linear (``y = x``) reference line.
+  1. ``charts/multicore_speedup_curves.{png,svg}`` — two-panel per-benchmark speedup
+     curves (with geometric mean and ideal linear ``y = x`` reference) alongside
+     median wall-clock execution time (ms, log scale) across ``1..16`` cores.
   2. ``charts/multicore_efficiency_pmu.{png,svg}`` — parallel efficiency
      (``speedup / cores * 100%``) alongside hardware-PMU retired-instruction
      overhead per core (``instructions(N) / instructions(1)``).
@@ -15,13 +23,19 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import warnings
 from pathlib import Path
 from typing import Any
 
-import matplotlib
+os.environ.setdefault("MPLBACKEND", "Agg")
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"pyparsing.*")
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 import seaborn as sns
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -86,15 +100,42 @@ def _extract_series(data: dict[str, Any]) -> tuple[list[int], dict[str, list[dic
     return cores, series, geomean
 
 
+def _series_palette(n_series: int) -> list[Any]:
+    count = max(n_series, 1)
+    if count <= 10:
+        return list(sns.color_palette("tab10", n_colors=count))
+    return list(sns.color_palette("husl", n_colors=count))
+
+
+def _point_wall_ms(pt: dict[str, Any]) -> float | None:
+    wall = pt.get("wall")
+    if isinstance(wall, dict):
+        val = wall.get("median_ms", wall.get("median"))
+        return float(val) if val is not None else None
+    if "median_ms" in pt and pt["median_ms"] is not None:
+        return float(pt["median_ms"])
+    return None
+
+
+def _point_insn_ratio(pt: dict[str, Any], base_insns: float | None) -> float | None:
+    val = pt.get("insn_inflation")
+    if val is not None and float(val) > 0:
+        return float(val)
+    insns = (pt.get("pmu") or {}).get("instructions")
+    if insns and base_insns and base_insns > 0:
+        return float(insns) / base_insns
+    return None
+
+
 def plot_speedup_curves(data: dict[str, Any], out_dir: Path, formats: list[str]) -> list[Path]:
     cores, series, geomean = _extract_series(data)
     if not cores or not series:
         return []
 
-    fig, ax = plt.subplots(figsize=(10.5, 6.2))
-    palette = sns.color_palette("tab10", n_colors=max(len(series), 1))
+    fig, (ax, ax_wall) = plt.subplots(1, 2, figsize=(14.4, 5.8))
+    palette = _series_palette(len(series))
 
-    # Ideal linear reference line
+    # Panel 1: Speedup vs Ideal linear reference line
     ax.plot(
         cores,
         cores,
@@ -105,7 +146,9 @@ def plot_speedup_curves(data: dict[str, Any], out_dir: Path, formats: list[str])
         zorder=1,
     )
 
+    has_wall = False
     for idx, (bname, pts) in enumerate(sorted(series.items())):
+        color = palette[idx % len(palette)]
         xs = [int(p["cores"]) for p in pts]
         ys = [float(p.get("speedup", 1.0)) for p in pts]
         sns.lineplot(
@@ -115,11 +158,32 @@ def plot_speedup_curves(data: dict[str, Any], out_dir: Path, formats: list[str])
             marker="o",
             linewidth=1.7,
             markersize=5.5,
-            color=palette[idx % len(palette)],
-            alpha=0.82,
+            color=color,
+            alpha=0.84,
             label=f"{bname} ({ys[-1]:.2f}x)",
             zorder=2,
         )
+        w_xs: list[int] = []
+        w_ys: list[float] = []
+        for p in pts:
+            wm = _point_wall_ms(p)
+            if wm is not None and wm > 0:
+                w_xs.append(int(p["cores"]))
+                w_ys.append(wm)
+        if w_xs:
+            has_wall = True
+            sns.lineplot(
+                x=w_xs,
+                y=w_ys,
+                ax=ax_wall,
+                marker="o",
+                linewidth=1.7,
+                markersize=5.2,
+                color=color,
+                alpha=0.86,
+                label=f"{bname} ({w_ys[-1]:.1f} ms)",
+                zorder=2,
+            )
 
     if geomean:
         g_xs = sorted(geomean.keys())
@@ -148,12 +212,34 @@ def plot_speedup_curves(data: dict[str, Any], out_dir: Path, formats: list[str])
 
     ax.set_xticks(cores)
     ax.set_xlim(min(cores) - 0.3, max(cores) + 0.6)
-    ax.set_ylim(0, max(max(cores), max((p.get("speedup", 1.0) for pts in series.values() for p in pts), default=1.0)) * 1.06)
+    ax.set_ylim(0, max(max(cores), max((p.get("speedup", 1.0) for pts in series.values() for p in pts), default=1.0)) * 1.08)
     ax.set_xlabel("Pinned Physical CPU Cores")
     ax.set_ylabel("Wall-Clock Speedup vs. 1 Core (higher is better)")
+    ax.set_title("Multi-Core Speedup T(1) / T(k)", fontweight="bold")
+    ax.legend(loc="upper left", frameon=True, fontsize=7.8, ncol=2)
+
+    ax_wall.set_xticks(cores)
+    ax_wall.set_xlim(min(cores) - 0.3, max(cores) + 0.6)
+    ax_wall.set_xlabel("Pinned Physical CPU Cores")
+    ax_wall.set_ylabel("Median Wall Time (ms) [log, lower is better]")
+    ax_wall.set_title("Median Wall-Clock Time Across Core Counts", fontweight="bold")
+    if has_wall:
+        ax_wall.set_yscale("log")
+        ax_wall.legend(loc="upper right", frameon=True, fontsize=7.6, ncol=2)
+    else:
+        ax_wall.text(
+            0.5,
+            0.5,
+            "Wall-clock timing points unavailable",
+            transform=ax_wall.transAxes,
+            ha="center",
+            va="center",
+            fontsize=10,
+            color="#475569",
+        )
+
     parity_note = "100% bit-identical stdout across all core counts" if data.get("all_parity_ok", True) else "parity mismatch detected"
-    ax.set_title(f"Zed 1-to-{max(cores)} Core Scalability Curves ({parity_note})", fontweight="bold", pad=12)
-    ax.legend(loc="upper left", frameon=True, fontsize=8.5, ncol=2)
+    fig.suptitle(f"Zed 1-to-{max(cores)} Core Scalability & Wall-Clock Curves ({parity_note})", fontweight="bold", fontsize=13.5, y=1.02)
     sns.despine(fig=fig)
     fig.tight_layout()
     return _save_fig(fig, out_dir, "multicore_speedup_curves", formats)
@@ -164,8 +250,8 @@ def plot_efficiency_and_pmu(data: dict[str, Any], out_dir: Path, formats: list[s
     if not cores or not series:
         return []
 
-    fig, (ax_eff, ax_pmu) = plt.subplots(1, 2, figsize=(13.5, 5.4))
-    palette = sns.color_palette("tab10", n_colors=max(len(series), 1))
+    fig, (ax_eff, ax_pmu) = plt.subplots(1, 2, figsize=(13.8, 5.5))
+    palette = _series_palette(len(series))
 
     # Panel 1: Parallel Efficiency (%)
     ax_eff.axhline(100.0, linestyle="--", linewidth=1.3, color=IDEAL_COLOR, label="100% ideal")
@@ -187,19 +273,26 @@ def plot_efficiency_and_pmu(data: dict[str, Any], out_dir: Path, formats: list[s
     ax_eff.set_xlabel("Pinned Physical CPU Cores")
     ax_eff.set_ylabel("Parallel Efficiency (% of ideal linear)")
     ax_eff.set_title("Parallel Efficiency vs. Core Count", fontweight="bold")
-    ax_eff.legend(loc="upper right", fontsize=8.0, ncol=2, frameon=True)
+    ax_eff.legend(loc="upper right", fontsize=7.8, ncol=2, frameon=True)
 
     # Panel 2: Hardware-PMU Retired Instruction Overhead
     has_pmu = False
     ax_pmu.axhline(1.0, linestyle="--", linewidth=1.3, color=IDEAL_COLOR, label="1.00x (zero overhead)")
     for idx, (bname, pts) in enumerate(sorted(series.items())):
+        base_insns = None
+        for p in pts:
+            if int(p["cores"]) == 1:
+                ins1 = (p.get("pmu") or {}).get("instructions")
+                if ins1:
+                    base_insns = float(ins1)
+                break
         xs: list[int] = []
         infls: list[float] = []
         for p in pts:
-            val = p.get("insn_inflation")
-            if val is not None and float(val) > 0:
+            ratio = _point_insn_ratio(p, base_insns)
+            if ratio is not None:
                 xs.append(int(p["cores"]))
-                infls.append(float(val))
+                infls.append(ratio)
         if xs:
             has_pmu = True
             sns.lineplot(

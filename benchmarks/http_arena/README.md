@@ -45,6 +45,6 @@ All pure-Zed protocol modules live under `zed/net/` (`PortCaps = []`) and are co
 ZED_BENCH_REQUIRE_PMU=1 python3 scripts/run_http_arena.py \
   --out results/http_arena.json --report HTTP_ARENA_REPORT.md
 
-# Regenerate Seaborn charts from an existing JSON:
-uv run scripts/plot_http_arena.py --json results/http_arena.json --out-dir charts
+# Regenerate Seaborn charts from an existing JSON (zero warnings):
+uv run --with matplotlib --with seaborn python3 -W error scripts/plot_http_arena.py --json results/http_arena.json --out-dir charts
 ```

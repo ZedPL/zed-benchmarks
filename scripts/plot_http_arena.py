@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "matplotlib>=3.9",
+#   "seaborn>=0.13.2",
+#   "pandas>=2.2",
+# ]
+# ///
 """Generate publication-grade Seaborn charts for the HttpArena benchmark suite.
 
 Reads `results/http_arena.json` and writes three high-resolution PNG charts
@@ -28,16 +36,19 @@ import argparse
 import json
 import math
 import os
+import warnings
 from pathlib import Path
 from typing import Any
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
-import matplotlib
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"pyparsing.*")
+    import matplotlib
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 import seaborn as sns

@@ -28,7 +28,7 @@ In addition to the 9×8 compute kernels, `benchmarks/http_arena/` benchmarks the
 
 ![HttpArena Multi-Protocol Breakdown, 1-to-16 Core Scaling, ELF Size & Peak RSS](charts/http_arena_protocols.png)
 
-## Benchmark Selection (9 Workloads Across 7+ Domains)
+## Core Benchmark Selection (9 Workloads × 8 Languages)
 
 | Benchmark | Domain | `smoke_n` | `bench_n` | Primary Workload Characteristics |
 | --- | --- | ---: | ---: | --- |
@@ -41,6 +41,17 @@ In addition to the 9×8 compute kernels, `benchmarks/http_arena/` benchmarks the
 | `json_escape_scan` | Parsing & switch/LUT dispatch | `50,000` | `1,000,000` | JSON state machine, 256-byte escape classification, integer field parsing |
 | `graph_dijkstra` | Graphs & priority queues | `5,000` | `100,000` | Sparse CSR directed graphs (`E = 4V`), binary min-heap Dijkstra |
 | `levenshtein_dp` | Wavefront dynamic programming | `1,000` | `8,000` | Unit-cost edit-distance 2D recurrence (`m = N`, `n = N - N/4`, `4.8e7` cells), `O(min(m, n))` row reuse, row/column checksums |
+
+## Ben Dicken (`bddicken/languages`) Cross-Language Benchmarks (4 Workloads × 8 Languages)
+
+All four canonical [`bddicken/languages`](https://github.com/bddicken/languages) benchmarks are implemented idiomatically across **C, C++, Rust, Go, Java, Julia, Python, and Zed** with bit-identical SHA-256 stdout parity and single-row `O(min(m, n))` Wagner–Fischer parity on `bddicken_levenshtein`:
+
+| Benchmark | Domain | `smoke_n` | `bench_n` | Primary Workload Characteristics |
+| --- | --- | ---: | ---: | --- |
+| `bddicken_hello_world` | Startup & syscall latency | `1` | `1` | Cold process startup, `"Hello, World!\n"` stdout write, and exit latency |
+| `bddicken_fibonacci` | Naive recursive DP | `30` | `37` | Textbook naive recursive `fibonacci(N)` (`24,157,817` at `N = 37`) without manual memoization |
+| `bddicken_loops` | Nested integer loops | `17` | `40` | `10,000 × 10,000` nested loop (`a[i] += j % u; a[i] += r; return a[r]`, `201,027` at `u = 40`) |
+| `bddicken_levenshtein` | All-pairs Wagner–Fischer | `25` | `72` | Unordered all-pairs `O(min(m, n))` Levenshtein distance over the 72-word `levenshtein-words.txt` corpus (`554,324`) |
 
 ## Lightweight Pure-Zed ML Benchmarks (3 Workloads — Zed vs. GCC `-O3` C)
 
@@ -73,15 +84,15 @@ Two additional standalone C-vs-Zed workloads isolate automatic recursive-to-wave
    - **Python:** `python3 ...` (standard library only)
    - **Zed:** `zedc build --dot-assign --strip --no-dwarf --opt speed ...` (pure `DotAssign` Zed, zero `unsafe`, `< 1 MB` stripped standalone ELF, zero compiler symbols/RPATHs)
 2. **100% offline, zero external dependencies.** Every implementation builds and runs using only its language's standard library.
-3. **Bit-identical canonical stdout across all 8 languages.** Every benchmark accepts a single integer CLI parameter `N` and produces deterministic stdout verified by SHA-256 across all 8 implementations (`72/72`) on both `smoke_n` and `bench_n`.
+3. **Bit-identical canonical stdout across all implementations.** Every benchmark accepts a single integer CLI parameter `N` and produces deterministic stdout verified by SHA-256 across all 8 languages on the 13 cross-language suites (`104/104`) and across C and Zed on the 5 C-vs-Zed suites (`10/10`, `114/114` total) on both `smoke_n` and `bench_n`.
 4. **Honest measurement.** `scripts/run_bench.py` supports CPU core pinning (`--pin-cores`), multi-sample median and IQR wall-clock reporting, cold vs. warm timing for JIT runtimes (Java, Julia), peak RSS via `/usr/bin/time -v`, stripped native executable size, hardware PMU counters (`instructions:u`, `cycles:u`, `branch-misses:u`, `cache-misses:u`) via `perf stat`, and Markdown report generation (`--report BENCHMARK_REPORT.md`).
 
 ## Directory Layout
 
 ```text
-Makefile                              Unified targets: charts, bench, multicore-pmu, multicore-smoke, all
+Makefile                              Unified targets: charts, bench, bench-zed, multicore-pmu, ml, http-arena, all
 manifest.json                         Suite specification, flags, expected outputs & SHA-256 digests
-BENCHMARK_REPORT.md                   Published pinned-core 9×8 comparative report & optimization priorities
+BENCHMARK_REPORT.md                   Published pinned-core cross-language report & optimization priorities
 HTTP_ARENA_REPORT.md                  Published HttpArena multi-protocol report (Zed vs. C & Rust)
 docs/index.html                       Static HTML visual gallery referencing all Seaborn PNG + SVG charts
 results/bench_full.json               Raw multi-sample wall, warm-JIT, RSS, ELF size & PMU JSON baseline
@@ -90,17 +101,20 @@ results/http_arena.json               Raw HttpArena throughput, p50/p99/p99.9 la
 benchmarks/<name>/{c,cpp,rust,go,java,julia,python,zed}/
 benchmarks/http_arena/                15-category HttpArena suite (pure-Zed stack, C11, safe Rust, Containerfile, README)
 benchmarks/levenshtein_dp/variants/   2D indexed-family Zed, hand-lowered Zed, and OpenMP tiled-wavefront C references
-benchmarks/levenshtein_dp/WAVEFRONT_ANALYSIS.md   What zedc emits for the recurrence & Track 2 optimization targets
+benchmarks/levenshtein_dp/WAVEFRONT_ANALYSIS.md   What zedc emits for the recurrence & wavefront lowering targets
 charts/                               Auto-generated Seaborn comparison charts (overview, binary sizes, per-benchmark, HttpArena, 1-16 scaling)
-scripts/run_all.sh                    Unified single-core + 1..16-core + Seaborn chart regeneration pipeline
-scripts/plot_charts.py                Seaborn chart generator (auto-invoked by run_bench.py & run_scaling_1to16.py; auto-renders HttpArena charts)
+docs/charts/                          Auto-generated Seaborn ML comparison & 1..N-core scaling charts
+scripts/run_all.sh                    Unified single-core + 1..16-core + ML + Seaborn chart regeneration pipeline (--zed-only supported)
+scripts/plot_charts.py                Seaborn chart generator (auto-invoked by run_bench.py & run_scaling_1to16.py)
 scripts/plot_http_arena.py            Seaborn chart generator for charts/http_arena_*.{png,svg}
+scripts/plot_ml_charts.py             Seaborn chart generator for docs/charts/ml_{vs_c_bar,scaling}.{png,svg}
 scripts/plot_multicore_charts.py      Seaborn chart generator for charts/multicore_{speedup_curves,efficiency_pmu}.{png,svg}
-scripts/verify_all.sh                 Build and verify 82/82 bit-identical stdout parity (9×8 core + 5×2 C-vs-Zed)
+scripts/verify_all.sh                 Build and verify 114/114 bit-identical stdout parity (13×8 cross-lang + 5×2 C-vs-Zed)
 scripts/run_bench.py                  Pinned-core timing, RSS, binary size, PMU & Markdown report runner
 scripts/run_http_arena.py             HttpArena build, ELF audit, 45/45 parity, Core-0 PMU 1x->8x, live TCP & 1..16 scaling runner
+scripts/run_ml_benchmarks.py          Pure-Zed ML vs. GCC -O3 C + 1..N-core scaling & ELF audit runner
 scripts/run_scaling_1to16.py          1-to-16 core Zed scalability curve: wall, PMU, IPC, speedup, efficiency, RSS, parity
-scripts/run_multicore_scaling.py      Unified 1..16-core hardware-PMU runner across core + ML suites (JSON, CSV, auto-charts)
+scripts/run_multicore_scaling.py      Unified 1..16-core hardware-PMU runner across core + bddicken + ML suites (JSON, CSV, auto-charts)
 ```
 
 ## Quick Start
@@ -113,7 +127,7 @@ make charts
 ./scripts/run_all.sh --charts-only
 ```
 
-Verify all 72 implementations build cleanly and produce bit-identical output on `smoke_n` (override `ZEDC=/path/to/zedc` if `zedc` is not on `PATH`):
+Verify all 114 implementations build cleanly and produce bit-identical output on `smoke_n` (override `ZEDC=/path/to/zedc` if `zedc` is not on `PATH`):
 
 ```bash
 bash scripts/verify_all.sh --mode smoke
@@ -141,11 +155,12 @@ python3 scripts/run_bench.py --mode bench --samples 5 --no-build --pin-cores "$P
   --out results/bench.json --report BENCHMARK_REPORT.md
 ```
 
-Re-benchmark only Zed after a compiler optimization and merge cleanly into `results/bench_full.json` (auto-regenerating `BENCHMARK_REPORT.md` and all Seaborn `charts/*.png`):
+Re-benchmark only Zed after a compiler optimization and merge cleanly into `results/bench_full.json` (auto-regenerating `BENCHMARK_REPORT.md` and all Seaborn `charts/*.{png,svg}`):
 
 ```bash
-python3 scripts/run_bench.py --mode bench --langs zed --samples 5 --pin-cores 0 \
-  --merge-from results/bench_full.json --out results/bench_full.json --report BENCHMARK_REPORT.md
+make bench-zed
+# or with 1..16-core PMU scaling + ML + Seaborn chart regeneration:
+./scripts/run_all.sh --zed-only --mode bench --pin-cores 0 --cores 1,2,4,8,12,16 --require-pmu
 ```
 
 Regenerate `BENCHMARK_REPORT.md` and all Seaborn charts from an existing JSON without re-running:
@@ -164,7 +179,7 @@ bash scripts/verify_all.sh --mode smoke --benches levenshtein_dp,graph_dijkstra
 
 Two complementary runners cover 1..16-core scalability:
 
-1. **`scripts/run_multicore_scaling.py`** — Unified core + ML (`--suite core|ml|all`) scalability runner supporting `--cores 1,2,4,8,16` and `--all-cores` (`1..=16`). Pins threads via `taskset` with `ZED_THREADS=k ZED_RT_WORKERS=k`, collects Linux `perf stat` hardware PMU counters (`instructions`, `cycles`, `cache-misses`), wall-clock median/IQR ms, peak RSS KiB, enforces 100% bit-identical stdout SHA-256 parity (`1-core == N-core`), writes `results/multicore_scaling.{json,csv}`, and automatically invokes `scripts/plot_multicore_charts.py` to emit `charts/multicore_speedup_curves.{png,svg}` and `charts/multicore_efficiency_pmu.{png,svg}`. Uses `--require-pmu` (fail-closed) for hardware-PMU runs and `--allow-wall-fallback` for CI/sandbox smoke checks.
+1. **`scripts/run_multicore_scaling.py`** — Unified core + `bddicken` + ML (`--suite core|bddicken|ml|all`) scalability runner supporting `--cores 1,2,4,8,12,16` and `--all-cores` (`1..=16`). Pins threads via `taskset` with `ZED_THREADS=k ZED_RT_WORKERS=k`, collects Linux `perf stat` hardware PMU counters (`instructions`, `cycles`, `cache-misses`), wall-clock median/IQR ms, peak RSS KiB, enforces 100% bit-identical stdout SHA-256 parity (`1-core == N-core`), writes `results/multicore_scaling.{json,csv}`, and automatically invokes `scripts/plot_multicore_charts.py` to emit `charts/multicore_speedup_curves.{png,svg}` and `charts/multicore_efficiency_pmu.{png,svg}`. Uses `--require-pmu` (fail-closed) for hardware-PMU runs and `--allow-wall-fallback` for CI/sandbox smoke checks.
 2. **`scripts/run_scaling_1to16.py`** — Detailed physical-core curve runner with `--base-core`, `--cpu-order`, SMT-sibling rejection (`--allow-smt`), and Markdown table rendering (`--render-only`).
 
 ```bash

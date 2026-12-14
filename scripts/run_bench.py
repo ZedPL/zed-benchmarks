@@ -313,9 +313,22 @@ def invoke_plot_charts(
         return False
     uv_bin = shutil.which("uv")
     if uv_bin:
-        cmd = [uv_bin, "run", str(script), "--out-dir", str(charts_dir)]
+        cmd = [
+            uv_bin,
+            "run",
+            "--with",
+            "matplotlib",
+            "--with",
+            "seaborn",
+            "python3",
+            "-W",
+            "error",
+            str(script),
+            "--out-dir",
+            str(charts_dir),
+        ]
     else:
-        cmd = [sys.executable, str(script), "--out-dir", str(charts_dir)]
+        cmd = [sys.executable, "-W", "error", str(script), "--out-dir", str(charts_dir)]
     if bench_json and bench_json.is_file():
         cmd += ["--bench-json", str(bench_json)]
     if scaling_json and scaling_json.is_file():
@@ -706,13 +719,14 @@ def main() -> int:
         report["toolchains"] = merged_toolchains
         report["results"] = merged_results
 
-    out_path = Path(args.out) if args.out else (ROOT / "results" / f"{args.mode}.json")
+    default_out = ROOT / "results" / ("bench_full.json" if args.mode == "bench" else f"{args.mode}.json")
+    out_path = Path(args.out) if args.out else default_out
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=2, sort_keys=False)
         fh.write("\n")
     charts_rel = None
-    if not args.no_charts and (args.report or out_path.name == "bench_full.json"):
+    if not args.no_charts:
         charts_dir = Path(args.charts_dir)
         scaling_json = ROOT / "results" / "scaling_1to16.json"
         if invoke_plot_charts(out_path, scaling_json if scaling_json.is_file() else None, charts_dir):

@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "matplotlib>=3.9",
+#   "seaborn>=0.13.2",
+# ]
+# ///
 """Generate publication-grade Seaborn + Matplotlib ML benchmark charts (PNG + SVG).
 
 Reads ``results/ml_benchmarks.json`` produced by ``scripts/run_ml_benchmarks.py`` and writes:
@@ -14,13 +21,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import warnings
 from pathlib import Path
 from typing import Any
 
-import matplotlib
+os.environ.setdefault("MPLBACKEND", "Agg")
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"pyparsing.*")
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 import seaborn as sns
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,7 +59,7 @@ def configure_theme() -> None:
             "grid.linewidth": 0.7,
             "font.family": "DejaVu Sans",
             "axes.titleweight": "bold",
-            "axes.labelweight": "semibold",
+            "axes.labelweight": "bold",
         },
     )
 
@@ -101,7 +114,7 @@ def plot_ml_vs_c_bar(data: dict[str, Any], out_dir: Path) -> None:
             va="bottom",
             fontsize=8.5,
             color="#334155",
-            fontweight="semibold",
+            fontweight="bold",
         )
         ax_t.text(
             bz.get_x() + bz.get_width() / 2,
@@ -232,7 +245,7 @@ def plot_ml_scaling(data: dict[str, Any], out_dir: Path) -> None:
                         ha="center",
                         fontsize=8.2,
                         color="#334155",
-                        fontweight="semibold",
+                        fontweight="bold",
                     )
             else:
                 ax_sp.annotate(
@@ -244,7 +257,7 @@ def plot_ml_scaling(data: dict[str, Any], out_dir: Path) -> None:
                     va="center",
                     fontsize=8.2,
                     color=color,
-                    fontweight="semibold",
+                    fontweight="bold",
                 )
             ax_ms.annotate(
                 f"{ms_val:.1f} ms",
@@ -254,7 +267,7 @@ def plot_ml_scaling(data: dict[str, Any], out_dir: Path) -> None:
                 ha="center",
                 fontsize=8.2,
                 color=color,
-                fontweight="semibold",
+                fontweight="bold",
             )
 
     ax_sp.set_xticks(thread_counts)

@@ -78,12 +78,10 @@ local grad_fd_f64(f: f64 -> f64, x: f64, eps: f64) -> f64 = (f(x + eps) - f(x - 
 
 local potential_f(z: f64) -> f64 = 0.5 * z * z + 0.1 * z * z * z * z - 0.25 * z;
 
-local potential_d(x: f64) -> f64 = grad_fd_f64(potential_f, x, 1.0e-6);
-
 local potential_grad(row: [f64]) -> [f64] = loop j {
   initial .g: [f64] = [];
   while j < row.len;
-  g' = g.push(potential_d(get_f(row, j)));
+  g' = g.push(grad_fd_f64(potential_f, get_f(row, j), 1.0e-6));
 }.g;
 
 /// Advances 1-D kinematics over [dt_s] with compile-time SI unit checking (erased to raw `f64`).

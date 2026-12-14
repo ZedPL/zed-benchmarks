@@ -1,0 +1,290 @@
+//! `bddicken_levenshtein` — Exact Zed implementation matching
+//! `https://github.com/bddicken/languages/tree/main/levenshtein`.
+//!
+//! Evaluates all unordered pairwise Levenshtein edit distances over the exact 72-word
+//! `levenshtein-words.txt` corpus using `O(min(m, n))` Wagner–Fischer with the shorter
+//! string as column dimension, zero pre-allocated scratch across `distance` calls, and
+//! in-place Perceus `rc == 1` row reuse (no redundant `curr -> prev` copy loop).
+
+local MAX_WORDS = 72;
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
+
+/// Formats a non-negative integer in canonical base-10 decimal notation.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
+  ++ dec_digit(v mod 10);
+
+/// Parses a leading CLI word count (`2..=72`) from [s], returning [fallback] if empty.
+local parse_count(s: Utf8String, fallback: int[2..=72]) -> int[2..=72] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=72] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b is int[48..=57] {
+          next = acc * 10 + (b - 48);
+          acc' = if next <= MAX_WORDS then next else MAX_WORDS;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    v = parsed.acc;
+    if parsed.saw && v >= 2 then v else fallback
+  }
+}
+
+/// First 36 words of `bddicken/languages/levenshtein/levenshtein-words.txt`.
+local corpus_part_0() -> [Utf8String] = [
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "ddddddddddddddd",
+  "eeeeeeeeeeeeeeeee",
+  "ffffffffffffff",
+  "ggggggggggg",
+  "hhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+  "iiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+  "jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj",
+  "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+  "llllllllllllllllllllllllllllllllllllllllllllll",
+  "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+  "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+  "ooooooooooooooooooooooooooooooooo",
+  "pppppppppppppppppppppppppppppppppppppppppp",
+  "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "ssssssssssssssssssssssssssssss",
+  "tttttttttttttttttttttttttt",
+  "uuuuuuuuuuuuuuuuuuuuuuuuu",
+  "vvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+  "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+  "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+  "QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm",
+  "1234567890",
+  "QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm1234567890",
+  "mnxbckfjquwhduywetdftfqrcfgzbxmcsdlsppweuouhftvjcsmnbsdvuqtfvcjbxmcnbkaoqwerpweiurigjh"
+    ++ "dfjbmsbjgqiuyeiruyoisbnsvuyfguweygrhoaiosjdkjhfbsjhdvfkqjnoi",
+  "gaywgeudgaewytfvajsdvfjahsdvfjhsdfjhgsfjhqowiueryiuweytruiyytfyqvhgvzxncbsidfjdflsdfpw"
+    ++ "oeiriuwheuyfvydtvqyuygbhskdjfbkajbuywgduywegfvsnmwehriygwuerygwerdfjhsdfsdkfhbsjdhfjua"
+    ++ "vufywefhuwlihfoqwehqrwheiruyuyqgruwieqrhsdjhfbjwhvdfisdufhikquhweifgbwfisdhfksjdhfiwuh",
+  "ASDFHWERFIWSHHSDFJWERPWFOAHDSDFXMCVNWMERKJQEOQIWRUQIHJSBFSDFKJSDFOWIERIOU",
+  "werkjhiauwryisydgcfkjsdfkjsjdhfguiyqgtfsdfSDGFDSFGwsrhqwigdeyiwefDFBdkqedfgdFHGHKJiFHT"
+    ++ "YRGFsefjhwhsgdfjhhjsdfDWEfsdfWEFfbgFGjYuioIOpvbnVBNSDFadfsSDFwegsdgfAWFDFGDFghjTyIGHJR"
+    ++ "EGFsddqwdsdfweaWQAZZSDGgnlpHmHJMgkOYUTDFGSFSDFSDFDHGDFGSDFDGRFjhbjshdgfjhgsdfSDGDFG",
+  "kjsdfkhgwieyfguwsyefgsdfSDFGJSDAKFDSAFIRFYUDSFHSBVXCVBNMSDKFJWOYSDFHKADSDnfsdfjbjshdbf"
+    ++ "kwjbfksdbfhwbkyguygyfshbcdmnxbvcmnsdkfsdfsdflspflwoekorwueiruygwuygjshbvnbvzcjsuhfdiuh"
+    ++ "sdfghkwjhdfiwegfjdhsgfbksjhfksdhgfhsdhfghfgfgfsjdjfhkwjehoueuq",
+  "abcdefghijklmnopqrstuvwxyz",
+  "thistringisnottoolong",
+];
+
+/// Remaining 36 words of `bddicken/languages/levenshtein/levenshtein-words.txt`.
+local corpus_part_1() -> [Utf8String] = [
+  "howcanwemakeabetterstringforcomparing",
+  "absfeiihdkkeiurmnslkspoiqwrjlnjna",
+  "jsfjlqpowiuewriugbsdmfasgdfqsfwwiewurmxbcaslkdjp",
+  "qwerdsdftffygfuhbuhiok",
+  "sfhdgafsdhafsdjaweqwueytuqwyefgagsdgfasdfajfgsieufowerpoafposdfmnxbcvjlkhhgdfkjasfguys"
+    ++ "dfuayfgjhvf",
+  "ygiuwoqupqowei",
+  "sjxvkzjha",
+  "hfgauyiuyrwer",
+  "sdf",
+  "dsfgsdfdfg",
+  "dfgdswefdsdgd",
+  "ffhfghsdfghsdfeuryiwuyeriudhfmnsbmnbvsgdfkuweifgwefgisdgf",
+  "sdfskdfhgksugfweriuwersdkfjbsewoir",
+  "sfdqrieyft",
+  "sdfnueyrtuwyerowierpoipmvmcxnvmnbsdnfbajeygruywgefugsdbaqwriuweuywiuyer",
+  "dsfjgfuywegfugsufgqfgdjsdhfjhsdgfhsgdfiweoruoweruwer",
+  "sdfhyairuywoerfuetuopiufudsvxcbvmsdflksfwpeoriiueief",
+  "dsfygweurytwueyr",
+  "sdfshfgwegfisfisdgfowuyeridfs",
+  "sdfhsdfgsudyfguwyef",
+  "sdfjsgdfysgdfuwgueyfs",
+  "dfsgdfusgdfiweoriuwqoiru",
+  "ygdifuwuoerupweurpquerowehmnxcbvmnxbvjcquqyerypeiproweur",
+  "fhsdgfygsdfuygsudfgufrpesifgsdfshdfbuwyveugfud",
+  "fefgiuyegsiufygdfigreoquyarcfdbnmnsbfdlsdfoiweprisdfqbyefg",
+  "sdfugwuefgusdygfuygwdufytwuqytueryt",
+  "efsgdvfuysgfdusydfuywguyeryoqurwreiueieieiiii",
+  "ciladucljdamhnafrxyabwuihrusmthypjxormffegjwxioyztsdwqemzjdfpsbstscxpqfgliqtoezehopjtz"
+    ++ "bekjvfghqxotwmpzoclmnwrmneiychsxxmgbaqnkywzuedcxsdrlqikzqlsrtlfmpkfqufpsbtpokecnyzfszc"
+    ++ "wlmwvxlsfasnnczokjvwkiveolmazdfpeqolyrxwmtypjehhmcvqdqemtyejtmsklrzfjtrrgikmxysresklrf"
+    ++ "rnajbrvnervinidqyzyhskidcbznfbqceuqzjtqblchbiksucagzdgfecifkuzicqudruyvqfvgpphdgbgpnqn"
+    ++ "ezgnytnfzkukrixzhcrcqqsudhjepbubovjyzzuldkdhtdxdbosobyhwwoznxlkhvfehkcgbgayvfgnknpvjnk"
+    ++ "acsgrqibtstmdfhlsxtxxajxkfxuyazuhdcrtgcqwpxepyhbwvagvapjieblzcndfvccqfowcywzfjcvntcojg"
+    ++ "vnfdjlaildwdspavuuapzuogrhbbbxirslwoangzaazoxpifzonsxcxpyiyychflrngbptxpbkoylbyxmpbnfl"
+    ++ "omqjseshsnkiagpeoozqaciokvoylidkxbmsggbwvwsiftpxonegkehedndqklwqlrniynpsxqelgojeumiqzw"
+    ++ "psbkxqyxucilxknsemdsqyzrnxunkfzddixoqypczwqyptzsanhpmukuakvsnm",
+  "pcphdqvsypkrtdrapqgtqjmvglkhmagqicdybzkypoqizspklamubzprzlvtmxchmffbbzyjcwouilyjbgyjnt"
+    ++ "foydqynskkasmgeyvgnftvuafygmkawjtnxobtqrfqlbfwxvcywriyqzbajprwppetwhittxosgbszjkyhzgik"
+    ++ "bvqxqjjzewamuytlhvcgieiplubnpytlyufgvcsnjqrrcoerfstuufhhnavguvidfhcgegwobhqlwoygkqsybd"
+    ++ "exebxulsjaaytvoqczcbmgttrdzmxwcghnhvctglxdlyijvntmllpsxqondgedvqoxjrnuojxpjkzpqbzdtqmo"
+    ++ "dcvfgwlrfsrvbcrsbbczmdfrckwayketmbonwuiyycdcarisadqfzqnndgczebayusocliunyvafzbbajpitug"
+    ++ "gnunjyavmbwrtdzuhtwruaaopqtexttswganmeygnllslydgxvvucaduzlwcvunxcviylczdxvamgqhizamqie"
+    ++ "amelxxwqdsxbhuxbonaxdqzwfhscfbbyiuyjrxljojbcpqulyyuwsaxlslndurxpqnwkmiurlxomabifjbvmcm"
+    ++ "hlsrwocplsiarlneumnuszbpcnzhwgnnacljcfeeqxhyzdpeqvtaeginolqasryjrqalzbmfixxluptzcvyjje"
+    ++ "thrmduvexirrbubtkjbvlpyfmmsbwrdxkwtmpxuvskynwukscubrqberfrohcv",
+  "pbhtvthettcalymdulmwqdlaueoncapmivpqxrkwxftgfdieswqorpeioemdbyeottaaqykgusiytxyxcdasll"
+    ++ "sxsbghdxmltqlljyhwepujhfwwbrrnoldkffucjteyppxjekmnqisdpscvtjwsluqfmjiuccceajrfljnckacd"
+    ++ "cyjaxatmvwhmdcchbjcstcqojfndazizyiaibgmxjrsqdtrfqewexbdqydkewtkjnucangkozhjzzhbyswyaet"
+    ++ "refvqmhehegkipihtnxrnslunhilgguldgohhjpywioiyvlaeijsgxhzdwtppyxqfunacgwdrfbacclfdnjjuc"
+    ++ "lwgnczrohzbvokvddjggevecbxrdtjzzecowrybrgkglklgsxsqqpmvqjmpujwicwwtnzeqbtltrhmscviynph"
+    ++ "rrbjomupuftxkztahusxqttoqfsbmfccuutmtjbxfpxychlprtusjtprvloiwxbaxrclocroawtyqrqpkneacg"
+    ++ "wlcfhmojnyqckwuvyjtqnjulbxkauqlglbjgezpzepxxfprjnejzbrbhqvpcrnfqulqsygkgzrtltspneflnbg"
+    ++ "toxjrsntxoonruzpiflkicnjxrzptlfhkdnxgyurpdcbnmtithjgefnctuifcevijjgxisoedsskmrlebkyspd"
+    ++ "lhomtkinvpmaxcwdfhruhsjicbngvuprexnjqsuipwkcxspyxebsjiufozlxsf",
+  "tmnofufaswjqxgtgfikeynglcleewqeildlrxpvnbzzfhvxctvkezsizatjpyylxofxzqirqtbmolczugnwfzr"
+    ++ "yubpplgxtnxmwhuplmsnhuvpaglnmjwgczwvqituuwoptnwuicspomvabjfwwxigvoylxikvnoxclvsvllzbst"
+    ++ "lwdzpflpesnmnphkxgbbefugkjiljmibzyhsrhzjqampwxbbmqyxflxiddtapreugpapjgdcamddpazkiqscmd"
+    ++ "aexqrxxikmvorknolxrazllhydynlykfmomatgsvnzutqqitlhcgbtecnfvkxyplbtqfpqxqsdmoeozuyziqqj"
+    ++ "usaiqptzyqivxevmyljlmkxolnwotfcdxgpwddzvkjrzdtakpdcjfbjutlxvubhymgtgworvhtcrqkydokmiic"
+    ++ "ytcoyadoqvwrbdvaaytomblkgmrbvkorxuvuekhmcxtidikqmtqqjuvgdnfoggzfwbbhyiapwxvitmpzjfkkia"
+    ++ "cclhllcyfyfivgmakjvwiyilnamdjviqpzzljijmazdtpvfkzzqwcosrccefejvucrajvgsdfmtwsmafzsphpa"
+    ++ "bwagogrmgmedfhythkrbgcmgwiifpepdauzvzsudytbglakwjdvmuhbtxmdlgzqngufgsexryvsognovsnbrdm"
+    ++ "bxgzgqehzqcvcfbqeznqdoldjikbrvwzyhubipxcbznkcvnlktlmqxtqpwdbbw",
+  "sueqlxtargptilfhfwdcvfbewyqmgvuhefcmitjpqwknqmettwqmhgkszucrnwnxlnjeudtpepklpzkhcxstag"
+    ++ "huzvykxqocjgsdusnpujtjfeshwhfmjroxouvvqdejyjsinwcmucgluyuzvqcrszwnbcqpnbuxvyvxldlrqecy"
+    ++ "cyohpmulguywwrjcqerqiazhghmwinthjbuvoipgnhqdyuaiattijqzihdghzlehzcilhujhscpuppdotiqcyd"
+    ++ "qwjisjvkhtvualxdrypdbjpldvkaebrvpilmoilkpfvvkttxasjatcirjznntituxwvnmhayeckjhtoaejcnkg"
+    ++ "otysmyjewzqlqkmmgfutpuwrnvdfdcamanecphrnwosijtowzomhhluguqauwfujopedkvenblzzwisrqxdfoz"
+    ++ "tkkljouiejlioufhcrheuujawqmxjlluakawpetpdaxqqcaizvwzhnytncjyxsynsegjtwlindylonojxwcfro"
+    ++ "eeiqrouycguwgtnthidrhcztpvvewuayxwwrjcignlnpfvncfwokvgamoecridvaptzrprutcmhsrjtbfgnfar"
+    ++ "ysgpjcfenyonefehsbyjqwkijgosjhvwxzcwsheulxqudrqbitqpgufisgxcvbrffgkiyzghzdcxtvjfhankpa"
+    ++ "lkkoamgsubfqxddvwiupuofycrmyqerzbweodhprsnmspapjvzpmohmbkijroz",
+  "vhxpeznjfrcwyswvxrwazkvjxkunixmudldkkjgrjrwbqostdbaonkmxchumktykulyyqecwoohmgkmqtuqydu"
+    ++ "cgcylkdugauzqldpalqhtyozoldpmquhfqyzxqxhswyvsbhckshilzkaqdvxcuirdybrjwfwocegpgqzasyjkm"
+    ++ "jwrrxngtpmqyiyhynbpbvycrdcbmvzwftkyimtcutvgnhevscqwrnbnvqgfmaztcigmiqmzhbwqkjpleermdbm"
+    ++ "yotgkmhqokyeknloaepabcrtvxnfbsqpqkpqljpkgdwqbpkrpgnxouyhcsxazgjvwihoznjwsbtxufxcihghww"
+    ++ "nxhljodeywuokwygorgnrcpqecyyhdxnypxgblyprbrapkxpkcjtiphpiezfbhkqmhxzxtmvovoqssyhzqtost"
+    ++ "xhtvcwyetucmxsfczzaowcbsqxlvswztcqrqdnsqetrinsqipbhsgwubfnejrwhwbyahcleifbfvbthedusbef"
+    ++ "vfhihsxijurrlandabevtipeimoorhaxqimsplpzxitkumgtxpezzjxvmgephxdutvjllgimnhphonbcyrfntr"
+    ++ "zvdkngzfqtzrzebcggptzmwkymgdpfeivullhzoqrzktceeqiwvhyamjkhvkpikieerojzigylgiejqsynqvmw"
+    ++ "dezlrkgapkvwdvomqulmeadppipwcmuegeihffqkxxzfwybgpojytvzzswfawr",
+  "ixpkdqwocicgzcarndasnegozvshxsoquqoemdzecgbeckejhdpzptojpmbvgakalminrvyqygtrxoasskmjzy"
+    ++ "qonqgbjayusqpluakexoibnlktzxyivwrxvxvtotbnbqmxbjgzuzrzksmicxhzfoftpjakcskozlkhzectlzvd"
+    ++ "ezblxyespmxtrtowjdzzkiohebrhqpfbwojbtecaqhvqpqqfxxtiehnncrbrgykxjjajanxrctamzthwfmyvam"
+    ++ "czexlertxzycdsgpauexfwwcuamjgsncinddvcmjoykpvmfloqvptpsnogojicmlygtvgffqoyzkwrjxtjufal"
+    ++ "fichgpvrnexwnlgxnmohaxpzqyrcdntltmijbkcaxzgmwmijtmfwnfedihjfzzzbqnemtozymeeiotwykqorbs"
+    ++ "bmkmuypguugnfalywciyjkdaicapgmzrmpsxpfkuvfsivpcgxcyqtjbzpgkzlwvfrmakortuoxhyjkuawkkecr"
+    ++ "mapzzajoaitvrutbhphvanuirvmbfzhewwcnokyvsknmzwstlxyyicmscyczwcotnayowjqjdstkpquobriday"
+    ++ "chqbigcgdfjpkefdseupllfobwmavfrdafyfhzbsengmvzinnxhgwxqnfwukygdevlhhuyeurgaoktnrhhelbw"
+    ++ "tmsefcikfzanwgycnexjmmjbdlybgxkdguiswzfksifgveynmbdyxgmfanfttn",
+  "tfcqwrvhrytzgzadhrlueoknkqscfcgdknrrcwhenafvvzrnurzousdxuddwxlmgtcvazicuhhqpgyommceoum"
+    ++ "ckjwpaernntgmhfdmglfzhkbexcudjwlrlgcspxzfqcqfevnynxbflfajelcwffycuooaegjvpfrfdezppucqd"
+    ++ "zibrnfkdsmnckwnuryzzuupfjfsbkmotggjddxztilwfyhmvjwvslosfiofqpvpmxhxnrmutqznhssusueourm"
+    ++ "zhyiyhbpsmhpgcgtsjrklsjwdfzexrajvmtzrkgduywhumarkfbhrlksvoazelnxrshwugkokvabvkpwqgjour"
+    ++ "lkojfblpmmuxnwwqolyiybulbpxgqdwqnanednwzeaqmmlryjypecbtwwzfgffnqrwywxdltjnzamgngpfglqu"
+    ++ "kehfdhavhlacrvdbzalmceaipzgyxsdqwkvnfsrkgxoeasmidghrfwnewivgyzulgaftodfuxuubxbeeyjdgdr"
+    ++ "wuwnutflotxxhwmhwihrilgxcakuvzirlvdugxrcvdmpkcvshnfpqaunsdmwescckmozdsdtyswzctfutobkhk"
+    ++ "pnrjhoslxubweghlfjpgktpblasfnsidqmjdkgpzfjppbwzvrjudptfjqsxgsxurxgxqraunmfertruiwnowwc"
+    ++ "nparespordbzcoavocecygnkmuoyqolsvvmhxqozcwmgfnrmaijpsoikhhzfqz",
+  "ycdfawqbganngifiqginmknsonjizzeppjfgpdzcsfncqyzegepxczrgmoraptlwjorcgcnotcsttahcejmfep"
+    ++ "yqpmxsyqbbtdwgjbhmmvpdhvjuqtvmtlcalhqzyycceqkmjymgjxgswljpszsahcnkouzryjhooznaiwyncjur"
+    ++ "hfmtbjkuwchxrbhcxynfclaziwrabdhugsvxxpbxhbgkguexkwvngkfwqbwzanwseyhxbeejprrfgwptovfrdz"
+    ++ "ksexscvdchknpsohugtgtiaqqkhqzpbcgcpsbxqyrrojvvdfjuojwqqubeuqkietusfpqahpetfrzpgkndvvml"
+    ++ "gajmmagvuqgujhjauzhxswaegimzbtvlzsztuwcrltsgwqzghfeamdvithfrvcntuvxknvkemnfreeubdmbtex"
+    ++ "wxjrmlyircuhihmocyyadxauwfhpcvmtndqfgdphxnreriacmlqqopdvitwnpybokpbuprvmyelrxhfvathqjc"
+    ++ "omysbcftmvbasdkkfjiimxyvcbwwdjbsqfamegtyvltrvdqgwekvqejceugavjgdztmdcjaughyxshvgmtlmyn"
+    ++ "qberigkbayywchusuztneuxcthctgabgdmagdlokzsyyiuflllnajfqfgjleuenasbgnygfaebplxgmniqguca"
+    ++ "mmqqeudxuamriowtjjjbppbebfubtzgskjxawkuzvnwborjtchuadrwwoqiyua",
+];
+
+/// Returns the first [count] words of the canonical 72-word corpus.
+local load_words(count: int[2..=72]) -> [Utf8String] {
+  p0 = corpus_part_0();
+  p1 = corpus_part_1();
+  loop i {
+    initial .out: [Utf8String] = [];
+    while i < count;
+    w = if i < 36 then (p0[i] else #outOfBounds -> "") else (p1[i - 36] else #outOfBounds -> "");
+    out' = out.push(w);
+  }.out
+}
+
+/// Computes Wagner–Fischer edit distance between [s1] and [s2] in `O(min(m, n))` space.
+///
+/// Always assigns the shorter string to the column dimension (`m <= n`) and updates
+/// a single rolling row in-place (`rc == 1` Perceus reuse) without any pre-allocated
+/// scratch passed from the caller.
+local distance(s1: Utf8String, s2: Utf8String) -> int {
+  l1 = s1.byte_len;
+  l2 = s2.byte_len;
+  (short, long, m, n) = if l1 <= l2 then (s1, s2, l1, l2) else (s2, s1, l2, l1);
+  if m == 0 { n } else {
+    row0 = loop j {
+      initial .r: [int] = [];
+      while j <= m;
+      r' = r.push(j);
+    }.r;
+    final_row = loop i {
+      initial .row: [int] = row0;
+      while i < n;
+      ci = long.byte_at(i) else #outOfBounds -> 0;
+      prev0 = row[0] else #outOfBounds -> i;
+      row_i = row.set(0, i + 1) else #outOfBounds -> row;
+      step = loop j {
+        initial .r: [int] = row_i;
+        initial .prev_diag: int = prev0;
+        initial .left: int = i + 1;
+        while j < m;
+        cj = short.byte_at(j) else #outOfBounds -> 0;
+        up = r[j + 1] else #outOfBounds -> 0;
+        sub = prev_diag + (if cj == ci then 0 else 1);
+        del_ins = min(up, left) + 1;
+        cell = min(del_ins, sub);
+        r' = r.set(j + 1, cell) else #outOfBounds -> r;
+        prev_diag' = up;
+        left' = cell;
+      };
+      row' = step.r;
+    }.row;
+    final_row[m] else #outOfBounds -> 0
+  }
+}
+
+/// Computes all unordered pairwise distances (`i < j`) over [words].
+local distances(words: [Utf8String]) -> [int] {
+  cnt = words.len;
+  loop i {
+    initial .acc: [int] = [];
+    while i < cnt;
+    wi = words[i] else #outOfBounds -> "";
+    row_acc = loop j {
+      initial .out: [int] = acc;
+      while j + i + 1 < cnt;
+      wj = words[j + i + 1] else #outOfBounds -> "";
+      out' = out.push(distance(wi, wj));
+    }.out;
+    acc' = row_acc;
+  }.acc
+}
+
+/// Sums all computed distances (outside `distances`, matching `bddicken/languages`).
+local sum_distances(ds: [int]) -> int {
+  loop i {
+    initial .s = 0;
+    while i < ds.len;
+    s' = s + (ds[i] else #outOfBounds -> 0);
+  }.s
+}
+
+/// CLI entry point reading word count `N` from `m.args[1]` (default `72` -> `554324`).
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "72";
+  n = parse_count(raw_n, 72);
+  words = load_words(n);
+  ds = distances(words);
+  total = sum_distances(ds);
+  m.stdout <- fmt_nonneg(max(total, 0)) ++ "\n";
+}

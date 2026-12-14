@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build and verify all 14 benchmark suites (9 core x 8 langs + 2 compiler-pushdown + 3 ML x 2 langs) for bit-identical
-# stdout parity across C, C++, Rust, Go, Java, Julia, Python, and Zed.
+# Build and verify all 18 benchmark suites (9 core + 4 bddicken/languages x 8 langs + 2 compiler-pushdown + 3 ML x 2 langs)
+# for bit-identical stdout parity across C, C++, Rust, Go, Java, Julia, Python, and Zed.
 #
 # Usage:
 #   scripts/verify_all.sh [--build-only | --run-only] [--mode smoke|bench] [--langs c,cpp,...]
@@ -69,6 +69,10 @@ ALL_BENCHMARKS=(
     ml_llama_q4_gemv
     ml_torch_autograd
     ml_jax_vmap_scan
+    bddicken_hello_world
+    bddicken_fibonacci
+    bddicken_loops
+    bddicken_levenshtein
 )
 if [[ -n "$BENCH_FILTER" ]]; then
     IFS=',' read -r -a BENCHMARKS <<< "$BENCH_FILTER"
@@ -115,6 +119,14 @@ get_n() {
         ml_torch_autograd:bench) echo 120 ;;
         ml_jax_vmap_scan:smoke) echo 50 ;;
         ml_jax_vmap_scan:bench) echo 500 ;;
+        bddicken_hello_world:smoke) echo 1 ;;
+        bddicken_hello_world:bench) echo 1 ;;
+        bddicken_fibonacci:smoke) echo 30 ;;
+        bddicken_fibonacci:bench) echo 37 ;;
+        bddicken_loops:smoke) echo 17 ;;
+        bddicken_loops:bench) echo 40 ;;
+        bddicken_levenshtein:smoke) echo 25 ;;
+        bddicken_levenshtein:bench) echo 72 ;;
         *)
             echo "Unknown benchmark/mode: ${bench}:${mode}" >&2
             exit 2

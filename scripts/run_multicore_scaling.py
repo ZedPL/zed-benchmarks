@@ -49,6 +49,12 @@ CORE_BENCHMARKS = [
     "levenshtein_rec",
     "loops_u",
 ]
+BDDICKEN_BENCHMARKS = [
+    "bddicken_hello_world",
+    "bddicken_fibonacci",
+    "bddicken_loops",
+    "bddicken_levenshtein",
+]
 ML_BENCHMARKS = [
     "ml_llama_q4_gemv",
     "ml_torch_autograd",
@@ -247,10 +253,12 @@ def measure_point(
     if pmu and pmu.get("cycles", 0) > 0 and "instructions" in pmu:
         ipc = round(pmu["instructions"] / pmu["cycles"], 3)
 
+    rel_bin = str(bin_path.relative_to(ROOT)) if bin_path.is_relative_to(ROOT) else bin_path.name
+    display_cmd = [rel_bin if tok == str(bin_path) else tok for tok in base_cmd]
     return {
         "cores": cores,
         "cpus": cpu_list,
-        "command": ["env", f"ZED_THREADS={cores}", f"ZED_RT_WORKERS={cores}", *base_cmd],
+        "command": ["env", f"ZED_THREADS={cores}", f"ZED_RT_WORKERS={cores}", *display_cmd],
         "wall": {
             "median_ms": med,
             "iqr_ms": iqr,
@@ -312,10 +320,29 @@ def invoke_multicore_charts(json_path: Path, charts_dir: Path) -> bool:
     script = ROOT / "scripts" / "plot_multicore_charts.py"
     if not script.is_file():
         return False
-    res = subprocess.run(
-        [sys.executable, str(script), "--input", str(json_path), "--out-dir", str(charts_dir)],
-        cwd=ROOT,
-    )
+    uv_bin = shutil.which("uv")
+    if uv_bin:
+        cmd = [
+            uv_bin,
+            "run",
+            "--with",
+            "matplotlib",
+            "--with",
+            "seaborn",
+            "python3",
+            "-W",
+            "error",
+            str(script),
+            "--input",
+            str(json_path),
+            "--out-dir",
+            str(charts_dir),
+        ]
+    else:
+        cmd = [sys.executable, "-W", "error", str(script), "--input", str(json_path), "--out-dir", str(charts_dir)]
+    env = os.environ.copy()
+    env.setdefault("MPLBACKEND", "Agg")
+    res = subprocess.run(cmd, cwd=ROOT, env=env)
     return res.returncode == 0
 
 
@@ -324,16 +351,18 @@ def select_benchmarks(benches_arg: str | None, suite: str) -> list[str]:
         return [b.strip() for b in benches_arg.split(",") if b.strip()]
     if suite == "core":
         return list(CORE_BENCHMARKS)
+    if suite == "bddicken":
+        return list(BDDICKEN_BENCHMARKS)
     if suite == "ml":
         return list(ML_BENCHMARKS)
-    return [*CORE_BENCHMARKS, *ML_BENCHMARKS]
+    return [*CORE_BENCHMARKS, *BDDICKEN_BENCHMARKS, *ML_BENCHMARKS]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run 1..16-core hardware-PMU scalability suite.")
     parser.add_argument("--cores", default="1,2,4,8,12,16", help="Comma-separated core counts (default: 1,2,4,8,12,16)")
     parser.add_argument("--all-cores", action="store_true", help="Benchmark every core count 1..=16")
-    parser.add_argument("--suite", choices=["core", "ml", "all"], default="all")
+    parser.add_argument("--suite", choices=["core", "bddicken", "ml", "all"], default="all")
     parser.add_argument("--benches", default=None, help="Explicit comma-separated benchmark names")
     parser.add_argument("--mode", choices=["smoke", "bench"], default="bench")
     parser.add_argument("--samples", type=int, default=5)

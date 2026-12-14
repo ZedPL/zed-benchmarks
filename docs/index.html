@@ -165,6 +165,8 @@
         <a href="#overview">Cross-Language Overview</a>
         <a href="#multicore">1..16-Core PMU Scalability</a>
         <a href="#core">Core Benchmarks</a>
+        <a href="#bddicken">bddicken/languages Suite</a>
+        <a href="#pushdown">Compiler-Pushdown Suite</a>
         <a href="#ml">ML Suite</a>
         <a href="#http-arena">HttpArena Suite</a>
         <a href="#reproduce">Reproduce Locally</a>
@@ -180,6 +182,22 @@
         plus stripped standalone native executable sizes.
       </p>
       <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>ML Overview: Zed AOT vs. GCC -O3 C</h3>
+            <div class="card-links"><a href="charts/ml_vs_c_bar.png">PNG</a><a href="charts/ml_vs_c_bar.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_vs_c_bar.png" alt="Pure-Zed ML benchmarks vs GCC -O3 C runtime and binary size" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>ML 1..N-Core Thread Scaling</h3>
+            <div class="card-links"><a href="charts/ml_scaling.png">PNG</a><a href="charts/ml_scaling.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_scaling.png" alt="Pure-Zed ML thread scaling speedup and wall time" loading="lazy" /></figure>
+        </article>
+
         <article class="card">
           <div class="card-head">
             <h3>Overall Geometric Mean vs. C</h3>
@@ -233,6 +251,22 @@
       <div class="grid">
         <article class="card">
           <div class="card-head">
+            <h3>ML Overview: Zed AOT vs. GCC -O3 C</h3>
+            <div class="card-links"><a href="charts/ml_vs_c_bar.png">PNG</a><a href="charts/ml_vs_c_bar.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_vs_c_bar.png" alt="Pure-Zed ML benchmarks vs GCC -O3 C runtime and binary size" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>ML 1..N-Core Thread Scaling</h3>
+            <div class="card-links"><a href="charts/ml_scaling.png">PNG</a><a href="charts/ml_scaling.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_scaling.png" alt="Pure-Zed ML thread scaling speedup and wall time" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
             <h3>Multicore Speedup Curves (1..16 Cores)</h3>
             <div class="card-links">
               <a href="../charts/multicore_speedup_curves.png">PNG</a>
@@ -281,6 +315,22 @@
         Wall-clock time, hardware-PMU retired instructions, and peak RSS across all 8 languages.
       </p>
       <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>ML Overview: Zed AOT vs. GCC -O3 C</h3>
+            <div class="card-links"><a href="charts/ml_vs_c_bar.png">PNG</a><a href="charts/ml_vs_c_bar.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_vs_c_bar.png" alt="Pure-Zed ML benchmarks vs GCC -O3 C runtime and binary size" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>ML 1..N-Core Thread Scaling</h3>
+            <div class="card-links"><a href="charts/ml_scaling.png">PNG</a><a href="charts/ml_scaling.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_scaling.png" alt="Pure-Zed ML thread scaling speedup and wall time" loading="lazy" /></figure>
+        </article>
+
         <article class="card">
           <div class="card-head">
             <h3>nbody</h3>
@@ -344,6 +394,79 @@
           </div>
           <figure><img src="../charts/graph_dijkstra.png" alt="graph_dijkstra cross-language benchmark chart" loading="lazy" /></figure>
         </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>levenshtein_dp</h3>
+            <div class="card-links"><a href="../charts/levenshtein_dp.png">PNG</a><a href="../charts/levenshtein_dp.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/levenshtein_dp.png" alt="levenshtein_dp cross-language benchmark chart" loading="lazy" onerror="this.parentElement.innerHTML='<figcaption>Chart generated on upcoming Core-0 PMU sweep (<code>make all</code>).</figcaption>'" /></figure>
+        </article>
+      </div>
+    </section>
+
+    <section id="bddicken">
+      <h2>Ben Dicken (<code>bddicken/languages</code>) Cross-Language Suite</h2>
+      <p class="section-desc">
+        All 4 canonical <code>bddicken/languages</code> benchmarks (<code>hello-world</code>, <code>fibonacci</code>,
+        <code>loops</code>, <code>levenshtein</code>) across C, C++, Rust, Go, Java, Julia, Python, and Zed.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>bddicken_hello_world</h3>
+            <div class="card-links"><a href="../charts/bddicken_hello_world.png">PNG</a><a href="../charts/bddicken_hello_world.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/bddicken_hello_world.png" alt="bddicken_hello_world cross-language benchmark chart" loading="lazy" onerror="this.parentElement.innerHTML='<figcaption>Chart generated on upcoming Core-0 PMU sweep (<code>make all</code>).</figcaption>'" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>bddicken_fibonacci</h3>
+            <div class="card-links"><a href="../charts/bddicken_fibonacci.png">PNG</a><a href="../charts/bddicken_fibonacci.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/bddicken_fibonacci.png" alt="bddicken_fibonacci cross-language benchmark chart" loading="lazy" onerror="this.parentElement.innerHTML='<figcaption>Chart generated on upcoming Core-0 PMU sweep (<code>make all</code>).</figcaption>'" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>bddicken_loops</h3>
+            <div class="card-links"><a href="../charts/bddicken_loops.png">PNG</a><a href="../charts/bddicken_loops.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/bddicken_loops.png" alt="bddicken_loops cross-language benchmark chart" loading="lazy" onerror="this.parentElement.innerHTML='<figcaption>Chart generated on upcoming Core-0 PMU sweep (<code>make all</code>).</figcaption>'" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>bddicken_levenshtein</h3>
+            <div class="card-links"><a href="../charts/bddicken_levenshtein.png">PNG</a><a href="../charts/bddicken_levenshtein.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/bddicken_levenshtein.png" alt="bddicken_levenshtein cross-language benchmark chart" loading="lazy" onerror="this.parentElement.innerHTML='<figcaption>Chart generated on upcoming Core-0 PMU sweep (<code>make all</code>).</figcaption>'" /></figure>
+        </article>
+      </div>
+    </section>
+
+    <section id="pushdown">
+      <h2>Compiler-Pushdown Suite (Zed vs. GCC <code>-O3</code> C)</h2>
+      <p class="section-desc">
+        Naive recursive 2D Levenshtein edit distance (<code>levenshtein_rec</code>) and hoistable + dependent nested loops (<code>loops_u</code>).
+      </p>
+      <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>levenshtein_rec</h3>
+            <div class="card-links"><a href="../charts/levenshtein_rec.png">PNG</a><a href="../charts/levenshtein_rec.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/levenshtein_rec.png" alt="levenshtein_rec benchmark chart" loading="lazy" onerror="this.parentElement.innerHTML='<figcaption>Chart generated on upcoming Core-0 PMU sweep (<code>make all</code>).</figcaption>'" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>loops_u</h3>
+            <div class="card-links"><a href="../charts/loops_u.png">PNG</a><a href="../charts/loops_u.svg">SVG</a></div>
+          </div>
+          <figure><img src="../charts/loops_u.png" alt="loops_u benchmark chart" loading="lazy" onerror="this.parentElement.innerHTML='<figcaption>Chart generated on upcoming Core-0 PMU sweep (<code>make all</code>).</figcaption>'" /></figure>
+        </article>
       </div>
     </section>
 
@@ -354,6 +477,22 @@
         <code>ml_jax_vmap_scan</code>) benchmarked against GCC <code>-O3 -march=native -flto</code> C.
       </p>
       <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>ML Overview: Zed AOT vs. GCC -O3 C</h3>
+            <div class="card-links"><a href="charts/ml_vs_c_bar.png">PNG</a><a href="charts/ml_vs_c_bar.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_vs_c_bar.png" alt="Pure-Zed ML benchmarks vs GCC -O3 C runtime and binary size" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>ML 1..N-Core Thread Scaling</h3>
+            <div class="card-links"><a href="charts/ml_scaling.png">PNG</a><a href="charts/ml_scaling.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_scaling.png" alt="Pure-Zed ML thread scaling speedup and wall time" loading="lazy" /></figure>
+        </article>
+
         <article class="card">
           <div class="card-head">
             <h3>ml_llama_q4_gemv</h3>
@@ -386,6 +525,22 @@
         Pure-Zed HTTP/1.1, HTTP/2 + HPACK, HTTP/3 + QPACK, gRPC, and WebSocket stack vs. C11 and safe Rust.
       </p>
       <div class="grid">
+        <article class="card">
+          <div class="card-head">
+            <h3>ML Overview: Zed AOT vs. GCC -O3 C</h3>
+            <div class="card-links"><a href="charts/ml_vs_c_bar.png">PNG</a><a href="charts/ml_vs_c_bar.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_vs_c_bar.png" alt="Pure-Zed ML benchmarks vs GCC -O3 C runtime and binary size" loading="lazy" /></figure>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>ML 1..N-Core Thread Scaling</h3>
+            <div class="card-links"><a href="charts/ml_scaling.png">PNG</a><a href="charts/ml_scaling.svg">SVG</a></div>
+          </div>
+          <figure><img src="charts/ml_scaling.png" alt="Pure-Zed ML thread scaling speedup and wall time" loading="lazy" /></figure>
+        </article>
+
         <article class="card">
           <div class="card-head">
             <h3>Throughput &amp; Relative Performance vs. C</h3>
@@ -423,8 +578,11 @@ make multicore-pmu
 # Full sweep over every core count 1..=16 across core + ML suites:
 python3 scripts/run_multicore_scaling.py --all-cores --suite all --mode bench --require-pmu
 
-# Unified single-core + multicore + Seaborn regeneration pipeline:
-./scripts/run_all.sh --mode bench --cores 1,2,4,8,16 --require-pmu</code></pre>
+# Fast post-optimization-wave Zed re-run (merges into results/bench_full.json + regenerates all charts):
+./scripts/run_all.sh --zed-only --mode bench --pin-cores 0 --cores 1,2,4,8,12,16 --require-pmu
+
+# Unified full single-core + 1..16-core + ML + Seaborn regeneration pipeline:
+./scripts/run_all.sh --mode bench --pin-cores 0 --cores 1,2,4,8,12,16 --require-pmu</code></pre>
     </section>
   </main>
 

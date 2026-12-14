@@ -1,11 +1,11 @@
-# `levenshtein_dp` — Wavefront DP Lowering Analysis (`zedc` 0.1.0, Track 2)
+# `levenshtein_dp` — Wavefront DP Lowering Analysis (`zedc` 0.1.0)
 
 What `zedc build --dot-assign --opt speed` currently emits for the edit-distance recurrence
 
 `D[i][j] = min(D[i-1][j] + 1, D[i][j-1] + 1, D[i-1][j-1] + (a[i-1] != b[j-1]))`, `D[i][0] = i`, `D[0][j] = j`
 
 what the wavefront machinery already does well, and the concrete compiler/lowerer work needed to reach C.
-Source paths are relative to the `zed-impl` repository (`crates/...`). Measurements reflect `zed-impl` commit
+Source paths are relative to the `ZedPL/zedc` repository (`crates/...`). Measurements reflect `ZedPL/zedc` commit
 `f80c6ee84` (AMD Ryzen 9 5950X, one pinned core, shared host). Fix estimates are derived from per-cell instruction
 attribution (`perf record`, callgrind, CLIF); they have not been prototyped.
 
@@ -21,7 +21,7 @@ attribution (`perf record`, callgrind, CLIF); they have not been prototyped.
 Why the suite entry is the generation form, not the literal 2D family: the family costs ~110 B/cell and ~1.6 µs/cell
 today, so at `bench_n = 8000` (`4.8e7` cells) it would need ~5 GiB and ~80 s. The generation form is the same
 recurrence with the `i` axis as Zed's `Gen -> [Cost]` clock. It runs in `O(min(m, n))` memory and still tracks
-loop-lowering improvements directly. The family variant gives identical output at any `N` and is the Track 2 target.
+loop-lowering improvements directly. The family variant gives identical output at any `N` and is the wavefront-planner target.
 
 ## 2. Measured Cost Ladder (`N = 1000`: `m = 1000`, `n = 750`, `7.5e5` cells, one pinned core, `perf stat`)
 
@@ -119,7 +119,7 @@ Where the generation form's extra ≈5,700 insns/cell over tail-rec go:
   3. Add its dependencies to `topo_sort_step_items`.
 - Until then, a fail-closed diagnostic at L219 would beat the current staging error.
 
-## 6. Prioritized Track 2 Work (expected impact from the per-cell attribution above)
+## 6. Prioritized Wavefront-Lowering Work (expected impact from the per-cell attribution above)
 
 1. **Pass loop generation variables as separate Theta params** when the loop has no checkpoint, `::frames` or
    lookback, instead of one packed state array.
@@ -206,9 +206,9 @@ done
 "$ZEDC" mem --help       # Perceus dup/drop/reuse/restitute counts per function
 ```
 
-## 9. W7 Tiled Wavefront `ZED_THREADS=1..16` Scaling Harness
+## 9. Tiled Wavefront `ZED_THREADS=1..16` Scaling Harness
 
-With the W7 tiled `R × C` parallel anti-diagonal wavefront runtime and unified `ZED_THREADS` / `ZED_RT_WORKERS` worker control (`ZedPL/zedc` commit `f0ef799`), `scripts/run_scaling_1to16.py` directly supports sweeping `ZED_THREADS=k` across SMT-free physical cores for both the default `zed/main.zed` and any `variants/` source via `--variant`:
+With the tiled `R × C` parallel anti-diagonal wavefront runtime and unified `ZED_THREADS` / `ZED_RT_WORKERS` worker control (`ZedPL/zedc` commit `f0ef799`), `scripts/run_scaling_1to16.py` directly supports sweeping `ZED_THREADS=k` across SMT-free physical cores for both the default `zed/main.zed` and any `variants/` source via `--variant`:
 
 ```bash
 # Sweep the literal 2D indexed-family wavefront target across 1..16 physical cores
@@ -228,4 +228,4 @@ python3 scripts/run_scaling_1to16.py \
   --benches levenshtein_dp --lang zed --variant zed_family_2d --cores 1,2,4,8 --dry-run
 ```
 
-For single-core cross-language parity (`scripts/run_bench.py`), the harness now defaults to `--threads 1` (setting `ZED_THREADS=1` and `ZED_RT_WORKERS=1` across wall, warm, RSS, and PMU runs) so W7's automatic host parallelism never oversubscribes a single pinned core.
+For single-core cross-language parity (`scripts/run_bench.py`), the harness now defaults to `--threads 1` (setting `ZED_THREADS=1` and `ZED_RT_WORKERS=1` across wall, warm, RSS, and PMU runs) so automatic host parallelism never oversubscribes a single pinned core.

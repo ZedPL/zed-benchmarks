@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "zed-benchmarks",
-  "description": "Standalone cross-language benchmark suite (9 core workloads x 8 languages + 2 compiler-pushdown & 3 ML workloads x 2 languages) with idiomatic, single-threaded reference implementations across C, C++, Rust, Go, Java, Julia, Python, and Zed.",
+  "description": "Standalone cross-language benchmark suite (9 core + 4 bddicken/languages workloads x 8 languages + 2 compiler-pushdown & 3 ML workloads x 2 languages) with idiomatic, single-threaded reference implementations across C, C++, Rust, Go, Java, Julia, Python, and Zed.",
   "languages": {
     "c": {
       "status": "active",
@@ -310,6 +310,46 @@
       "smoke_sha256": "9158ed16f41e01d30beb7963bac5714e1ec833366c3fce07485a05efd4c1511b",
       "bench_stdout": "steps=500 batch=32 state=32 energy=-15.806715 scan_l2=1.124598 pos_m=2.482385 chk=32d0476c42db1755\n",
       "bench_sha256": "f3c0319e09d14ca10be7ea1c3996b6f655702cbc42524dad1d984ab243993614"
+    },
+    "bddicken_hello_world": {
+      "domain": "bddicken-startup-syscall",
+      "description": "bddicken/languages hello-world cold process startup, stdout write, and exit latency benchmark",
+      "smoke_n": 1,
+      "bench_n": 1,
+      "smoke_stdout": "Hello, World!\n",
+      "smoke_sha256": "c98c24b677eff44860afea6f493bbaec5bb1c4cbb209c6fc2bbb47f66ff2ad31",
+      "bench_stdout": "Hello, World!\n",
+      "bench_sha256": "c98c24b677eff44860afea6f493bbaec5bb1c4cbb209c6fc2bbb47f66ff2ad31"
+    },
+    "bddicken_fibonacci": {
+      "domain": "bddicken-recursive-dp",
+      "description": "bddicken/languages naive recursive fibonacci(N) without manual memoization or loop hints (default N = 37 -> 24157817)",
+      "smoke_n": 30,
+      "bench_n": 37,
+      "smoke_stdout": "832040\n",
+      "smoke_sha256": "93a9b2b38d0ff170e51dfa05feafc9832ba25b87d3fabd8e4ffbb0778220cd50",
+      "bench_stdout": "24157817\n",
+      "bench_sha256": "fcbfb5ec3a3f63f2e317deaa8a45246228df1add6182b96b09d0a2802290fe2a"
+    },
+    "bddicken_loops": {
+      "domain": "bddicken-nested-loops",
+      "description": "bddicken/languages 10,000 x 10,000 nested loop (a[i] += j % u; a[i] += r; return a[r]) parameterized by divisor u (default u = 40 -> 201027)",
+      "smoke_n": 17,
+      "bench_n": 40,
+      "smoke_stdout": "86001\n",
+      "smoke_sha256": "4a8eb28c21f8bb7e00cf0c78173603be08eceb12d28c50461010d0b4c9b5a509",
+      "bench_stdout": "201027\n",
+      "bench_sha256": "03caa66c3510445e9effab3a7648e2dfa20465fb31b058029876930de2a83e66"
+    },
+    "bddicken_levenshtein": {
+      "domain": "bddicken-all-pairs-levenshtein",
+      "description": "bddicken/languages all-pairs Wagner-Fischer O(min(m, n)) Levenshtein edit distance over the exact 72-word levenshtein-words.txt corpus (sum = 554324)",
+      "smoke_n": 25,
+      "bench_n": 72,
+      "smoke_stdout": "12096\n",
+      "smoke_sha256": "5e59ca13e026cdd08df1c73a1da3ba09f573bc2ba836bd4a258be41bc981fa39",
+      "bench_stdout": "554324\n",
+      "bench_sha256": "c7170cd756ce3dda500fa88d8fc69c7fc3addcf1819c58b1cb11fe485a373569"
     }
   }
 }

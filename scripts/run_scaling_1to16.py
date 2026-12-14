@@ -587,7 +587,9 @@ def invoke_plot_scaling(scaling_json: Path, charts_dir: Path) -> bool:
         return False
     uv_bin = shutil.which("uv")
     cmd = (
-        [uv_bin, "run", str(script)] if uv_bin else [sys.executable, str(script)]
+        [uv_bin, "run", "--with", "matplotlib", "--with", "seaborn", "python3", "-W", "error", str(script)]
+        if uv_bin
+        else [sys.executable, "-W", "error", str(script)]
     ) + ["--scaling-json", str(scaling_json), "--out-dir", str(charts_dir)]
     bench_json = ROOT / "results" / "bench_full.json"
     if bench_json.is_file():
@@ -835,10 +837,12 @@ def main() -> int:
             sha = next(iter(shas))
             if sha_1core is None:
                 sha_1core = sha
+            root_prefix = str(ROOT) + os.sep
+            clean_cmd = [tok.replace(root_prefix, "") for tok in cmd]
             point = {
                 "cores": k,
                 "cpus": cpus,
-                "command": ["env"] + [f"{e}={k}" for e in thread_envs] + cmd,
+                "command": ["env"] + [f"{e}={k}" for e in thread_envs] + clean_cmd,
                 "wall": summarize(walls),
                 "peak_rss_kib": max(rss_vals) if rss_vals else None,
                 "pmu": pmu,

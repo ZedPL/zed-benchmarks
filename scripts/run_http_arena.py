@@ -288,7 +288,7 @@ def bin_path_for(lang: str, wcfg: dict) -> Path:
 
 
 def _single_thread_env() -> dict[str, str]:
-    """Pinned single-core / share-nothing worker env (prevents unintended W7 thread oversubscription)."""
+    """Pinned single-core / share-nothing worker env (prevents unintended multi-worker thread oversubscription)."""
     env = os.environ.copy()
     env["ZED_THREADS"] = "1"
     env["ZED_RT_WORKERS"] = "1"
@@ -1102,7 +1102,11 @@ def invoke_plot_http_arena(json_path: Path, charts_dir: Path) -> bool:
     if not script.is_file():
         return False
     uv_bin = shutil.which("uv")
-    cmd = ([uv_bin, "run", str(script)] if uv_bin else [sys.executable, str(script)]) + [
+    cmd = (
+        [uv_bin, "run", "--with", "matplotlib", "--with", "seaborn", "python3", "-W", "error", str(script)]
+        if uv_bin
+        else [sys.executable, "-W", "error", str(script)]
+    ) + [
         "--json",
         str(json_path),
         "--out-dir",

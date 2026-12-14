@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dedicated Step 11 ML Benchmark Runner: Zed AOT vs GCC -O3 C + 1..N-core scaling.
+"""Pure-Zed ML Benchmark Runner: Zed AOT vs GCC -O3 C + 1..N-core scaling.
 
 Compiles, verifies, and benchmarks all three lightweight pure-Zed ML workloads:
   1. ``benchmarks/ml_llama_q4_gemv``   — Q4_0 x Q8_0 GEMV + RMSNorm + RoPE + KV-cache + SwiGLU
@@ -297,7 +297,7 @@ def run_timed(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run Step 11 Zed vs GCC -O3 C ML benchmarks.")
+    parser = argparse.ArgumentParser(description="Run pure-Zed vs GCC -O3 C ML benchmarks.")
     parser.add_argument("--mode", choices=["smoke", "bench"], default="bench")
     parser.add_argument("--size", type=int, default=None, help="Override N for all ML benchmarks")
     parser.add_argument("--samples", type=int, default=5, help="Measured samples per target")
@@ -306,6 +306,8 @@ def main() -> int:
     parser.add_argument("--zedc", type=str, default=None, help="Path to zedc binary")
     parser.add_argument("--skip-checks", action="store_true", help="Skip zedc fmt/check preflight")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Output JSON path")
+    parser.add_argument("--charts-dir", type=Path, default=ROOT / "docs" / "charts", help="Output Seaborn charts dir")
+    parser.add_argument("--no-charts", action="store_true", help="Skip Seaborn ML chart regeneration")
     args = parser.parse_args()
 
     zedc = resolve_zedc(args.zedc)
@@ -437,6 +439,29 @@ def main() -> int:
     args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     out_disp = args.out.relative_to(ROOT) if args.out.is_relative_to(ROOT) else args.out
     print(f"\nWrote {out_disp} (geomean Zed/C = {geomean_zed_over_c:.2f}x)")
+    if not args.no_charts:
+        plot_script = ROOT / "scripts" / "plot_ml_charts.py"
+        if plot_script.is_file():
+            uv_bin = shutil.which("uv")
+            cmd = (
+                [
+                    uv_bin,
+                    "run",
+                    "--with",
+                    "matplotlib",
+                    "--with",
+                    "seaborn",
+                    "python3",
+                    "-W",
+                    "error",
+                    str(plot_script),
+                ]
+                if uv_bin
+                else [os.environ.get("PYTHON", "python3"), "-W", "error", str(plot_script)]
+            ) + ["--input", str(args.out), "--out-dir", str(args.charts_dir)]
+            env = os.environ.copy()
+            env.setdefault("MPLBACKEND", "Agg")
+            subprocess.run(cmd, cwd=ROOT, env=env, check=True)
     return 0
 
 

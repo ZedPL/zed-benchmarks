@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "matplotlib>=3.9",
+#   "seaborn>=0.13.2",
+#   "pandas>=2.2",
+# ]
+# ///
 """Generate publication-grade Seaborn benchmark charts from results/bench_full.json
 and results/scaling_1to16.json.
 
@@ -18,16 +26,19 @@ import argparse
 import json
 import math
 import os
+import warnings
 from pathlib import Path
 from typing import Any
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
-import matplotlib
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"pyparsing.*")
+    import matplotlib
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -418,7 +429,8 @@ def plot_single_benchmark(bname: str, bdata: dict[str, Any], out_dir: Path, form
         raise ValueError(f"Benchmark '{bname}' has no language results.")
 
     lang_order = df["language"].tolist()
-    fig, axes = plt.subplots(1, 3, figsize=(17.2, 5.0), sharey=True)
+    fig_h = max(3.6, 0.48 * len(lang_order) + 1.25)
+    fig, axes = plt.subplots(1, 3, figsize=(17.2, fig_h), sharey=True)
 
     # Panel 1: Wall Time (ms) + exact ratio vs C
     ax = axes[0]
@@ -440,9 +452,9 @@ def plot_single_benchmark(bname: str, bdata: dict[str, Any], out_dir: Path, form
     has_warm = bool(df["warm_ms"].notna().any())
     w_min = float(df["wall_ms"].min())
     w_max = float(df["wall_ms"].max())
-    # Wide log headroom so long labels like "648 ms (3.01x C; warm 242 ms)" never clip.
+    # Wide log headroom so long labels like "648 ms (3.01x C; warm 242 ms)" and sub-ms hello_world bars never clip.
     right_mult = 48.0 if has_warm else 16.0
-    ax.set_xlim(max(0.05, w_min * 0.45), w_max * right_mult)
+    ax.set_xlim(max(1e-3, w_min * 0.45), w_max * right_mult)
     ax.set_xlabel("Median wall time (ms) [log]")
     ax.set_ylabel("")
     ax.set_title("Wall Time & Ratio vs. C (lower is better)", pad=12)
@@ -514,7 +526,7 @@ def plot_single_benchmark(bname: str, bdata: dict[str, Any], out_dir: Path, form
         ax.set_xscale("log")
         i_min = float(df_i["insns_b"].min())
         i_max = float(df_i["insns_b"].max())
-        ax.set_xlim(max(1e-4, i_min * 0.45), i_max * 16.0)
+        ax.set_xlim(max(1e-6, i_min * 0.45), i_max * 16.0)
         row_by_lang = {r.language: r for r in df_i.itertuples(index=False)}
         for idx, patch in enumerate(ax.patches):
             if idx >= len(lang_order):
@@ -949,6 +961,7 @@ def plot_geomean_summary(
     ax_w.set_ylabel("")
     ax_w.set_title(f"Cold Wall-Clock Geomean ({n_benches} Benchmarks)", pad=8)
 
+    heterogeneous_n = len(set(df["n_wall"].tolist())) > 1
     for patch, (_, row) in zip(ax_w.patches, df.iterrows()):
         val = float(row["gm_wall"])
         is_zed = row["lang_key"] == "zed"
@@ -956,8 +969,9 @@ def plot_geomean_summary(
             patch.set_edgecolor(ZED_EDGE)
             patch.set_linewidth(1.7)
             patch.set_zorder(4)
+        n_note = f" (n={int(row['n_wall'])})" if heterogeneous_n else ""
         ax_w.annotate(
-            f"{fmt_ratio(val)} C",
+            f"{fmt_ratio(val)} C{n_note}",
             xy=(val, patch.get_y() + patch.get_height() / 2.0),
             xytext=(6, 0),
             textcoords="offset points",
