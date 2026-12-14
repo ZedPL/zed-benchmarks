@@ -660,6 +660,8 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="Validate topology/variant/commands and exit without running")
     ap.add_argument("--render-only", default="", help="Re-render --report and charts from an existing JSON file")
     args = ap.parse_args()
+    if os.environ.get("ZED_BENCH_REQUIRE_PMU", "").strip().lower() in ("1", "true", "yes"):
+        args.require_pmu = True
 
     charts_dir = Path(args.charts_dir)
     if args.render_only:

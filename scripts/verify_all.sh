@@ -64,6 +64,8 @@ ALL_BENCHMARKS=(
     json_escape_scan
     graph_dijkstra
     levenshtein_dp
+    levenshtein_rec
+    loops_u
     ml_llama_q4_gemv
     ml_torch_autograd
     ml_jax_vmap_scan
@@ -103,6 +105,10 @@ get_n() {
         graph_dijkstra:bench)   echo 100000 ;;
         levenshtein_dp:smoke)   echo 1000 ;;
         levenshtein_dp:bench)   echo 8000 ;;
+        levenshtein_rec:smoke)  echo 8 ;;
+        levenshtein_rec:bench)  echo 11 ;;
+        loops_u:smoke)          echo 1000 ;;
+        loops_u:bench)          echo 10000 ;;
         ml_llama_q4_gemv:smoke) echo 20 ;;
         ml_llama_q4_gemv:bench) echo 120 ;;
         ml_torch_autograd:smoke) echo 20 ;;

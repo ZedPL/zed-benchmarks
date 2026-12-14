@@ -46,6 +46,8 @@ CORE_BENCHMARKS = [
     "json_escape_scan",
     "graph_dijkstra",
     "levenshtein_dp",
+    "levenshtein_rec",
+    "loops_u",
 ]
 ML_BENCHMARKS = [
     "ml_llama_q4_gemv",
@@ -329,7 +331,7 @@ def select_benchmarks(benches_arg: str | None, suite: str) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run 1..16-core hardware-PMU scalability suite.")
-    parser.add_argument("--cores", default="1,2,4,8,16", help="Comma-separated core counts (default: 1,2,4,8,16)")
+    parser.add_argument("--cores", default="1,2,4,8,12,16", help="Comma-separated core counts (default: 1,2,4,8,12,16)")
     parser.add_argument("--all-cores", action="store_true", help="Benchmark every core count 1..=16")
     parser.add_argument("--suite", choices=["core", "ml", "all"], default="all")
     parser.add_argument("--benches", default=None, help="Explicit comma-separated benchmark names")
@@ -346,9 +348,11 @@ def main() -> int:
     args = parser.parse_args()
 
     core_counts = parse_core_counts(args.cores, args.all_cores)
+    env_require_pmu = os.environ.get("ZED_BENCH_REQUIRE_PMU", "").strip().lower() in ("1", "true", "yes")
+    require_pmu = args.require_pmu or env_require_pmu
     pmu_ok, pmu_reason = probe_perf_available()
     if not pmu_ok:
-        if args.require_pmu or not args.allow_wall_fallback:
+        if require_pmu or not args.allow_wall_fallback:
             print(
                 f"error: Linux perf hardware PMU unavailable ({pmu_reason}). "
                 "Pass --allow-wall-fallback for sandbox/CI smoke runs.",

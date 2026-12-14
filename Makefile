@@ -1,5 +1,5 @@
 PYTHON ?= python3
-CORES ?= 1,2,4,8,16
+CORES ?= 1,2,4,8,12,16
 MODE ?= bench
 
 .PHONY: all bench multicore multicore-all charts verify smoke

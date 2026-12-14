@@ -241,6 +241,34 @@
       "bench_stdout": "m=8000 n=6000 dist=3998 row_chk=e1ef0194ef5ca1 col_chk=9fa16194327d9e\n",
       "bench_sha256": "db8063137104aaf832d3922acfe299ded6471635c37ffe2472f77c60999bfcb1"
     },
+    "levenshtein_rec": {
+      "domain": "wavefront-recursive-dp",
+      "description": "Naive recursive 2D Levenshtein edit-distance recurrence targeting Wave O22A+O22B recursive-to-wavefront DP compilation, verified bit-exact against C two-row baseline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 8,
+      "bench_n": 11,
+      "smoke_stdout": "m=8 n=6 dist=4 row_chk=000001b37aaca6 col_chk=0004c85ba694a5\n",
+      "smoke_sha256": "76f6cd28a24f57e7b84ee1d199a3b89c221fa9b935d3ca31debd31510fcc3536",
+      "bench_stdout": "m=11 n=9 dist=8 row_chk=011154759382df col_chk=446564fc4dd280\n",
+      "bench_sha256": "841ca7ddbae27d7f76bde326cc8b4279273e59b86c09d57fea33e78ac14e2adb"
+    },
+    "loops_u": {
+      "domain": "nested-loops-licm-simd",
+      "description": "Ben Dicken classic 10k x 10k nested-loops benchmark (a[i] += j % u; a[i] += r) plus non-hoistable dependent sibling (b[i] += (i + j) % u) exercising Wave O23 nested_licm, iv_mod_sr, SIMD, and multicore",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 1000,
+      "bench_n": 10000,
+      "smoke_stdout": "n=1000 u=40 r=27 classic=19527 dep=19527 chk=000000253eab00\n",
+      "smoke_sha256": "ba9fd5f6da3bf6236331ef7c0af323eebfb03ff948481d1cc36d285bf52926ec",
+      "bench_stdout": "n=10000 u=40 r=6027 classic=201027 dep=201027 chk=00000efa492600\n",
+      "bench_sha256": "70d745e31e7fba6fc8d5b36d5768f2cb5d5c7be7f24c870113e95b0e778d0b3b"
+    },
     "ml_llama_q4_gemv": {
       "domain": "ml-quantized-llm",
       "description": "Lightweight pure-Zed Llama Q4_0 x Q8_0 GGUF RMSNorm + RoPE + rolling KV-cache attention + SwiGLU MLP token decode step",
