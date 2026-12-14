@@ -216,7 +216,7 @@ def plot_speedup_curves(data: dict[str, Any], out_dir: Path, formats: list[str])
     ax.set_xlabel("Pinned Physical CPU Cores")
     ax.set_ylabel("Wall-Clock Speedup vs. 1 Core (higher is better)")
     ax.set_title("Multi-Core Speedup T(1) / T(k)", fontweight="bold")
-    ax.legend(loc="upper left", frameon=True, fontsize=7.8, ncol=2)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.20), frameon=True, fontsize=7.8, ncol=2)
 
     ax_wall.set_xticks(cores)
     ax_wall.set_xlim(min(cores) - 0.3, max(cores) + 0.6)
@@ -225,7 +225,7 @@ def plot_speedup_curves(data: dict[str, Any], out_dir: Path, formats: list[str])
     ax_wall.set_title("Median Wall-Clock Time Across Core Counts", fontweight="bold")
     if has_wall:
         ax_wall.set_yscale("log")
-        ax_wall.legend(loc="upper right", frameon=True, fontsize=7.6, ncol=2)
+        ax_wall.legend(loc="upper center", bbox_to_anchor=(0.5, -0.20), frameon=True, fontsize=7.6, ncol=2)
     else:
         ax_wall.text(
             0.5,
@@ -273,7 +273,7 @@ def plot_efficiency_and_pmu(data: dict[str, Any], out_dir: Path, formats: list[s
     ax_eff.set_xlabel("Pinned Physical CPU Cores")
     ax_eff.set_ylabel("Parallel Efficiency (% of ideal linear)")
     ax_eff.set_title("Parallel Efficiency vs. Core Count", fontweight="bold")
-    ax_eff.legend(loc="upper right", fontsize=7.8, ncol=2, frameon=True)
+    ax_eff.legend(loc="upper center", bbox_to_anchor=(0.5, -0.20), fontsize=7.8, ncol=2, frameon=True)
 
     # Panel 2: Hardware-PMU Retired Instruction Overhead
     has_pmu = False
@@ -311,7 +311,7 @@ def plot_efficiency_and_pmu(data: dict[str, Any], out_dir: Path, formats: list[s
     ax_pmu.set_ylabel("Retired Instructions Ratio (N cores / 1 core)")
     ax_pmu.set_title("Hardware-PMU Instruction Overhead per Core", fontweight="bold")
     if has_pmu:
-        ax_pmu.legend(loc="upper left", fontsize=8.0, ncol=2, frameon=True)
+        ax_pmu.legend(loc="upper center", bbox_to_anchor=(0.5, -0.20), fontsize=7.8, ncol=2, frameon=True)
     else:
         ax_pmu.text(
             0.5,

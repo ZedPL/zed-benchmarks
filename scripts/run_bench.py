@@ -38,7 +38,17 @@ PMU_EVENTS = ["instructions:u", "cycles:u", "branch-misses:u", "cache-misses:u"]
 
 
 def resolve_zedc() -> str:
-    return os.environ.get("ZEDC") or "zedc"
+    env_zedc = os.environ.get("ZEDC", "").strip()
+    if env_zedc:
+        return env_zedc
+    found = shutil.which("zedc")
+    if found:
+        return found
+    for rel in ("build/cargo/release/zedc", "target/release/zedc"):
+        sibling = ROOT.parent / "zedc" / rel
+        if sibling.is_file():
+            return str(sibling)
+    return "zedc"
 
 
 def load_manifest() -> dict:

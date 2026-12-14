@@ -168,7 +168,19 @@ build_one() {
             rm -rf "$src_dir/__pycache__"
             ;;
         zed)
-            "${ZEDC:-zedc}" build --dot-assign --strip --no-dwarf --opt speed \
+            local zedc_bin="${ZEDC:-}"
+            if [[ -z "$zedc_bin" ]]; then
+                if command -v zedc >/dev/null 2>&1; then
+                    zedc_bin="zedc"
+                elif [[ -x "$ROOT_DIR/../zedc/build/cargo/release/zedc" ]]; then
+                    zedc_bin="$ROOT_DIR/../zedc/build/cargo/release/zedc"
+                elif [[ -x "$ROOT_DIR/../zedc/target/release/zedc" ]]; then
+                    zedc_bin="$ROOT_DIR/../zedc/target/release/zedc"
+                else
+                    zedc_bin="zedc"
+                fi
+            fi
+            "$zedc_bin" build --dot-assign --strip --no-dwarf --opt speed \
                 -o "$out_dir/zed" "$src_dir/main.zed"
             ;;
         *)

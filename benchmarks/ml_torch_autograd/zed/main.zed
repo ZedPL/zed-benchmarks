@@ -267,6 +267,25 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
   }
 }
 
+/// Formats training loss trajectory and 64-bit FNV-1a checksum over [w2].
+local format_autograd_result(n_steps: int, loss0: f64, loss_n: f64, w2: [f64]) -> Utf8String {
+  chk = loop i {
+    initial .h = 1469598103934665603;
+    while i < w2.len;
+    q = round_i(get_f(w2, i) * 1000000.0);
+    h' = bitXor(h, bitAnd(q, 2147483647)) * 1099511628211;
+  }.h;
+  "steps="
+    ++ int_dec(n_steps)
+    ++ " batch=16 loss0="
+    ++ fmt_f6(loss0)
+    ++ " lossN="
+    ++ fmt_f6(loss_n)
+    ++ " chk="
+    ++ fmt_hex64(chk)
+    ++ "\n"
+}
+
 main(m: MainArgs) {
   n_steps = if m.args.len > 1 then parse_pos_int(m.args[1] else #outOfBounds -> "", 20) else 20;
   x_in = loop i {
@@ -333,19 +352,5 @@ main(m: MainArgs) {
     };
     loss_n' = cur_loss;
   };
-  chk = loop i {
-    initial .h = 1469598103934665603;
-    while i < tr.st.w2.w.len;
-    q = round_i(get_f(tr.st.w2.w, i) * 1000000.0);
-    h' = bitXor(h, bitAnd(q, 2147483647)) * 1099511628211;
-  }.h;
-  m.stdout <- "steps="
-    ++ int_dec(n_steps)
-    ++ " batch=16 loss0="
-    ++ fmt_f6(tr.loss0)
-    ++ " lossN="
-    ++ fmt_f6(tr.loss_n)
-    ++ " chk="
-    ++ fmt_hex64(chk)
-    ++ "\n";
+  m.stdout <- format_autograd_result(n_steps, tr.loss0, tr.loss_n, tr.st.w2.w);
 }

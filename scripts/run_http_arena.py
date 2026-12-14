@@ -228,7 +228,11 @@ def resolve_zedc() -> str:
     found = shutil.which("zedc")
     if found:
         return found
-    raise FileNotFoundError("zedc not found on PATH; set ZEDC=/path/to/zedc")
+    for rel in ("build/cargo/release/zedc", "target/release/zedc"):
+        sibling = ROOT.parent / "zedc" / rel
+        if sibling.is_file():
+            return str(sibling)
+    raise FileNotFoundError("zedc not found on PATH or ../zedc; set ZEDC=/path/to/zedc")
 
 
 def parse_parity_line(line: str) -> dict:
@@ -1003,7 +1007,7 @@ def render_markdown_report(data: dict) -> str:
         "| --- | --- | ---: | :---: | ---: | ---: | ---: |",
     ])
     roles = {
-        "zed_main": "Pure-Zed HTTP/1.1 (9 categories)",
+        "zed_main": "Pure-Zed HTTP/1.1 (11 categories)",
         "zed_h2_main": "Pure-Zed HTTP/2 + HPACK",
         "zed_h3_main": "Pure-Zed HTTP/3 + QPACK / QUIC",
         "zed_grpc_main": "Pure-Zed gRPC + Protobuf / H2",

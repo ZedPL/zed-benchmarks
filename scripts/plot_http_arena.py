@@ -707,7 +707,7 @@ def plot_protocols_and_resources(data: dict[str, Any], out_dir: Path, formats: l
     ax = axes[1, 0]
     sz_map = (data.get("build") or {}).get("stripped_sizes_bytes") or data.get("binary_sizes_bytes") or {}
     candidate_bins = [
-        ("zed_main", "Zed H1 (9 cats)", PALETTE["Zed (Pure AOT)"], True),
+        ("zed_main", "Zed H1 (11 cats)", PALETTE["Zed (Pure AOT)"], True),
         ("zed_serve_main", "Zed Live TCP", PALETTE["Zed (Pure AOT)"], True),
         ("zed_h2_main", "Zed H2+HPACK", PALETTE["Zed (Pure AOT)"], True),
         ("zed_h3_main", "Zed H3+QUIC", PALETTE["Zed (Pure AOT)"], True),

@@ -346,6 +346,30 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
   }
 }
 
+/// Formats L2 norm, sum, and 64-bit FNV-1a checksum over [final_x].
+local format_llama_result(n_steps: int, final_x: [f64]) -> Utf8String {
+  stats = loop i {
+    initial .l2 = 0.0;
+    initial .sm = 0.0;
+    initial .chk = 1469598103934665603;
+    while i < D;
+    v = get_f(final_x, i);
+    q = round_i(v * 1000000.0);
+    l2' = l2 + v * v;
+    sm' = sm + v;
+    chk' = bitXor(chk, bitAnd(q, 2147483647)) * 1099511628211;
+  };
+  "steps="
+    ++ int_dec(n_steps)
+    ++ " dim=128 hidden=256 l2="
+    ++ fmt_f6(sqrt(stats.l2))
+    ++ " sum="
+    ++ fmt_f6(stats.sm)
+    ++ " chk="
+    ++ fmt_hex64(stats.chk)
+    ++ "\n"
+}
+
 main(m: MainArgs) {
   n_steps = if m.args.len > 1 then parse_pos_int(m.args[1] else #outOfBounds -> "", 20) else 20;
   wq = mk_q4_matrix(D, D, 101);
@@ -411,24 +435,5 @@ main(m: MainArgs) {
       o' = o.push(get_f(x1, i) + get_f(mo, i));
     }.o;
   };
-  stats = loop i {
-    initial .l2 = 0.0;
-    initial .sm = 0.0;
-    initial .chk = 1469598103934665603;
-    while i < D;
-    v = get_f(final.x, i);
-    q = round_i(v * 1000000.0);
-    l2' = l2 + v * v;
-    sm' = sm + v;
-    chk' = bitXor(chk, bitAnd(q, 2147483647)) * 1099511628211;
-  };
-  m.stdout <- "steps="
-    ++ int_dec(n_steps)
-    ++ " dim=128 hidden=256 l2="
-    ++ fmt_f6(sqrt(stats.l2))
-    ++ " sum="
-    ++ fmt_f6(stats.sm)
-    ++ " chk="
-    ++ fmt_hex64(stats.chk)
-    ++ "\n";
+  m.stdout <- format_llama_result(n_steps, final.x);
 }

@@ -766,10 +766,11 @@ def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path, formats: lis
     core_ticks = sorted(int(c) for c in df["cores"].unique())
     max_k = max(core_ticks)
     benches = list(dict.fromkeys(df["benchmark"].tolist()))
-    colors = sns.color_palette("tab10", n_colors=max(len(benches), 1))
+    palette_name = "tab10" if len(benches) <= 10 else "husl"
+    colors = sns.color_palette(palette_name, n_colors=max(len(benches), 1))
     b_palette = {b: colors[i] for i, b in enumerate(benches)}
 
-    fig, (ax_s, ax_e) = plt.subplots(1, 2, figsize=(13.8, 5.3), sharex=True)
+    fig, (ax_s, ax_e) = plt.subplots(1, 2, figsize=(14.2, 5.6), sharex=True)
 
     # Panel 1: Speedup vs Ideal Linear
     ax_s.plot(
@@ -801,7 +802,9 @@ def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path, formats: lis
     ax_s.set_xlabel("Pinned Physical Cores / ZED_THREADS (k)")
     ax_s.set_ylabel("Speedup (T₁ / Tₖ)")
     ax_s.set_title("Multi-Core Speedup vs. Ideal Linear", pad=8)
-    ax_s.legend(title="Workload", loc="upper left", frameon=True, fontsize=8.2)
+    handles_s, labels_s = ax_s.get_legend_handles_labels()
+    if ax_s.get_legend() is not None:
+        ax_s.get_legend().remove()
 
     end_rows = []
     for b in benches:
@@ -878,6 +881,18 @@ def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path, formats: lis
     )
     sns.despine(fig=fig)
     fig.tight_layout()
+    if handles_s:
+        ncol_leg = min(5, max(3, (len(labels_s) + 3) // 4))
+        fig.legend(
+            handles_s,
+            labels_s,
+            title="Workload",
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.02),
+            ncol=ncol_leg,
+            frameon=True,
+            fontsize=8.2,
+        )
 
     return _save_fig(fig, out_dir, "scaling_1to16", formats or ["png", "svg"])
 
@@ -924,6 +939,7 @@ def plot_geomean_summary(
                 "gm_wall": gm_w,
                 "gm_insns": gm_i if gm_i is not None else np.nan,
                 "n_wall": len(wall_by_lang[lang]),
+                "n_insns": len(insn_by_lang[lang]),
             }
         )
 
@@ -1007,8 +1023,10 @@ def plot_geomean_summary(
         ax_i.set_xlim(0.45, max(12.0, i_max * 2.8))
         ax_i.axvline(1.0, color=PALETTE["C (GCC -O3)"], linestyle="--", linewidth=1.35, zorder=2)
         ax_i.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}x"))
-        # Map language -> gm_insns for exact patch annotation
+        # Map language -> (gm_insns, n_insns) for exact patch annotation
         insns_map = dict(zip(df_i["language"], df_i["gm_insns"]))
+        n_insns_map = dict(zip(df_i["language"], df_i["n_insns"]))
+        heterogeneous_n_i = len(set(df_i["n_insns"].tolist())) > 1
         for patch, lang_lbl in zip(ax_i.patches, order):
             val = insns_map.get(lang_lbl)
             if val is None or not np.isfinite(val):
@@ -1018,8 +1036,9 @@ def plot_geomean_summary(
                 patch.set_edgecolor(ZED_EDGE)
                 patch.set_linewidth(1.7)
                 patch.set_zorder(4)
+            ni_note = f" (n={int(n_insns_map[lang_lbl])})" if heterogeneous_n_i else ""
             ax_i.annotate(
-                f"{fmt_ratio(float(val))} C",
+                f"{fmt_ratio(float(val))} C{ni_note}",
                 xy=(float(val), patch.get_y() + patch.get_height() / 2.0),
                 xytext=(6, 0),
                 textcoords="offset points",

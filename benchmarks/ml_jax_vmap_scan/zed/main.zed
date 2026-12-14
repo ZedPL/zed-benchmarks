@@ -169,9 +169,8 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
   }
 }
 
-main(m: MainArgs) {
-  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1] else #outOfBounds -> "", 50) else 50;
-  // Part A: Batched vmap(grad(f)) gradient descent steps across BATCH x DIM trajectories
+/// Part A: Batched `vmap(grad(f))` gradient descent steps across `BATCH x DIM` trajectories.
+local run_vmap_energy(n_steps: int) -> f64 {
   batch0 = loop b {
     initial .rows: [[f64]] = [];
     while b < BATCH;
@@ -200,7 +199,7 @@ main(m: MainArgs) {
       next_b' = next_b.push(nr);
     }.next_b;
   }.cur;
-  grad_energy = loop b {
+  loop b {
     initial .s = 0.0;
     while b < BATCH;
     rb = batch_f[b] else #outOfBounds -> [];
@@ -211,8 +210,11 @@ main(m: MainArgs) {
         x = get_f(rb, j);
         rs' = rs + 0.5 * x * x + 0.1 * x * x * x * x - 0.25 * x;
       }.rs;
-  }.s;
-  // Part B: Diagonal SSM/RNN lax.scan over STATE channels + SI unit-checked kinematics
+  }.s
+}
+
+/// Part B: Diagonal SSM/RNN `lax.scan` over `STATE` channels + SI unit-checked kinematics.
+local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
   a_diag = loop i {
     initial .o: [f64] = [];
     while i < STATE;
@@ -259,13 +261,20 @@ main(m: MainArgs) {
     pos' = np;
     vel' = nv;
   };
+  (h_final, y_sq, kin.pos)
+}
+
+main(m: MainArgs) {
+  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1] else #outOfBounds -> "", 50) else 50;
+  grad_energy = run_vmap_energy(n_steps);
+  (h_final, y_sq, kin_pos) = run_ssm_kinematics(n_steps);
   chk = loop i {
     initial .h = 1469598103934665603;
     while i < STATE;
     q = round_i(get_f(h_final, i) * 1000000.0);
     h' = bitXor(h, bitAnd(q, 2147483647)) * 1099511628211;
   }.h;
-  chk2 = bitXor(chk, bitAnd(round_i(kin.pos * 1000000.0), 2147483647)) * 1099511628211;
+  chk2 = bitXor(chk, bitAnd(round_i(kin_pos * 1000000.0), 2147483647)) * 1099511628211;
   m.stdout <- "steps="
     ++ int_dec(n_steps)
     ++ " batch=32 state=32 energy="
@@ -273,7 +282,7 @@ main(m: MainArgs) {
     ++ " scan_l2="
     ++ fmt_f6(sqrt(y_sq))
     ++ " pos_m="
-    ++ fmt_f6(kin.pos)
+    ++ fmt_f6(kin_pos)
     ++ " chk="
     ++ fmt_hex64(chk2)
     ++ "\n";

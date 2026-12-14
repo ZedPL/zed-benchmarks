@@ -358,6 +358,20 @@ def select_benchmarks(benches_arg: str | None, suite: str) -> list[str]:
     return [*CORE_BENCHMARKS, *BDDICKEN_BENCHMARKS, *ML_BENCHMARKS]
 
 
+def resolve_default_zedc() -> str:
+    env_z = os.environ.get("ZEDC", "").strip()
+    if env_z:
+        return env_z
+    found = shutil.which("zedc")
+    if found:
+        return found
+    for rel in ("build/cargo/release/zedc", "target/release/zedc"):
+        sibling = ROOT.parent / "zedc" / rel
+        if sibling.is_file():
+            return str(sibling)
+    return "zedc"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run 1..16-core hardware-PMU scalability suite.")
     parser.add_argument("--cores", default="1,2,4,8,12,16", help="Comma-separated core counts (default: 1,2,4,8,12,16)")
@@ -367,7 +381,7 @@ def main() -> int:
     parser.add_argument("--mode", choices=["smoke", "bench"], default="bench")
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--warmup", type=int, default=1)
-    parser.add_argument("--zedc", default=os.environ.get("ZEDC", "zedc"))
+    parser.add_argument("--zedc", default=resolve_default_zedc())
     parser.add_argument("--require-pmu", action="store_true", help="Fail closed if perf PMU is unavailable")
     parser.add_argument("--allow-wall-fallback", action="store_true", help="Continue with wall clock when PMU is blocked")
     parser.add_argument("--out-json", type=Path, default=DEFAULT_OUT_JSON)

@@ -184,22 +184,6 @@
       <div class="grid">
         <article class="card">
           <div class="card-head">
-            <h3>ML Overview: Zed AOT vs. GCC -O3 C</h3>
-            <div class="card-links"><a href="charts/ml_vs_c_bar.png">PNG</a><a href="charts/ml_vs_c_bar.svg">SVG</a></div>
-          </div>
-          <figure><img src="charts/ml_vs_c_bar.png" alt="Pure-Zed ML benchmarks vs GCC -O3 C runtime and binary size" loading="lazy" /></figure>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h3>ML 1..N-Core Thread Scaling</h3>
-            <div class="card-links"><a href="charts/ml_scaling.png">PNG</a><a href="charts/ml_scaling.svg">SVG</a></div>
-          </div>
-          <figure><img src="charts/ml_scaling.png" alt="Pure-Zed ML thread scaling speedup and wall time" loading="lazy" /></figure>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
             <h3>Overall Geometric Mean vs. C</h3>
             <div class="card-links">
               <a href="../charts/geomean_summary.png">PNG</a>
@@ -251,22 +235,6 @@
       <div class="grid">
         <article class="card">
           <div class="card-head">
-            <h3>ML Overview: Zed AOT vs. GCC -O3 C</h3>
-            <div class="card-links"><a href="charts/ml_vs_c_bar.png">PNG</a><a href="charts/ml_vs_c_bar.svg">SVG</a></div>
-          </div>
-          <figure><img src="charts/ml_vs_c_bar.png" alt="Pure-Zed ML benchmarks vs GCC -O3 C runtime and binary size" loading="lazy" /></figure>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h3>ML 1..N-Core Thread Scaling</h3>
-            <div class="card-links"><a href="charts/ml_scaling.png">PNG</a><a href="charts/ml_scaling.svg">SVG</a></div>
-          </div>
-          <figure><img src="charts/ml_scaling.png" alt="Pure-Zed ML thread scaling speedup and wall time" loading="lazy" /></figure>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
             <h3>Multicore Speedup Curves (1..16 Cores)</h3>
             <div class="card-links">
               <a href="../charts/multicore_speedup_curves.png">PNG</a>
@@ -315,22 +283,6 @@
         Wall-clock time, hardware-PMU retired instructions, and peak RSS across all 8 languages.
       </p>
       <div class="grid">
-        <article class="card">
-          <div class="card-head">
-            <h3>ML Overview: Zed AOT vs. GCC -O3 C</h3>
-            <div class="card-links"><a href="charts/ml_vs_c_bar.png">PNG</a><a href="charts/ml_vs_c_bar.svg">SVG</a></div>
-          </div>
-          <figure><img src="charts/ml_vs_c_bar.png" alt="Pure-Zed ML benchmarks vs GCC -O3 C runtime and binary size" loading="lazy" /></figure>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h3>ML 1..N-Core Thread Scaling</h3>
-            <div class="card-links"><a href="charts/ml_scaling.png">PNG</a><a href="charts/ml_scaling.svg">SVG</a></div>
-          </div>
-          <figure><img src="charts/ml_scaling.png" alt="Pure-Zed ML thread scaling speedup and wall time" loading="lazy" /></figure>
-        </article>
-
         <article class="card">
           <div class="card-head">
             <h3>nbody</h3>
@@ -527,22 +479,6 @@
       <div class="grid">
         <article class="card">
           <div class="card-head">
-            <h3>ML Overview: Zed AOT vs. GCC -O3 C</h3>
-            <div class="card-links"><a href="charts/ml_vs_c_bar.png">PNG</a><a href="charts/ml_vs_c_bar.svg">SVG</a></div>
-          </div>
-          <figure><img src="charts/ml_vs_c_bar.png" alt="Pure-Zed ML benchmarks vs GCC -O3 C runtime and binary size" loading="lazy" /></figure>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h3>ML 1..N-Core Thread Scaling</h3>
-            <div class="card-links"><a href="charts/ml_scaling.png">PNG</a><a href="charts/ml_scaling.svg">SVG</a></div>
-          </div>
-          <figure><img src="charts/ml_scaling.png" alt="Pure-Zed ML thread scaling speedup and wall time" loading="lazy" /></figure>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
             <h3>Throughput &amp; Relative Performance vs. C</h3>
             <div class="card-links"><a href="../charts/http_arena_throughput.png">PNG</a><a href="../charts/http_arena_throughput.svg">SVG</a></div>
           </div>
@@ -578,7 +514,7 @@ make multicore-pmu
 # Full sweep over every core count 1..=16 across core + ML suites:
 python3 scripts/run_multicore_scaling.py --all-cores --suite all --mode bench --require-pmu
 
-# Fast post-optimization-wave Zed re-run (merges into results/bench_full.json + regenerates all charts):
+# Fast Zed-only re-run (merges into results/bench_full.json + regenerates all charts):
 ./scripts/run_all.sh --zed-only --mode bench --pin-cores 0 --cores 1,2,4,8,12,16 --require-pmu
 
 # Unified full single-core + 1..16-core + ML + Seaborn regeneration pipeline:

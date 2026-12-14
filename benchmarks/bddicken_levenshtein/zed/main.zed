@@ -1,10 +1,10 @@
 //! `bddicken_levenshtein` — Exact Zed implementation matching
 //! `https://github.com/bddicken/languages/tree/main/levenshtein`.
 //!
-//! Evaluates all unordered pairwise Levenshtein edit distances over the exact 72-word
-//! `levenshtein-words.txt` corpus using `O(min(m, n))` Wagner–Fischer with the shorter
-//! string as column dimension, zero pre-allocated scratch across `distance` calls, and
-//! in-place Perceus `rc == 1` row reuse (no redundant `curr -> prev` copy loop).
+//! Evaluates all unordered pairwise Levenshtein edit distances over the exact 72-word `levenshtein-words.txt`
+//! corpus using `O(min(m, n))` Wagner–Fischer with the shorter string as column dimension, zero pre-allocated
+//! scratch across `distance` calls, and in-place Perceus `rc == 1` row reuse (no redundant `curr -> prev`
+//! copy loop).
 
 local MAX_WORDS = 72;
 
@@ -87,14 +87,13 @@ local corpus_part_0() -> [Utf8String] = [
   "thistringisnottoolong",
 ];
 
-/// Remaining 36 words of `bddicken/languages/levenshtein/levenshtein-words.txt`.
+/// Words 36..=65 of `bddicken/languages/levenshtein/levenshtein-words.txt`.
 local corpus_part_1() -> [Utf8String] = [
   "howcanwemakeabetterstringforcomparing",
   "absfeiihdkkeiurmnslkspoiqwrjlnjna",
   "jsfjlqpowiuewriugbsdmfasgdfqsfwwiewurmxbcaslkdjp",
   "qwerdsdftffygfuhbuhiok",
-  "sfhdgafsdhafsdjaweqwueytuqwyefgagsdgfasdfajfgsieufowerpoafposdfmnxbcvjlkhhgdfkjasfguys"
-    ++ "dfuayfgjhvf",
+  "sfhdgafsdhafsdjaweqwueytuqwyefgagsdgfasdfajfgsieufowerpoafposdfmnxbcvjlkhhgdfkjasfguys" ++ "dfuayfgjhvf",
   "ygiuwoqupqowei",
   "sjxvkzjha",
   "hfgauyiuyrwer",
@@ -144,6 +143,10 @@ local corpus_part_1() -> [Utf8String] = [
     ++ "wlcfhmojnyqckwuvyjtqnjulbxkauqlglbjgezpzepxxfprjnejzbrbhqvpcrnfqulqsygkgzrtltspneflnbg"
     ++ "toxjrsntxoonruzpiflkicnjxrzptlfhkdnxgyurpdcbnmtithjgefnctuifcevijjgxisoedsskmrlebkyspd"
     ++ "lhomtkinvpmaxcwdfhruhsjicbngvuprexnjqsuipwkcxspyxebsjiufozlxsf",
+];
+
+/// Words 66..=71 of `bddicken/languages/levenshtein/levenshtein-words.txt`.
+local corpus_part_2() -> [Utf8String] = [
   "tmnofufaswjqxgtgfikeynglcleewqeildlrxpvnbzzfhvxctvkezsizatjpyylxofxzqirqtbmolczugnwfzr"
     ++ "yubpplgxtnxmwhuplmsnhuvpaglnmjwgczwvqituuwoptnwuicspomvabjfwwxigvoylxikvnoxclvsvllzbst"
     ++ "lwdzpflpesnmnphkxgbbefugkjiljmibzyhsrhzjqampwxbbmqyxflxiddtapreugpapjgdcamddpazkiqscmd"
@@ -204,19 +207,21 @@ local corpus_part_1() -> [Utf8String] = [
 local load_words(count: int[2..=72]) -> [Utf8String] {
   p0 = corpus_part_0();
   p1 = corpus_part_1();
+  p2 = corpus_part_2();
   loop i {
     initial .out: [Utf8String] = [];
     while i < count;
-    w = if i < 36 then (p0[i] else #outOfBounds -> "") else (p1[i - 36] else #outOfBounds -> "");
+    w = if i < 36 { p0[i] else #outOfBounds -> "" } else if i < 66 {
+      p1[i - 36] else #outOfBounds -> ""
+    } else { p2[i - 66] else #outOfBounds -> "" };
     out' = out.push(w);
   }.out
 }
 
 /// Computes Wagner–Fischer edit distance between [s1] and [s2] in `O(min(m, n))` space.
 ///
-/// Always assigns the shorter string to the column dimension (`m <= n`) and updates
-/// a single rolling row in-place (`rc == 1` Perceus reuse) without any pre-allocated
-/// scratch passed from the caller.
+/// Always assigns the shorter string to the column dimension (`m <= n`) and updates a single rolling row
+/// in-place (`rc == 1` Perceus reuse) without any pre-allocated scratch passed from the caller.
 local distance(s1: Utf8String, s2: Utf8String) -> int {
   l1 = s1.byte_len;
   l2 = s2.byte_len;
