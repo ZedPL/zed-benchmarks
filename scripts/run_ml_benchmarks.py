@@ -415,7 +415,8 @@ def main() -> int:
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(f"\nWrote {args.out.relative_to(ROOT)} (geomean Zed/C = {geomean_zed_over_c:.2f}x)")
+    out_disp = args.out.relative_to(ROOT) if args.out.is_relative_to(ROOT) else args.out
+    print(f"\nWrote {out_disp} (geomean Zed/C = {geomean_zed_over_c:.2f}x)")
     return 0
 
 

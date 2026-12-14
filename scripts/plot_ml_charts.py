@@ -298,7 +298,8 @@ def main() -> int:
     configure_theme()
     plot_ml_vs_c_bar(data, args.out_dir)
     plot_ml_scaling(data, args.out_dir)
-    print(f"Generated ml_vs_c_bar.{{png,svg}} and ml_scaling.{{png,svg}} in {args.out_dir.relative_to(ROOT)}")
+    out_disp = args.out_dir.relative_to(ROOT) if args.out_dir.is_relative_to(ROOT) else args.out_dir
+    print(f"Generated ml_vs_c_bar.{{png,svg}} and ml_scaling.{{png,svg}} in {out_disp}")
     return 0
 
 

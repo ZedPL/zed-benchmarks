@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import gzip
 import json
 import math
 import os
@@ -359,7 +360,7 @@ def build_all() -> dict:
                 "--strip",
                 "--no-dwarf",
                 "--opt",
-                "speed",
+                "fast" if target == "serve_main" else "speed",
                 "--deny-warnings",
                 "-o",
                 str(out),
@@ -494,6 +495,12 @@ def verify_live_loopback_tcp() -> dict:
             1,
         ),
         (
+            "h1_gzip",
+            b"GET /static/index.html HTTP/1.1\r\nHost: arena.zed\r\n"
+            b"Accept-Encoding: br, gzip, deflate\r\n\r\n",
+            1,
+        ),
+        (
             "neg_403_traversal",
             b"GET /static/../etc/passwd HTTP/1.1\r\nHost: arena.zed\r\n\r\n",
             1,
@@ -561,6 +568,13 @@ def verify_live_loopback_tcp() -> dict:
             assert b"HTTP/1.1 200 OK" in transcript["static_200"]
             assert b"cache-control: public, max-age=3600" in transcript["static_200"].lower()
             assert b"HTTP/1.1 304 Not Modified" in transcript["static_304"]
+            gz_hdr, gz_body = transcript["h1_gzip"].split(b"\r\n\r\n", 1)
+            raw_static_body = transcript["static_200"].split(b"\r\n\r\n", 1)[1]
+            assert b"HTTP/1.1 200 OK" in gz_hdr, f"[{lang}] h1_gzip bad status"
+            assert b"content-encoding: gzip" in gz_hdr.lower(), f"[{lang}] h1_gzip missing content-encoding"
+            assert b"vary: accept-encoding" in gz_hdr.lower(), f"[{lang}] h1_gzip missing vary"
+            assert gz_body[:2] == b"\x1f\x8b", f"[{lang}] h1_gzip missing RFC 1952 magic: {gz_body[:4]!r}"
+            assert gzip.decompress(gz_body) == raw_static_body, f"[{lang}] h1_gzip decompress mismatch"
             assert b"HTTP/1.1 403 Forbidden" in transcript["neg_403_traversal"]
             assert b"HTTP/1.1 404 Not Found" in transcript["neg_404_missing"]
             assert b"HTTP/1.1 405 Method Not Allowed" in transcript["neg_405_method"]
@@ -581,12 +595,18 @@ def verify_live_loopback_tcp() -> dict:
                 "negative_controls_passed": ["400", "403", "404", "405"],
                 "pipelined_resp_bytes": len(transcript["pipeline_json_baseline"]),
                 "headers_resp_bytes": len(transcript["headers_echo"]),
+                "gzip_wire_bytes": len(gz_body),
+                "gzip_decompressed_bytes": len(raw_static_body),
                 "db_resp_bytes": len(transcript["db_close"]),
             }
         finally:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
+            if proc.stdout is not None:
+                proc.stdout.close()
+            if proc.stderr is not None:
+                proc.stderr.close()
     return results
 
 def parse_perf_csv(text: str, required_events: list[str]) -> tuple[dict[str, int], list[str]]:
@@ -941,6 +961,9 @@ def render_markdown_report(data: dict) -> str:
         "| Category | Zed insns/req | C insns/req | Rust insns/req | Zed/C Insns | Zed IPC | Zed `1x→8x` | C `1x→8x` | Rust `1x→8x` | Peak RSS (Zed / C / Rust KiB) |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ])
+    def _fmt_rss(v: int | None) -> str:
+        return f"{v:,}" if v is not None else "N/A"
+
     for w in data["workloads"]:
         z, c, r = w["languages"]["zed"], w["languages"]["c"], w["languages"]["rust"]
         zp, cp, rp = z.get("pmu"), c.get("pmu"), r.get("pmu")
@@ -951,12 +974,12 @@ def render_markdown_report(data: dict) -> str:
                 f"{rp['insns_per_req']:,.0f} | {ir:.1f}× | {zp['ipc']:.2f} | "
                 f"{zp['scale_1x_to_8x']:.2f}× | {cp['scale_1x_to_8x']:.2f}× | "
                 f"{rp['scale_1x_to_8x']:.2f}× | "
-                f"{z['peak_rss_kib']:,} / {c['peak_rss_kib']:,} / {r['peak_rss_kib']:,} |"
+                f"{_fmt_rss(z.get('peak_rss_kib'))} / {_fmt_rss(c.get('peak_rss_kib'))} / {_fmt_rss(r.get('peak_rss_kib'))} |"
             )
         else:
             lines.append(
                 f"| `{w['id']}` | — | — | — | — | — | — | — | — | "
-                f"{z['peak_rss_kib']:,} / {c['peak_rss_kib']:,} / {r['peak_rss_kib']:,} |"
+                f"{_fmt_rss(z.get('peak_rss_kib'))} / {_fmt_rss(c.get('peak_rss_kib'))} / {_fmt_rss(r.get('peak_rss_kib'))} |"
             )
     gm_insn_str = f"**{gm_insn:.1f}×**" if gm_insn is not None else "—"
     lines.extend([
