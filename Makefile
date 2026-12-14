@@ -18,6 +18,7 @@ multicore-all:
 charts:
 	$(PYTHON) scripts/plot_charts.py
 	$(PYTHON) scripts/plot_http_arena.py
+	$(PYTHON) scripts/plot_ml_charts.py
 	$(PYTHON) scripts/plot_multicore_charts.py
 
 verify:

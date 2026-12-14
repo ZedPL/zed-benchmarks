@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Complete HttpArena multi-protocol benchmark, verification, PMU scaling, and report runner.
 
-Exercises all 14 HttpArena categories across pure Zed (`zed/lib/net/`), idiomatic C11 (`gcc -O3`),
+Exercises all 15 HttpArena categories across pure Zed (`zed/lib/net/`), idiomatic C11 (`gcc -O3`),
 and safe Rust (`#![forbid(unsafe_code)]`, `rustc -O3`), enforcing:
   1. 0-drift `zedc fmt --check` and standalone stripped AOT ELF audit (< 1 MB, 0 RPATHs, 0 compiler syms)
-  2. Strict 42/42 exact FNV-1a 64-bit byte-level checksum parity (Zed == C == Rust) BEFORE benchmarking
+  2. Strict 45/45 exact FNV-1a 64-bit byte-level checksum parity (Zed == C == Rust) BEFORE benchmarking
   3. Live loopback TCP verification (`--serve --port 0`) across Zed, C, and Rust
   4. Fail-closed negative-control self-tests (mismatched checksum rejection + missing PMU rejection)
   5. Core-0 serialized hardware PMU (`flock /tmp/zed_pmu.lock taskset -c 0 perf stat`) with 1x -> 8x
@@ -710,15 +710,27 @@ def run_negative_controls() -> dict:
 
 def measure_rss_locked(cmd: list[str], cpus: str = "0") -> int | None:
     time_bin = "/usr/bin/time" if Path("/usr/bin/time").exists() else None
-    if not time_bin:
-        return None
     flock_bin = shutil.which("flock")
-    with tempfile.NamedTemporaryFile(mode="r", suffix=".rss") as fh:
-        inner = ["taskset", "-c", cpus, time_bin, "-f", "%M", "-o", fh.name] + cmd
-        full = ([flock_bin, PMU_LOCK] + inner) if flock_bin else inner
-        subprocess.run(full, cwd=ROOT, env=_single_thread_env(), capture_output=True, check=True)
-        lines = [ln.strip() for ln in Path(fh.name).read_text(encoding="utf-8").splitlines() if ln.strip()]
-        return int(lines[-1]) if lines and lines[-1].isdigit() else None
+    if time_bin:
+        with tempfile.NamedTemporaryFile(mode="r", suffix=".rss") as fh:
+            inner = ["taskset", "-c", cpus, time_bin, "-f", "%M", "-o", fh.name] + cmd
+            full = ([flock_bin, PMU_LOCK] + inner) if flock_bin else inner
+            subprocess.run(full, cwd=ROOT, env=_single_thread_env(), capture_output=True, check=True)
+            lines = [ln.strip() for ln in Path(fh.name).read_text(encoding="utf-8").splitlines() if ln.strip()]
+            return int(lines[-1]) if lines and lines[-1].isdigit() else None
+    if not hasattr(os, "wait4"):
+        return None
+    inner = ["taskset", "-c", cpus] + cmd
+    full = ([flock_bin, PMU_LOCK] + inner) if flock_bin else inner
+    with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
+        proc = subprocess.Popen(full, cwd=ROOT, env=_single_thread_env(), stdout=out_f, stderr=err_f)
+        _, status, ru = os.wait4(proc.pid, 0)
+        rc = os.waitstatus_to_exitcode(status)
+        if rc != 0:
+            err_f.seek(0)
+            raise subprocess.CalledProcessError(rc, full, output=b"", stderr=err_f.read())
+        rss = int(ru.ru_maxrss)
+        return (rss // 1024) if sys.platform == "darwin" else rss
 
 
 def run_timing_locked(cmd: list[str], cpus: str = "0") -> tuple[str, dict]:

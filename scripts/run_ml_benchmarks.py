@@ -234,7 +234,27 @@ def run_timed(
 
     base_cmd = [str(binary), str(n_arg)]
     if use_taskset and shutil.which("taskset"):
-        cpu_set = "0" if threads == 1 else f"0-{threads - 1}"
+        try:
+            avail = sorted(os.sched_getaffinity(0))
+        except AttributeError:
+            avail = list(range(os.cpu_count() or 1))
+        primary: list[int] = []
+        siblings: list[int] = []
+        seen_grp: set[str] = set()
+        for c in avail:
+            sib = Path(f"/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list")
+            if sib.is_file():
+                grp = sib.read_text(encoding="utf-8", errors="replace").strip()
+                if grp not in seen_grp:
+                    seen_grp.add(grp)
+                    primary.append(c)
+                else:
+                    siblings.append(c)
+            else:
+                primary.append(c)
+        ordered = primary + siblings
+        chosen = ordered[: min(threads, len(ordered))]
+        cpu_set = ",".join(str(c) for c in chosen) if chosen else "0"
         cmd = ["taskset", "-c", cpu_set] + base_cmd
     else:
         cmd = base_cmd

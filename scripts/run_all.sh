@@ -56,5 +56,6 @@ fi
 
 python3 scripts/plot_charts.py
 python3 scripts/plot_http_arena.py
+python3 scripts/plot_ml_charts.py
 python3 scripts/plot_multicore_charts.py
 echo "All Seaborn charts regenerated cleanly in charts/."

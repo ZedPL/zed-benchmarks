@@ -179,22 +179,34 @@ def measure_rss_kib(
     timeout_s: float | None = None,
 ) -> int | None:
     time_bin = shutil.which("/usr/bin/time") or shutil.which("time")
-    if not time_bin or not Path(time_bin).exists():
+    if time_bin and Path(time_bin).exists():
+        full_cmd = maybe_pin([time_bin, "-v"] + cmd, pin_cores)
+        proc = subprocess.run(
+            full_cmd,
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            timeout=timeout_s,
+        )
+        if proc.returncode != 0:
+            tail = proc.stderr.decode("utf-8", errors="replace")[-1000:]
+            raise RuntimeError(f"RSS measurement failed (exit {proc.returncode}): {' '.join(full_cmd)}\n{tail}")
+        stderr_text = proc.stderr.decode("utf-8", errors="replace")
+        m = re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", stderr_text)
+        return int(m.group(1)) if m else None
+    if not hasattr(os, "wait4"):
         return None
-    full_cmd = maybe_pin([time_bin, "-v"] + cmd, pin_cores)
-    proc = subprocess.run(
-        full_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        timeout=timeout_s,
-    )
-    if proc.returncode != 0:
-        tail = proc.stderr.decode("utf-8", errors="replace")[-1000:]
-        raise RuntimeError(f"RSS measurement failed (exit {proc.returncode}): {' '.join(full_cmd)}\n{tail}")
-    stderr_text = proc.stderr.decode("utf-8", errors="replace")
-    m = re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", stderr_text)
-    return int(m.group(1)) if m else None
+    full_cmd = maybe_pin(cmd, pin_cores)
+    with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
+        proc = subprocess.Popen(full_cmd, cwd=ROOT, env=env, stdout=out_f, stderr=err_f)
+        _, status, ru = os.wait4(proc.pid, 0)
+        rc = os.waitstatus_to_exitcode(status)
+        if rc != 0:
+            err_f.seek(0)
+            tail = err_f.read().decode("utf-8", errors="replace")[-1000:]
+            raise RuntimeError(f"RSS measurement failed (exit {rc}): {' '.join(full_cmd)}\n{tail}")
+        rss = int(ru.ru_maxrss)
+        return (rss // 1024) if sys.platform == "darwin" else rss
 
 
 def measure_perf_pmu(
@@ -663,12 +675,13 @@ def main() -> int:
             }
             bench_res[lang] = entry
             warm_str = f" warm={warm_summary['median_ms']:.2f}ms" if warm_summary else ""
+            rss_str = f" rss={rss_kib}KiB" if rss_kib is not None else " rss=N/A"
             pmu_str = f" insn={pmu['instructions']}" if pmu and "instructions" in pmu else ""
             bin_str = f" bin={bin_bytes}B" if bin_bytes is not None else ""
             print(
                 f"  [{bench:16s} {lang:6s}] N={n_val:<7d} "
                 f"cold={entry['cold']['median_ms']:8.2f}ms (iqr={entry['cold']['iqr_ms']:.2f}ms)"
-                f"{warm_str} rss={rss_kib}KiB{bin_str}{pmu_str}"
+                f"{warm_str}{rss_str}{bin_str}{pmu_str}"
             )
 
         report["results"][bench] = {

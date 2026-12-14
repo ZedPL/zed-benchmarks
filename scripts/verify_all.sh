@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and verify all 9 x 8 = 72 benchmark implementations for bit-identical
+# Build and verify all 12 benchmark suites (9 core x 8 langs + 3 ML x 2 langs) for bit-identical
 # stdout parity across C, C++, Rust, Go, Java, Julia, Python, and Zed.
 #
 # Usage:
@@ -64,6 +64,9 @@ ALL_BENCHMARKS=(
     json_escape_scan
     graph_dijkstra
     levenshtein_dp
+    ml_llama_q4_gemv
+    ml_torch_autograd
+    ml_jax_vmap_scan
 )
 if [[ -n "$BENCH_FILTER" ]]; then
     IFS=',' read -r -a BENCHMARKS <<< "$BENCH_FILTER"
@@ -247,7 +250,7 @@ print(b.get(key) or "")
 
         first_line="$(head -n 1 "$ref_file")"
         printf "  PASS %-18s N=%-8s sha256=%s langs=%d sample='%s'\n" \
-            "$bench" "$n" "$ref_sha" "${#LANGS[@]}" "$first_line"
+            "$bench" "$n" "$ref_sha" "$b_langs" "$first_line"
     done
 
     if [[ "$failures" -ne 0 ]]; then

@@ -294,23 +294,48 @@ def run_wall_rss(
     without `taskset` exec overhead (consistent with `run_perf`).
     """
     time_bin = "/usr/bin/time" if Path("/usr/bin/time").exists() else None
-    with tempfile.NamedTemporaryFile(mode="r", suffix=".rss") as rss_fh:
-        inner = ([time_bin, "-f", "%M", "-o", rss_fh.name] if time_bin else []) + cmd
-        full = ["taskset", "-c", cpus] + inner
-        t0 = time.perf_counter_ns()
-        try:
-            proc = subprocess.run(full, cwd=ROOT, env=env, capture_output=True, timeout=timeout_s)
-        except subprocess.TimeoutExpired as exc:
-            raise HarnessError(f"timeout after {timeout_s:.0f}s: {' '.join(cmd)}") from exc
-        elapsed_ms = (time.perf_counter_ns() - t0) / 1e6
-        if proc.returncode != 0:
-            tail = proc.stderr.decode("utf-8", errors="replace")[-800:]
-            raise HarnessError(f"exit {proc.returncode}: {' '.join(cmd)}\n{tail}")
-        rss = None
-        if time_bin:
+    if time_bin:
+        with tempfile.NamedTemporaryFile(mode="r", suffix=".rss") as rss_fh:
+            full = ["taskset", "-c", cpus, time_bin, "-f", "%M", "-o", rss_fh.name] + cmd
+            t0 = time.perf_counter_ns()
+            try:
+                proc = subprocess.run(full, cwd=ROOT, env=env, capture_output=True, timeout=timeout_s)
+            except subprocess.TimeoutExpired as exc:
+                raise HarnessError(f"timeout after {timeout_s:.0f}s: {' '.join(cmd)}") from exc
+            elapsed_ms = (time.perf_counter_ns() - t0) / 1e6
+            if proc.returncode != 0:
+                tail = proc.stderr.decode("utf-8", errors="replace")[-800:]
+                raise HarnessError(f"exit {proc.returncode}: {' '.join(cmd)}\n{tail}")
             lines = [ln for ln in Path(rss_fh.name).read_text(encoding="utf-8").splitlines() if ln.strip()]
             rss = int(lines[-1]) if lines and lines[-1].strip().isdigit() else None
-    return elapsed_ms, rss, proc.stdout
+            return elapsed_ms, rss, proc.stdout
+    full = ["taskset", "-c", cpus] + cmd
+    if hasattr(os, "wait4"):
+        with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
+            t0 = time.perf_counter_ns()
+            proc = subprocess.Popen(full, cwd=ROOT, env=env, stdout=out_f, stderr=err_f)
+            _, status, ru = os.wait4(proc.pid, 0)
+            elapsed_ms = (time.perf_counter_ns() - t0) / 1e6
+            rc = os.waitstatus_to_exitcode(status)
+            out_f.seek(0)
+            stdout = out_f.read()
+            if rc != 0:
+                err_f.seek(0)
+                tail = err_f.read().decode("utf-8", errors="replace")[-800:]
+                raise HarnessError(f"exit {rc}: {' '.join(cmd)}\n{tail}")
+            raw_rss = int(ru.ru_maxrss)
+            rss = (raw_rss // 1024) if sys.platform == "darwin" else raw_rss
+            return elapsed_ms, rss, stdout
+    t0 = time.perf_counter_ns()
+    try:
+        proc = subprocess.run(full, cwd=ROOT, env=env, capture_output=True, timeout=timeout_s)
+    except subprocess.TimeoutExpired as exc:
+        raise HarnessError(f"timeout after {timeout_s:.0f}s: {' '.join(cmd)}") from exc
+    elapsed_ms = (time.perf_counter_ns() - t0) / 1e6
+    if proc.returncode != 0:
+        tail = proc.stderr.decode("utf-8", errors="replace")[-800:]
+        raise HarnessError(f"exit {proc.returncode}: {' '.join(cmd)}\n{tail}")
+    return elapsed_ms, None, proc.stdout
 
 
 def parse_perf_csv(text: str) -> tuple[dict[str, float], list[str]]:

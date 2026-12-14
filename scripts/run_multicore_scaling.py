@@ -24,6 +24,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,9 +76,25 @@ def parse_core_counts(cores_arg: str, all_cores: bool) -> list[int]:
 
 def available_cpus() -> list[int]:
     try:
-        return sorted(os.sched_getaffinity(0))
+        raw = sorted(os.sched_getaffinity(0))
     except AttributeError:
-        return list(range(os.cpu_count() or 1))
+        raw = list(range(os.cpu_count() or 1))
+    # Prefer one logical CPU per physical core first (SMT-free) before adding siblings.
+    primary: list[int] = []
+    siblings: list[int] = []
+    seen_groups: set[str] = set()
+    for c in raw:
+        sib_path = Path(f"/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list")
+        if sib_path.is_file():
+            grp = sib_path.read_text(encoding="utf-8", errors="replace").strip()
+            if grp not in seen_groups:
+                seen_groups.add(grp)
+                primary.append(c)
+            else:
+                siblings.append(c)
+        else:
+            primary.append(c)
+    return primary + siblings
 
 
 def cpu_set_for(cores: int, cpus: list[int]) -> str:
@@ -145,17 +162,33 @@ def build_zed_binary(bench: str, zedc: str) -> Path:
 
 
 def run_single_timed(cmd: list[str], env: dict[str, str]) -> tuple[float, bytes, int]:
-    before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    if hasattr(os, "wait4"):
+        with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
+            t0 = time.perf_counter_ns()
+            proc = subprocess.Popen(cmd, env=env, stdout=out_f, stderr=err_f)
+            _, status, ru = os.wait4(proc.pid, 0)
+            dt_ms = (time.perf_counter_ns() - t0) / 1e6
+            rc = os.waitstatus_to_exitcode(status)
+            out_f.seek(0)
+            stdout = out_f.read()
+            if rc != 0:
+                err_f.seek(0)
+                raise RuntimeError(
+                    f"command {' '.join(cmd)} failed (rc={rc}): "
+                    f"{err_f.read().decode(errors='replace').strip()}"
+                )
+            rss = int(ru.ru_maxrss)
+            rss_kib = (rss // 1024) if sys.platform == "darwin" else rss
+            return dt_ms, stdout, rss_kib
     t0 = time.perf_counter_ns()
     proc = subprocess.run(cmd, env=env, capture_output=True)
     dt_ms = (time.perf_counter_ns() - t0) / 1e6
-    after = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     if proc.returncode != 0:
         raise RuntimeError(
             f"command {' '.join(cmd)} failed (rc={proc.returncode}): "
             f"{proc.stderr.decode(errors='replace').strip()}"
         )
-    return dt_ms, proc.stdout, max(after, before)
+    return dt_ms, proc.stdout, int(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
 
 
 def measure_point(
