@@ -1608,7 +1608,7 @@ fn ws_handle_frame(raw: &[u8], unmasked: &mut Vec<u8>, reply: &mut Vec<u8>, acc:
 }
 
 // ---------------------------------------------------------------------------
-// Fixtures, 13-category benchmark driver, and live loopback TCP server
+// Fixtures, 15-category benchmark driver, and live loopback TCP server
 // ---------------------------------------------------------------------------
 
 struct BenchCtx {

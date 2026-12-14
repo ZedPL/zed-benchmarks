@@ -4,7 +4,7 @@
  *
  * Uses the exact same deterministic 4-letter (ACGT-like) LCG sequences and
  * checksum contract as `levenshtein_dp`, paired against the idiomatic naive
- * recursive 2D Zed implementation (`zed/main.zed`) targeting Wave O22A+O22B
+ * recursive 2D Zed implementation (`zed/main.zed`) targeting automatic
  * recursive-to-wavefront DP compilation.
  *
  * Usage: levenshtein_rec [N] (default N = 10)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and verify all 12 benchmark suites (9 core x 8 langs + 3 ML x 2 langs) for bit-identical
+# Build and verify all 14 benchmark suites (9 core x 8 langs + 2 compiler-pushdown + 3 ML x 2 langs) for bit-identical
 # stdout parity across C, C++, Rust, Go, Java, Julia, Python, and Zed.
 #
 # Usage:

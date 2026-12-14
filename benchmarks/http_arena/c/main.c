@@ -1,5 +1,5 @@
 /*
- * Idiomatic C11 HttpArena multi-protocol benchmark baseline (13 categories + live TCP server).
+ * Idiomatic C11 HttpArena multi-protocol benchmark baseline (15 categories + live TCP server).
  * Compiles with: gcc -O3 -march=native -flto -std=c11 -Wall -Wextra -Werror
  * Zero external dependencies; exact RFC byte-level wire parity with the pure-Zed net stack.
  */

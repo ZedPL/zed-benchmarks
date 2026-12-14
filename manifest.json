@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "zed-benchmarks",
-  "description": "Standalone cross-language benchmark suite (9 workloads x 8 languages) with idiomatic, single-threaded reference implementations across C, C++, Rust, Go, Java, Julia, Python, and Zed.",
+  "description": "Standalone cross-language benchmark suite (9 core workloads x 8 languages + 2 compiler-pushdown & 3 ML workloads x 2 languages) with idiomatic, single-threaded reference implementations across C, C++, Rust, Go, Java, Julia, Python, and Zed.",
   "languages": {
     "c": {
       "status": "active",
@@ -243,7 +243,7 @@
     },
     "levenshtein_rec": {
       "domain": "wavefront-recursive-dp",
-      "description": "Naive recursive 2D Levenshtein edit-distance recurrence targeting Wave O22A+O22B recursive-to-wavefront DP compilation, verified bit-exact against C two-row baseline",
+      "description": "Naive recursive 2D Levenshtein edit-distance recurrence targeting automatic recursive-to-wavefront DP compilation, verified bit-exact against C two-row baseline",
       "languages": [
         "c",
         "zed"
@@ -257,7 +257,7 @@
     },
     "loops_u": {
       "domain": "nested-loops-licm-simd",
-      "description": "Ben Dicken classic 10k x 10k nested-loops benchmark (a[i] += j % u; a[i] += r) plus non-hoistable dependent sibling (b[i] += (i + j) % u) exercising Wave O23 nested_licm, iv_mod_sr, SIMD, and multicore",
+      "description": "Ben Dicken classic 10k x 10k nested-loops benchmark (a[i] += j % u; a[i] += r) plus non-hoistable dependent sibling (b[i] += (i + j) % u) exercising nested_licm, iv_mod_sr, SIMD, and multicore",
       "languages": [
         "c",
         "zed"
