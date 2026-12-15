@@ -917,7 +917,7 @@ def host_summary() -> dict:
     }
 
 
-def render_markdown_report(data: dict) -> str:
+def render_markdown_report(data: dict, charts_rel: str = "charts") -> str:
     host = data["host"]
     tc = data["toolchains"]
     lines = [
@@ -933,11 +933,14 @@ def render_markdown_report(data: dict) -> str:
         "",
         "## Visual Overview (Seaborn)",
         "",
-        "![HttpArena Throughput & Relative Performance vs C](charts/http_arena_throughput.png)",
+        f"![HttpArena Throughput & Relative Performance vs C]({charts_rel}/http_arena_throughput.png)",
+        f"*Vector:* [http_arena_throughput.svg]({charts_rel}/http_arena_throughput.svg)",
         "",
-        "![HttpArena Latency & Hardware-PMU Instructions per Request](charts/http_arena_latency_pmu.png)",
+        f"![HttpArena Latency & Hardware-PMU Instructions per Request]({charts_rel}/http_arena_latency_pmu.png)",
+        f"*Vector:* [http_arena_latency_pmu.svg]({charts_rel}/http_arena_latency_pmu.svg)",
         "",
-        "![HttpArena Multi-Protocol Breakdown, Binary Size, RSS & 1-16 Core Scaling](charts/http_arena_protocols.png)",
+        f"![HttpArena Multi-Protocol Breakdown, Binary Size, RSS & 1-16 Core Scaling]({charts_rel}/http_arena_protocols.png)",
+        f"*Vector:* [http_arena_protocols.svg]({charts_rel}/http_arena_protocols.svg)",
         "",
         f"## Throughput & Latency Across All {len(WORKLOADS)} HttpArena Categories (Core-0 Pinned)",
         "",
@@ -1151,7 +1154,8 @@ def main() -> int:
         if not charts_ok:
             raise RuntimeError("Seaborn chart generation failed during --render-only")
         rep_path.parent.mkdir(parents=True, exist_ok=True)
-        rep_path.write_text(render_markdown_report(data), encoding="utf-8")
+        charts_rel = Path(os.path.relpath(charts_dir.resolve(), rep_path.resolve().parent)).as_posix()
+        rep_path.write_text(render_markdown_report(data, charts_rel=charts_rel), encoding="utf-8")
         print(f"HTTP_ARENA_RENDER_OK report={rep_path}")
         return 0
 

@@ -116,4 +116,10 @@ fi
 "${PLOT_CMD[@]}" scripts/plot_http_arena.py
 "${PLOT_CMD[@]}" scripts/plot_ml_charts.py
 "${PLOT_CMD[@]}" scripts/plot_multicore_charts.py
-echo "All Seaborn charts regenerated cleanly in charts/ and docs/charts/."
+if [[ "$MODE" == "bench" && -f results/bench_full.json ]]; then
+    python3 scripts/run_bench.py --render-only results/bench_full.json --report BENCHMARK_REPORT.md --no-charts
+fi
+if [[ -f results/scaling_1to16.json ]]; then
+    python3 scripts/run_scaling_1to16.py --render-only results/scaling_1to16.json --report SCALING_1TO16_REPORT.md --no-charts
+fi
+echo "All Seaborn charts and Markdown reports regenerated cleanly in charts/, docs/charts/, and *_REPORT.md."

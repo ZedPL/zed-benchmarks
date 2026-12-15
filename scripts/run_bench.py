@@ -351,7 +351,17 @@ def invoke_plot_charts(
     return res.returncode == 0
 
 
-def render_markdown_report(report: dict, charts_rel: str | None = "charts") -> str:
+def _rel_posix(target: Path, base_dir: Path) -> str:
+    return Path(os.path.relpath(target.resolve(), base_dir.resolve())).as_posix()
+
+
+def render_markdown_report(
+    report: dict,
+    charts_rel: str | None = "charts",
+    charts_dir: Path | None = None,
+    docs_charts_rel: str | None = None,
+    docs_charts_dir: Path | None = None,
+) -> str:
     lines: list[str] = [
         f"# zed-benchmarks Report (`mode={report['mode']}`)",
         "",
@@ -448,10 +458,49 @@ def render_markdown_report(report: dict, charts_rel: str | None = "charts") -> s
             "### Cross-Language Overview Charts (Seaborn)",
             "",
             f"![Cross-language overview relative to GCC -O3 C]({charts_rel}/overview_vs_c.png)",
+            f"*Vector:* [overview_vs_c.svg]({charts_rel}/overview_vs_c.svg)",
+            "",
+            f"![Overall geometric mean across all benchmarks relative to GCC -O3 C]({charts_rel}/geomean_summary.png)",
+            f"*Vector:* [geomean_summary.svg]({charts_rel}/geomean_summary.svg)",
             "",
             f"![Standalone stripped native binary sizes]({charts_rel}/binary_size.png)",
+            f"*Vector:* [binary_size.svg]({charts_rel}/binary_size.svg)",
             "",
         ])
+        cdir = charts_dir if charts_dir is not None else (ROOT / "charts")
+        if (cdir / "scaling_1to16.png").is_file():
+            lines.extend([
+                f"![Zed 1-to-16 physical-core scalability]({charts_rel}/scaling_1to16.png)",
+                f"*Vector:* [scaling_1to16.svg]({charts_rel}/scaling_1to16.svg)",
+                "",
+            ])
+        if (cdir / "multicore_speedup_curves.png").is_file():
+            lines.extend([
+                f"![Zed 1-to-16 core speedup curves]({charts_rel}/multicore_speedup_curves.png)",
+                f"*Vector:* [multicore_speedup_curves.svg]({charts_rel}/multicore_speedup_curves.svg)",
+                "",
+            ])
+        if (cdir / "multicore_efficiency_pmu.png").is_file():
+            lines.extend([
+                f"![Zed 1-to-16 core parallel efficiency and PMU overhead]({charts_rel}/multicore_efficiency_pmu.png)",
+                f"*Vector:* [multicore_efficiency_pmu.svg]({charts_rel}/multicore_efficiency_pmu.svg)",
+                "",
+            ])
+        ddir = docs_charts_dir if docs_charts_dir is not None else (ROOT / "docs" / "charts")
+        if docs_charts_rel and (ddir / "ml_vs_c_bar.png").is_file():
+            lines.extend([
+                "### Pure-Zed ML Suite Charts (Seaborn)",
+                "",
+                f"![Pure-Zed ML benchmarks vs GCC -O3 C]({docs_charts_rel}/ml_vs_c_bar.png)",
+                f"*Vector:* [ml_vs_c_bar.svg]({docs_charts_rel}/ml_vs_c_bar.svg)",
+                "",
+            ])
+            if (ddir / "ml_scaling.png").is_file():
+                lines.extend([
+                    f"![Pure-Zed ML 1..N-core thread scaling]({docs_charts_rel}/ml_scaling.png)",
+                    f"*Vector:* [ml_scaling.svg]({docs_charts_rel}/ml_scaling.svg)",
+                    "",
+                ])
 
     for bench, bdata in report.get("results", {}).items():
         lines.extend([
@@ -462,7 +511,8 @@ def render_markdown_report(report: dict, charts_rel: str | None = "charts") -> s
         ])
         if charts_rel:
             lines.extend([
-                f"![{bench} cross-language comparison]({charts_rel}/{bench}.png)",
+                f"![{bench} comparison]({charts_rel}/{bench}.png)",
+                f"*Vector:* [{bench}.svg]({charts_rel}/{bench}.svg)",
                 "",
             ])
         lines.extend([
@@ -561,16 +611,27 @@ def main() -> int:
         if not src_json.is_file():
             raise FileNotFoundError(f"--render-only input JSON not found: {src_json}")
         report = json.loads(src_json.read_text(encoding="utf-8"))
-        charts_rel = None
+        charts_dir = Path(args.charts_dir)
+        docs_charts_dir = ROOT / "docs" / "charts"
         if not args.no_charts:
-            charts_dir = Path(args.charts_dir)
             scaling_json = ROOT / "results" / "scaling_1to16.json"
-            if invoke_plot_charts(src_json, scaling_json if scaling_json.is_file() else None, charts_dir):
-                charts_rel = os.path.relpath(charts_dir, Path(args.report).parent if args.report else ROOT)
+            if not invoke_plot_charts(src_json, scaling_json if scaling_json.is_file() else None, charts_dir):
+                raise RuntimeError("Seaborn chart regeneration failed in scripts/plot_charts.py")
         if args.report:
             rep_path = Path(args.report)
             rep_path.parent.mkdir(parents=True, exist_ok=True)
-            rep_path.write_text(render_markdown_report(report, charts_rel), encoding="utf-8")
+            charts_rel = _rel_posix(charts_dir, rep_path.parent)
+            docs_charts_rel = _rel_posix(docs_charts_dir, rep_path.parent) if docs_charts_dir.is_dir() else None
+            rep_path.write_text(
+                render_markdown_report(
+                    report,
+                    charts_rel=charts_rel,
+                    charts_dir=charts_dir,
+                    docs_charts_rel=docs_charts_rel,
+                    docs_charts_dir=docs_charts_dir,
+                ),
+                encoding="utf-8",
+            )
             print(f"RUN_BENCH_REPORT_OK report={rep_path}")
         return 0
 
@@ -737,17 +798,27 @@ def main() -> int:
     with out_path.open("w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=2, sort_keys=False)
         fh.write("\n")
-    charts_rel = None
+    charts_dir = Path(args.charts_dir)
+    docs_charts_dir = ROOT / "docs" / "charts"
     if not args.no_charts:
-        charts_dir = Path(args.charts_dir)
         scaling_json = ROOT / "results" / "scaling_1to16.json"
         if not invoke_plot_charts(out_path, scaling_json if scaling_json.is_file() else None, charts_dir):
             raise RuntimeError("Seaborn chart regeneration failed in scripts/plot_charts.py")
-        charts_rel = os.path.relpath(charts_dir, Path(args.report).parent if args.report else ROOT)
     if args.report:
         rep_path = Path(args.report)
         rep_path.parent.mkdir(parents=True, exist_ok=True)
-        rep_path.write_text(render_markdown_report(report, charts_rel), encoding="utf-8")
+        charts_rel = _rel_posix(charts_dir, rep_path.parent)
+        docs_charts_rel = _rel_posix(docs_charts_dir, rep_path.parent) if docs_charts_dir.is_dir() else None
+        rep_path.write_text(
+            render_markdown_report(
+                report,
+                charts_rel=charts_rel,
+                charts_dir=charts_dir,
+                docs_charts_rel=docs_charts_rel,
+                docs_charts_dir=docs_charts_dir,
+            ),
+            encoding="utf-8",
+        )
         print(f"RUN_BENCH_REPORT_OK report={rep_path}")
     print(f"RUN_BENCH_OK out={out_path}")
     return 0

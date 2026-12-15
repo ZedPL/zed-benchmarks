@@ -470,7 +470,11 @@ def ascii_bar(value: float | None, scale: float, width: int = 32) -> str:
     return "#" * filled + "." * (width - filled)
 
 
-def render_markdown(report: dict) -> str:
+def render_markdown(
+    report: dict,
+    charts_rel: str | None = None,
+    charts_dir: Path | None = None,
+) -> str:
     cores = report["core_counts"]
     host = report["host"]
     lines = [
@@ -488,11 +492,36 @@ def render_markdown(report: dict) -> str:
         f"- **PMU events:** `{','.join(report['pmu_events'])}` (multiplexed runs rejected) + `task-clock` "
         "(CPUs utilized = task-clock / wall)",
         "",
+    ]
+    if charts_rel:
+        cdir = charts_dir if charts_dir is not None else (ROOT / "charts")
+        chart_lines: list[str] = []
+        if (cdir / "scaling_1to16.png").is_file():
+            chart_lines.extend([
+                f"![Zed 1-to-16 Core Scalability Curve]({charts_rel}/scaling_1to16.png)",
+                f"*Vector:* [scaling_1to16.svg]({charts_rel}/scaling_1to16.svg)",
+                "",
+            ])
+        if (cdir / "multicore_speedup_curves.png").is_file():
+            chart_lines.extend([
+                f"![Zed 1-to-16 Core Speedup Curves]({charts_rel}/multicore_speedup_curves.png)",
+                f"*Vector:* [multicore_speedup_curves.svg]({charts_rel}/multicore_speedup_curves.svg)",
+                "",
+            ])
+        if (cdir / "multicore_efficiency_pmu.png").is_file():
+            chart_lines.extend([
+                f"![Zed 1-to-16 Core Parallel Efficiency and PMU Overhead]({charts_rel}/multicore_efficiency_pmu.png)",
+                f"*Vector:* [multicore_efficiency_pmu.svg]({charts_rel}/multicore_efficiency_pmu.svg)",
+                "",
+            ])
+        if chart_lines:
+            lines.extend(["## Visual Overview (Seaborn)", "", *chart_lines])
+    lines.extend([
         "## Speedup Matrix `T(1) / T(k)` (median wall)",
         "",
         "| Benchmark | " + " | ".join(f"k={k}" for k in cores) + f" | CPUs Utilized @ k={max(cores)} | Parity |",
         "| --- | " + " | ".join("---:" for _ in cores) + " | ---: | :---: |",
-    ]
+    ])
     for bench, bdata in report["results"].items():
         by_k = {p["cores"]: p for p in bdata["points"]}
         cells = [fmt_f(by_k[k].get("speedup"), 2, "×") if k in by_k else "—" for k in cores]
@@ -624,14 +653,12 @@ def write_outputs(
         json.dump(report, fh, indent=2)
         fh.write("\n")
     print(f"SCALING_JSON_OK out={out_path}")
-    chart_ok = False if no_charts else invoke_plot_scaling(out_path, charts_dir)
+    if not no_charts:
+        invoke_plot_scaling(out_path, charts_dir)
     if report_path:
         report_path.parent.mkdir(parents=True, exist_ok=True)
-        md = render_markdown(report)
-        chart_png = charts_dir / "scaling_1to16.png"
-        if chart_ok and chart_png.is_file():
-            rel = os.path.relpath(chart_png, report_path.parent)
-            md = f"![Zed 1-to-16 Core Scalability Curve]({rel})\n\n" + md
+        charts_rel = Path(os.path.relpath(charts_dir.resolve(), report_path.resolve().parent)).as_posix()
+        md = render_markdown(report, charts_rel=charts_rel, charts_dir=charts_dir)
         report_path.write_text(md + "\n", encoding="utf-8")
         print(f"SCALING_REPORT_OK report={report_path}")
 
@@ -681,15 +708,13 @@ def main() -> int:
         if not src_json.is_file():
             raise HarnessError(f"--render-only JSON not found: {src_json}")
         report = json.loads(src_json.read_text(encoding="utf-8"))
-        chart_ok = False if args.no_charts else invoke_plot_scaling(src_json, charts_dir)
+        if not args.no_charts:
+            invoke_plot_scaling(src_json, charts_dir)
         if args.report:
             rep_path = Path(args.report)
             rep_path.parent.mkdir(parents=True, exist_ok=True)
-            md = render_markdown(report)
-            chart_png = charts_dir / "scaling_1to16.png"
-            if chart_ok and chart_png.is_file():
-                rel = os.path.relpath(chart_png, rep_path.parent)
-                md = f"![Zed 1-to-16 Core Scalability Curve]({rel})\n\n" + md
+            charts_rel = Path(os.path.relpath(charts_dir.resolve(), rep_path.resolve().parent)).as_posix()
+            md = render_markdown(report, charts_rel=charts_rel, charts_dir=charts_dir)
             rep_path.write_text(md + "\n", encoding="utf-8")
             print(f"SCALING_REPORT_OK report={rep_path}")
         return 0

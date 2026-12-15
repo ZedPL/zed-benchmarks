@@ -301,8 +301,8 @@ def plot_overview_vs_c(data: dict[str, Any], out_dir: Path, formats: list[str] |
     hue_order = [LANG_DISPLAY[l] for l in LANG_ORDER if l != "c" and LANG_DISPLAY[l] in df["language"].values]
     n_benches = len(bench_order)
 
-    fig_w = max(12.2, 1.35 * n_benches + 2.6)
-    fig, (ax_w, ax_i) = plt.subplots(2, 1, figsize=(fig_w, 9.6), sharex=True)
+    fig_w = min(25.0, max(12.2, 1.25 * n_benches + 2.6))
+    fig, (ax_w, ax_i) = plt.subplots(2, 1, figsize=(fig_w, 9.8), sharex=True)
 
     # Panel 1: Cold wall-clock ratio vs C
     sns.barplot(
@@ -321,7 +321,7 @@ def plot_overview_vs_c(data: dict[str, Any], out_dir: Path, formats: list[str] |
     ax_w.set_yscale("log")
     w_min = float(df["wall_ratio"].min())
     w_max = float(df["wall_ratio"].max())
-    ax_w.set_ylim(min(0.25, w_min * 0.65), w_max * 3.6)
+    ax_w.set_ylim(min(0.25, w_min * 0.65), w_max * 5.0)
     ax_w.axhline(
         1.0,
         color=PALETTE["C (GCC -O3)"],
@@ -357,7 +357,7 @@ def plot_overview_vs_c(data: dict[str, Any], out_dir: Path, formats: list[str] |
         ax_i.set_yscale("log")
         i_min = float(df_i["insns_ratio"].min())
         i_max = float(df_i["insns_ratio"].max())
-        ax_i.set_ylim(min(0.20, i_min * 0.65), i_max * 3.6)
+        ax_i.set_ylim(min(0.20, i_min * 0.65), i_max * 5.0)
         ax_i.axhline(1.0, color=PALETTE["C (GCC -O3)"], linestyle="--", linewidth=1.35, zorder=2)
         _style_zed_bars_vertical(ax_i, hue_order, n_benches, annotate_fmt=fmt_ratio)
         ax_i.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}x"))
@@ -367,7 +367,7 @@ def plot_overview_vs_c(data: dict[str, Any], out_dir: Path, formats: list[str] |
     ax_i.set_ylabel("Retired Insns / C Insns [log]")
     ax_i.set_xlabel("Benchmark")
     ax_i.set_title("Hardware-PMU Retired Instructions Ratio vs. C (Zed Bars Annotated)", pad=8)
-    ax_i.tick_params(axis="x", rotation=22)
+    ax_i.tick_params(axis="x", rotation=32 if n_benches >= 12 else 22)
     for lbl in ax_i.get_xticklabels():
         lbl.set_ha("right")
 
@@ -655,8 +655,8 @@ def plot_binary_sizes(data: dict[str, Any], out_dir: Path, formats: list[str] | 
     hue_order = [LANG_DISPLAY[l] for l in aot_langs if LANG_DISPLAY[l] in df["language"].values]
     n_benches = len(bench_order)
 
-    fig_w = max(11.6, 1.25 * n_benches + 2.4)
-    fig, ax = plt.subplots(figsize=(fig_w, 5.5))
+    fig_w = min(24.0, max(11.6, 1.15 * n_benches + 2.4))
+    fig, ax = plt.subplots(figsize=(fig_w, 5.8))
     sns.barplot(
         data=df,
         x="benchmark",
@@ -673,7 +673,7 @@ def plot_binary_sizes(data: dict[str, Any], out_dir: Path, formats: list[str] | 
     ax.set_yscale("log")
     s_min = float(df["size_kib"].min())
     s_max = float(df["size_kib"].max())
-    ax.set_ylim(max(5.0, s_min * 0.65), max(1024.0 * 2.4, s_max * 2.3))
+    ax.set_ylim(max(0.2, s_min * 0.55), max(1024.0 * 2.4, s_max * 2.8))
     ax.axhline(
         1024.0,
         color="#DC2626",
@@ -686,13 +686,13 @@ def plot_binary_sizes(data: dict[str, Any], out_dir: Path, formats: list[str] | 
         ax,
         hue_order,
         n_benches,
-        annotate_fmt=lambda v: f"{v:.0f} KiB",
+        annotate_fmt=lambda v: f"{v:.1f} KiB" if v < 10.0 else f"{v:.0f} KiB",
     )
     ax.set_ylabel("Stripped Binary Size (KiB) [log]")
     ax.set_xlabel("Benchmark")
     ax.set_title("Standalone Stripped Native Executable Size (Lower is Better; Zed Bars Annotated)", pad=10)
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g} KiB"))
-    ax.tick_params(axis="x", rotation=22)
+    ax.tick_params(axis="x", rotation=32 if n_benches >= 12 else 22)
     for lbl in ax.get_xticklabels():
         lbl.set_ha("right")
     ax.legend(title="Language", bbox_to_anchor=(1.01, 1.0), loc="upper left", frameon=True, fontsize=8.8)
@@ -770,7 +770,8 @@ def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path, formats: lis
     colors = sns.color_palette(palette_name, n_colors=max(len(benches), 1))
     b_palette = {b: colors[i] for i, b in enumerate(benches)}
 
-    fig, (ax_s, ax_e) = plt.subplots(1, 2, figsize=(14.2, 5.6), sharex=True)
+    fig_h = max(5.6, 0.34 * len(benches) + 2.8)
+    fig, (ax_s, ax_e) = plt.subplots(1, 2, figsize=(14.4, fig_h), sharex=True)
 
     # Panel 1: Speedup vs Ideal Linear
     ax_s.plot(
@@ -813,8 +814,9 @@ def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path, formats: lis
             last = sub.iloc[-1]
             end_rows.append((b, int(last["cores"]), float(last["speedup"]), float(last["efficiency"])))
     if end_rows:
+        sep_s = max_speedup * (0.040 if len(benches) > 10 else 0.055)
         placed_y = _nudge_vertical_positions(
-            [r[2] for r in end_rows], max_speedup * 0.055, 0.3, max_speedup * 1.04
+            [r[2] for r in end_rows], sep_s, 0.3, max_speedup * 1.04
         )
         for (b, c_end, sp, _), py in zip(end_rows, placed_y):
             ax_s.text(
@@ -855,8 +857,9 @@ def plot_scaling_1to16(scaling_data: dict[str, Any], out_dir: Path, formats: lis
     ax_e.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
 
     if end_rows:
+        sep_e = eff_max * (0.040 if len(benches) > 10 else 0.055)
         placed_e = _nudge_vertical_positions(
-            [r[3] for r in end_rows], eff_max * 0.055, 3.0, eff_max * 0.96
+            [r[3] for r in end_rows], sep_e, 3.0, eff_max * 0.96
         )
         for (b, c_end, _, eff), py in zip(end_rows, placed_e):
             ax_e.text(
@@ -969,8 +972,9 @@ def plot_geomean_summary(
         zorder=3,
     )
     ax_w.set_xscale("log")
+    w_min = float(df["gm_wall"].min())
     w_max = float(df["gm_wall"].max())
-    ax_w.set_xlim(0.45, max(12.0, w_max * 2.8))
+    ax_w.set_xlim(min(0.45, w_min * 0.65), max(14.0, w_max * 4.5))
     ax_w.axvline(1.0, color=PALETTE["C (GCC -O3)"], linestyle="--", linewidth=1.35, zorder=2)
     ax_w.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}x"))
     ax_w.set_xlabel("Geometric Mean Wall Time / C Wall Time [log]")
@@ -1019,8 +1023,9 @@ def plot_geomean_summary(
             zorder=3,
         )
         ax_i.set_xscale("log")
+        i_min = float(df_i["gm_insns"].min())
         i_max = float(df_i["gm_insns"].max())
-        ax_i.set_xlim(0.45, max(12.0, i_max * 2.8))
+        ax_i.set_xlim(min(0.45, i_min * 0.65), max(14.0, i_max * 4.5))
         ax_i.axvline(1.0, color=PALETTE["C (GCC -O3)"], linestyle="--", linewidth=1.35, zorder=2)
         ax_i.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}x"))
         # Map language -> (gm_insns, n_insns) for exact patch annotation
