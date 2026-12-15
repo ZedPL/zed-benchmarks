@@ -32,8 +32,6 @@ struct ParamOpt { w: [f64], m: [f64], v: [f64] }
 /// Complete 2-layer MLP parameters and AdamW optimizer states.
 struct MlpState { w1: ParamOpt, b1: ParamOpt, w2: ParamOpt, b2: ParamOpt }
 
-local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
-
 local fill_f(n: int, v: f64) -> [f64] = loop i {
   initial .out: [f64] = [];
   while i < n;
@@ -136,9 +134,9 @@ local linear_fwd(
   x_off = b * in_d;
   w_off = o * in_d;
   acc = loop k {
-    initial .s = get_f(bias, o);
+    initial .s = bias[o] else #outOfBounds -> 0.0;
     while k < in_d;
-    s' = s + get_f(x, x_off + k) * get_f(w, w_off + k);
+    s' = s + (x[x_off + k] else #outOfBounds -> 0.0) * (w[w_off + k] else #outOfBounds -> 0.0);
   }.s;
   out' = out.push(acc);
 }.out;
@@ -152,7 +150,7 @@ local linear_dw(x: [f64], dy: [f64], rows: int, in_d: int[1..], out_d: int[1..])
   acc = loop b {
     initial .s = 0.0;
     while b < rows;
-    s' = s + get_f(dy, b * out_d + o) * get_f(x, b * in_d + k);
+    s' = s + (dy[b * out_d + o] else #outOfBounds -> 0.0) * (x[b * in_d + k] else #outOfBounds -> 0.0);
   }.s;
   out' = out.push(acc);
 }.out;
@@ -164,7 +162,7 @@ local linear_db(dy: [f64], rows: int, out_d: int) -> [f64] = loop o {
   acc = loop b {
     initial .s = 0.0;
     while b < rows;
-    s' = s + get_f(dy, b * out_d + o);
+    s' = s + (dy[b * out_d + o] else #outOfBounds -> 0.0);
   }.s;
   out' = out.push(acc);
 }.out;
@@ -179,7 +177,7 @@ local linear_dx(dy: [f64], w: [f64], rows: int, in_d: int[1..], out_d: int[1..])
   acc = loop o {
     initial .s = 0.0;
     while o < out_d;
-    s' = s + get_f(dy, dy_off + o) * get_f(w, o * in_d + k);
+    s' = s + (dy[dy_off + o] else #outOfBounds -> 0.0) * (w[o * in_d + k] else #outOfBounds -> 0.0);
   }.s;
   out' = out.push(acc);
 }.out;
@@ -195,12 +193,12 @@ local adamw_update(po: ParamOpt, grad: [f64], step: int) -> ParamOpt {
     initial .nm: [f64] = [];
     initial .nv: [f64] = [];
     while i < n;
-    g = get_f(grad, i);
-    m1 = BETA1 * get_f(po.m, i) + (1.0 - BETA1) * g;
-    v1 = BETA2 * get_f(po.v, i) + (1.0 - BETA2) * g * g;
+    g = grad[i] else #outOfBounds -> 0.0;
+    m1 = BETA1 * (po.m[i] else #outOfBounds -> 0.0) + (1.0 - BETA1) * g;
+    v1 = BETA2 * (po.v[i] else #outOfBounds -> 0.0) + (1.0 - BETA2) * g * g;
     mh = m1 / bc1;
     vh = v1 / bc2;
-    w1 = get_f(po.w, i) * decay - LR * mh / (sqrt(vh) + EPS);
+    w1 = (po.w[i] else #outOfBounds -> 0.0) * decay - LR * mh / (sqrt(vh) + EPS);
     nw' = nw.push(w1);
     nm' = nm.push(m1);
     nv' = nv.push(v1);
@@ -272,7 +270,7 @@ local format_autograd_result(n_steps: int, loss0: f64, loss_n: f64, w2: [f64]) -
   chk = loop i {
     initial .h = 1469598103934665603;
     while i < w2.len;
-    q = round_i(get_f(w2, i) * 1000000.0);
+    q = round_i((w2[i] else #outOfBounds -> 0.0) * 1000000.0);
     h' = bitXor(h, bitAnd(q, 2147483647)) * 1099511628211;
   }.h;
   "steps="
@@ -314,7 +312,7 @@ main(m: MainArgs) {
     a1 = loop i {
       initial .o: [f64] = [];
       while i < BATCH * D_H;
-      v = get_f(h1, i);
+      v = h1[i] else #outOfBounds -> 0.0;
       o' = o.push(v * sigmoid_f(v));
     }.o;
     logits = linear_fwd(a1, st.w2.w, st.b2.w, BATCH, D_H, D_OUT);
@@ -322,7 +320,7 @@ main(m: MainArgs) {
       initial .l = 0.0;
       initial .dl: [f64] = [];
       while i < BATCH * D_OUT;
-      diff = get_f(logits, i) - get_f(target, i);
+      diff = (logits[i] else #outOfBounds -> 0.0) - (target[i] else #outOfBounds -> 0.0);
       l' = l + diff * diff;
       dl' = dl.push(2.0 * diff * inv_n);
     };
@@ -333,10 +331,10 @@ main(m: MainArgs) {
     dh1 = loop i {
       initial .o: [f64] = [];
       while i < BATCH * D_H;
-      v = get_f(h1, i);
+      v = h1[i] else #outOfBounds -> 0.0;
       sg = sigmoid_f(v);
       deriv = sg * (1.0 + v * (1.0 - sg));
-      o' = o.push(get_f(da1, i) * deriv);
+      o' = o.push((da1[i] else #outOfBounds -> 0.0) * deriv);
     }.o;
     dw1 = linear_dw(x_in, dh1, BATCH, D_IN, D_H);
     db1 = linear_db(dh1, BATCH, D_H);

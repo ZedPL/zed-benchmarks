@@ -80,11 +80,57 @@ else
     BENCHMARKS=("${ALL_BENCHMARKS[@]}")
 fi
 
+resolve_zedc() {
+    local zedc_bin="${ZEDC:-}"
+    if [[ -z "$zedc_bin" ]]; then
+        if command -v zedc >/dev/null 2>&1; then
+            zedc_bin="zedc"
+        elif [[ -x "$ROOT_DIR/../zedc/build/cargo/release/zedc" ]]; then
+            zedc_bin="$ROOT_DIR/../zedc/build/cargo/release/zedc"
+        elif [[ -x "$ROOT_DIR/../zedc/target/release/zedc" ]]; then
+            zedc_bin="$ROOT_DIR/../zedc/target/release/zedc"
+        else
+            zedc_bin=""
+        fi
+    fi
+    echo "$zedc_bin"
+}
+
+lang_available() {
+    local lang="$1"
+    case "$lang" in
+        c)      command -v gcc >/dev/null 2>&1 ;;
+        cpp)    command -v g++ >/dev/null 2>&1 ;;
+        rust)   command -v rustc >/dev/null 2>&1 ;;
+        go)     command -v go >/dev/null 2>&1 ;;
+        java)   command -v javac >/dev/null 2>&1 && command -v java >/dev/null 2>&1 ;;
+        julia)  command -v julia >/dev/null 2>&1 ;;
+        python) command -v python3 >/dev/null 2>&1 ;;
+        zed)    [[ -n "$(resolve_zedc)" ]] ;;
+        *)      return 1 ;;
+    esac
+}
+
 ALL_LANGS=(c cpp rust go java julia python zed)
 if [[ -n "$LANG_FILTER" ]]; then
     IFS=',' read -r -a LANGS <<< "$LANG_FILTER"
 else
-    LANGS=("${ALL_LANGS[@]}")
+    LANGS=()
+    SKIPPED_LANGS=()
+    for l in "${ALL_LANGS[@]}"; do
+        if lang_available "$l"; then
+            LANGS+=("$l")
+        else
+            SKIPPED_LANGS+=("$l")
+        fi
+    done
+    if [[ ${#SKIPPED_LANGS[@]} -gt 0 ]]; then
+        echo "NOTE: skipping unavailable optional toolchains: ${SKIPPED_LANGS[*]}"
+    fi
+    if [[ ${#LANGS[@]} -eq 0 ]]; then
+        echo "No supported language toolchains found in PATH." >&2
+        exit 1
+    fi
 fi
 
 get_n() {

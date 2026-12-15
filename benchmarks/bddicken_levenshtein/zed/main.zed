@@ -218,43 +218,70 @@ local load_words(count: int[2..=72]) -> [Utf8String] {
   }.out
 }
 
+/// Unsigned byte value (`0..=255`).
+local type Byte = int[0..=255];
+
+/// Bounded Levenshtein edit distance / string index (`0..=4096`).
+local type Cost = int[0..=4096];
+
+/// Unpacks the bytes of [s] into a dense `[Byte]` array inside `distance` (`O(|s|)` per call).
+local unpack_bytes(s: Utf8String, i: Cost, n: Cost, acc: [Byte]) -> [Byte] = if i >= n { acc } else {
+  b = s.byte_at(i) else #outOfBounds -> 0;
+  unpack_bytes(s, min(i + 1, 4096), n, acc.push(b))
+};
+
+/// Initializes the single rolling Wagner–Fischer DP row `[0, 1, ..., m]`.
+local init_row(j: Cost, m: Cost, acc: [Cost]) -> [Cost] = if j > m { acc } else {
+  init_row(min(j + 1, 4096), m, acc.push(j))
+};
+
+/// Inner Wagner–Fischer row sweep with in-place Perceus `rc == 1` reuse (`else #outOfBounds -> []`).
+local distance_row(
+  sb: [Byte],
+  lb: [Byte],
+  m: Cost,
+  n: Cost,
+  i_next: Cost,
+  cb: Byte,
+  j: Cost,
+  prev_diag: Cost,
+  left: Cost,
+  row: [Cost],
+) -> Cost = if j >= m { distance_outer(sb, lb, m, n, i_next, row) } else {
+  ca = sb[j] else #outOfBounds -> 0;
+  jp1 = min(j + 1, 4096);
+  up = row[jp1] else #outOfBounds -> 0;
+  cost = if ca == cb { prev_diag } else { min(min(min(up, left), prev_diag) + 1, 4096) };
+  row2 = row.set(jp1, cost) else #outOfBounds -> [];
+  distance_row(sb, lb, m, n, i_next, cb, jp1, up, cost, row2)
+};
+
+/// Outer Wagner–Fischer row transition, mutually tail-calling `[distance_row]` with zero stack growth.
+local distance_outer(sb: [Byte], lb: [Byte], m: Cost, n: Cost, i: Cost, row: [Cost]) -> Cost = if i >= n {
+  row[m] else #outOfBounds -> 0
+} else {
+  cb = lb[i] else #outOfBounds -> 0;
+  ip1 = min(i + 1, 4096);
+  prev_diag = row[0] else #outOfBounds -> 0;
+  row1: [Cost] = row.set(0, ip1) else #outOfBounds -> [];
+  distance_row(sb, lb, m, n, ip1, cb, 0, prev_diag, ip1, row1)
+};
+
 /// Computes Wagner–Fischer edit distance between [s1] and [s2] in `O(min(m, n))` space.
 ///
 /// Always assigns the shorter string to the column dimension (`m <= n`) and updates a single rolling row
 /// in-place (`rc == 1` Perceus reuse) without any pre-allocated scratch passed from the caller.
 local distance(s1: Utf8String, s2: Utf8String) -> int {
-  l1 = s1.byte_len;
-  l2 = s2.byte_len;
-  (short, long, m, n) = if l1 <= l2 then (s1, s2, l1, l2) else (s2, s1, l2, l1);
-  if m == 0 { n } else {
-    row0 = loop j {
-      initial .r: [int] = [];
-      while j <= m;
-      r' = r.push(j);
-    }.r;
-    final_row = loop i {
-      initial .row: [int] = row0;
-      while i < n;
-      ci = long.byte_at(i) else #outOfBounds -> 0;
-      prev0 = row[0] else #outOfBounds -> i;
-      row_i = row.set(0, i + 1) else #outOfBounds -> row;
-      step = loop j {
-        initial .r: [int] = row_i;
-        initial .prev_diag: int = prev0;
-        initial .left: int = i + 1;
-        while j < m;
-        cj = short.byte_at(j) else #outOfBounds -> 0;
-        up = r[j + 1] else #outOfBounds -> 0;
-        sub = prev_diag + (if cj == ci then 0 else 1);
-        del_ins = min(up, left) + 1;
-        cell = min(del_ins, sub);
-        r' = r.set(j + 1, cell) else #outOfBounds -> r;
-        prev_diag' = up;
-        left' = cell;
-      };
-      row' = step.r;
-    }.row;
-    final_row[m] else #outOfBounds -> 0
+  l1 = min(s1.byte_len, 4096);
+  l2 = min(s2.byte_len, 4096);
+  if l1 == 0 { l2 } else if l2 == 0 { l1 } else if l1 <= l2 {
+    sb = unpack_bytes(s1, 0, l1, []);
+    lb = unpack_bytes(s2, 0, l2, []);
+    distance_outer(sb, lb, l1, l2, 0, init_row(0, l1, []))
+  } else {
+    sb = unpack_bytes(s2, 0, l2, []);
+    lb = unpack_bytes(s1, 0, l1, []);
+    distance_outer(sb, lb, l2, l1, 0, init_row(0, l2, []))
   }
 }
 

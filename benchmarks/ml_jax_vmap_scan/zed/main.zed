@@ -34,8 +34,6 @@ local scan_ssm(step_fn: ([f64], [f64]) -> ([f64], f64), init: [f64], inputs: [[f
   (res.carry, res.y_sq)
 }
 
-local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
-
 local fill_f(n: int, v: f64) -> [f64] = loop i {
   initial .out: [f64] = [];
   while i < n;
@@ -81,7 +79,7 @@ local potential_f(z: f64) -> f64 = 0.5 * z * z + 0.1 * z * z * z * z - 0.25 * z;
 local potential_grad(row: [f64]) -> [f64] = loop j {
   initial .g: [f64] = [];
   while j < row.len;
-  g' = g.push(grad_fd_f64(potential_f, get_f(row, j), 1.0e-6));
+  g' = g.push(grad_fd_f64(potential_f, row[j] else #outOfBounds -> 0.0, 1.0e-6));
 }.g;
 
 /// Advances 1-D kinematics over [dt_s] with compile-time SI unit checking (erased to raw `f64`).
@@ -189,12 +187,12 @@ local run_vmap_energy(n_steps: int) -> f64 {
     cur' = loop b {
       initial .next_b: [[f64]] = [];
       while b < BATCH;
-      rb = cur[b] else #outOfBounds -> [];
-      gb = grads[b] else #outOfBounds -> [];
+      rb: [f64] = cur[b] else #outOfBounds -> [];
+      gb: [f64] = grads[b] else #outOfBounds -> [];
       nr = loop j {
         initial .o: [f64] = [];
         while j < DIM;
-        o' = o.push(get_f(rb, j) - 0.05 * get_f(gb, j));
+        o' = o.push((rb[j] else #outOfBounds -> 0.0) - 0.05 * (gb[j] else #outOfBounds -> 0.0));
       }.o;
       next_b' = next_b.push(nr);
     }.next_b;
@@ -202,12 +200,12 @@ local run_vmap_energy(n_steps: int) -> f64 {
   loop b {
     initial .s = 0.0;
     while b < BATCH;
-    rb = batch_f[b] else #outOfBounds -> [];
+    rb: [f64] = batch_f[b] else #outOfBounds -> [];
     s' = s
       + loop j {
         initial .rs = 0.0;
         while j < DIM;
-        x = get_f(rb, j);
+        x = rb[j] else #outOfBounds -> 0.0;
         rs' = rs + 0.5 * x * x + 0.1 * x * x * x * x - 0.25 * x;
       }.rs;
   }.s
@@ -245,9 +243,10 @@ local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
       initial .nh: [f64] = [];
       initial .y = 0.0;
       while i < STATE;
-      hi = get_f(a_diag, i) * get_f(h, i) + get_f(b_diag, i) * get_f(u, i);
+      hi = (a_diag[i] else #outOfBounds -> 0.0) * (h[i] else #outOfBounds -> 0.0)
+        + (b_diag[i] else #outOfBounds -> 0.0) * (u[i] else #outOfBounds -> 0.0);
       nh' = nh.push(hi);
-      y' = y + get_f(c_diag, i) * hi + 0.05 * get_f(u, i);
+      y' = y + (c_diag[i] else #outOfBounds -> 0.0) * hi + 0.05 * (u[i] else #outOfBounds -> 0.0);
     };
     (lp.nh, lp.y)
   };
@@ -256,7 +255,7 @@ local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
     initial .pos = 0.0;
     initial .vel = 0.25;
     while t < n_steps;
-    acc = get_f(h_final, t mod STATE) * 0.1;
+    acc = (h_final[t mod STATE] else #outOfBounds -> 0.0) * 0.1;
     (np, nv) = step_kinematics(pos, vel, acc, DT);
     pos' = np;
     vel' = nv;
@@ -271,7 +270,7 @@ main(m: MainArgs) {
   chk = loop i {
     initial .h = 1469598103934665603;
     while i < STATE;
-    q = round_i(get_f(h_final, i) * 1000000.0);
+    q = round_i((h_final[i] else #outOfBounds -> 0.0) * 1000000.0);
     h' = bitXor(h, bitAnd(q, 2147483647)) * 1099511628211;
   }.h;
   chk2 = bitXor(chk, bitAnd(round_i(kin_pos * 1000000.0), 2147483647)) * 1099511628211;

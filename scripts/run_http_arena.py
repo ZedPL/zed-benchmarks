@@ -1139,6 +1139,7 @@ def main() -> int:
     ap.add_argument("--charts-dir", default="charts", help="Output charts directory")
     ap.add_argument("--dry-run", action="store_true", help="Print resolved workload plan and exit without executing")
     ap.add_argument("--render-only", default="", help="Re-render Markdown + charts from existing JSON")
+    ap.add_argument("--no-charts", action="store_true", help="Skip regenerating Seaborn charts")
     args = ap.parse_args()
 
     out_path = ROOT / args.out if not Path(args.out).is_absolute() else Path(args.out)
@@ -1150,9 +1151,10 @@ def main() -> int:
         if not src.is_file():
             raise FileNotFoundError(f"--render-only input JSON not found: {src}")
         data = json.loads(src.read_text(encoding="utf-8"))
-        charts_ok = invoke_plot_http_arena(src, charts_dir)
-        if not charts_ok:
-            raise RuntimeError("Seaborn chart generation failed during --render-only")
+        if not args.no_charts:
+            charts_ok = invoke_plot_http_arena(src, charts_dir)
+            if not charts_ok:
+                raise RuntimeError("Seaborn chart generation failed during --render-only")
         rep_path.parent.mkdir(parents=True, exist_ok=True)
         charts_rel = Path(os.path.relpath(charts_dir.resolve(), rep_path.resolve().parent)).as_posix()
         rep_path.write_text(render_markdown_report(data, charts_rel=charts_rel), encoding="utf-8")
@@ -1363,9 +1365,10 @@ def main() -> int:
     out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"HTTP_ARENA_JSON_OK out={out_path}", flush=True)
 
-    charts_ok = invoke_plot_http_arena(out_path, charts_dir)
-    if not charts_ok:
-        raise RuntimeError("Seaborn chart generation failed")
+    if not args.no_charts:
+        charts_ok = invoke_plot_http_arena(out_path, charts_dir)
+        if not charts_ok:
+            raise RuntimeError("Seaborn chart generation failed")
     rep_path.write_text(render_markdown_report(report), encoding="utf-8")
     print(f"HTTP_ARENA_REPORT_OK report={rep_path}", flush=True)
     return 0

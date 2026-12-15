@@ -39,6 +39,7 @@ charts:
 report:
 	@if [ -f results/bench_full.json ]; then $(PYTHON) scripts/run_bench.py --render-only results/bench_full.json --report BENCHMARK_REPORT.md --no-charts; fi
 	@if [ -f results/scaling_1to16.json ]; then $(PYTHON) scripts/run_scaling_1to16.py --render-only results/scaling_1to16.json --report SCALING_1TO16_REPORT.md --no-charts; fi
+	@if [ -f results/http_arena.json ]; then $(PYTHON) scripts/run_http_arena.py --render-only results/http_arena.json --report HTTP_ARENA_REPORT.md --no-charts; fi
 
 verify:
 	bash scripts/verify_all.sh --mode smoke
