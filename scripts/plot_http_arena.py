@@ -837,6 +837,10 @@ def plot_protocols_and_resources(data: dict[str, Any], out_dir: Path, formats: l
     return _save_fig(fig, out_dir, "http_arena_protocols", formats or ["png", "svg"])
 
 
+def _reject_non_finite(token: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant not permitted: {token!r}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate HttpArena Seaborn charts.")
     parser.add_argument(
@@ -852,7 +856,7 @@ def main() -> int:
 
     configure_theme()
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    data = json.loads(args.input.read_text(encoding="utf-8"))
+    data = json.loads(args.input.read_text(encoding="utf-8"), parse_constant=_reject_non_finite)
 
     generated: list[Path] = []
     generated.extend(plot_throughput(data, args.out_dir, formats))

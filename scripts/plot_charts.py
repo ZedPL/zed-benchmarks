@@ -1068,38 +1068,62 @@ def plot_geomean_summary(
     return _save_fig(fig, out_dir, "geomean_summary", formats or ["png", "svg"])
 
 
+
+def _reject_non_finite(token: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant not permitted: {token!r}")
+
+
+def _load_strict_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_non_finite)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate Seaborn benchmark charts.")
     parser.add_argument(
-        "--bench-json", "--input", dest="input", type=Path, default=ROOT / "results" / "bench_full.json"
+        "--bench-json", "--input", dest="input", type=Path, default=None,
+        help="Path to bench_full.json (default: results/bench_full.json)",
     )
     parser.add_argument(
-        "--scaling-json", "--scaling", dest="scaling", type=Path, default=ROOT / "results" / "scaling_1to16.json"
+        "--scaling-json", "--scaling", dest="scaling", type=Path, default=None,
+        help="Path to scaling_1to16.json (default: results/scaling_1to16.json)",
     )
     parser.add_argument("--out-dir", type=Path, default=ROOT / "charts")
     parser.add_argument("--formats", default="png,svg", help="Comma-separated output formats (default: png,svg)")
     args = parser.parse_args()
     formats = _parse_formats(args.formats)
 
+    explicit_input = args.input is not None
+    explicit_scaling = args.scaling is not None
+    input_path = args.input if explicit_input else (ROOT / "results" / "bench_full.json")
+    scaling_path = args.scaling if explicit_scaling else (ROOT / "results" / "scaling_1to16.json")
+
+    if explicit_input and not input_path.is_file():
+        raise FileNotFoundError(f"Benchmark input JSON not found: {input_path}")
+    if explicit_scaling and not scaling_path.is_file():
+        raise FileNotFoundError(f"Scaling input JSON not found: {scaling_path}")
+
     configure_theme()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     generated: list[Path] = []
 
-    if args.input.exists():
-        data = json.loads(args.input.read_text(encoding="utf-8"))
+    if input_path.is_file():
+        data = _load_strict_json(input_path)
         generated.extend(plot_overview_vs_c(data, args.out_dir, formats))
         generated.extend(plot_geomean_summary(data, args.out_dir, formats))
         for bname, bdata in _get_benches_map(data).items():
             generated.extend(plot_single_benchmark(bname, bdata, args.out_dir, formats))
         generated.extend(plot_binary_sizes(data, args.out_dir, formats))
     else:
-        print(f"note: {args.input} not found; skipping cross-language charts")
+        print(f"note: {input_path} not found; skipping cross-language charts")
 
-    if args.scaling.exists():
-        scaling_data = json.loads(args.scaling.read_text(encoding="utf-8"))
+    if scaling_path.is_file():
+        scaling_data = _load_strict_json(scaling_path)
         generated.extend(plot_scaling_1to16(scaling_data, args.out_dir, formats))
     else:
-        print(f"note: {args.scaling} not found; skipping scaling_1to16 chart")
+        print(f"note: {scaling_path} not found; skipping scaling_1to16 chart")
+
+    if not generated:
+        raise ValueError("No charts were generated; provide a valid --input or --scaling JSON.")
 
     for path in generated:
         print(f"wrote {path}")

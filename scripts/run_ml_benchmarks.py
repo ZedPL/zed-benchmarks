@@ -340,6 +340,16 @@ def main() -> int:
                 f"  Zed: {zed_1t['stdout']!r}\n"
                 f"  C  : {c_1t['stdout']!r}"
             )
+        manifest_path = ROOT / "manifest.json"
+        if args.size is None and manifest_path.is_file():
+            mdata = json.loads(manifest_path.read_text(encoding="utf-8"))
+            mb = mdata.get("benchmarks", {}).get(bid, {})
+            exp_sha = mb.get("smoke_sha256" if args.mode == "smoke" else "bench_sha256")
+            if exp_sha and zed_1t["sha256"] != exp_sha:
+                raise RuntimeError(
+                    f"Manifest SHA-256 mismatch for {bid} ({args.mode}): "
+                    f"got {zed_1t['sha256']}, expected {exp_sha}"
+                )
 
         ratio_zed_over_c = zed_1t["median_ms"] / c_1t["median_ms"] if c_1t["median_ms"] > 0 else 0.0
         speedup_vs_c = c_1t["median_ms"] / zed_1t["median_ms"] if zed_1t["median_ms"] > 0 else 0.0

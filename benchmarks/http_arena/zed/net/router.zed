@@ -20,6 +20,9 @@ import net.http_types.{
   http_str_bytes,
 };
 
+/// ASCII byte boundaries used to confine static file paths (`' '`, `'\\'`, `':'`, `DEL`, `'.'`).
+local PATH_CONFINE_BYTE = { #space -> 32, #backslash -> 92, #colon -> 58, #del -> 127, #dot -> 46 };
+
 /// Single node in the flat-arena deterministic radix/trie router.
 struct RouteNode {
   seg: [int] = [],
@@ -215,7 +218,10 @@ static_confine_path(raw_rel: [int]) -> [int] | #forbidden {
         initial .bad = false;
         while i < dec.len && !bad;
         b = dec[i] else #outOfBounds -> 0;
-        bad' = b < 32 || b == 92 || b == 58 || b == 127;
+        bad' = b < PATH_CONFINE_BYTE[#space]
+          || b == PATH_CONFINE_BYTE[#backslash]
+          || b == PATH_CONFINE_BYTE[#colon]
+          || b == PATH_CONFINE_BYTE[#del];
       }.bad;
       if bad_char { #forbidden } else {
         segs = rt_split_path(dec);
@@ -224,10 +230,10 @@ static_confine_path(raw_rel: [int]) -> [int] | #forbidden {
           initial .bad = false;
           while i < segs.len && !bad;
           seg: [int] = segs[i] else #outOfBounds -> [];
-          is_dot = seg.len == 1 && (seg[0] else #outOfBounds -> 0) == 46;
+          is_dot = seg.len == 1 && (seg[0] else #outOfBounds -> 0) == PATH_CONFINE_BYTE[#dot];
           is_dotdot = seg.len == 2
-            && (seg[0] else #outOfBounds -> 0) == 46
-            && (seg[1] else #outOfBounds -> 0) == 46;
+            && (seg[0] else #outOfBounds -> 0) == PATH_CONFINE_BYTE[#dot]
+            && (seg[1] else #outOfBounds -> 0) == PATH_CONFINE_BYTE[#dot];
           if is_dotdot {
             bad' = true;
           } else if !is_dot {

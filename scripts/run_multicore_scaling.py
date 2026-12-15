@@ -196,7 +196,7 @@ def run_single_timed(cmd: list[str], env: dict[str, str]) -> tuple[float, bytes,
             f"command {' '.join(cmd)} failed (rc={proc.returncode}): "
             f"{proc.stderr.decode(errors='replace').strip()}"
         )
-    return dt_ms, proc.stdout, int(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
+    return dt_ms, proc.stdout, 0
 
 
 def measure_point(
@@ -431,13 +431,16 @@ def main() -> int:
         sha_1core: str | None = None
         bench_parity = True
 
-        for c in core_counts:
+        expected_sha = meta.get("smoke_sha256" if args.mode == "smoke" else "bench_sha256")
+        for idx, c in enumerate(core_counts):
             pt = measure_point(bin_path, arg_n, c, cpus, args.samples, args.warmup, pmu_ok)
-            if c == 1:
+            if c == 1 or (idx == 0 and base_ms is None):
                 base_ms = pt["wall"]["median_ms"]
                 base_insns = (pt["pmu"] or {}).get("instructions")
                 sha_1core = pt["stdout_sha256"]
             matches_1core = pt["stdout_sha256"] == sha_1core
+            if expected_sha and pt["stdout_sha256"] != expected_sha:
+                matches_1core = False
             bench_parity = bench_parity and matches_1core
             speedup = round(base_ms / pt["wall"]["median_ms"], 3) if base_ms and pt["wall"]["median_ms"] > 0 else 1.0
             eff = round(speedup / c, 4)
@@ -491,10 +494,11 @@ def main() -> int:
     write_csv(payload, args.out_csv)
     print(f"wrote {args.out_json} and {args.out_csv} (parity_ok={all_parity_ok})")
 
+    charts_ok = True
     if not args.no_charts:
-        invoke_multicore_charts(args.out_json, args.charts_dir)
+        charts_ok = invoke_multicore_charts(args.out_json, args.charts_dir)
 
-    return 0 if all_parity_ok else 1
+    return 0 if (all_parity_ok and charts_ok) else 1
 
 
 if __name__ == "__main__":

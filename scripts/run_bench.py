@@ -714,7 +714,9 @@ def main() -> int:
             "languages": bench_res,
         }
 
-    if args.merge_from and Path(args.merge_from).is_file():
+    if args.merge_from:
+        if not Path(args.merge_from).is_file():
+            raise FileNotFoundError(f"--merge-from JSON not found: {args.merge_from}")
         base = json.loads(Path(args.merge_from).read_text(encoding="utf-8"))
         merged_toolchains = dict(base.get("toolchains", {}))
         merged_toolchains.update(report["toolchains"])
@@ -739,8 +741,9 @@ def main() -> int:
     if not args.no_charts:
         charts_dir = Path(args.charts_dir)
         scaling_json = ROOT / "results" / "scaling_1to16.json"
-        if invoke_plot_charts(out_path, scaling_json if scaling_json.is_file() else None, charts_dir):
-            charts_rel = os.path.relpath(charts_dir, Path(args.report).parent if args.report else ROOT)
+        if not invoke_plot_charts(out_path, scaling_json if scaling_json.is_file() else None, charts_dir):
+            raise RuntimeError("Seaborn chart regeneration failed in scripts/plot_charts.py")
+        charts_rel = os.path.relpath(charts_dir, Path(args.report).parent if args.report else ROOT)
     if args.report:
         rep_path = Path(args.report)
         rep_path.parent.mkdir(parents=True, exist_ok=True)

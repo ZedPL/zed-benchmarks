@@ -300,13 +300,17 @@ def plot_ml_scaling(data: dict[str, Any], out_dir: Path) -> None:
     plt.close(fig)
 
 
+def _reject_non_finite(token: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant not permitted: {token!r}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Plot Seaborn ML benchmark charts from JSON.")
     parser.add_argument("--input", type=Path, default=DEFAULT_IN, help="Input ML results JSON")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Output chart directory")
     args = parser.parse_args()
 
-    data = json.loads(args.input.read_text(encoding="utf-8"))
+    data = json.loads(args.input.read_text(encoding="utf-8"), parse_constant=_reject_non_finite)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     configure_theme()
     plot_ml_vs_c_bar(data, args.out_dir)

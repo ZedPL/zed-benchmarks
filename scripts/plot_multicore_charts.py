@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import math
 import os
 import warnings
@@ -335,31 +336,52 @@ def plot_efficiency_and_pmu(data: dict[str, Any], out_dir: Path, formats: list[s
     return _save_fig(fig, out_dir, "multicore_efficiency_pmu", formats)
 
 
+
+def _reject_non_finite(token: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant not permitted: {token!r}")
+
+
+def _load_strict_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_non_finite)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate Seaborn 1..16-core scalability charts.")
     parser.add_argument(
         "--input",
         type=Path,
-        default=DEFAULT_MULTICORE_JSON,
-        help="Input JSON (falls back to results/scaling_1to16.json if absent)",
+        default=None,
+        help="Input JSON (when omitted, uses results/multicore_scaling.json or falls back to results/scaling_1to16.json)",
     )
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--formats", default="png,svg")
     args = parser.parse_args()
 
-    src = args.input if args.input.is_file() else FALLBACK_SCALING_JSON
-    if not src.is_file():
-        print(f"error: neither {args.input} nor {FALLBACK_SCALING_JSON} exists")
-        return 1
+    if args.input is not None:
+        if not args.input.is_file():
+            print(f"error: input JSON not found: {args.input}", file=sys.stderr)
+            return 1
+        src = args.input
+    else:
+        src = DEFAULT_MULTICORE_JSON if DEFAULT_MULTICORE_JSON.is_file() else FALLBACK_SCALING_JSON
+        if not src.is_file():
+            print(
+                f"error: neither {DEFAULT_MULTICORE_JSON} nor {FALLBACK_SCALING_JSON} exists",
+                file=sys.stderr,
+            )
+            return 1
 
     formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
-    data = json.loads(src.read_text(encoding="utf-8"))
+    data = _load_strict_json(src)
     configure_theme()
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     written: list[Path] = []
     written.extend(plot_speedup_curves(data, args.out_dir, formats))
     written.extend(plot_efficiency_and_pmu(data, args.out_dir, formats))
+    if not written:
+        print(f"error: no valid multicore scaling series found in {src}", file=sys.stderr)
+        return 1
     for p in written:
         print(f"wrote {p}")
     return 0
