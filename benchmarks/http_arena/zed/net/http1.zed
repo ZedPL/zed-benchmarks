@@ -16,13 +16,18 @@ import net.http_types.{
   http_hex_val,
   http_is_tchar,
   http_parse_uint_span,
-  http_span_eq_bytes,
+  http_slice_eq_str,
   http_span_eq_str,
   http_status_reason,
   http_str_bytes,
   http_trim_left,
   http_trim_right,
 };
+
+/// Pre-encoded HTTP/1.1 200 OK response prefixes (keep-alive and close).
+local H1_200_KA_CL: [int] = http_str_bytes("HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: ");
+
+local H1_200_CL_CL: [int] = http_str_bytes("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ");
 
 /// Result of decoding a chunked HTTP/1.1 body with exact [consumed] wire offset.
 struct H1ChunkedOut { body: [int] = [], consumed: int = 0 }
@@ -60,24 +65,24 @@ local struct H1OneHdr {
   conn_mode: int = 0,
 }
 
-/// Returns `true` iff every byte in [raw] within [sp] is a valid RFC 9110 token char.
-local h1_all_tchar(raw: [int], sp: ByteSpan) -> bool = sp.len > 0
+/// Returns `true` iff every byte in [raw] within `[off, off + len)` is a valid RFC 9110 token char.
+local h1_all_tchar(raw: [int], off: int, len: int) -> bool = len > 0
   && loop i {
     initial .ok = true;
-    while i < sp.len && ok;
-    ok' = http_is_tchar(raw[sp.off + i] else #outOfBounds -> 0);
+    while i < len && ok;
+    ok' = http_is_tchar(raw[off + i] else #outOfBounds -> 0);
   }.ok;
 
-/// Returns `true` iff [raw] within [sp] contains any forbidden header-value control octet.
-local h1_val_has_ctl(raw: [int], sp: ByteSpan) -> bool = loop i {
+/// Returns `true` iff [raw] within `[off, off + len)` contains any forbidden header-value control octet.
+local h1_val_has_ctl(raw: [int], off: int, len: int) -> bool = loop i {
   initial .bad = false;
-  while i < sp.len && !bad;
-  b = raw[sp.off + i] else #outOfBounds -> 0;
+  while i < len && !bad;
+  b = raw[off + i] else #outOfBounds -> 0;
   bad' = b < 32 && b != 9 || b == 127 || b > 255;
 }.bad;
 
 /// Checks if comma-delimited header value `[start, end)` contains ASCII token [tok] (case-insensitive).
-local h1_has_token(raw: [int], start: int, end: int, tok: [int]) -> bool = loop {
+local h1_has_token(raw: [int], start: int, end: int, tok: Utf8String) -> bool = loop {
   initial pos = start;
   initial .hit = false;
   while pos < end && !hit;
@@ -88,7 +93,7 @@ local h1_has_token(raw: [int], start: int, end: int, tok: [int]) -> bool = loop 
   }.p;
   ts = http_trim_left(raw, pos, comma);
   te = http_trim_right(raw, ts, comma);
-  hit' = http_span_eq_bytes(raw, ByteSpan(off: ts, len: te - ts), tok, true);
+  hit' = http_slice_eq_str(raw, ts, te - ts, tok, true);
   pos' = comma + 1;
 }.hit;
 
@@ -108,10 +113,11 @@ local h1_parse_req_line(raw: [int], start: int, end: int) -> H1ReqLine {
     sp2' = if is_sp && sp1 != -1 && sp2 == -1 then p else sp2;
     sp1' = if is_sp && sp1 == -1 then p else sp1;
   };
-  m_ok = lp.sp1 > start && h1_all_tchar(raw, ByteSpan(off: start, len: lp.sp1 - start));
-  v_sp = ByteSpan(off: lp.sp2 + 1, len: end - lp.sp2 - 1);
-  is_11 = lp.sp2 > lp.sp1 + 1 && http_span_eq_str(raw, v_sp, "HTTP/1.1", false);
-  is_10 = lp.sp2 > lp.sp1 + 1 && http_span_eq_str(raw, v_sp, "HTTP/1.0", false);
+  m_ok = lp.sp1 > start && h1_all_tchar(raw, start, lp.sp1 - start);
+  v_off = lp.sp2 + 1;
+  v_len = end - v_off;
+  is_11 = lp.sp2 > lp.sp1 + 1 && http_slice_eq_str(raw, v_off, v_len, "HTTP/1.1", false);
+  is_10 = lp.sp2 > lp.sp1 + 1 && http_slice_eq_str(raw, v_off, v_len, "HTTP/1.0", false);
   if !m_ok || lp.extra || lp.bad_ctl || !is_11 && !is_10 { H1ReqLine(err: 1) } else {
     t_off = lp.sp1 + 1;
     t_len = lp.sp2 - t_off;
@@ -149,23 +155,27 @@ local h1_parse_one_hdr(raw: [int], pos: int, le: int, lim: HttpLimits) -> H1OneH
   first = raw[pos] else #outOfBounds -> 0;
   if first is int[9, 32]
     || col >= le
-    || !h1_all_tchar(raw, ByteSpan(off: pos, len: col - pos))
-    || h1_val_has_ctl(raw, ByteSpan(off: col + 1, len: le - col - 1)) { H1OneHdr(err: 1) } else {
+    || !h1_all_tchar(raw, pos, col - pos)
+    || h1_val_has_ctl(raw, col + 1, le - col - 1) { H1OneHdr(err: 1) } else {
     vs = http_trim_left(raw, col + 1, le);
     ve = http_trim_right(raw, vs, le);
     nsp = ByteSpan(off: pos, len: col - pos);
     vsp = ByteSpan(off: vs, len: ve - vs);
-    is_host = http_span_eq_str(raw, nsp, "host", true);
-    is_cl = http_span_eq_str(raw, nsp, "content-length", true);
-    is_te = http_span_eq_str(raw, nsp, "transfer-encoding", true);
-    is_conn = http_span_eq_str(raw, nsp, "connection", true);
+    nlen = nsp.len;
+    is_host = nlen == 4 && http_span_eq_str(raw, nsp, "host", true);
+    is_cl = nlen == 14 && http_span_eq_str(raw, nsp, "content-length", true);
+    is_te = nlen == 17 && http_span_eq_str(raw, nsp, "transfer-encoding", true);
+    is_conn = nlen == 10 && http_span_eq_str(raw, nsp, "connection", true);
     cl_val = if is_cl then (http_parse_uint_span(raw, vs, ve) else #badRequest -> -1) else 0;
     te_ok = !is_te || http_span_eq_str(raw, vsp, "chunked", true);
     err = if is_host && vsp.len == 0 || is_cl && cl_val < 0 || !te_ok { 1 } else if is_cl
       && cl_val > lim.max_body_bytes { 2 } else { 0 };
-    conn_mode = if !is_conn { 0 } else if h1_has_token(raw, vs, ve, http_str_bytes("close")) {
-      1
-    } else if h1_has_token(raw, vs, ve, http_str_bytes("keep-alive")) { 2 } else { 0 };
+    conn_mode = if !is_conn { 0 } else if h1_has_token(raw, vs, ve, "close") { 1 } else if h1_has_token(
+      raw,
+      vs,
+      ve,
+      "keep-alive",
+    ) { 2 } else { 0 };
     H1OneHdr(err:, span: HttpHeaderSpan(name: nsp, value: vsp), is_host:, is_cl:, is_te:, cl_val:, conn_mode:)
   }
 }
@@ -427,9 +437,9 @@ http1_find_header(raw: [int], req: HttpRequestView, name_lower: Utf8String) -> B
 }
 
 /// Returns the request payload bytes (decoded body if chunked, or slice of [raw] otherwise).
-http1_request_body(raw: [int], req: HttpRequestView) -> [int] = if req.chunked { req.decoded_body } else {
-  raw.slice(req.body_off, req.body_off + req.body_len)
-};
+http1_request_body(raw: [int], req: HttpRequestView) -> [int] = if req.chunked {
+  req.decoded_body
+} else if req.body_len <= 0 { [] } else { raw.slice(req.body_off, req.body_off + req.body_len) };
 
 /// Encodes [body] into RFC 9112 chunked transfer format using chunks of size [chunk_size].
 http1_encode_chunked(body: [int], chunk_size: int) -> [int] {
@@ -454,22 +464,26 @@ http1_encode_chunked(body: [int], chunk_size: int) -> [int] {
 
 /// Serializes an `HttpResponse` [resp] to HTTP/1.1 wire bytes, rejecting header CRLF/control injection.
 http1_serialize_response(resp: HttpResponse, chunked: bool) -> [int] | #badRequest {
-  p0 = http_append_uint(http_append_str([], "HTTP/1.1 "), resp.status).push(32);
-  p1 = http_append_str(http_append_str(p0, http_status_reason(resp.status)), "\r\nConnection: ");
-  p2 = http_append_str(p1, if resp.keep_alive then "keep-alive\r\n" else "close\r\n");
-  p3 = if chunked { http_append_str(p2, "Transfer-Encoding: chunked\r\n") } else {
-    http_append_str(http_append_uint(http_append_str(p2, "Content-Length: "), resp.body.len), "\r\n")
+  p3 = if resp.status == 200 && !chunked {
+    pref = if resp.keep_alive { H1_200_KA_CL } else { H1_200_CL_CL };
+    http_append_uint(pref, resp.body.len).push(13).push(10)
+  } else {
+    p0 = http_append_uint(http_append_str([], "HTTP/1.1 "), resp.status).push(32);
+    p1 = http_append_str(http_append_str(p0, http_status_reason(resp.status)), "\r\nConnection: ");
+    p2 = http_append_str(p1, if resp.keep_alive then "keep-alive\r\n" else "close\r\n");
+    if chunked { http_append_str(p2, "Transfer-Encoding: chunked\r\n") } else {
+      http_append_uint(http_append_str(p2, "Content-Length: "), resp.body.len).push(13).push(10)
+    }
   };
   hdr_lp = loop i {
     initial .out = p3;
     initial .bad = false;
     while i < resp.headers.len && !bad;
     h = resp.headers[i] else #outOfBounds -> HttpHeader();
-    ns = ByteSpan(off: 0, len: h.name.len);
-    if !h1_all_tchar(h.name, ns)
-      || h1_val_has_ctl(h.value, ByteSpan(off: 0, len: h.value.len))
-      || http_span_eq_str(h.name, ns, "content-length", true)
-      || http_span_eq_str(h.name, ns, "transfer-encoding", true) {
+    if !h1_all_tchar(h.name, 0, h.name.len)
+      || h1_val_has_ctl(h.value, 0, h.value.len)
+      || h.name.len == 14 && http_slice_eq_str(h.name, 0, 14, "content-length", true)
+      || h.name.len == 17 && http_slice_eq_str(h.name, 0, 17, "transfer-encoding", true) {
       bad' = true;
     } else {
       o1 = http_append_bytes(out, h.name).push(58).push(32);

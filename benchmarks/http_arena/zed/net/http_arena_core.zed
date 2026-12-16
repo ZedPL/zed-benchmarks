@@ -29,6 +29,31 @@ import net.router.{
   static_etag,
 };
 
+/// Pre-encoded constant header names, MIME types, and common static bodies.
+local HDR_CONTENT_TYPE: [int] = http_str_bytes("content-type");
+
+local HDR_X_ARENA_ECHO: [int] = http_str_bytes("x-arena-echo");
+
+local HDR_X_HEADER_COUNT: [int] = http_str_bytes("x-header-count");
+
+local CT_TEXT_PLAIN: [int] = http_str_bytes("text/plain; charset=utf-8");
+
+local CT_JSON: [int] = http_str_bytes("application/json");
+
+local BODY_HELLO: [int] = http_str_bytes("Hello, World!");
+
+local BODY_JSON_HELLO: [int] = json_encode_message("Hello, World!");
+
+local BODY_NOT_FOUND: [int] = http_str_bytes("not found");
+
+local BODY_BAD_QUERY: [int] = http_str_bytes("bad query");
+
+local BODY_METHOD_NA: [int] = http_str_bytes("method not allowed");
+
+local BODY_SUM_PREF: [int] = http_str_bytes("sum=");
+
+local BODY_NONE: [int] = http_str_bytes("none");
+
 /// Deterministic in-memory HttpArena database table (`id: 1..=rows.len -> randomNumber`).
 struct ArenaDb { rows: [int] = [] }
 
@@ -82,7 +107,7 @@ arena_router() -> Router {
 arena_resp(status: int, keep_alive: bool, ctype: [int], body: [int]) -> HttpResponse = HttpResponse(
   status:,
   keep_alive:,
-  headers: [HttpHeader(name: http_str_bytes("content-type"), value: ctype)],
+  headers: [HttpHeader(name: HDR_CONTENT_TYPE, value: ctype)],
   body:,
 );
 
@@ -104,33 +129,38 @@ arena_parse_id_cnt(params: [QueryParam], p_id: int) -> (int, int) {
 
 /// Handles `/baseline11` (plaintext + query integer sum + POST body echo).
 local arena_handle_baseline(query_raw: [int], body: [int], keep_alive: bool) -> HttpResponse {
-  ct = http_str_bytes("text/plain; charset=utf-8");
-  match http_parse_query(query_raw, ByteSpan(off: 0, len: query_raw.len)) {
-    #badRequest -> arena_resp(400, keep_alive, ct, http_str_bytes("bad query")),
-    params -> {
-      qs = loop i {
-        initial .sum = 0;
-        initial .cnt = 0;
-        while i < params.len;
-        p = params[i] else #outOfBounds -> QueryParam();
-        (add_s, add_c) = match http_parse_int_bytes(p.value) { #badRequest -> (0, 0), v -> (v, 1) };
-        sum' = sum + add_s;
-        cnt' = cnt + add_c;
-      };
-      out_body = if qs.cnt > 0 && body.len > 0 {
-        http_append_bytes(http_append_int(http_str_bytes("sum="), qs.sum).push(58), body)
-      } else if qs.cnt > 0 { http_append_int(http_str_bytes("sum="), qs.sum) } else if body.len > 0 {
-        body
-      } else { http_str_bytes("Hello, World!") };
-      arena_resp(200, keep_alive, ct, out_body)
-    },
+  ct = CT_TEXT_PLAIN;
+  if query_raw.len == 0 {
+    out_body = if body.len > 0 then body else BODY_HELLO;
+    arena_resp(200, keep_alive, ct, out_body)
+  } else {
+    match http_parse_query(query_raw, ByteSpan(off: 0, len: query_raw.len)) {
+      #badRequest -> arena_resp(400, keep_alive, ct, BODY_BAD_QUERY),
+      params -> {
+        qs = loop i {
+          initial .sum = 0;
+          initial .cnt = 0;
+          while i < params.len;
+          p = params[i] else #outOfBounds -> QueryParam();
+          (add_s, add_c) = match http_parse_int_bytes(p.value) { #badRequest -> (0, 0), v -> (v, 1) };
+          sum' = sum + add_s;
+          cnt' = cnt + add_c;
+        };
+        out_body = if qs.cnt > 0 && body.len > 0 {
+          http_append_bytes(http_append_int(BODY_SUM_PREF, qs.sum).push(58), body)
+        } else if qs.cnt > 0 { http_append_int(BODY_SUM_PREF, qs.sum) } else if body.len > 0 { body } else {
+          BODY_HELLO
+        };
+        arena_resp(200, keep_alive, ct, out_body)
+      },
+    }
   }
 }
 
 /// Handles `/db`, `/db/:id`, and `/queries` deterministic DB single-query and multi-query endpoints.
 local arena_handle_db(db: ArenaDb, rm: RouteMatch, query_raw: [int], keep_alive: bool) -> HttpResponse {
   multi = rm.handler_id == 6;
-  ct_json = http_str_bytes("application/json");
+  ct_json = CT_JSON;
   params: [QueryParam] = http_parse_query(query_raw, ByteSpan(off: 0, len: query_raw.len))
     else #badRequest -> [];
   p_id = if rm.params.len > 0 {
@@ -163,7 +193,7 @@ local arena_handle_user_post(rm: RouteMatch, keep_alive: bool) -> HttpResponse {
   pid = http_parse_int_bytes(p1.value) else #badRequest -> 0;
   j0 = json_append_kv_int([123], "user", uid, true);
   jb = json_append_kv_int(j0, "post", pid, false).push(125);
-  arena_resp(200, keep_alive, http_str_bytes("application/json"), jb)
+  arena_resp(200, keep_alive, CT_JSON, jb)
 }
 
 /// Handles `GET /headers` case-insensitive request header, cookie, and custom header echo.
@@ -180,14 +210,14 @@ arena_handle_headers(
   j2 = json_append_kv_str(j1, "token", token, false);
   j3 = json_append_kv_str(j2, "cookie", cookie, false);
   jb = json_append_kv_str(j3, "user_agent", ua, false).push(125);
-  echo_val = if req_id.len > 0 then req_id else http_str_bytes("none");
+  echo_val = if req_id.len > 0 then req_id else BODY_NONE;
   HttpResponse(
     status: 200,
     keep_alive:,
     headers: [
-      HttpHeader(name: http_str_bytes("content-type"), value: http_str_bytes("application/json")),
-      HttpHeader(name: http_str_bytes("x-arena-echo"), value: echo_val),
-      HttpHeader(name: http_str_bytes("x-header-count"), value: http_append_uint([], count)),
+      HttpHeader(name: HDR_CONTENT_TYPE, value: CT_JSON),
+      HttpHeader(name: HDR_X_ARENA_ECHO, value: echo_val),
+      HttpHeader(name: HDR_X_HEADER_COUNT, value: http_append_uint([], count)),
     ],
     body: jb,
   )
@@ -203,10 +233,10 @@ arena_core_rm(
   keep_alive: bool,
 ) -> HttpResponse = match rm.handler_id {
   1 -> arena_handle_baseline(query, body, keep_alive),
-  2 -> arena_resp(200, keep_alive, http_str_bytes("application/json"), json_encode_message("Hello, World!")),
+  2 -> arena_resp(200, keep_alive, CT_JSON, BODY_JSON_HELLO),
   (5 | 6) -> arena_handle_db(db, rm, query, keep_alive),
   8 -> arena_handle_user_post(rm, keep_alive),
-  _ -> arena_resp(404, keep_alive, http_str_bytes("text/plain; charset=utf-8"), http_str_bytes("not found")),
+  _ -> arena_resp(404, keep_alive, CT_TEXT_PLAIN, BODY_NOT_FOUND),
 };
 
 /// Dispatches core dynamic HttpArena endpoints (`/baseline11`, `/json`, `/db`, `/queries`,
@@ -220,13 +250,11 @@ arena_dispatch_core(
   body: [int],
   keep_alive: bool,
 ) -> HttpResponse {
-  ct_txt = http_str_bytes("text/plain; charset=utf-8");
-  if !(method_id is int[0..=7]) {
-    arena_resp(405, keep_alive, ct_txt, http_str_bytes("method not allowed"))
-  } else {
+  ct_txt = CT_TEXT_PLAIN;
+  if !(method_id is int[0..=7]) { arena_resp(405, keep_alive, ct_txt, BODY_METHOD_NA) } else {
     match router_match(router, method_id, path) {
-      #notFound -> arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found")),
-      #methodNotAllowed -> arena_resp(405, keep_alive, ct_txt, http_str_bytes("method not allowed")),
+      #notFound -> arena_resp(404, keep_alive, ct_txt, BODY_NOT_FOUND),
+      #methodNotAllowed -> arena_resp(405, keep_alive, ct_txt, BODY_METHOD_NA),
       rm -> arena_core_rm(db, rm, query, body, keep_alive),
     }
   }

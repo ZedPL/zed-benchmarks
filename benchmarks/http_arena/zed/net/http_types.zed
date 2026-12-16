@@ -75,21 +75,20 @@ http_hex_val(b: int) -> int = if b is int[48..=57] then b - 48 else if b is int[
 http_hex_digit(n: int[0..=15]) -> int = if n < 10 then 48 + n else 87 + n;
 
 /// Converts UTF-8 string [s] into an octet vector (`0..=255`).
-http_str_bytes(s: Utf8String) -> [int] = for i in 0..<s.byte_len { s.byte_at(i) else #outOfBounds -> 0 };
+http_str_bytes(s: Utf8String) -> [int] = loop i {
+  initial .out: [int] = [];
+  while i < s.byte_len;
+  out' = out.push(s.byte_at(i) else #outOfBounds -> 0);
+}.out;
 
-/// Appends [src] octets masked to `0..=255` onto [dst] with unique `RC=1` growth.
-http_append_bytes(dst: [int], src: [int]) -> [int] = loop i {
-  initial .acc = dst;
-  while i < src.len;
-  acc' = acc.push(bitAnd(src[i] else #outOfBounds -> 0, 0xFF));
-}.acc;
+/// Appends [src] octets onto [dst] using fast flat array concatenation.
+http_append_bytes(dst: [int], src: [int]) -> [int] = if src.len == 0 { dst } else if dst.len == 0 {
+  src
+} else { dst ++ src };
 
 /// Appends slice [sp] of [src] onto [dst].
-http_append_span(dst: [int], src: [int], sp: ByteSpan) -> [int] = loop i {
-  initial .acc = dst;
-  while i < sp.len;
-  acc' = acc.push(bitAnd(src[sp.off + i] else #outOfBounds -> 0, 0xFF));
-}.acc;
+http_append_span(dst: [int], src: [int], sp: ByteSpan) -> [int] = if sp.len <= 0 { dst } else if dst.len
+  == 0 { src.slice(sp.off, sp.off + sp.len) } else { dst ++ src.slice(sp.off, sp.off + sp.len) };
 
 /// Appends UTF-8 bytes of string [s] onto [dst].
 http_append_str(dst: [int], s: Utf8String) -> [int] = loop i {
@@ -100,7 +99,12 @@ http_append_str(dst: [int], s: Utf8String) -> [int] = loop i {
 
 /// Appends non-negative integer [n] in ASCII decimal onto [dst].
 http_append_uint(dst: [int], n: int) -> [int] {
-  if n <= 0 { dst.push(48) } else {
+  if n <= 0 { dst.push(48) } else if n < 10 { dst.push(48 + n) } else if n < 100 {
+    dst.push(48 + n div 10).push(48 + n mod 10)
+  } else if n < 1000 { dst.push(48 + n div 100).push(48 + n div 10 mod 10).push(48 + n mod 10) } else if n
+    < 10000 {
+    dst.push(48 + n div 1000).push(48 + n div 100 mod 10).push(48 + n div 10 mod 10).push(48 + n mod 10)
+  } else {
     rev = loop {
       initial cur = n;
       initial .ds: [int] = [];
@@ -152,18 +156,27 @@ http_span_eq_bytes(buf: [int], sp: ByteSpan, target: [int], ci: bool) -> bool {
   }
 }
 
-/// Compares span [sp] in [buf] against string [target] (case-insensitively when [ci] is `true`).
-http_span_eq_str(buf: [int], sp: ByteSpan, target: Utf8String, ci: bool) -> bool {
-  if sp.len != target.byte_len { false } else {
+/// Compares span [sp] in [buf] against string [target] (case-insensitively when [ci] is `true`). Compares
+/// octet slice `[off, off + len)` of [buf] against UTF-8 [target] without allocating a span.
+http_slice_eq_str(buf: [int], off: int, len: int, target: Utf8String, ci: bool) -> bool {
+  if len != target.byte_len { false } else {
     loop i {
       initial .ok = true;
-      while i < sp.len && ok;
-      va = buf[sp.off + i] else #outOfBounds -> -1;
+      while i < len && ok;
+      va = buf[off + i] else #outOfBounds -> -1;
       vb = target.byte_at(i) else #outOfBounds -> -2;
       ok' = (if ci then http_lower_byte(va) else va) == (if ci then http_lower_byte(vb) else vb);
     }.ok
   }
 }
+
+http_span_eq_str(buf: [int], sp: ByteSpan, target: Utf8String, ci: bool) -> bool = http_slice_eq_str(
+  buf,
+  sp.off,
+  sp.len,
+  target,
+  ci,
+);
 
 /// Compares octet vectors [a] and [b] (ASCII case-insensitively when [ci] is `true`).
 http_bytes_eq(a: [int], b: [int], ci: bool) -> bool {
@@ -179,18 +192,17 @@ http_bytes_eq(a: [int], b: [int], ci: bool) -> bool {
 }
 
 /// Compares octet vector [a] against string [target] (ASCII case-insensitively when [ci] is `true`).
-http_bytes_eq_str(a: [int], target: Utf8String, ci: bool) -> bool = http_span_eq_str(
+http_bytes_eq_str(a: [int], target: Utf8String, ci: bool) -> bool = http_slice_eq_str(
   a,
-  ByteSpan(off: 0, len: a.len),
+  0,
+  a.len,
   target,
   ci,
 );
 
 /// Returns `true` iff [buf] begins with [prefix] (ASCII case-insensitively when [ci] is `true`).
 http_bytes_starts_with(buf: [int], prefix: Utf8String, ci: bool) -> bool {
-  if buf.len < prefix.byte_len { false } else {
-    http_span_eq_str(buf, ByteSpan(off: 0, len: prefix.byte_len), prefix, ci)
-  }
+  if buf.len < prefix.byte_len { false } else { http_slice_eq_str(buf, 0, prefix.byte_len, prefix, ci) }
 }
 
 /// Advances [start] past leading HTTP OWS (`SP` and `HTAB`) within `[start, end)`.

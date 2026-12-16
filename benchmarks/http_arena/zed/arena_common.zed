@@ -94,7 +94,7 @@ fnv_fold_bytes(acc: FnvAcc, data: [int], add_reqs: int) -> FnvAcc {
     initial .lo: int[0..=4294967295] = acc.lo;
     while i < data.len;
     b: int[0..=255] = bitAnd(data[i] else #outOfBounds -> 0, 255);
-    xlo = bitAnd(lo + b - 2 * bitAnd(lo, b), 4294967295);
+    xlo = bitXor(lo, b);
     prod = xlo * 435;
     nlo = bitAnd(prod, 4294967295);
     carry = bitAnd(shr(prod, 32), 1023);

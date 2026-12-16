@@ -11,6 +11,19 @@ import net.http_types.{ByteSpan, HttpResponse, http_bytes_starts_with, http_str_
 
 import net.router.{Router, StaticEntry, json_append_kv_int, router_match, static_serve};
 
+/// Pre-encoded MIME types and error bodies for extended endpoints.
+local CT_TEXT_PLAIN: [int] = http_str_bytes("text/plain; charset=utf-8");
+
+local CT_JSON: [int] = http_str_bytes("application/json");
+
+local BODY_UPLOAD_REJ: [int] = http_str_bytes("upload rejected");
+
+local BODY_METHOD_NA: [int] = http_str_bytes("method not allowed");
+
+local BODY_NOT_FOUND: [int] = http_str_bytes("not found");
+
+local BODY_FORBIDDEN: [int] = http_str_bytes("forbidden");
+
 /// Handles `/upload` for chunked raw payloads and `multipart/form-data` streaming uploads.
 local arena_handle_upload(ct_bytes: [int], body: [int], keep_alive: bool) -> HttpResponse {
   (err, parts) = if ct_bytes.len > 0 && http_bytes_starts_with(ct_bytes, "multipart/form-data", true) {
@@ -23,20 +36,13 @@ local arena_handle_upload(ct_bytes: [int], body: [int], keep_alive: bool) -> Htt
       },
     }
   } else { (0, []) };
-  if err != 0 {
-    arena_resp(
-      if err == 2 then 413 else 400,
-      keep_alive,
-      http_str_bytes("text/plain; charset=utf-8"),
-      http_str_bytes("upload rejected"),
-    )
-  } else {
+  if err != 0 { arena_resp(if err == 2 then 413 else 400, keep_alive, CT_TEXT_PLAIN, BODY_UPLOAD_REJ) } else {
     st = http1_stream_upload_stats(body, parts);
     j0 = json_append_kv_int([123], "bytes", st.total_bytes, true);
     j1 = json_append_kv_int(j0, "sum", st.byte_sum, false);
     j2 = json_append_kv_int(j1, "crc32", st.crc32, false);
     jb = json_append_kv_int(j2, "parts", st.part_count, false).push(125);
-    arena_resp(200, keep_alive, http_str_bytes("application/json"), jb)
+    arena_resp(200, keep_alive, CT_JSON, jb)
   }
 }
 
@@ -54,18 +60,16 @@ arena_dispatch_http(
   body: [int],
   keep_alive: bool,
 ) -> HttpResponse {
-  ct_txt = http_str_bytes("text/plain; charset=utf-8");
-  raw_resp = if !(method_id is int[0..=7]) {
-    arena_resp(405, keep_alive, ct_txt, http_str_bytes("method not allowed"))
-  } else {
+  ct_txt = CT_TEXT_PLAIN;
+  raw_resp = if !(method_id is int[0..=7]) { arena_resp(405, keep_alive, ct_txt, BODY_METHOD_NA) } else {
     match router_match(router, method_id, path) {
-      #notFound -> arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found")),
-      #methodNotAllowed -> arena_resp(405, keep_alive, ct_txt, http_str_bytes("method not allowed")),
+      #notFound -> arena_resp(404, keep_alive, ct_txt, BODY_NOT_FOUND),
+      #methodNotAllowed -> arena_resp(405, keep_alive, ct_txt, BODY_METHOD_NA),
       rm -> match rm.handler_id {
         3 -> arena_handle_upload(content_type, body, keep_alive),
         4 -> match static_serve(files, rm.wildcard, if_none_match) {
-          #forbidden -> arena_resp(403, keep_alive, ct_txt, http_str_bytes("forbidden")),
-          #notFound -> arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found")),
+          #forbidden -> arena_resp(403, keep_alive, ct_txt, BODY_FORBIDDEN),
+          #notFound -> arena_resp(404, keep_alive, ct_txt, BODY_NOT_FOUND),
           sr -> sr with { keep_alive = keep_alive },
         },
         _ -> arena_core_rm(db, rm, query, body, keep_alive),
