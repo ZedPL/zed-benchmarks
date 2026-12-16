@@ -6,6 +6,14 @@
 
 local DIM = 10000;
 
+local LCG_SEED = 42;
+
+local LCG_MUL = 1103515245;
+
+local LCG_INC = 12345;
+
+local LCG_MASK = 2147483647;
+
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
@@ -40,7 +48,7 @@ local parse_pos_int(s: Utf8String, fallback: int[1..=10000]) -> int[1..=10000] {
 
 /// Computes Ben Dicken's `10_000 x 10_000` nested loop over divisor [u] and returns `a[r]`.
 local run_loops(u: int[1..=10000]) -> int {
-  r: int[0..=9999] = bitAnd(42 * 1103515245 + 12345, 2147483647) mod DIM;
+  r: int[0..=9999] = bitAnd(LCG_SEED * LCG_MUL + LCG_INC, LCG_MASK) mod DIM;
   a = loop i {
     initial .arr: [int] = [];
     while i < DIM;

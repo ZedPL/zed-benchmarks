@@ -6,6 +6,17 @@
 - **Pinning:** `taskset -c` CPU sets `k=1: 0`, `k=2: 0-1`, `k=4: 0-3`, `k=8: 0-7`, `k=12: 0-11`, `k=16: 0-15`
 - **PMU events:** `instructions:u,cycles:u,cache-misses:u,branches:u,branch-misses:u` (multiplexed runs rejected) + `task-clock` (CPUs utilized = task-clock / wall)
 
+## Visual Overview (Seaborn)
+
+![Zed 1-to-16 Core Scalability Curve](charts/scaling_1to16.png)
+*Vector:* [scaling_1to16.svg](charts/scaling_1to16.svg)
+
+![Zed 1-to-16 Core Speedup Curves](charts/multicore_speedup_curves.png)
+*Vector:* [multicore_speedup_curves.svg](charts/multicore_speedup_curves.svg)
+
+![Zed 1-to-16 Core Parallel Efficiency and PMU Overhead](charts/multicore_efficiency_pmu.png)
+*Vector:* [multicore_efficiency_pmu.svg](charts/multicore_efficiency_pmu.svg)
+
 ## Speedup Matrix `T(1) / T(k)` (median wall)
 
 | Benchmark | k=1 | k=2 | k=4 | k=8 | k=12 | k=16 | CPUs Utilized @ k=16 | Parity |

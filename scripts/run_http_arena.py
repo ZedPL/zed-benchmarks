@@ -1369,7 +1369,9 @@ def main() -> int:
         charts_ok = invoke_plot_http_arena(out_path, charts_dir)
         if not charts_ok:
             raise RuntimeError("Seaborn chart generation failed")
-    rep_path.write_text(render_markdown_report(report), encoding="utf-8")
+    rep_path.parent.mkdir(parents=True, exist_ok=True)
+    charts_rel = Path(os.path.relpath(charts_dir.resolve(), rep_path.resolve().parent)).as_posix()
+    rep_path.write_text(render_markdown_report(report, charts_rel=charts_rel), encoding="utf-8")
     print(f"HTTP_ARENA_REPORT_OK report={rep_path}", flush=True)
     return 0
 

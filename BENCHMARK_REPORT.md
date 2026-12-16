@@ -33,9 +33,40 @@
 | `levenshtein_dp` | 367.56 ms | 70.62 ms | **5.20×** | — | 6.12× | 2,192 KiB (2,208 C) | 596.5 KiB (610,800 B) |
 | **Geometric mean** | — | — | **2.21×** | — | **2.94×** | — | **633.5 KiB** (mean) |
 
+### Cross-Language Overview Charts (Seaborn)
+
+![Cross-language overview relative to GCC -O3 C](charts/overview_vs_c.png)
+*Vector:* [overview_vs_c.svg](charts/overview_vs_c.svg)
+
+![Overall geometric mean across all benchmarks relative to GCC -O3 C](charts/geomean_summary.png)
+*Vector:* [geomean_summary.svg](charts/geomean_summary.svg)
+
+![Standalone stripped native binary sizes](charts/binary_size.png)
+*Vector:* [binary_size.svg](charts/binary_size.svg)
+
+![Zed 1-to-16 physical-core scalability](charts/scaling_1to16.png)
+*Vector:* [scaling_1to16.svg](charts/scaling_1to16.svg)
+
+![Zed 1-to-16 core speedup curves](charts/multicore_speedup_curves.png)
+*Vector:* [multicore_speedup_curves.svg](charts/multicore_speedup_curves.svg)
+
+![Zed 1-to-16 core parallel efficiency and PMU overhead](charts/multicore_efficiency_pmu.png)
+*Vector:* [multicore_efficiency_pmu.svg](charts/multicore_efficiency_pmu.svg)
+
+### Pure-Zed ML Suite Charts (Seaborn)
+
+![Pure-Zed ML benchmarks vs GCC -O3 C](docs/charts/ml_vs_c_bar.png)
+*Vector:* [ml_vs_c_bar.svg](docs/charts/ml_vs_c_bar.svg)
+
+![Pure-Zed ML 1..N-core thread scaling](docs/charts/ml_scaling.png)
+*Vector:* [ml_scaling.svg](docs/charts/ml_scaling.svg)
+
 ## `nbody` (`N = 5,000,000`, domain `numeric-fp64`)
 
 - **Verified stdout SHA-256:** `a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8`
+
+![nbody comparison](charts/nbody.png)
+*Vector:* [nbody.svg](charts/nbody.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -46,6 +77,9 @@
 
 - **Verified stdout SHA-256:** `a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f`
 
+![spectral_norm comparison](charts/spectral_norm.png)
+*Vector:* [spectral_norm.svg](charts/spectral_norm.svg)
+
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `zed` | 170.70 ms (IQR 2.09) | — | 1,653,041,707 | 726,294,639 | 34,387 | 1,944 KiB | 632.3 KiB (647,520 B) |
@@ -54,6 +88,9 @@
 ## `binary_trees` (`N = 18`, domain `memory-allocation-trees`)
 
 - **Verified stdout SHA-256:** `a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75`
+
+![binary_trees comparison](charts/binary_trees.png)
+*Vector:* [binary_trees.svg](charts/binary_trees.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -64,6 +101,9 @@
 
 - **Verified stdout SHA-256:** `5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0`
 
+![mandelbrot comparison](charts/mandelbrot.png)
+*Vector:* [mandelbrot.svg](charts/mandelbrot.svg)
+
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `zed` | 845.13 ms (IQR 11.34) | — | 10,609,468,906 | 2,877,428,090 | 117,595 | 2,208 KiB | 593.3 KiB (607,552 B) |
@@ -72,6 +112,9 @@
 ## `fannkuch_redux` (`N = 11`, domain `combinatorics-branching`)
 
 - **Verified stdout SHA-256:** `496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5`
+
+![fannkuch_redux comparison](charts/fannkuch_redux.png)
+*Vector:* [fannkuch_redux.svg](charts/fannkuch_redux.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -82,6 +125,9 @@
 
 - **Verified stdout SHA-256:** `7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4`
 
+![word_freq_hash comparison](charts/word_freq_hash.png)
+*Vector:* [word_freq_hash.svg](charts/word_freq_hash.svg)
+
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `zed` | 156.13 ms (IQR 0.94) | — | 1,156,272,661 | 617,925,008 | 1,221,564 | 10,416 KiB | 675.7 KiB (691,928 B) |
@@ -91,6 +137,9 @@
 
 - **Verified stdout SHA-256:** `acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b`
 
+![json_escape_scan comparison](charts/json_escape_scan.png)
+*Vector:* [json_escape_scan.svg](charts/json_escape_scan.svg)
+
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `zed` | 338.30 ms (IQR 3.31) | — | 3,248,558,685 | 1,424,512,822 | 92,345 | 2,440 KiB | 683.0 KiB (699,352 B) |
@@ -99,6 +148,9 @@
 ## `graph_dijkstra` (`N = 100,000`, domain `graphs-priority-queue`)
 
 - **Verified stdout SHA-256:** `1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4`
+
+![graph_dijkstra comparison](charts/graph_dijkstra.png)
+*Vector:* [graph_dijkstra.svg](charts/graph_dijkstra.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

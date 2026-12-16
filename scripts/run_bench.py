@@ -453,21 +453,22 @@ def render_markdown_report(
             "",
         ])
 
+    cdir = charts_dir if charts_dir is not None else (ROOT / "charts")
     if charts_rel:
-        lines.extend([
-            "### Cross-Language Overview Charts (Seaborn)",
-            "",
-            f"![Cross-language overview relative to GCC -O3 C]({charts_rel}/overview_vs_c.png)",
-            f"*Vector:* [overview_vs_c.svg]({charts_rel}/overview_vs_c.svg)",
-            "",
-            f"![Overall geometric mean across all benchmarks relative to GCC -O3 C]({charts_rel}/geomean_summary.png)",
-            f"*Vector:* [geomean_summary.svg]({charts_rel}/geomean_summary.svg)",
-            "",
-            f"![Standalone stripped native binary sizes]({charts_rel}/binary_size.png)",
-            f"*Vector:* [binary_size.svg]({charts_rel}/binary_size.svg)",
-            "",
-        ])
-        cdir = charts_dir if charts_dir is not None else (ROOT / "charts")
+        overview_blocks: list[str] = []
+        for stem, alt in (
+            ("overview_vs_c", "Cross-language overview relative to GCC -O3 C"),
+            ("geomean_summary", "Overall geometric mean across all benchmarks relative to GCC -O3 C"),
+            ("binary_size", "Standalone stripped native binary sizes"),
+        ):
+            if (cdir / f"{stem}.png").is_file():
+                overview_blocks.extend([
+                    f"![{alt}]({charts_rel}/{stem}.png)",
+                    f"*Vector:* [{stem}.svg]({charts_rel}/{stem}.svg)",
+                    "",
+                ])
+        if overview_blocks:
+            lines.extend(["### Cross-Language Overview Charts (Seaborn)", "", *overview_blocks])
         if (cdir / "scaling_1to16.png").is_file():
             lines.extend([
                 f"![Zed 1-to-16 physical-core scalability]({charts_rel}/scaling_1to16.png)",
@@ -509,7 +510,7 @@ def render_markdown_report(
             f"- **Verified stdout SHA-256:** `{bdata['verified_sha256']}`",
             "",
         ])
-        if charts_rel:
+        if charts_rel and (cdir / f"{bench}.png").is_file():
             lines.extend([
                 f"![{bench} comparison]({charts_rel}/{bench}.png)",
                 f"*Vector:* [{bench}.svg]({charts_rel}/{bench}.svg)",

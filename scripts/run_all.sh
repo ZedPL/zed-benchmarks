@@ -122,4 +122,7 @@ fi
 if [[ -f results/scaling_1to16.json ]]; then
     python3 scripts/run_scaling_1to16.py --render-only results/scaling_1to16.json --report SCALING_1TO16_REPORT.md --no-charts
 fi
+if [[ -f results/http_arena.json ]]; then
+    python3 scripts/run_http_arena.py --render-only results/http_arena.json --report HTTP_ARENA_REPORT.md --no-charts
+fi
 echo "All Seaborn charts and Markdown reports regenerated cleanly in charts/, docs/charts/, and *_REPORT.md."
