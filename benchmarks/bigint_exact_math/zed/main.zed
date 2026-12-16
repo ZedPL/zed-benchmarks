@@ -1,0 +1,125 @@
+//! Exact arbitrary-precision `int` arithmetic benchmark (`bigint_exact_math`).
+//!
+//! Computes exact Fibonacci/Lucas fast doubling (`F(m) * L(m) = F(2m)`, ~446–467 bits), exact modular-free
+//! factorial sums (`sum_{k=1..=36} k!`), and exact binomial coefficients `C(68 + (s mod 9), 34)` over `N`
+//! fixed-bitwidth batches using Zed's built-in arbitrary-precision `int` directly (zero manual limb math),
+//! emitting the full canonical base-10 decimal total.
+
+local MIN_N = 1;
+
+local MAX_N = 100000;
+
+local DEFAULT_N = 2000;
+
+local FAC_MAX = 36;
+
+local BINOM_K = 34;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+/// Pair of consecutive exact Fibonacci numbers `(F(k), F(k + 1))`.
+struct FibPair { f0: int, f1: int }
+
+/// Formats a single decimal digit `0..=9` as ASCII.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats any non-negative arbitrary-precision integer [v] in canonical base-10 ASCII.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Parses a leading non-negative integer (`0..=100000`) from [s], returning [fallback] if empty.
+local parse_nonneg_int(s: Utf8String, fallback: int[1..=100000]) -> int[0..=100000] {
+  res = loop idx {
+    initial .acc: int[0..=100000] = 0;
+    initial .saw: bool = false;
+    initial done: bool = false;
+    while !done && idx < s.len();
+    b = s.byte_at(idx) else #outOfBounds -> 0;
+    if b is int[48..=57] {
+      next_acc = acc * 10 + (b - 48);
+      acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
+      saw' = true;
+    } else {
+      done' = true;
+    };
+  };
+  if res.saw { res.acc } else { fallback }
+}
+
+/// Exact Fibonacci fast doubling returning `(F(k), F(k + 1))`.
+local fib_pair(k: int[0..]) -> FibPair {
+  if k == 0 { FibPair(f0: 0, f1: 1) } else {
+    half = fib_pair(k div 2);
+    a = half.f0;
+    b = half.f1;
+    c = a * (2 * b - a);
+    d = a * a + b * b;
+    if k mod 2 == 0 { FibPair(f0: c, f1: d) } else { FibPair(f0: d, f1: c + d) }
+  }
+}
+
+/// Computes `scale * sum_{k=1..=36} k!` in exact arbitrary-precision `int`.
+local factorial_sum_scaled(scale: int) -> int {
+  fin = loop idx {
+    initial fac: int = 1;
+    initial .fsum: int = 0;
+    while idx < FAC_MAX;
+    k = idx + 1;
+    nf = fac * k;
+    fac' = nf;
+    fsum' = fsum + nf;
+  };
+  fin.fsum * scale
+}
+
+/// Computes the exact modular-free binomial coefficient `C(n, k)` via exact `int` division.
+local exact_binom(n: int, k: int[0..=34]) -> int {
+  fin = loop i {
+    initial .cur: int = 1;
+    while i < k;
+    cur' = cur * (n - i) div (i + 1);
+  };
+  fin.cur
+}
+
+/// Accumulates [n] fixed-bitwidth exact arbitrary-precision batches into a single `int` total.
+local run_batches(n: int[0..]) -> int {
+  fin = loop s {
+    initial .total: int = 0;
+    while s < n;
+    m: int[0..] = 320 + s mod 16;
+    fp = fib_pair(m);
+    lucas = 2 * fp.f1 - fp.f0;
+    prod = fp.f0 * lucas;
+    fsum = factorial_sum_scaled(1 + s mod 7);
+    binom = exact_binom(68 + s mod 9, BINOM_K);
+    total' = total + prod + fsum * binom;
+  };
+  fin.total
+}
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`) over [n] fixed-bitwidth BigInt batches.
+bench_bigint_exact_math(n: int) -> int {
+  m: int[0..] = if n < 0 { 0 } else { n };
+  run_batches(m) mod 1000000007
+}
+
+/// Runs `bigint_exact_math` for [raw_n] (`1..=100_000`) and formats canonical exact decimal stdout.
+run_bench(raw_n: int[0..=100000]) -> Utf8String {
+  n: int[1..=100000] = if raw_n < MIN_N { MIN_N } else { raw_n };
+  total = run_batches(n);
+  nonneg_total: int[0..] = if total < 0 { 0 } else { total };
+  dec = fmt_nonneg(nonneg_total);
+  "steps=" ++ fmt_nonneg(n) ++ " digits=" ++ fmt_nonneg(dec.len()) ++ " total=" ++ dec ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `2000`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "2000";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  out = run_bench(n);
+  m.stdout <- out;
+}
