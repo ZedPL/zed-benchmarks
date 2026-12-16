@@ -1,0 +1,112 @@
+// Pure CLI argument parser supporting `--flag val`, `--flag=val`, boolean flags, and positionals
+// (`PortCaps = []`).
+
+import runner.str_util.{IDX_ZERO, NOT_FOUND, STEP_ONE, parse_int, str_find_from, str_starts_with};
+
+/// Length of `"--"` long-option prefix.
+DASH_DASH_LEN = 2;
+
+/// One parsed `--key value` flag pair.
+struct CliOpt { key: Utf8String, val: Utf8String }
+
+/// Parsed command-line arguments split into named options and positional arguments.
+struct CliArgs { opts: [CliOpt], pos: [Utf8String] }
+
+/// Returns `true` iff `name` appears in the `bool_flags` list.
+local is_bool_flag(name: Utf8String, bool_flags: [Utf8String]) -> bool = loop {
+  initial i = IDX_ZERO;
+  initial .found = false;
+  while i < bool_flags.len && !found;
+  found' = (bool_flags[i] else #outOfBounds -> "") == name;
+  i' = i + STEP_ONE;
+}.found;
+
+/// Parses `argv` (skipping `argv[0]` program name when `skip_prog` is `true`) into `CliArgs`.
+cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliArgs {
+  start = if skip_prog && argv.len > IDX_ZERO { STEP_ONE } else { IDX_ZERO };
+  res = loop {
+    initial .i = start;
+    initial .opts: [CliOpt] = [];
+    initial .pos: [Utf8String] = [];
+    while i < argv.len;
+    tok = argv[i] else #outOfBounds -> "";
+    if str_starts_with(tok, "--") && tok.byte_len > DASH_DASH_LEN {
+      eq_idx = str_find_from(tok, "=", DASH_DASH_LEN);
+      if eq_idx >= IDX_ZERO {
+        k = tok.slice(DASH_DASH_LEN, eq_idx);
+        v = tok.slice(eq_idx + STEP_ONE, tok.byte_len);
+        opts' = opts.push(CliOpt(key: k, val: v));
+        i' = i + STEP_ONE;
+      } else {
+        k = tok.slice(DASH_DASH_LEN, tok.byte_len);
+        if is_bool_flag(k, bool_flags) || i + STEP_ONE >= argv.len {
+          opts' = opts.push(CliOpt(key: k, val: "true"));
+          i' = i + STEP_ONE;
+        } else {
+          nxt = argv[i + STEP_ONE] else #outOfBounds -> "";
+          opts' = opts.push(CliOpt(key: k, val: nxt));
+          i' = i + DASH_DASH_LEN;
+        }
+      }
+    } else if tok == "-h" {
+      opts' = opts.push(CliOpt(key: "help", val: "true"));
+      i' = i + STEP_ONE;
+    } else {
+      pos' = pos.push(tok);
+      i' = i + STEP_ONE;
+    }
+  };
+  CliArgs(opts: res.opts, pos: res.pos)
+}
+
+/// Returns `true` iff flag `key` was supplied on the command line.
+cli_has(a: CliArgs, key: Utf8String) -> bool = loop {
+  initial i = IDX_ZERO;
+  initial .found = false;
+  while i < a.opts.len && !found;
+  found' = (a.opts[i] else #outOfBounds -> CliOpt(key: "", val: "")).key == key;
+  i' = i + STEP_ONE;
+}.found;
+
+/// Returns the last string value supplied for flag `key`, or `fallback` if absent.
+cli_str(a: CliArgs, key: Utf8String, fallback: Utf8String) -> Utf8String = loop {
+  initial i = IDX_ZERO;
+  initial .cur = fallback;
+  while i < a.opts.len;
+  o = a.opts[i] else #outOfBounds -> CliOpt(key: "", val: "");
+  cur' = if o.key == key { o.val } else { cur };
+  i' = i + STEP_ONE;
+}.cur;
+
+/// Returns the integer value supplied for flag `key`, or `fallback` if absent or non-integer.
+cli_int(a: CliArgs, key: Utf8String, fallback: int) -> int {
+  raw = cli_str(a, key, "");
+  if raw == "" { fallback } else { parse_int(raw) else #invalidInt -> fallback }
+}
+
+/// Returns `true` iff boolean flag `key` was supplied and not explicitly `"false"`.
+cli_bool(a: CliArgs, key: Utf8String) -> bool {
+  raw = cli_str(a, key, "");
+  raw != "" && raw != "false" && raw != "0"
+}
+
+/// Splits a comma-separated CLI option value into trimmed non-empty strings.
+cli_csv(a: CliArgs, key: Utf8String) -> [Utf8String] {
+  raw = cli_str(a, key, "");
+  if raw == "" { [] } else {
+    parts = raw.split(",");
+    loop {
+      initial i = IDX_ZERO;
+      initial .out: [Utf8String] = [];
+      while i < parts.len;
+      t = (parts[i] else #outOfBounds -> "").trim();
+      out' = if t.byte_len > IDX_ZERO { out.push(t) } else { out };
+      i' = i + STEP_ONE;
+    }.out
+  }
+}
+
+/// Returns the positional argument at `idx`, or `fallback` if out of bounds.
+cli_pos(a: CliArgs, idx: int, fallback: Utf8String) -> Utf8String = if idx < IDX_ZERO || idx >= a.pos.len {
+  fallback
+} else { a.pos[idx] else #outOfBounds -> fallback };

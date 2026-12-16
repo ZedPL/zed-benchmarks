@@ -1,0 +1,30 @@
+// Stripped ELF binary `< 1 MB` and zero-leaked-symbol auditor for runner CLIs.
+
+import runner.host_io.{file_size_bytes, run_captured};
+
+import runner.str_util.{IDX_ZERO, parse_int, shell_quote};
+
+/// Maximum allowed stripped ELF binary size in bytes (`< 1 MB`).
+MAX_ELF_BYTES = 1000000;
+
+/// Result of a stripped ELF binary size and symbol-leak audit.
+struct ElfAudit { bytes: int, leaked_symbols: int, ok: bool }
+
+/// Audits a stripped ELF binary for `< 1 MB` size and zero leaked compiler symbols.
+audit_elf_binary(path: Utf8String) -> ElfAudit {
+  sz = file_size_bytes(path);
+  nm_res = run_captured(
+    "nm -D --defined-only "
+      ++ shell_quote(path)
+      ++ " 2>/dev/null | grep -iE 'cranelift|zed_check|zed_driver|rustc_driver' | wc -l",
+    "elf_nm",
+  );
+  leaks = parse_int(nm_res.stdout) else #invalidInt -> IDX_ZERO;
+  ElfAudit(bytes: sz, leaked_symbols: leaks, ok: sz > IDX_ZERO && sz < MAX_ELF_BYTES && leaks == IDX_ZERO)
+}
+
+/// Checks whether a tool binary is available on `PATH`.
+has_tool(name: Utf8String) -> bool {
+  res = run_captured("command -v " ++ shell_quote(name), "which");
+  res.exit_code == IDX_ZERO && res.stdout.trim() != ""
+}

@@ -1,3 +1,4 @@
+ZEDC ?= zedc
 PYTHON ?= python3
 UV := $(shell command -v uv 2>/dev/null)
 PLOT_PY = $(if $(UV),$(UV) run --with matplotlib --with seaborn --with pandas python3 -W error,$(PYTHON) -W error)
@@ -13,22 +14,22 @@ BENCH_REPORT = $(if $(filter bench,$(MODE)),--report BENCHMARK_REPORT.md,)
 all: bench multicore ml charts report
 
 bench:
-	$(PYTHON) scripts/run_bench.py --mode $(MODE) --samples $(SAMPLES) --pin-cores $(PIN_CORES) --out $(BENCH_OUT) $(BENCH_REPORT)
+	$(ZEDC) run --dot-assign scripts/run_bench.zed -- --mode $(MODE) --samples $(SAMPLES) --pin-cores $(PIN_CORES) --out $(BENCH_OUT) $(BENCH_REPORT)
 
 bench-zed:
-	$(PYTHON) scripts/run_bench.py --mode $(MODE) --langs zed --samples $(SAMPLES) --pin-cores $(PIN_CORES) --merge-from results/bench_full.json --out results/bench_full.json --report BENCHMARK_REPORT.md
+	$(ZEDC) run --dot-assign scripts/run_bench.zed -- --mode $(MODE) --langs zed --samples $(SAMPLES) --pin-cores $(PIN_CORES) --merge-from results/bench_full.json --out results/bench_full.json --report BENCHMARK_REPORT.md
 
 multicore multicore-pmu:
-	$(PYTHON) scripts/run_multicore_scaling.py --mode $(MODE) --cores $(CORES) --require-pmu
+	$(ZEDC) run --dot-assign scripts/run_multicore_scaling.zed -- --mode $(MODE) --cores $(CORES) --require-pmu
 
 multicore-all:
-	$(PYTHON) scripts/run_multicore_scaling.py --mode $(MODE) --all-cores --require-pmu
+	$(ZEDC) run --dot-assign scripts/run_multicore_scaling.zed -- --mode $(MODE) --all-cores --require-pmu
 
 ml:
-	$(PYTHON) scripts/run_ml_benchmarks.py --mode $(MODE) --samples $(SAMPLES)
+	$(ZEDC) run --dot-assign scripts/run_ml_benchmarks.zed -- --mode $(MODE) --samples $(SAMPLES)
 
 http-arena:
-	ZED_BENCH_REQUIRE_PMU=1 $(PYTHON) scripts/run_http_arena.py --samples $(SAMPLES) --out results/http_arena.json --report HTTP_ARENA_REPORT.md
+	ZED_BENCH_REQUIRE_PMU=1 $(ZEDC) run --dot-assign scripts/run_http_arena.zed -- --samples $(SAMPLES) --out results/http_arena.json --report HTTP_ARENA_REPORT.md
 
 charts:
 	$(PLOT_PY) scripts/plot_charts.py
@@ -37,13 +38,13 @@ charts:
 	$(PLOT_PY) scripts/plot_multicore_charts.py
 
 report:
-	@if [ -f results/bench_full.json ]; then $(PYTHON) scripts/run_bench.py --render-only results/bench_full.json --report BENCHMARK_REPORT.md --no-charts; fi
-	@if [ -f results/scaling_1to16.json ]; then $(PYTHON) scripts/run_scaling_1to16.py --render-only results/scaling_1to16.json --report SCALING_1TO16_REPORT.md --no-charts; fi
-	@if [ -f results/http_arena.json ]; then $(PYTHON) scripts/run_http_arena.py --render-only results/http_arena.json --report HTTP_ARENA_REPORT.md --no-charts; fi
+	@if [ -f results/bench_full.json ]; then $(ZEDC) run --dot-assign scripts/run_bench.zed -- --render-only results/bench_full.json --report BENCHMARK_REPORT.md --no-charts; fi
+	@if [ -f results/scaling_1to16.json ]; then $(ZEDC) run --dot-assign scripts/run_scaling_1to16.zed -- --render-only results/scaling_1to16.json --report SCALING_1TO16_REPORT.md --no-charts; fi
+	@if [ -f results/http_arena.json ]; then $(ZEDC) run --dot-assign scripts/run_http_arena.zed -- --render-only results/http_arena.json --report HTTP_ARENA_REPORT.md --no-charts; fi
 
 verify:
 	bash scripts/verify_all.sh --mode smoke
 
 smoke:
-	$(PYTHON) scripts/run_multicore_scaling.py --mode smoke --cores 1,2 --allow-wall-fallback
+	$(ZEDC) run --dot-assign scripts/run_multicore_scaling.zed -- --mode smoke --cores 1,2 --allow-wall-fallback
 	$(MAKE) charts

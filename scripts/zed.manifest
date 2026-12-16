@@ -1,0 +1,11 @@
+// Package manifest for `zed-benchmarks` pure-Zed benchmark runners (`scripts/`).
+// Pure core modules (`runner.str_util`, `runner.sha256`, `runner.json_parse`,
+// `runner.json_emit`, `runner.stats`, `runner.parsers`, `runner.cli_parse`,
+// `runner.report_bench`, `runner.report_scaling`, `runner.report_arena`,
+// `runner.verify_core`) hold zero ambient capabilities (`PortCaps = []`).
+// Only `runner.host_io`, `runner.net_probe`, `runner.elf_audit`, and the thin
+// CLI entrypoints receive explicit least-privilege host grants.
+
+version = "0.1.0";
+compiler = "0.1.0";
+grants = "runner.host_io: stdio, fs, clock, pmu, port(Files), port(Clock), foreign(c); runner.net_probe: port(Socket); runner.elf_audit: stdio, fs, clock, pmu; run_bench: stdio, fs, clock, pmu, port(Files), port(Clock); run_http_arena: stdio, fs, clock, pmu, port(Files), port(Clock), port(Socket); run_ml_benchmarks: stdio, fs, clock, pmu, port(Files), port(Clock); run_multicore_scaling: stdio, fs, clock, pmu, port(Files), port(Clock); run_scaling_1to16: stdio, fs, clock, pmu, port(Files), port(Clock); runner.verify_pmu: stdio, pmu;";

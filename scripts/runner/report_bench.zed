@@ -1,0 +1,141 @@
+// Pure Markdown report renderer for `scripts/run_bench.zed` (`PortCaps = []`).
+
+import runner.json_parse.{
+  JsonField,
+  JsonVal,
+  j_null,
+  json_bool_or,
+  json_f64_or,
+  json_int_or,
+  json_obj_or,
+  json_str_or,
+};
+
+import runner.stats.{geomean_f64};
+
+import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, str_join};
+
+/// Bytes per KiB conversion factor.
+BYTES_PER_KIB = 1024.0;
+
+/// Decimals for millisecond and ratio display.
+DEC_TWO = 2;
+
+/// Decimals for KiB display.
+DEC_KIB = 1;
+
+/// Prefix length for short SHA-256 display.
+SHA_SHORT_LEN = 12;
+
+/// Extracts median wall time in milliseconds for a single language entry (`0.0` if missing).
+local wall_ms(e: JsonVal) -> f64 {
+  ms = json_f64_or(e, "median_wall_ms", -1.0);
+  if ms >= 0.0 { ms } else { json_f64_or(json_obj_or(e, "cold"), "median_ms", 0.0) }
+}
+
+/// Renders the complete `BENCHMARK_REPORT.md` from a parsed benchmark results JSON root.
+render_bench_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
+  meta = json_obj_or(root, "metadata");
+  mode = json_str_or(meta, "mode", json_str_or(root, "mode", "bench"));
+  host = json_str_or(meta, "cpu", json_str_or(json_obj_or(root, "host"), "platform", "x86_64 Linux"));
+  ts = json_str_or(meta, "timestamp", json_str_or(root, "timestamp_utc", "unknown"));
+  b_arr = json_obj_or(root, "benchmarks").obj_v;
+  benches = if b_arr.len > IDX_ZERO { b_arr } else { json_obj_or(root, "results").obj_v };
+  first_l = json_obj_or(
+    (benches[IDX_ZERO] else #outOfBounds -> JsonField(key: "", val: j_null())).val,
+    "languages",
+  ).obj_v;
+  langs = loop {
+    initial i = IDX_ZERO;
+    initial .out: [Utf8String] = [];
+    while i < first_l.len;
+    out' = out.push((first_l[i] else #outOfBounds -> JsonField(key: "", val: j_null())).key);
+    i' = i + STEP_ONE;
+  }.out;
+  chart_blk = if charts_dir != "" {
+    "\n## Charts\n\n![Wall Time Comparison](" ++ charts_dir ++ "/wall_time.svg)\n"
+  } else { "" };
+  gm_md = render_geomean(benches, langs);
+  tbl_md = render_rows(benches, langs);
+  "# Zed Cross-Language Benchmark Report\n\n- **Mode:** `"
+    ++ mode
+    ++ "` | **Host:** "
+    ++ host
+    ++ " | **Timestamp:** `"
+    ++ ts
+    ++ "`\n- **Benchmarks:** `"
+    ++ show(benches.len)
+    ++ "` | **Languages:** `"
+    ++ str_join(langs, ", ")
+    ++ "`\n"
+    ++ chart_blk
+    ++ "\n"
+    ++ gm_md
+    ++ "\n"
+    ++ tbl_md
+}
+
+/// Renders geometric-mean speedup table relative to Zed.
+local render_geomean(benches: [JsonField], langs: [Utf8String]) -> Utf8String = loop {
+  initial li = IDX_ZERO;
+  initial .out = "## Geometric-Mean Summary (Relative to Zed)\n\n"
+    ++ "| Language | Shared | Geomean vs Zed |\n| :--- | ---: | ---: |\n";
+  while li < langs.len;
+  lang = langs[li] else #outOfBounds -> "";
+  rs = loop {
+    initial i = IDX_ZERO;
+    initial .acc: [f64] = [];
+    while i < benches.len;
+    lobj = json_obj_or((benches[i] else #outOfBounds -> JsonField(key: "", val: j_null())).val, "languages");
+    z_ms = wall_ms(json_obj_or(lobj, "zed"));
+    o_ms = wall_ms(json_obj_or(lobj, lang));
+    acc' = if z_ms > 0.0 && o_ms > 0.0 { acc.push(o_ms / z_ms) } else { acc };
+    i' = i + STEP_ONE;
+  }.acc;
+  rs_s = if rs.len == IDX_ZERO { "—" } else { fmt_fixed(geomean_f64(rs), DEC_TWO) ++ "x" };
+  out' = out ++ "| **" ++ lang ++ "** | " ++ show(rs.len) ++ " | `" ++ rs_s ++ "` |\n";
+  li' = li + STEP_ONE;
+}.out;
+
+/// Renders per-benchmark wall time (Zed vs C), PMU, ELF size, and SHA-256 parity table.
+local render_rows(benches: [JsonField], langs: [Utf8String]) -> Utf8String {
+  _ = langs;
+  hdr = "## Per-Benchmark Median Wall Time (ms), PMU & SHA-256 Parity\n\n"
+    ++ "| Benchmark | Zed (ms) | C (ms) | Zed/C | Zed Insns | Zed ELF (KiB) | SHA-256 | Parity |\n"
+    ++ "| :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |\n";
+  loop {
+    initial bi = IDX_ZERO;
+    initial .out = hdr;
+    while bi < benches.len;
+    b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
+    lobj = json_obj_or(b.val, "languages");
+    z_ent = json_obj_or(lobj, "zed");
+    z_ms = wall_ms(z_ent);
+    c_ms = wall_ms(json_obj_or(lobj, "c"));
+    ratio_s = if z_ms > 0.0 && c_ms > 0.0 { fmt_fixed(z_ms / c_ms, DEC_TWO) ++ "x" } else { "—" };
+    z_ins = json_int_or(json_obj_or(z_ent, "pmu"), "instructions", IDX_ZERO);
+    z_elf = json_int_or(z_ent, "binary_size_bytes", IDX_ZERO);
+    exp = json_str_or(b.val, "verified_sha256", json_str_or(b.val, "expected_sha256", ""));
+    sha_s = if exp.byte_len >= SHA_SHORT_LEN { exp.slice(IDX_ZERO, SHA_SHORT_LEN) } else { "—" };
+    ok_s = if json_bool_or(z_ent, "sha256_ok", true) { "PASS" } else { "FAIL" };
+    out' = out
+      ++ "| `"
+      ++ b.key
+      ++ "` | "
+      ++ fmt_fixed(z_ms, DEC_TWO)
+      ++ " | "
+      ++ fmt_fixed(c_ms, DEC_TWO)
+      ++ " | `"
+      ++ ratio_s
+      ++ "` | "
+      ++ show(z_ins)
+      ++ " | "
+      ++ fmt_fixed(f64(z_elf) / BYTES_PER_KIB, DEC_KIB)
+      ++ " | `"
+      ++ sha_s
+      ++ "` | **"
+      ++ ok_s
+      ++ "** |\n";
+    bi' = bi + STEP_ONE;
+  }.out
+}

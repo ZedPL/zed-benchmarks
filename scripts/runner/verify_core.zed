@@ -1,0 +1,125 @@
+// Pure 4-way `--diff-interp` verification driver (`PortCaps = []`, `live_objects() == 0`).
+
+import runner.cli_parse.{cli_bool, cli_int, cli_parse, cli_str};
+
+import runner.json_emit.{j_f64, j_int, jf, json_stringify};
+
+import runner.json_parse.{j_arr, j_bool, j_obj, j_str, json_int_or, json_parse, json_str_or};
+
+import runner.report_arena.{render_arena_report};
+
+import runner.report_bench.{render_bench_report};
+
+import runner.report_scaling.{render_multicore_csv, render_scaling_report};
+
+import runner.sha256.{fnv1a64_str, sha256_str_hex};
+
+import runner.parsers.{parse_perf_csv, parse_time_v_rss_kb};
+
+import runner.stats.{compute_stats, geomean_f64, pmu_linear_pass};
+
+import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, fmt_int_commas, str_contains};
+
+/// Official FIPS 180-4 SHA-256 digest for the empty string `""`.
+SHA256_EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/// Official FIPS 180-4 SHA-256 digest for `"abc"`.
+SHA256_ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+/// Exact 64-bit FNV-1a hash of `"hello"`.
+FNV_HELLO = 11831194018420276491;
+
+/// Expected total passed assertions (`12`).
+EXPECTED_CHECKS = 12;
+
+/// Builds a synthetic benchmark results JSON document with `n` benchmarks for roundtrip & report tests.
+build_synthetic_bench_json(n: int) -> Utf8String {
+  benches = loop {
+    initial i = IDX_ZERO;
+    initial .acc = [];
+    while i < n;
+    name = "bench_" ++ show(i);
+    z_ms = 10.0 + f64(i mod 7);
+    c_ms = 11.5 + f64(i mod 5);
+    z_obj = j_obj(
+      [
+        jf("median_wall_ms", j_f64(z_ms, 2)),
+        jf("instructions", j_int(1000000 + i * 1000)),
+        jf("ipc", j_f64(2.15, 2)),
+        jf("max_rss_kb", j_int(4096)),
+        jf("binary_bytes", j_int(520000)),
+        jf("sha256_ok", j_bool(true)),
+      ],
+    );
+    c_obj = j_obj(
+      [
+        jf("median_wall_ms", j_f64(c_ms, 2)),
+        jf("instructions", j_int(1100000 + i * 1000)),
+        jf("sha256_ok", j_bool(true)),
+      ],
+    );
+    ent = j_obj(
+      [jf("expected_sha256", j_str(SHA256_ABC)), jf("languages", j_obj([jf("zed", z_obj), jf("c", c_obj)]))],
+    );
+    acc' = acc.push(jf(name, ent));
+    i' = i + STEP_ONE;
+  }.acc;
+  root = j_obj(
+    [
+      jf(
+        "metadata",
+        j_obj(
+          [
+            jf("mode", j_str("smoke")),
+            jf("cpu", j_str("Synthetic x86_64")),
+            jf("timestamp", j_str("2026-12-16T00:00:00Z")),
+          ],
+        ),
+      ),
+      jf("benchmarks", j_obj(benches)),
+    ],
+  );
+  json_stringify(root)
+}
+
+/// Executes all 12 pure-core parity checks and returns `0` iff all pass (`1..12` fail count otherwise).
+main() -> int {
+  c1 = if sha256_str_hex("") == SHA256_EMPTY { STEP_ONE } else { IDX_ZERO };
+  c2 = if sha256_str_hex("abc") == SHA256_ABC { STEP_ONE } else { IDX_ZERO };
+  c3 = if fnv1a64_str("hello") == FNV_HELLO { STEP_ONE } else { IDX_ZERO };
+  doc_s = build_synthetic_bench_json(4);
+  parsed = json_parse(doc_s) else #jsonError -> j_obj([]);
+  md = render_bench_report(parsed, "");
+  c4 = if str_contains(md, "# Zed Cross-Language Benchmark Report") && str_contains(md, "`bench_3`") {
+    STEP_ONE
+  } else { IDX_ZERO };
+  st = compute_stats([12.0, 10.0, 14.0, 11.0, 13.0]);
+  c5 = if fmt_fixed(st.median_v, 1) == "12.0" && fmt_fixed(st.iqr_v, 1) == "2.0" { STEP_ONE } else {
+    IDX_ZERO
+  };
+  gm = geomean_f64([2.0, 8.0]);
+  c6 = if fmt_fixed(gm, 2) == "4.00" { STEP_ONE } else { IDX_ZERO };
+  pmu = parse_perf_csv("123456,,instructions\n61728,,cycles\n");
+  c7 = if pmu.valid && pmu.instructions == 123456 && fmt_fixed(pmu.ipc, 2) == "2.00" { STEP_ONE } else {
+    IDX_ZERO
+  };
+  rss = parse_time_v_rss_kb("\tMaximum resident set size (kbytes): 8192\n");
+  c8 = if rss == 8192 { STEP_ONE } else { IDX_ZERO };
+  cli = cli_parse(["prog", "--mode", "smoke", "--samples=5", "--no-charts"], ["no-charts"], true);
+  c9 = if cli_str(cli, "mode", "") == "smoke"
+    && cli_int(cli, "samples", IDX_ZERO) == 5
+    && cli_bool(cli, "no-charts") { STEP_ONE } else { IDX_ZERO };
+  c10 = if fmt_int_commas(1234567) == "1,234,567" { STEP_ONE } else { IDX_ZERO };
+  c11 = if pmu_linear_pass(1000, 8500) && !pmu_linear_pass(1000, 12000) { STEP_ONE } else { IDX_ZERO };
+  arena_md = render_arena_report(j_obj([jf("workloads", j_obj([]))]), "");
+  sc_root = j_obj(
+    [jf("metadata", j_obj([jf("cores", j_arr([j_int(1), j_int(2)]))])), jf("benchmarks", j_obj([]))],
+  );
+  sc_md = render_scaling_report(sc_root);
+  sc_csv = render_multicore_csv(sc_root);
+  c12 = if str_contains(arena_md, "HttpArena")
+    && str_contains(sc_md, "Scaling Report")
+    && str_contains(sc_csv, "benchmark,cores") { STEP_ONE } else { IDX_ZERO };
+  passed = c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + c10 + c11 + c12;
+  EXPECTED_CHECKS - passed
+}

@@ -15,6 +15,7 @@ cd "$ROOT_DIR"
 CHARTS_ONLY=0
 ZED_ONLY=0
 WITH_HTTP_ARENA=0
+ZEDC="${ZEDC:-zedc}"
 MODE="bench"
 PIN_CORES="0"
 SAMPLES=""
@@ -99,15 +100,15 @@ if [[ "$CHARTS_ONLY" -eq 0 ]]; then
             BENCH_ARGS+=(--langs zed)
         fi
     fi
-    python3 scripts/run_bench.py "${BENCH_ARGS[@]}"
+    "$ZEDC" run --dot-assign scripts/run_bench.zed -- "${BENCH_ARGS[@]}"
     # shellcheck disable=SC2086
-    python3 scripts/run_multicore_scaling.py --mode "$MODE" --samples "$SAMPLES" $CORES_FLAG $PMU_FLAG --no-charts
-    python3 scripts/run_ml_benchmarks.py --mode "$MODE" --samples "$SAMPLES" --no-charts
+    "$ZEDC" run --dot-assign scripts/run_multicore_scaling.zed -- --mode "$MODE" --samples "$SAMPLES" $CORES_FLAG $PMU_FLAG --no-charts
+    "$ZEDC" run --dot-assign scripts/run_ml_benchmarks.zed -- --mode "$MODE" --samples "$SAMPLES" --no-charts
     if [[ "$WITH_HTTP_ARENA" -eq 1 ]]; then
         if [[ "$PMU_FLAG" == "--require-pmu" ]]; then
-            ZED_BENCH_REQUIRE_PMU=1 python3 scripts/run_http_arena.py --samples "$SAMPLES" --out results/http_arena.json --report HTTP_ARENA_REPORT.md
+            ZED_BENCH_REQUIRE_PMU=1 "$ZEDC" run --dot-assign scripts/run_http_arena.zed -- --samples "$SAMPLES" --out results/http_arena.json --report HTTP_ARENA_REPORT.md
         else
-            python3 scripts/run_http_arena.py --samples "$SAMPLES" --out results/http_arena.json --report HTTP_ARENA_REPORT.md
+            "$ZEDC" run --dot-assign scripts/run_http_arena.zed -- --samples "$SAMPLES" --out results/http_arena.json --report HTTP_ARENA_REPORT.md
         fi
     fi
 fi
@@ -117,12 +118,12 @@ fi
 "${PLOT_CMD[@]}" scripts/plot_ml_charts.py
 "${PLOT_CMD[@]}" scripts/plot_multicore_charts.py
 if [[ "$MODE" == "bench" && -f results/bench_full.json ]]; then
-    python3 scripts/run_bench.py --render-only results/bench_full.json --report BENCHMARK_REPORT.md --no-charts
+    "$ZEDC" run --dot-assign scripts/run_bench.zed -- --render-only results/bench_full.json --report BENCHMARK_REPORT.md --no-charts
 fi
 if [[ -f results/scaling_1to16.json ]]; then
-    python3 scripts/run_scaling_1to16.py --render-only results/scaling_1to16.json --report SCALING_1TO16_REPORT.md --no-charts
+    "$ZEDC" run --dot-assign scripts/run_scaling_1to16.zed -- --render-only results/scaling_1to16.json --report SCALING_1TO16_REPORT.md --no-charts
 fi
 if [[ -f results/http_arena.json ]]; then
-    python3 scripts/run_http_arena.py --render-only results/http_arena.json --report HTTP_ARENA_REPORT.md --no-charts
+    "$ZEDC" run --dot-assign scripts/run_http_arena.zed -- --render-only results/http_arena.json --report HTTP_ARENA_REPORT.md --no-charts
 fi
 echo "All Seaborn charts and Markdown reports regenerated cleanly in charts/, docs/charts/, and *_REPORT.md."

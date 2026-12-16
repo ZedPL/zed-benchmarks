@@ -311,7 +311,7 @@ if [[ "$DO_BUILD" -eq 1 && ${#BENCHMARKS[@]} -gt 0 ]]; then
 fi
 if [[ "$DO_BUILD" -eq 1 && "$DO_RUN" -eq 0 && "$INCLUDE_HTTP_ARENA" -eq 1 ]]; then
     echo "=== Building & Auditing http_arena (15 workloads) ==="
-    python3 "$ROOT_DIR/scripts/run_http_arena.py" --build-only
+    "${ZEDC:-zedc}" run --dot-assign "$ROOT_DIR/scripts/run_http_arena.zed" -- --build-only
 fi
 
 if [[ "$DO_RUN" -eq 1 ]]; then
@@ -374,7 +374,7 @@ print(b.get(key) or "")
         if [[ "$DO_BUILD" -eq 0 ]]; then
             ha_args+=(--no-build)
         fi
-        if ! python3 "$ROOT_DIR/scripts/run_http_arena.py" "${ha_args[@]}"; then
+        if ! "${ZEDC:-zedc}" run --dot-assign "$ROOT_DIR/scripts/run_http_arena.zed" -- "${ha_args[@]}"; then
             failures=$((failures + 1))
         else
             total_checks=$((total_checks + 15))

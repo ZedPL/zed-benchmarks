@@ -97,24 +97,24 @@ done
 
 ## 8. Tiled Wavefront `ZED_THREADS=1..16` Scaling Harness
 
-With the tiled `R × C` parallel anti-diagonal wavefront runtime and unified `ZED_THREADS` / `ZED_RT_WORKERS` worker control, `scripts/run_scaling_1to16.py` sweeps `ZED_THREADS=k` across SMT-free physical cores for both the default `zed/main.zed` and any `variants/` source via `--variant`:
+With the tiled `R × C` parallel anti-diagonal wavefront runtime and unified `ZED_THREADS` / `ZED_RT_WORKERS` worker control, `scripts/run_scaling_1to16.zed` sweeps `ZED_THREADS=k` across SMT-free physical cores for both the default `zed/main.zed` and any `variants/` source via `--variant`:
 
 ```bash
 # Sweep the literal 2D indexed-family wavefront target across 1..16 physical cores
-python3 scripts/run_scaling_1to16.py \
+zedc run --dot-assign scripts/run_scaling_1to16.zed -- \
   --benches levenshtein_dp --lang zed --variant zed_family_2d \
   --cores 1,2,4,8,12,16 --mode bench --warmup 1 --samples 3 \
   --out results/scaling_levenshtein_2d.json --report results/SCALING_LEVENSHTEIN_2D.md
 
 # Sweep the single-row tail-recursive variant or OpenMP C parallel reference
-python3 scripts/run_scaling_1to16.py \
+zedc run --dot-assign scripts/run_scaling_1to16.zed -- \
   --benches levenshtein_dp --lang zed --variant zed_rows_tailrec --cores 1,2,4,8,12,16
-python3 scripts/run_scaling_1to16.py \
+zedc run --dot-assign scripts/run_scaling_1to16.zed -- \
   --benches levenshtein_dp --lang c --variant c_wavefront_omp --cores 1,2,4,8,12,16
 
 # Dry-run topology, SMT-conflict, and ZED_THREADS=k command check
-python3 scripts/run_scaling_1to16.py \
+zedc run --dot-assign scripts/run_scaling_1to16.zed -- \
   --benches levenshtein_dp --lang zed --variant zed_family_2d --cores 1,2,4,8 --dry-run
 ```
 
-For single-core cross-language parity (`scripts/run_bench.py`), the harness defaults to `--threads 1` (setting `ZED_THREADS=1` and `ZED_RT_WORKERS=1` across wall, warm, RSS, and PMU runs) so automatic multi-core execution never oversubscribes a single pinned core.
+For single-core cross-language parity (`scripts/run_bench.zed`), the harness defaults to `--threads 1` (setting `ZED_THREADS=1` and `ZED_RT_WORKERS=1` across wall, warm, RSS, and PMU runs) so automatic multi-core execution never oversubscribes a single pinned core.

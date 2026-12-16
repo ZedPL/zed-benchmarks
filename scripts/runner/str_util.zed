@@ -1,0 +1,279 @@
+// Pure string, number formatting/parsing, and shell-quoting helpers (`PortCaps = []`).
+
+/// ASCII byte for horizontal tab.
+BYTE_TAB = 9;
+
+/// ASCII byte for newline (`\n`).
+BYTE_LF = 10;
+
+/// ASCII byte for carriage return (`\r`).
+BYTE_CR = 13;
+
+/// ASCII byte for space (` `).
+BYTE_SPACE = 32;
+
+/// ASCII byte for double quote (`"`).
+BYTE_DQUOTE = 34;
+
+/// ASCII byte for single quote (`'`).
+BYTE_SQUOTE = 39;
+
+/// ASCII byte for plus sign (`+`).
+BYTE_PLUS = 43;
+
+/// ASCII byte for comma (`,`).
+BYTE_COMMA = 44;
+
+/// ASCII byte for minus sign (`-`).
+BYTE_MINUS = 45;
+
+/// ASCII byte for period (`.`).
+BYTE_DOT = 46;
+
+/// ASCII byte for digit `'0'`.
+BYTE_ZERO = 48;
+
+/// ASCII byte for digit `'9'`.
+BYTE_NINE = 57;
+
+/// ASCII byte for `'E'`.
+BYTE_UPPER_E = 69;
+
+/// ASCII byte for backslash (`\`).
+BYTE_BSLASH = 92;
+
+/// ASCII byte for `'e'`.
+BYTE_LOWER_E = 101;
+
+/// Base-10 decimal radix.
+RADIX_DEC = 10;
+
+/// Group width for comma-separated integer formatting.
+COMMA_GROUP = 3;
+
+/// Rounding half offset for floating-point formatting.
+ROUND_HALF = 0.5;
+
+/// Maximum exponent magnitude accepted by `parse_f64`.
+MAX_EXP_ABS = 300;
+
+/// Maximum decimal places formatted by `fmt_fixed`.
+MAX_FIXED_DEC = 6;
+
+/// Zero index constant.
+IDX_ZERO = 0;
+
+/// Unit step constant.
+STEP_ONE = 1;
+
+/// Halving divisor for balanced joins and binary exponentiation.
+DIV_TWO = 2;
+
+/// Negative-one sentinel for not-found indices.
+NOT_FOUND = -1;
+
+/// Joins an array of strings with separator `sep` using a balanced linear fold (`O(total_bytes)`).
+str_join(parts: [Utf8String], sep: Utf8String) -> Utf8String = if parts.len == IDX_ZERO { "" } else {
+  join_range(parts, sep, IDX_ZERO, parts.len)
+};
+
+/// Recursively joins `parts[lo..hi]` in balanced tree order to keep rope depth `O(log n)`.
+local join_range(parts: [Utf8String], sep: Utf8String, lo: int, hi: int) -> Utf8String = if hi - lo
+  <= STEP_ONE { parts[lo] else #outOfBounds -> "" } else {
+  mid = lo + (hi - lo) div DIV_TWO;
+  join_range(parts, sep, lo, mid) ++ sep ++ join_range(parts, sep, mid, hi)
+};
+
+/// Returns `true` iff `s` begins with exact byte prefix `prefix`.
+str_starts_with(s: Utf8String, prefix: Utf8String) -> bool = if prefix.byte_len > s.byte_len { false } else {
+  s.slice(IDX_ZERO, prefix.byte_len) == prefix
+};
+
+/// Returns `true` iff `s` ends with exact byte suffix `suffix`.
+str_ends_with(s: Utf8String, suffix: Utf8String) -> bool = if suffix.byte_len > s.byte_len { false } else {
+  s.slice(s.byte_len - suffix.byte_len, s.byte_len) == suffix
+};
+
+/// Returns the first byte index of `needle` in `haystack` at or after `from`, or `-1` if absent.
+str_find_from(haystack: Utf8String, needle: Utf8String, from: int) -> int {
+  hlen = haystack.byte_len;
+  nlen = needle.byte_len;
+  start = max(from, IDX_ZERO);
+  if nlen == IDX_ZERO { min(start, hlen) } else if start + nlen > hlen { NOT_FOUND } else {
+    limit = hlen - nlen;
+    first = needle.byte_at(IDX_ZERO) else #outOfBounds -> IDX_ZERO;
+    loop {
+      initial i = start;
+      initial .found = NOT_FOUND;
+      while i <= limit && found < IDX_ZERO;
+      b = haystack.byte_at(i) else #outOfBounds -> NOT_FOUND;
+      found' = if b == first && haystack.slice(i, i + nlen) == needle { i } else { found };
+      i' = i + STEP_ONE;
+    }.found
+  }
+}
+
+/// Returns `true` iff `haystack` contains substring `needle`.
+str_contains(haystack: Utf8String, needle: Utf8String) -> bool = str_find_from(haystack, needle, IDX_ZERO)
+  >= IDX_ZERO;
+
+/// Replaces all non-overlapping occurrences of `old_sub` in `s` with `new_sub`.
+str_replace(s: Utf8String, old_sub: Utf8String, new_sub: Utf8String) -> Utf8String = if old_sub.byte_len
+  == IDX_ZERO { s } else { str_join(s.split(old_sub), new_sub) };
+
+/// Splits `s` on `'\n'` and strips trailing `'\r'` from each line.
+str_lines(s: Utf8String) -> [Utf8String] {
+  raw = s.split("\n");
+  loop {
+    initial i = IDX_ZERO;
+    initial .out = [];
+    while i < raw.len;
+    line = raw[i] else #outOfBounds -> "";
+    n = line.byte_len;
+    last_b = if n > IDX_ZERO { line.byte_at(n - STEP_ONE) else #outOfBounds -> IDX_ZERO } else { IDX_ZERO };
+    cleaned = if n > IDX_ZERO && last_b == BYTE_CR { line.slice(IDX_ZERO, n - STEP_ONE) } else { line };
+    out' = out.push(cleaned);
+    i' = i + STEP_ONE;
+  }.out
+}
+
+/// Repeats `unit` exactly `count` times (clamped at `0`) in `O(count)` time.
+str_repeat(unit: Utf8String, count: int) -> Utf8String = if count <= IDX_ZERO { "" } else {
+  parts = loop {
+    initial i = IDX_ZERO;
+    initial .acc = [];
+    while i < count;
+    acc' = acc.push(unit);
+    i' = i + STEP_ONE;
+  }.acc;
+  str_join(parts, "")
+};
+
+/// Returns `true` iff `b` is an ASCII decimal digit (`'0'..='9'`).
+is_ascii_digit(b: int) -> bool = b >= BYTE_ZERO && b <= BYTE_NINE;
+
+/// Parses a signed base-10 integer from trimmed string `s`, returning `#invalidInt` on failure.
+parse_int(s: Utf8String) -> int | #invalidInt {
+  t = s.trim();
+  n = t.byte_len;
+  if n == IDX_ZERO { #invalidInt } else {
+    b0 = t.byte_at(IDX_ZERO) else #outOfBounds -> IDX_ZERO;
+    neg = b0 == BYTE_MINUS;
+    start = if neg || b0 == BYTE_PLUS { STEP_ONE } else { IDX_ZERO };
+    if start >= n { #invalidInt } else {
+      res = loop {
+        initial i = start;
+        initial .acc = IDX_ZERO;
+        initial .ok = true;
+        while i < n && ok;
+        b = t.byte_at(i) else #outOfBounds -> IDX_ZERO;
+        ok' = is_ascii_digit(b);
+        acc' = if ok' { acc * RADIX_DEC + (b - BYTE_ZERO) } else { acc };
+        i' = i + STEP_ONE;
+      };
+      if !res.ok { #invalidInt } else if neg { -res.acc } else { res.acc }
+    }
+  }
+}
+
+/// Parses a decimal floating-point number (with optional exponent), returning `#invalidFloat` on error.
+parse_f64(s: Utf8String) -> f64 | #invalidFloat {
+  t = s.trim();
+  n = t.byte_len;
+  if n == IDX_ZERO { #invalidFloat } else {
+    b0 = t.byte_at(IDX_ZERO) else #outOfBounds -> IDX_ZERO;
+    neg = b0 == BYTE_MINUS;
+    st = if neg || b0 == BYTE_PLUS { STEP_ONE } else { IDX_ZERO };
+    r = loop {
+      initial .i = st;
+      initial .mant = 0.0;
+      initial .digs = IDX_ZERO;
+      initial .frac = IDX_ZERO;
+      initial .dot = false;
+      initial .ok = true;
+      while i < n && ok;
+      b = t.byte_at(i) else #outOfBounds -> IDX_ZERO;
+      if is_ascii_digit(b) {
+        mant' = mant * 10.0 + f64(b - BYTE_ZERO);
+        digs' = digs + STEP_ONE;
+        frac' = if dot { frac + STEP_ONE } else { frac };
+        i' = i + STEP_ONE;
+      } else if b == BYTE_DOT && !dot {
+        dot' = true;
+        i' = i + STEP_ONE;
+      } else if b == BYTE_LOWER_E || b == BYTE_UPPER_E {
+        break;
+      } else {
+        ok' = false;
+      }
+    };
+    if !r.ok || r.digs == IDX_ZERO { #invalidFloat } else {
+      exp_v = if r.i < n { parse_int(t.slice(r.i + STEP_ONE, n)) else #invalidInt -> IDX_ZERO } else {
+        IDX_ZERO
+      };
+      k = exp_v - r.frac;
+      m = if k >= IDX_ZERO { k } else { -k };
+      fac = if k >= IDX_ZERO { 10.0 } else { 0.1 };
+      sc = loop {
+        initial j = IDX_ZERO;
+        initial .v = r.mant;
+        while j < m;
+        v' = v * fac;
+        j' = j + STEP_ONE;
+      }.v;
+      if neg { -sc } else { sc }
+    }
+  }
+}
+
+/// Formats a floating-point value `v` with exact `decimals` fractional digits (`0..=6`).
+fmt_fixed(v: f64, decimals: int) -> Utf8String {
+  d = min(max(decimals, IDX_ZERO), MAX_FIXED_DEC);
+  neg = v < 0.0;
+  mag = if neg { -v } else { v };
+  scale_i = loop {
+    initial i = IDX_ZERO;
+    initial .acc = STEP_ONE;
+    while i < d;
+    acc' = acc * RADIX_DEC;
+    i' = i + STEP_ONE;
+  }.acc;
+  scaled = int(mag * f64(scale_i) + ROUND_HALF) else #notFinite -> IDX_ZERO;
+  whole = scaled div scale_i;
+  frac = scaled mod scale_i;
+  sign_str = if neg && scaled > IDX_ZERO { "-" } else { "" };
+  if d == IDX_ZERO { sign_str ++ show(whole) } else {
+    frac_raw = show(frac);
+    pad = str_repeat("0", d - frac_raw.byte_len);
+    sign_str ++ show(whole) ++ "." ++ pad ++ frac_raw
+  }
+}
+
+/// Formats an integer with ASCII comma thousands separators (e.g., `1234567 -> "1,234,567"`).
+fmt_int_commas(v: int) -> Utf8String {
+  neg = v < IDX_ZERO;
+  s = show(abs(v));
+  n = s.byte_len;
+  parts = loop {
+    initial i = IDX_ZERO;
+    initial .out = [];
+    while i < n;
+    rem = n - i;
+    ch = s.slice(i, i + STEP_ONE);
+    out' = if i > IDX_ZERO && rem mod COMMA_GROUP == IDX_ZERO { out.push(",").push(ch) } else {
+      out.push(ch)
+    };
+    i' = i + STEP_ONE;
+  }.out;
+  body = str_join(parts, "");
+  if neg { "-" ++ body } else { body }
+}
+
+/// Quotes `s` safely for POSIX `/bin/sh` using single-quote escaping (`'` -> `'\''`).
+shell_quote(s: Utf8String) -> Utf8String = "'" ++ str_replace(s, "'", "'\\''") ++ "'";
+
+/// Left-pads `s` with spaces to at least `width` bytes.
+pad_left(s: Utf8String, width: int) -> Utf8String = str_repeat(" ", width - s.byte_len) ++ s;
+
+/// Right-pads `s` with spaces to at least `width` bytes.
+pad_right(s: Utf8String, width: int) -> Utf8String = s ++ str_repeat(" ", width - s.byte_len);

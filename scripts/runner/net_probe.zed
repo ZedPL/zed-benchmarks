@@ -1,0 +1,22 @@
+// Thin loopback TCP/HTTP probe adapter for `scripts/run_http_arena.zed`.
+
+import runner.str_util.{IDX_ZERO};
+
+/// Maximum HTTP response probe buffer size in bytes.
+HTTP_RECV_MAX_BYTES = 4096;
+
+/// Performs a live loopback HTTP/1.1 GET probe against `127.0.0.1:port` using Zed native `netTcpConnect`.
+probe_loopback_http(port: int[1..=65535], req_path: Utf8String) -> Utf8String {
+  match netTcpConnect("127.0.0.1:" ++ show(port)) {
+    #permissionDenied -> "",
+    #ioError -> "",
+    #timeout -> "",
+    sock -> {
+      req = "GET " ++ req_path ++ " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+      _ = netTcpSend(sock, req) else _ -> IDX_ZERO;
+      resp = netTcpRecv(sock, HTTP_RECV_MAX_BYTES) else _ -> "";
+      _ = netClose(sock) else _ -> ();
+      resp
+    },
+  }
+}

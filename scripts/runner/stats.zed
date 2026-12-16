@@ -1,0 +1,201 @@
+// Pure statistics, transcendental helpers (`ln`/`exp`/geomean), and perf/time/arena parsers
+// (`PortCaps = []`).
+
+import runner.str_util.{IDX_ZERO, STEP_ONE};
+
+/// Natural logarithm of 2 (`ln(2)`).
+LN_2 = 0.6931471805599453;
+
+/// Number of Taylor terms for `ln` and `exp` evaluation.
+SERIES_TERMS = 24;
+
+/// Upper bound for `exp` clamping.
+EXP_MAX_ARG = 60.0;
+
+/// Lower bound for `exp` clamping.
+EXP_MIN_ARG = -60.0;
+
+/// Half multiplier (`0.5`).
+HALF = 0.5;
+
+/// Quarter percentile multiplier (`0.25`).
+QUARTER = 0.25;
+
+/// Three-quarter percentile multiplier (`0.75`).
+THREE_QUARTERS = 0.75;
+
+/// Two divisor for mergesort and median.
+DIV_TWO = 2;
+
+/// Minimum valid ratio denominator.
+EPS_POS = 0.000000000001;
+
+/// Hard ceiling for linear `1x -> 8x` PMU instruction scaling (`< 10.5x`).
+PMU_HARD_CAP = 10.5;
+
+/// Preferred ceiling for linear `1x -> 8x` PMU instruction scaling (`<= 9.0x`).
+PMU_PREF_CAP = 9.0;
+
+/// Summary statistics over a sample slice of `f64` values.
+struct SampleStats { count: int, min_v: f64, max_v: f64, mean_v: f64, median_v: f64, iqr_v: f64 }
+
+/// Parsed Linux `perf stat -x,` hardware PMU counters.
+struct PmuCounters {
+  instructions: int,
+  cycles: int,
+  branches: int,
+  branch_misses: int,
+  cache_misses: int,
+  ipc: f64,
+  valid: bool,
+}
+
+/// Returns a sorted copy of `xs` in ascending order.
+sort_f64(xs: [f64]) -> [f64] = loop {
+  initial i = IDX_ZERO;
+  initial .out: [f64] = [];
+  while i < xs.len;
+  v = xs[i] else #outOfBounds -> 0.0;
+  pos = loop {
+    initial .j = IDX_ZERO;
+    while j < out.len && (out[j] else #outOfBounds -> 0.0) <= v;
+    j' = j + STEP_ONE;
+  }.j;
+  p = loop {
+    initial k = IDX_ZERO;
+    initial .acc: [f64] = [];
+    while k < out.len;
+    acc' = if k == pos { acc.push(v).push(out[k] else #outOfBounds -> 0.0) } else {
+      acc.push(out[k] else #outOfBounds -> 0.0)
+    };
+    k' = k + STEP_ONE;
+  }.acc;
+  out' = if pos == out.len { out.push(v) } else { p };
+  i' = i + STEP_ONE;
+}.out;
+
+/// Computes linear-interpolated quantile `q` (`0.0..=1.0`) of an already-sorted non-empty array `s`.
+quantile_sorted(s: [f64], q: f64) -> f64 = if s.len == IDX_ZERO { 0.0 } else if s.len == STEP_ONE {
+  s[IDX_ZERO] else #outOfBounds -> 0.0
+} else {
+  pos = q * f64(s.len - STEP_ONE);
+  lo = int(pos) else #notFinite -> IDX_ZERO;
+  hi = min(lo + STEP_ONE, s.len - STEP_ONE);
+  frac = pos - f64(lo);
+  v_lo = s[lo] else #outOfBounds -> 0.0;
+  v_hi = s[hi] else #outOfBounds -> 0.0;
+  v_lo + (v_hi - v_lo) * frac
+};
+
+/// Computes `SampleStats` (`count`, `min`, `max`, `mean`, `median`, `iqr`) over `xs`.
+compute_stats(xs: [f64]) -> SampleStats = if xs.len == IDX_ZERO {
+  SampleStats(count: IDX_ZERO, min_v: 0.0, max_v: 0.0, mean_v: 0.0, median_v: 0.0, iqr_v: 0.0)
+} else {
+  s = sort_f64(xs);
+  total = loop {
+    initial i = IDX_ZERO;
+    initial .acc = 0.0;
+    while i < s.len;
+    acc' = acc + (s[i] else #outOfBounds -> 0.0);
+    i' = i + STEP_ONE;
+  }.acc;
+  q25 = quantile_sorted(s, QUARTER);
+  q50 = quantile_sorted(s, HALF);
+  q75 = quantile_sorted(s, THREE_QUARTERS);
+  SampleStats(
+    count: s.len,
+    min_v: s[IDX_ZERO] else #outOfBounds -> 0.0,
+    max_v: s[s.len - STEP_ONE] else #outOfBounds -> 0.0,
+    mean_v: total / f64(s.len),
+    median_v: q50,
+    iqr_v: q75 - q25,
+  )
+};
+
+/// Computes natural logarithm `ln(x)` for positive `x > 0.0` via range reduction and atanh series.
+ln_f64(x: f64) -> f64 = if x <= 0.0 { 0.0 } else {
+  red = loop {
+    initial .m = x;
+    initial .k = IDX_ZERO;
+    while m >= 2.0;
+    m' = m * HALF;
+    k' = k + STEP_ONE;
+  };
+  red2 = loop {
+    initial .m = red.m;
+    initial .k = red.k;
+    while m < 1.0;
+    m' = m * 2.0;
+    k' = k - STEP_ONE;
+  };
+  y = (red2.m - 1.0) / (red2.m + 1.0);
+  y2 = y * y;
+  sum = loop {
+    initial i = IDX_ZERO;
+    initial .term = y;
+    initial .acc = 0.0;
+    while i < SERIES_TERMS;
+    acc' = acc + term / f64(2 * i + STEP_ONE);
+    term' = term * y2;
+    i' = i + STEP_ONE;
+  }.acc;
+  2.0 * sum + f64(red2.k) * LN_2
+};
+
+/// Computes `exp(x)` via `x = k * ln(2) + r` range reduction and Taylor series.
+exp_f64(x: f64) -> f64 {
+  xc = if x > EXP_MAX_ARG { EXP_MAX_ARG } else if x < EXP_MIN_ARG { EXP_MIN_ARG } else { x };
+  k_raw = xc / LN_2;
+  k = int(if k_raw >= 0.0 { k_raw + HALF } else { k_raw - HALF }) else #notFinite -> IDX_ZERO;
+  r = xc - f64(k) * LN_2;
+  poly = loop {
+    initial i = STEP_ONE;
+    initial .term = 1.0;
+    initial .acc = 1.0;
+    while i <= SERIES_TERMS;
+    term' = term * r / f64(i);
+    acc' = acc + term';
+    i' = i + STEP_ONE;
+  }.acc;
+  scale_pow2(poly, k)
+}
+
+/// Multiplies `v` by `2^k` for integer `k`.
+local scale_pow2(v: f64, k: int) -> f64 {
+  n = if k >= IDX_ZERO { k } else { -k };
+  fac = if k >= IDX_ZERO { 2.0 } else { HALF };
+  loop {
+    initial i = IDX_ZERO;
+    initial .acc = v;
+    while i < n;
+    acc' = acc * fac;
+    i' = i + STEP_ONE;
+  }.acc
+}
+
+/// Computes the geometric mean of all positive entries in `xs` (returns `0.0` if none).
+geomean_f64(xs: [f64]) -> f64 {
+  res = loop {
+    initial i = IDX_ZERO;
+    initial .sum = 0.0;
+    initial .cnt = IDX_ZERO;
+    while i < xs.len;
+    v = xs[i] else #outOfBounds -> 0.0;
+    if v > EPS_POS {
+      sum' = sum + ln_f64(v);
+      cnt' = cnt + STEP_ONE;
+    };
+    i' = i + STEP_ONE;
+  };
+  if res.cnt == IDX_ZERO { 0.0 } else { exp_f64(res.sum / f64(res.cnt)) }
+}
+
+/// Evaluates whether a `1x -> 8x` PMU instruction ratio passes the strict linear gate (`< 10.5x`).
+pmu_linear_pass(insns_1x: int, insns_8x: int) -> bool = if insns_1x <= IDX_ZERO || insns_8x <= IDX_ZERO {
+  false
+} else { f64(insns_8x) / f64(insns_1x) < PMU_HARD_CAP };
+
+/// Evaluates whether a `1x -> 8x` PMU instruction ratio meets the preferred `<= 9.0x` ceiling.
+pmu_linear_preferred(insns_1x: int, insns_8x: int) -> bool = if insns_1x <= IDX_ZERO || insns_8x <= IDX_ZERO {
+  false
+} else { f64(insns_8x) / f64(insns_1x) <= PMU_PREF_CAP };

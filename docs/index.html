@@ -512,7 +512,7 @@ make charts
 make multicore-pmu
 
 # Full sweep over every core count 1..=16 across core + ML suites:
-python3 scripts/run_multicore_scaling.py --all-cores --suite all --mode bench --require-pmu
+zedc run --dot-assign scripts/run_multicore_scaling.zed -- --all-cores --suite all --mode bench --require-pmu
 
 # Fast Zed-only re-run (merges into results/bench_full.json + regenerates all charts):
 ./scripts/run_all.sh --zed-only --mode bench --pin-cores 0 --cores 1,2,4,8,12,16 --require-pmu
