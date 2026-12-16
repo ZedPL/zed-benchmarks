@@ -6,7 +6,7 @@
 - **Pinning:** `taskset -c` CPU sets `k=1: 0`, `k=2: 0-1`, `k=4: 0-3`, `k=8: 0-7`, `k=12: 0-11`, `k=16: 0-15`
 - **PMU events:** `instructions:u,cycles:u,cache-misses:u,branches:u,branch-misses:u` (multiplexed runs rejected) + `task-clock` (CPUs utilized = task-clock / wall)
 
-## Visual Overview (Seaborn)
+## Visual Overview (`libzed.charting` SVG)
 
 ![Zed 1-to-16 Core Scalability Curve](charts/scaling_1to16.svg)
 

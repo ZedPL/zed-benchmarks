@@ -2,7 +2,7 @@
 
 Standalone cross-language benchmark suite comparing single-threaded performance, memory footprint, executable size, and hardware performance counters across **C, C++, Rust, Go, Java, Julia, Python, and Zed** standalone AOT executables, plus **1..16-core hardware-PMU scalability** for Zed.
 
-## Cross-Language Visual Summary (Seaborn)
+## Cross-Language Visual Summary (Pure-Zed `libzed.charting`)
 
 ![Overall geometric mean across all benchmarks relative to GCC -O3 C](charts/geomean_summary.svg)
 
@@ -16,9 +16,9 @@ Standalone cross-language benchmark suite comparing single-threaded performance,
 
 ![Standalone stripped native executable sizes](charts/binary_size.svg)
 
-Full per-benchmark 3-panel Seaborn charts (Wall Time, Retired Instructions, and Peak RSS across all 8 languages) and raw tables live in **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** and the static visual gallery in **[`docs/index.html`](docs/index.html)**, and are regenerated automatically on every `scripts/run_bench.zed`, `scripts/run_scaling_1to16.zed`, `scripts/run_multicore_scaling.zed`, or `make charts` / `scripts/run_all.sh` run.
+Full per-benchmark 3-panel SVG charts (Wall Time, Retired Instructions, and Peak RSS across all 8 languages, rendered in pure Zed via `libzed.charting`) and raw tables live in **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** and the static visual gallery in **[`docs/index.html`](docs/index.html)**, and are regenerated automatically on every `scripts/run_bench.zed`, `scripts/run_scaling_1to16.zed`, `scripts/run_multicore_scaling.zed`, or `make charts` / `scripts/run_all.sh` run.
 
-## HttpArena Multi-Protocol Web Stack Suite (Seaborn)
+## HttpArena Multi-Protocol Web Stack Suite (Pure-Zed `libzed.charting`)
 
 In addition to the 9×8 compute kernels, `benchmarks/http_arena/` benchmarks the complete **pure-Zed multi-protocol network stack** (HTTP/1.1 plaintext/JSON/routing+404/pipelining/chunked/multipart/gzip/static-ETag/DB-queries/DB-updates, HTTP/2 + HPACK, HTTP/3 + QPACK over QUIC 1-RTT, gRPC + Protobuf over HTTP/2, and RFC 6455 WebSocket upgrade + room broadcast, plus capability-gated live loopback TCP serving) against idiomatic **C11 (`gcc -O3 -flto`)** and **safe Rust (`rustc -O3 -C lto`)** with 45/45 verified byte-for-byte FNV-1a response parity (15 categories × 3 languages). Full tables, hardware-PMU `1x → 8x` & `1..16` core scaling results, `< 1 MB` stripped ELF audits, and root-cause analysis live in **[`HTTP_ARENA_REPORT.md`](HTTP_ARENA_REPORT.md)**.
 
@@ -108,7 +108,7 @@ Makefile                              Unified targets: charts, bench, bench-zed,
 manifest.json                         Suite specification, flags, expected outputs & SHA-256 digests
 BENCHMARK_REPORT.md                   Published pinned-core cross-language report & optimization priorities
 HTTP_ARENA_REPORT.md                  Published HttpArena multi-protocol report (Zed vs. C & Rust)
-docs/index.html                       Static HTML visual gallery referencing all Seaborn PNG + SVG charts
+docs/index.html                       Static HTML visual gallery referencing all pure-Zed SVG charts
 results/bench_full.json               Raw multi-sample wall, warm-JIT, RSS, ELF size & PMU JSON baseline
 results/scaling_1to16.json            Raw 1..16-core scaling & hardware-PMU JSON baseline
 results/http_arena.json               Raw HttpArena throughput, p50/p99/p99.9 latency, PMU 1x->8x & 1..16 scaling JSON
@@ -133,7 +133,7 @@ scripts/run_multicore_scaling.zed      Unified 1..16-core hardware-PMU runner ac
 
 ## Quick Start
 
-Regenerate all Seaborn PNG + SVG charts cleanly from existing JSON results:
+Regenerate all pure-Zed SVG charts cleanly from existing JSON results:
 
 ```bash
 make charts
@@ -169,15 +169,15 @@ zedc run --dot-assign scripts/run_bench.zed -- --mode bench --samples 5 --no-bui
   --out results/bench.json --report BENCHMARK_REPORT.md
 ```
 
-Re-benchmark only Zed after a compiler optimization and merge cleanly into `results/bench_full.json` (auto-regenerating `BENCHMARK_REPORT.md` and all Seaborn `charts/*.svg`):
+Re-benchmark only Zed after a compiler optimization and merge cleanly into `results/bench_full.json` (auto-regenerating `BENCHMARK_REPORT.md` and all `charts/*.svg`):
 
 ```bash
 make bench-zed
-# or with 1..16-core PMU scaling + ML + Seaborn chart regeneration:
+# or with 1..16-core PMU scaling + ML + pure-Zed SVG chart regeneration:
 ./scripts/run_all.sh --zed-only --mode bench --pin-cores 0 --cores 1,2,4,8,12,16 --require-pmu
 ```
 
-Regenerate `BENCHMARK_REPORT.md` and all Seaborn charts from an existing JSON without re-running:
+Regenerate `BENCHMARK_REPORT.md` and all pure-Zed SVG charts from an existing JSON without re-running:
 
 ```bash
 zedc run --dot-assign scripts/run_bench.zed -- --render-only results/bench_full.json --report BENCHMARK_REPORT.md
@@ -206,7 +206,7 @@ zedc run --dot-assign scripts/run_multicore_scaling.zed -- --all-cores --suite a
 # CI / sandbox smoke run with graceful wall-clock fallback:
 zedc run --dot-assign scripts/run_multicore_scaling.zed -- --cores 1,2,4 --suite core --mode smoke --allow-wall-fallback
 
-# Full pipeline (single-core + 1..16-core PMU + all Seaborn charts):
+# Full pipeline (single-core + 1..16-core PMU + all pure-Zed SVG charts):
 make all
 # or:
 ./scripts/run_all.sh --mode bench --cores 1,2,4,8,16 --require-pmu
@@ -224,7 +224,7 @@ zedc run --dot-assign scripts/run_scaling_1to16.zed -- --render-only results/sca
 
 ## HttpArena Multi-Protocol Benchmark Runner
 
-Run the complete 15-category HttpArena suite (0-drift `zedc fmt --check`, `< 1 MB` stripped ELF audit, 45/45 exact byte-level FNV-1a checksum parity, live loopback TCP verification, fail-closed negative controls, Core-0 serialized hardware-PMU `1x -> 8x` scaling, 1-to-16 physical-core scaling, JSON/Markdown report, and Seaborn charts):
+Run the complete 15-category HttpArena suite (0-drift `zedc fmt --check`, `< 1 MB` stripped ELF audit, 45/45 exact byte-level FNV-1a checksum parity, live loopback TCP verification, fail-closed negative controls, Core-0 serialized hardware-PMU `1x -> 8x` scaling, 1-to-16 physical-core scaling, JSON/Markdown report, and pure-Zed SVG charts):
 
 ```bash
 ZED_BENCH_REQUIRE_PMU=1 zedc run --dot-assign scripts/run_http_arena.zed -- \

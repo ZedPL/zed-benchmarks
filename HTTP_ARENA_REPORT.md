@@ -8,7 +8,7 @@
 - **Live Loopback TCP (`127.0.0.1`):** Zed (`zed_serve_main`), C, and Rust verified bit-identical over real TCP sockets.
 - **Negative Controls:** Checksum mismatch rejection (`True`) and missing-PMU fail-closed rejection (`True`).
 
-## Visual Overview (Seaborn)
+## Visual Overview (`libzed.charting` SVG)
 
 ![HttpArena Throughput & Relative Performance vs C](charts/http_arena_throughput.svg)
 

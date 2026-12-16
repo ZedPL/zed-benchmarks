@@ -33,7 +33,7 @@
 | `levenshtein_dp` | 367.56 ms | 70.62 ms | **5.20×** | — | 6.12× | 2,192 KiB (2,208 C) | 596.5 KiB (610,800 B) |
 | **Geometric mean** | — | — | **2.21×** | — | **2.94×** | — | **633.5 KiB** (mean) |
 
-### Cross-Language Overview Charts (Seaborn)
+### Cross-Language Overview Charts (`libzed.charting` SVG)
 
 ![Cross-language overview relative to GCC -O3 C](charts/overview_vs_c.svg)
 
@@ -47,7 +47,7 @@
 
 ![Zed 1-to-16 core parallel efficiency and PMU overhead](charts/multicore_efficiency_pmu.svg)
 
-### Pure-Zed ML Suite Charts (Seaborn)
+### Pure-Zed ML Suite Charts (`libzed.charting` SVG)
 
 ![Pure-Zed ML benchmarks vs GCC -O3 C](docs/charts/ml_vs_c_bar.svg)
 
@@ -59,7 +59,7 @@
 
 ![ml_jax_vmap_scan Zed AOT vs GCC -O3 C](charts/ml_jax_vmap_scan.svg)
 
-### HttpArena Multi-Protocol Charts (Seaborn)
+### HttpArena Multi-Protocol Charts (`libzed.charting` SVG)
 
 ![HttpArena throughput and relative performance vs C](charts/http_arena_throughput.svg)
 

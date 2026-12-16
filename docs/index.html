@@ -157,7 +157,7 @@
     <div class="container">
       <h1>Zed Benchmarks — Visual Gallery</h1>
       <p>
-        Automated Seaborn comparison figures covering single-core cross-language performance
+        Automated pure-Zed <code>libzed.charting</code> SVG comparison figures covering single-core cross-language performance
         (C, C++, Rust, Go, Java, Julia, Python, and Zed), 1..16-core hardware-PMU scalability,
         pure-Zed ML workloads, and the HttpArena multi-protocol web stack.
       </p>
@@ -499,7 +499,7 @@
 
     <section id="reproduce">
       <h2>Reproduce Benchmarks &amp; Charts Locally</h2>
-      <pre><code># Regenerate all Seaborn PNG + SVG charts from existing JSON results:
+      <pre><code># Regenerate all pure-Zed SVG charts from existing JSON results:
 make charts
 
 # Run 1..16-core hardware-PMU scalability sweep (fail-closed if perf is unavailable):
@@ -511,7 +511,7 @@ zedc run --dot-assign scripts/run_multicore_scaling.zed -- --all-cores --suite a
 # Fast Zed-only re-run (merges into results/bench_full.json + regenerates all charts):
 ./scripts/run_all.sh --zed-only --mode bench --pin-cores 0 --cores 1,2,4,8,12,16 --require-pmu
 
-# Unified full single-core + 1..16-core + ML + Seaborn regeneration pipeline:
+# Unified full single-core + 1..16-core + ML + pure-Zed SVG chart regeneration pipeline:
 ./scripts/run_all.sh --mode bench --pin-cores 0 --cores 1,2,4,8,12,16 --require-pmu</code></pre>
     </section>
   </main>

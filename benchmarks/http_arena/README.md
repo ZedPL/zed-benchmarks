@@ -41,10 +41,10 @@ All pure-Zed protocol modules live under `zed/net/` (`PortCaps = []`) and are co
 ## Quick Start
 
 ```bash
-# Build, verify 45/45 exact FNV-1a checksum parity (Zed == C == Rust), run Core-0 PMU + 1x->8x scaling + 1..16 core scaling, and render Seaborn charts:
+# Build, verify 45/45 exact FNV-1a checksum parity (Zed == C == Rust), run Core-0 PMU + 1x->8x scaling + 1..16 core scaling, and render pure-Zed SVG charts:
 ZED_BENCH_REQUIRE_PMU=1 zedc run --dot-assign scripts/run_http_arena.zed -- \
   --out results/http_arena.json --report HTTP_ARENA_REPORT.md
 
-# Regenerate Seaborn charts from an existing JSON (zero warnings):
-uv run --with matplotlib --with seaborn python3 -W error scripts/plot_http_arena.py --json results/http_arena.json --out-dir charts
+# Regenerate pure-Zed libzed.charting SVG charts from an existing JSON:
+zedc run --dot-assign scripts/plot_http_arena.zed -- .
 ```
