@@ -1,57 +1,124 @@
-//! Shared palette, formatters, geometric mean, log10 ticks, and `libzed.charting` scene helpers
-//! (`PortCaps = []`).
+//! Shared publication-grade palette, typography constants (`>= 12px` floor), formatters, geometric mean,
+//! log10 ticks, and fail-closed `libzed.charting` audit/render helpers (`PortCaps = []`).
 
-import libzed.charting.svg.{render_svg};
+import libzed.charting.audit.{SceneAudit, audit_scene};
 
 import libzed.charting.scale.{f64_floor_int, fmt_f64, log10_safe, pow10_f64};
 
 import libzed.charting.scene.{Scene2D, SceneNode, Style, scene_new, scene_push_group};
 
+import libzed.charting.svg.{render_svg};
+
+import libzed.charting.theme.{
+  THEME_LABEL_SIZE,
+  THEME_LEGEND_SIZE,
+  THEME_SUBTITLE_SIZE,
+  THEME_TICK_SIZE,
+  THEME_TITLE_SIZE,
+  Theme,
+  palette_color,
+  theme_default,
+};
+
 import libzed.math.num.{int_to_f64};
 
-/// Publication palette used across all benchmark charts.
+/// Result of fail-closed SVG serialization after geometric & typographic auditing.
+type AuditedSvg = Utf8String | #auditFailed(msg: Utf8String);
+
+/// Minimum legible font size floor enforced by `audit_scene` (`11.5px`).
+AUDIT_MIN_FONT = 11.5;
+
+/// Minimum inter-label bounding-box padding enforced by `audit_scene` (`1.5px`).
+AUDIT_MIN_PAD = 1.5;
+
+/// Chart title font size (`18px` bold).
+FONT_TITLE = THEME_TITLE_SIZE;
+
+/// Chart subtitle font size (`13px` secondary slate).
+FONT_SUBTITLE = THEME_SUBTITLE_SIZE;
+
+/// Subplot panel title font size (`14px` bold).
+FONT_PANEL_TITLE = 14.0;
+
+/// Axis title font size (`13.5px` bold).
+FONT_AXIS_LABEL = THEME_LABEL_SIZE;
+
+/// Axis tick label font size (`12px` legibility floor).
+FONT_TICK = THEME_TICK_SIZE;
+
+/// Legend label font size (`12px` legibility floor).
+FONT_LEGEND = THEME_LEGEND_SIZE;
+
+/// Data value annotation font size (`12px` legibility floor).
+FONT_VALUE = 12.0;
+
+/// Corner radius for borderless rounded bars (`3.0px`).
+BAR_RX = 3.0;
+
+/// Publication editorial palette aligned with `libzed.charting.theme.editorial_palette()`.
 COLORS = {
   #bg -> "#FFFFFF",
   #panel -> "#F8FAFC",
-  #grid -> "#CBD5E1",
-  #border -> "#94A3B8",
+  #grid -> "#E2E8F0",
+  #spine -> "#94A3B8",
+  #border -> "#CBD5E1",
   #ink -> "#0F172A",
   #sub -> "#475569",
   #muted -> "#334155",
   #zed -> "#2563EB",
-  #zedEdge -> "#0B3EA8",
-  #zedText -> "#1D4ED8",
-  #c -> "#334155",
+  #zedPill -> "#EFF6FF",
+  #pillBg -> "#FFFFFF",
+  #c -> "#475569",
   #rust -> "#D97706",
-  #zig -> "#CA8A04",
-  #go -> "#0891B2",
-  #java -> "#DC2626",
-  #node -> "#16A34A",
-  #python -> "#7C3AED",
-  #gold -> "#F59E0B",
-  #red -> "#B91C1C",
+  #zig -> "#0D9488",
+  #go -> "#6366F1",
+  #java -> "#C2415C",
+  #node -> "#15803D",
+  #python -> "#8B5CF6",
   #ideal -> "#64748B",
-  #mlC -> "#64748B",
-  #mlZed -> "#1F6FEB",
-  #mlZedEdge -> "#0D47A1",
 };
 
 /// Canonical language order for core benchmark charts.
 LANG_ORDER = ["zed", "c", "rust", "zig", "go", "java", "node", "python"];
 
-/// Categorical color cycle for multi-benchmark scaling curves.
+/// Categorical OKLCH colorblind-safe palette for multi-benchmark scaling curves.
 SERIES_PALETTE = [
   "#2563EB",
-  "#EA580C",
-  "#16A34A",
-  "#DC2626",
-  "#7C3AED",
-  "#0891B2",
-  "#CA8A04",
-  "#DB2777",
+  "#0D9488",
+  "#D97706",
+  "#C2415C",
+  "#6366F1",
+  "#15803D",
+  "#8B5CF6",
   "#475569",
-  "#059669",
+  "#0891B2",
+  "#BE185D",
 ];
+
+/// Returns the shared publication light theme for benchmark charts.
+bench_theme() -> Theme {
+  base = theme_default();
+  Theme(
+    background: COLORS[#bg],
+    panel_bg: COLORS[#panel],
+    grid_color: COLORS[#grid],
+    axis_color: COLORS[#spine],
+    text_color: COLORS[#ink],
+    palette: SERIES_PALETTE,
+    title_font_size: FONT_TITLE,
+    label_font_size: FONT_AXIS_LABEL,
+    tick_font_size: FONT_TICK,
+    legend_font_size: FONT_LEGEND,
+    margin_top: base.margin_top,
+    margin_right: base.margin_right,
+    margin_bottom: base.margin_bottom,
+    margin_left: base.margin_left,
+    grid_stroke_width: 0.75,
+    axis_stroke_width: 1.0,
+    secondary_text_color: COLORS[#sub],
+    subtitle_font_size: FONT_SUBTITLE,
+  )
+}
 
 /// Returns the display color for a language key.
 lang_color(lk: Utf8String) -> Utf8String = if lk == "zed" { COLORS[#zed] } else if lk == "c" {
@@ -71,15 +138,21 @@ lang_display(lk: Utf8String) -> Utf8String = if lk == "zed" { "Zed (AOT)" } else
   "Python 3"
 } else { lk };
 
+/// Returns a compact display label for narrow 3-panel detail charts.
+lang_short(lk: Utf8String) -> Utf8String = if lk == "zed" { "Zed" } else if lk == "c" { "C (-O3)" } else if lk
+  == "rust" { "Rust" } else if lk == "zig" { "Zig" } else if lk == "go" { "Go" } else if lk == "java" {
+  "Java"
+} else if lk == "node" { "Node.js" } else if lk == "python" { "Python" } else { lk };
+
 /// Returns series color at `idx` modulo `SERIES_PALETTE.len`.
-series_color(idx: int) -> Utf8String = SERIES_PALETTE[idx mod SERIES_PALETTE.len];
+series_color(idx: int) -> Utf8String = palette_color(SERIES_PALETTE, idx);
 
 /// Formats a ratio (`0.98x`, `12.4x`, `145x`).
 fmt_ratio(v: f64) -> Utf8String = if v >= 100.0 { fmt_f64(v, 0) ++ "x" } else if v >= 10.0 {
   fmt_f64(v, 1) ++ "x"
 } else { fmt_f64(v, 2) ++ "x" };
 
-/// Formats a percentage (`101%`, `98.4%`, `1.25%`).
+/// Formats a percentage (`100%`, `98.4%`, `1.25%`).
 fmt_pct(v: f64) -> Utf8String = if v >= 100.0 { fmt_f64(v, 0) ++ "%" } else if v >= 10.0 {
   fmt_f64(v, 1) ++ "%"
 } else { fmt_f64(v, 2) ++ "%" };
@@ -145,25 +218,46 @@ log10_ticks(lo: f64, hi: f64) -> [f64] {
   }.out
 }
 
-/// Builds a dashed stroke `Style` (`dash_array: "6,4"`).
+/// Builds a dashed reference line `Style` (`dash_array: "6,4"`).
 dashed_style(color: Utf8String, width: f64) -> Style = Style(
   fill: "none",
   stroke: color,
   stroke_width: width,
-  opacity: 0.95,
+  opacity: 0.9,
   dash_array: "6,4",
 );
 
-/// Builds a light gridline style (`dash_array: "3,3"`).
+/// Builds a subtle hairline gridline style.
 grid_style() -> Style = Style(
   fill: "none",
   stroke: COLORS[#grid],
-  stroke_width: 0.8,
-  opacity: 0.85,
-  dash_array: "3,3",
+  stroke_width: 0.75,
+  opacity: 0.9,
+  dash_array: "",
 );
 
-/// Serializes `scene` into canonical XML-valid SVG 1.1 via `libzed.bench_charts.charts.render_scene_svg`.
+/// Formats a human-readable diagnostic string when `audit_scene` fails.
+local format_audit_err(a: SceneAudit) -> Utf8String = "audit_scene failed: overlaps="
+  ++ fmt_f64(int_to_f64(a.overlap_count), 0)
+  ++ " oob="
+  ++ fmt_f64(int_to_f64(a.oob_count), 0)
+  ++ " small_font="
+  ++ fmt_f64(int_to_f64(a.small_font_count), 0)
+  ++ " min_font="
+  ++ fmt_f64(a.min_font_px, 1)
+  ++ " worst_ov="
+  ++ fmt_f64(a.worst_overlap_px, 1);
+
+/// Fail-closed audit + SVG serialization gate: rejects any scene with overlaps, OOB text, `< 11.5px` font, or
+/// non-uniform legend cells.
+render_audited_svg(scene: Scene2D, legend_uniform: bool = true) -> AuditedSvg {
+  if !legend_uniform { #auditFailed(msg: "non-uniform legend cell widths") } else {
+    a = audit_scene(scene, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
+    if a.ok { render_svg(scene) } else { #auditFailed(msg: format_audit_err(a)) }
+  }
+}
+
+/// Serializes `scene` into canonical XML-valid SVG 1.1 via `libzed.charting.svg.render_svg`.
 to_svg(scene: Scene2D) -> Utf8String = render_svg(scene);
 
 /// Builds a fresh white-background `Scene2D` canvas ready for groups.
@@ -206,3 +300,11 @@ bench_title(k: Utf8String) -> Utf8String = if k == "nbody" { "N-Body Simulation"
 } else if k == "graph_dijkstra" { "Graph Dijkstra" } else if k == "levenshtein_dp" { "Levenshtein DP" } else {
   k
 };
+
+/// Compact display labels for dense multi-benchmark axes.
+bench_short(k: Utf8String) -> Utf8String = if k == "nbody" { "N-Body" } else if k == "spectral_norm" {
+  "Spectral"
+} else if k == "binary_trees" { "Bin Trees" } else if k == "mandelbrot" { "Mandelbrot" } else if k
+  == "fannkuch_redux" { "Fannkuch" } else if k == "word_freq_hash" { "Word Freq" } else if k
+  == "json_escape_scan" { "JSON Scan" } else if k == "graph_dijkstra" { "Dijkstra" } else if k
+  == "levenshtein_dp" { "Levenshtein" } else { k };

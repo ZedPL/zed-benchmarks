@@ -1,34 +1,39 @@
-//! Pure-Zed linear SVG rendering kernel and quadratic negative control for hardware-PMU 1x -> 8x scaling
-//! verification (`PortCaps = []`).
+//! Pure-Zed linear SVG rendering & audit kernels plus quadratic negative control for hardware-PMU `1x -> 8x`
+//! scaling verification (`PortCaps = []`).
 
-import libzed.charting.scale.{Scale, fmt_f64, scale_map, scale_new};
+import libzed.charting.audit.{audit_legend_uniformity};
+
+import libzed.charting.metrics.{fmax, fmin};
+
+import libzed.charting.scale.{fmt_f64, scale_map, scale_new};
+
+import libzed.charting.scene.{Scene2D, SceneNode, style_fill};
 
 import libzed.math.num.{int_to_f64};
 
-import libzed.charting.scene.{SceneNode, style_fill};
+import charting.style.{BAR_RX, COLORS, FONT_TICK, new_canvas, push_layer, series_color, to_svg};
 
-import charting.style.{COLORS, new_canvas, push_layer, series_color, to_svg};
-
-/// Renders `n` horizontal bars via `libzed.charting` in strictly `O(n)` time and memory.
-render_linear_bars_svg(n: int) -> Utf8String {
-  h = 80.0 + int_to_f64(n) * 14.0;
+/// Builds a strictly `O(n)` non-overlapping `n`-bar `Scene2D` with `>= 12px` labels.
+build_linear_bars_scene(n: int) -> Scene2D {
+  row_h = 20.0;
+  h = 80.0 + int_to_f64(n) * row_h;
   w = 720.0;
-  sc = scale_new(#linear, 0.0, 100.0, 60.0, 680.0);
+  sc = scale_new(#linear, 0.0, 100.0, 80.0, 680.0);
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < n;
     v = int_to_f64((i * 37 + 13) mod 100) + 1.0;
-    y = 40.0 + int_to_f64(i) * 14.0;
-    bw = scale_map(sc, v) - 60.0;
+    y = 40.0 + int_to_f64(i) * row_h;
+    bw = scale_map(sc, v) - 80.0;
     clr = series_color(i);
     acc' = acc
-      .push(#rect(x: 60.0, y:, width: bw, height: 10.0, rx: 2.0, style: style_fill(clr)))
+      .push(#rect(x: 80.0, y:, width: bw, height: 12.0, rx: BAR_RX, style: style_fill(clr)))
       .push(
         #text(
-          x: 54.0,
-          y: y + 8.0,
+          x: 72.0,
+          y: y + 10.0,
           content: fmt_f64(int_to_f64(i), 0),
-          font_size: 8.0,
+          font_size: FONT_TICK,
           font_weight: "",
           fill: COLORS[#ink],
           anchor: #end,
@@ -37,8 +42,33 @@ render_linear_bars_svg(n: int) -> Utf8String {
       );
   }.acc;
   s0 = new_canvas(w, h, "PMU Scaling Probe", "Linear O(N) SVG benchmark");
-  s1 = push_layer(s0, "bars", bars);
-  to_svg(s1)
+  push_layer(s0, "bars", bars)
+}
+
+/// Renders `n` horizontal bars via `libzed.charting` v2 in strictly `O(n)` time and memory.
+render_linear_bars_svg(n: int) -> Utf8String = to_svg(build_linear_bars_scene(n));
+
+/// `O(1)` zero-allocation linear-verdict + numeric clamp benchmark (`BytesExpectation::ExpectZero`).
+bench_o1_verdict_and_clamp(n: int) -> int {
+  v = fmax(0.0, fmin(100.0, int_to_f64(n mod 100)));
+  ok = eval_linear_verdict(100, 820);
+  if ok && v >= 0.0 { 1 } else { 0 }
+}
+
+/// `O(n)` allocating SVG render benchmark (`BytesExpectation::MustAllocate`).
+bench_alloc_render_bars(n: int) -> int {
+  svg = render_linear_bars_svg(n);
+  svg.byte_len
+}
+
+/// `O(n)` allocating legend uniformity audit benchmark (`BytesExpectation::MustAllocate`).
+bench_alloc_audit_uniformity(n: int) -> int {
+  ws = loop i {
+    initial .acc: [f64] = [];
+    while i < n;
+    acc' = acc.push(128.0);
+  }.acc;
+  if audit_legend_uniformity(ws) { ws.len } else { -1 }
 }
 
 /// Deliberate `O(n^2)` negative-control workload that must be rejected by the `10.5x` ceiling.

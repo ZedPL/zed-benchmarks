@@ -1,9 +1,9 @@
-//! Pure-Zed per-benchmark detail and 1->16 scaling SVG chart renderers built on `libzed.charting`
+//! Pure-Zed per-benchmark detail and 1->16 scaling SVG chart renderers built on `libzed.charting` v2
 //! (`PortCaps = []`).
 
 import libzed.charting.scale.{Scale, fmt_f64, scale_map, scale_new};
 
-import libzed.charting.scene.{Point2D, SceneNode, style_fill, style_fill_stroke, style_stroke};
+import libzed.charting.scene.{Point2D, SceneNode, style_stroke};
 
 import libzed.math.num.{int_to_f64};
 
@@ -12,19 +12,25 @@ import charting.core_overview.{lang_cold_ms, lang_pmu_insns, langs_map_node};
 import charting.json.{JsonDoc, json_children, json_f64, json_get, json_str};
 
 import charting.primitives.{
+  bar_style,
   chart_header,
-  grid_legend,
+  header_legend,
   line_node,
-  panel_chrome,
+  map_ticks,
+  marker_node,
   pill_label,
   rect_node,
+  tufte_panel,
   txt_node,
   x_axis_nodes,
   y_axis_nodes,
 };
 
 import charting.style.{
+  AuditedSvg,
+  BAR_RX,
   COLORS,
+  FONT_TICK,
   LANG_ORDER,
   SCALING_KEYS,
   bench_title,
@@ -33,13 +39,12 @@ import charting.style.{
   fmt_ms,
   fmt_ratio,
   fmt_rss,
-  lang_color,
-  lang_display,
+  lang_short,
   log10_ticks,
   new_canvas,
   push_layer,
+  render_audited_svg,
   series_color,
-  to_svg,
 };
 
 /// Renders one horizontal log-scale bar panel for a per-benchmark metric.
@@ -63,10 +68,11 @@ local detail_bar_panel(
     hi' = if v > hi { v } else { hi };
   };
   lo = if mm.hi > 0.0 { mm.lo * 0.65 } else { 1.0 };
-  hi = if mm.hi > 0.0 { mm.hi * 2.4 } else { 100.0 };
-  x0 = px + 88.0;
-  sc = scale_new(#log(base: 10.0), lo, hi, x0, px + pw - 16.0);
+  hi = if mm.hi > 0.0 { mm.hi * 2.2 } else { 100.0 };
+  right_pad = match kind { #ms -> 136.0, #rss -> 96.0, #insns -> 88.0 };
+  sc = scale_new(#log(base: 10.0), lo, hi, px, px + pw - right_pad);
   tks = log10_ticks(lo, hi);
+  xs = map_ticks(sc, tks);
   tl = loop j {
     initial .acc: [Utf8String] = [];
     while j < tks.len;
@@ -74,18 +80,17 @@ local detail_bar_panel(
     s = match kind { #ms -> fmt_ms(tv), #rss -> fmt_rss(tv), #insns -> fmt_insns(tv) };
     acc' = acc.push(s);
   }.acc;
-  base = panel_chrome(px, py, pw, ph, title).concat(
-    x_axis_nodes(x0, py + 34.0, pw - 104.0, ph - 54.0, sc, tks, tl, ""),
-  );
-  row_h = (ph - 52.0) / int_to_f64(if langs.len > 0 { langs.len } else { 1 });
-  bh = if row_h * 0.62 > 22.0 { 22.0 } else { row_h * 0.62 };
+  base = tufte_panel(px, py, pw, ph, title, xs, []).concat(x_axis_nodes(px, py, pw, ph, sc, tks, tl, ""));
+  row_h = (ph - 16.0) / int_to_f64(if langs.len > 0 { langs.len } else { 1 });
+  bh = if row_h * 0.58 > 24.0 { 24.0 } else { row_h * 0.58 };
   loop i {
     initial .acc = base;
     while i < langs.len;
     lk = langs[i] else #outOfBounds -> "";
     v = vals[i] else #outOfBounds -> 0.0;
-    yc = py + 42.0 + (int_to_f64(i) + 0.5) * row_h;
-    bw = if v > 0.0 { scale_map(sc, v) - x0 } else { 2.0 };
+    yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
+    raw_bw = if v > 0.0 { scale_map(sc, v) - px } else { 4.0 };
+    bw = if raw_bw > 4.0 { raw_bw } else { 4.0 };
     is_z = lk == "zed";
     clr = if is_z { COLORS[#zed] } else { COLORS[#ink] };
     lbl = match kind {
@@ -93,16 +98,15 @@ local detail_bar_panel(
       #rss -> fmt_rss(v),
       #insns -> fmt_insns(v),
     };
-    st = if is_z { style_fill_stroke(lang_color(lk), COLORS[#ink], 1.1) } else { style_fill(lang_color(lk)) };
     acc' = acc
-      .push(txt_node(x0 - 8.0, yc + 3.5, lang_display(lk), 9.2, is_z, clr, #end))
-      .push(rect_node(x0, yc - bh * 0.5, if bw > 2.0 { bw } else { 2.0 }, bh, 3.0, st))
-      .concat(pill_label(x0 + if bw > 2.0 { bw } else { 2.0 } + 6.0, yc + 3.5, lbl, clr, is_z, #start, 8.6));
+      .push(txt_node(px - 10.0, yc + 4.0, lang_short(lk), FONT_TICK, is_z, clr, #end))
+      .push(rect_node(px, yc - bh * 0.5, bw, bh, BAR_RX, bar_style(lk)))
+      .concat(pill_label(px + bw + 8.0, yc + 4.0, lbl, clr, is_z, #start, is_z));
   }.acc
 }
 
 /// Renders a standalone 3-panel detail SVG for a single core benchmark (`charts/<bench>.svg`).
-render_bench_detail_svg(doc: JsonDoc, bench_key: Utf8String) -> Utf8String {
+render_bench_detail_svg(doc: JsonDoc, bench_key: Utf8String) -> AuditedSvg {
   bnode = json_get(doc, json_get(doc, doc.root, "results"), bench_key);
   dom = json_str(doc, json_get(doc, bnode, "domain"), "compute");
   n_val = json_f64(doc, json_get(doc, bnode, "n"), 0.0);
@@ -123,29 +127,33 @@ render_bench_detail_svg(doc: JsonDoc, bench_key: Utf8String) -> Utf8String {
     ins' = if vm > 0.0 { ins.push(lang_pmu_insns(doc, ln)) } else { ins };
     c_ms' = if lk == "c" && vm > 0.0 { vm } else { c_ms };
   };
-  w = 1220.0;
+  w = 1480.0;
   title = bench_title(bench_key) ++ " — Cross-Language Breakdown";
   sub = "Domain: " ++ dom ++ "  |  N = " ++ fmt_f64(n_val, 0) ++ "  |  Log10 scale  |  Lower is better";
-  s0 = new_canvas(w, 460.0, title, sub);
-  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  (hdr_nodes, hdr_y) = chart_header(w, title, sub);
+  py = hdr_y + 32.0;
+  ph = 356.0;
+  h = py + ph + 48.0;
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", hdr_nodes);
   s2 = push_layer(
     s1,
     "runtime",
-    detail_bar_panel(26.0, 68.0, 384.0, 354.0, "Cold Runtime (ms, log10)", data.ls, data.ms, data.c_ms, #ms),
+    detail_bar_panel(92.0, py, 396.0, ph, "Cold Runtime (ms, log10)", data.ls, data.ms, data.c_ms, #ms),
   );
   s3 = push_layer(
     s2,
     "rss",
-    detail_bar_panel(422.0, 68.0, 384.0, 354.0, "Peak RSS Memory (log10)", data.ls, data.rss, 0.0, #rss),
+    detail_bar_panel(588.0, py, 384.0, ph, "Peak RSS Memory (log10)", data.ls, data.rss, 0.0, #rss),
   );
   s4 = push_layer(
     s3,
     "pmu",
     detail_bar_panel(
-      818.0,
-      68.0,
-      376.0,
-      354.0,
+      1072.0,
+      py,
+      384.0,
+      ph,
       "Hardware PMU Instructions (log10)",
       data.ls,
       data.ins,
@@ -153,10 +161,10 @@ render_bench_detail_svg(doc: JsonDoc, bench_key: Utf8String) -> Utf8String {
       #insns,
     ),
   );
-  to_svg(s4)
+  render_audited_svg(s4, true)
 }
 
-/// Renders one benchmark polyline onto the 1->16 scaling chart.
+/// Renders one benchmark polyline with white-haloed markers onto the 1->16 scaling chart.
 local scaling_series_nodes(
   doc: JsonDoc,
   bnode: int,
@@ -175,31 +183,40 @@ local scaling_series_nodes(
     cx = scale_map(sc_x, cores);
     cy = scale_map(sc_y, sp);
     pts' = if cores > 0.0 && sp > 0.0 { pts.push(Point2D(x: cx, y: cy)) } else { pts };
-    dots' = if cores > 0.0 && sp > 0.0 {
-      dots.push(#circle(cx:, cy:, r: 3.4, style: style_fill_stroke(color, COLORS[#bg], 0.9)))
-    } else { dots };
+    dots' = if cores > 0.0 && sp > 0.0 { dots.push(marker_node(cx, cy, 4.2, color)) } else { dots };
   };
   seg: [SceneNode] = if built.pts.len >= 2 {
-    [#polyline(points: built.pts, style: style_stroke(color, 2.0))]
+    [#polyline(points: built.pts, style: style_stroke(color, 2.2))]
   } else { [] };
   seg.concat(built.dots)
 }
 
 /// Renders the `charts/scaling_1to16.svg` multi-core scaling overview chart.
-render_scaling_1to16_svg(doc: JsonDoc) -> Utf8String {
+render_scaling_1to16_svg(doc: JsonDoc) -> AuditedSvg {
   res_node = json_get(doc, doc.root, "results");
-  w = 1040.0;
-  px = 90.0;
-  py = 76.0;
-  pw = 890.0;
-  ph = 390.0;
-  sc_x = scale_new(#linear, 1.0, 16.0, px, px + pw);
-  sc_y = scale_new(#linear, 0.0, 16.5, py + ph, py);
+  w = 1160.0;
   title = "Zed Native AOT — 1 to 16 Core Scaling (All 9 Benchmarks)";
   sub = "Measured speedup relative to 1-core wall time  |  Dashed diagonal = ideal linear scaling";
-  s0 = new_canvas(w, 620.0, title, sub);
-  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
-  panel = panel_chrome(px - 22.0, py - 14.0, pw + 44.0, ph + 56.0, "Speedup vs Core Count")
+  (hdr_nodes, hdr_y) = chart_header(w, title, sub);
+  meta = loop i {
+    initial .lbls: [Utf8String] = [];
+    initial .clrs: [Utf8String] = [];
+    while i < SCALING_KEYS.len;
+    k = SCALING_KEYS[i] else #outOfBounds -> "";
+    bn = json_get(doc, res_node, k);
+    lbls' = if bn >= 0 { lbls.push(bench_title(k)) } else { lbls };
+    clrs' = if bn >= 0 { clrs.push(series_color(i)) } else { clrs };
+  };
+  (leg_nodes, leg_y, leg_ok) = header_legend(w, hdr_y + 4.0, meta.lbls, meta.clrs);
+  px = 96.0;
+  py = leg_y + 28.0;
+  pw = w - 136.0;
+  ph = 400.0;
+  h = py + ph + 72.0;
+  sc_x = scale_new(#linear, 1.0, 16.0, px, px + pw);
+  sc_y = scale_new(#linear, 0.0, 16.5, py + ph, py);
+  y_tks = [0.0, 4.0, 8.0, 12.0, 16.0];
+  panel = tufte_panel(px, py, pw, ph, "Speedup vs Core Count", [], map_ticks(sc_y, y_tks))
     .concat(
       x_axis_nodes(
         px,
@@ -212,18 +229,7 @@ render_scaling_1to16_svg(doc: JsonDoc) -> Utf8String {
         "CPU Cores",
       ),
     )
-    .concat(
-      y_axis_nodes(
-        px,
-        py,
-        pw,
-        ph,
-        sc_y,
-        [0.0, 4.0, 8.0, 12.0, 16.0],
-        ["0x", "4x", "8x", "12x", "16x"],
-        "Speedup (x)",
-      ),
-    )
+    .concat(y_axis_nodes(px, py, ph, sc_y, y_tks, ["0x", "4x", "8x", "12x", "16x"], "Speedup (x)"))
     .push(
       line_node(
         scale_map(sc_x, 1.0),
@@ -233,22 +239,20 @@ render_scaling_1to16_svg(doc: JsonDoc) -> Utf8String {
         dashed_style(COLORS[#sub], 1.3),
       ),
     );
-  drawn = loop i {
+  series = loop i {
     initial .acc: [SceneNode] = [];
-    initial .lbls: [Utf8String] = [];
-    initial .clrs: [Utf8String] = [];
     while i < SCALING_KEYS.len;
     k = SCALING_KEYS[i] else #outOfBounds -> "";
     bn = json_get(doc, res_node, k);
-    clr = series_color(i);
-    nodes: [SceneNode] = if bn >= 0 { scaling_series_nodes(doc, bn, clr, sc_x, sc_y) } else { [] };
+    nodes: [SceneNode] = if bn >= 0 { scaling_series_nodes(doc, bn, series_color(i), sc_x, sc_y) } else {
+      []
+    };
     acc' = acc.concat(nodes);
-    lbls' = if bn >= 0 { lbls.push(bench_title(k)) } else { lbls };
-    clrs' = if bn >= 0 { clrs.push(clr) } else { clrs };
-  };
-  s2 = push_layer(s1, "panel", panel);
-  s3 = push_layer(s2, "series", drawn.acc);
-  to_svg(
-    push_layer(s3, "legend", grid_legend(px - 22.0, py + ph + 56.0, pw + 44.0, 3, drawn.lbls, drawn.clrs)),
-  )
+  }.acc;
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", hdr_nodes);
+  s2 = push_layer(s1, "legend", leg_nodes);
+  s3 = push_layer(s2, "panel", panel);
+  s4 = push_layer(s3, "series", series);
+  render_audited_svg(s4, leg_ok)
 }

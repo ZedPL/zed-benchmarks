@@ -1,15 +1,30 @@
-//! Reusable vector chart chrome, headers, pill badges, diamonds, axes, legends, and label nudging built on
-//! `libzed.charting.scene` (`PortCaps = []`).
+//! Reusable publication-grade vector primitives built directly on
+//! `libzed.charting.{components,metrics,audit}` (`PortCaps = []`). Enforces `>= 12px` typography, Tufte open
+//! L-spines, uniform centered header legends, measured pill badges, and collision-free X-axis tick planning.
+
+import libzed.charting.audit.{audit_legend_uniformity};
+
+import libzed.charting.components.{render_clean_panel, render_header_band, render_uniform_legend};
+
+import libzed.charting.metrics.{fmax, measure_text_px, plan_x_ticks};
 
 import libzed.charting.scale.{Scale, scale_map};
 
-import libzed.charting.scene.{SceneNode, Style, style_fill, style_fill_stroke};
+import libzed.charting.scene.{SceneNode, Style, style_fill, style_fill_stroke, style_stroke};
 
-import libzed.math.num.{int_to_f64};
+import libzed.charting.theme.{PlotConfig};
 
-import charting.style.{COLORS, grid_style};
+import charting.style.{
+  COLORS,
+  FONT_AXIS_LABEL,
+  FONT_PANEL_TITLE,
+  FONT_TICK,
+  FONT_VALUE,
+  bench_theme,
+  lang_color,
+};
 
-/// Compact helper for a horizontal `#text` node to reduce codegen duplication.
+/// Compact helper for a horizontal `#text` node enforcing the `>= 12px` legibility floor.
 txt_node(
   x: f64,
   y: f64,
@@ -22,7 +37,7 @@ txt_node(
   x:,
   y:,
   content:,
-  font_size:,
+  font_size: fmax(FONT_TICK, font_size),
   font_weight: if bold { "bold" } else { "" },
   fill:,
   anchor:,
@@ -42,59 +57,74 @@ rect_node(x: f64, y: f64, width: f64, height: f64, rx: f64, style: Style) -> Sce
 /// Compact helper for a `#line` node.
 line_node(x1: f64, y1: f64, x2: f64, y2: f64, style: Style) -> SceneNode = #line(x1:, y1:, x2:, y2:, style:);
 
-/// Builds a panel background rectangle, clean border, and centered panel title.
-panel_chrome(px: f64, py: f64, pw: f64, ph: f64, title: Utf8String) -> [SceneNode] = [
-  #rect(
-    x: px,
-    y: py,
-    width: pw,
-    height: ph,
-    rx: 3.0,
-    style: style_fill_stroke(COLORS[#panel], COLORS[#border], 1.0),
-  ),
-  #text(
-    x: px + pw * 0.5,
-    y: py - 11.0,
-    content: title,
-    font_size: 11.5,
-    font_weight: "bold",
-    fill: COLORS[#ink],
-    anchor: #middle,
-    rotate_deg: 0.0,
-  ),
-];
+/// Returns a borderless rounded bar fill style for `lk` (zero harsh black bar outlines).
+bar_style(lk: Utf8String) -> Style = style_fill(lang_color(lk));
 
-/// Builds a centered chart title and optional subtitle in the header band.
-chart_header(cx: f64, title: Utf8String, subtitle: Utf8String) -> [SceneNode] {
-  base = [
-    #text(
-      x: cx,
-      y: 27.0,
-      content: title,
-      font_size: 14.0,
-      font_weight: "bold",
-      fill: COLORS[#ink],
-      anchor: #middle,
-      rotate_deg: 0.0,
-    ),
-  ];
-  if subtitle.byte_len > 0 {
-    base.push(
-      #text(
-        x: cx,
-        y: 45.0,
-        content: subtitle,
-        font_size: 10.0,
-        font_weight: "",
-        fill: COLORS[#sub],
-        anchor: #middle,
-        rotate_deg: 0.0,
-      ),
-    )
+/// Builds a white-haloed circular data marker for line and scaling plots.
+marker_node(cx: f64, cy: f64, r: f64, color: Utf8String) -> SceneNode = #circle(
+  cx:,
+  cy:,
+  r:,
+  style: style_fill_stroke(color, COLORS[#bg], 1.5),
+);
+
+/// Computes the widest measured pixel width across `labels` at `font_size`.
+max_label_px(labels: [Utf8String], font_size: f64, bold: bool) -> f64 = loop i {
+  initial .m = 0.0;
+  while i < labels.len;
+  s = labels[i] else #outOfBounds -> "";
+  m' = fmax(m, measure_text_px(s, font_size, bold));
+}.m;
+
+/// Renders the editorial `18px` title and `13px` subtitle header band via `libzed.charting.components`.
+chart_header(w: f64, title: Utf8String, subtitle: Utf8String) -> ([SceneNode], f64) {
+  cfg = PlotConfig(
+    width: w,
+    height: 480.0,
+    title:,
+    x_label: "",
+    y_label: "",
+    x_scale: #linear,
+    y_scale: #linear,
+    theme: bench_theme(),
+    show_grid: true,
+    show_legend: true,
+    subtitle:,
+    auto_margins: true,
+  );
+  render_header_band(cfg)
+}
+
+/// Renders a centered, uniform-cell horizontal legend strip below the header band and asserts uniformity.
+header_legend(w: f64, top_y: f64, labels: [Utf8String], colors: [Utf8String]) -> ([SceneNode], f64, bool) {
+  (nodes, plan) = render_uniform_legend(labels, colors, bench_theme(), w * 0.5, top_y, w - 48.0);
+  uniform = audit_legend_uniformity(plan.cell_widths);
+  (nodes, top_y + plan.height + 14.0, uniform)
+}
+
+/// Renders a Tufte-clean plot panel (subtle `#F8FAFC` wash, open bottom+left L-spines, hairline gridlines,
+/// and `14px` bold panel title).
+tufte_panel(
+  px: f64,
+  py: f64,
+  pw: f64,
+  ph: f64,
+  title: Utf8String,
+  x_grid_xs: [f64],
+  y_grid_ys: [f64],
+) -> [SceneNode] {
+  th = bench_theme();
+  spine = style_stroke(COLORS[#spine], 1.0);
+  base = render_clean_panel(px, py, pw, ph, th, true, x_grid_xs, y_grid_ys)
+    .push(line_node(px, py + ph, px + pw, py + ph, spine))
+    .push(line_node(px, py, px, py + ph, spine));
+  if title.byte_len > 0 {
+    base.push(txt_node(px + pw * 0.5, py - 14.0, title, FONT_PANEL_TITLE, true, COLORS[#ink], #middle))
   } else { base }
 }
 
-/// Builds a crisp semi-opaque white pill backing behind a value annotation.
+/// Builds a measured semi-opaque pill backing behind a `12px` value annotation (never uses byte-length
+/// hacks).
 pill_label(
   x: f64,
   y: f64,
@@ -102,19 +132,21 @@ pill_label(
   color: Utf8String,
   bold: bool,
   anchor: #start | #middle | #end,
-  fs: f64,
+  is_zed: bool = false,
 ) -> [SceneNode] {
-  approx_w = int_to_f64(txt.byte_len) * fs * 0.56 + 6.0;
-  bh = fs + 4.0;
-  bx = match anchor { #start -> x - 3.0, #middle -> x - approx_w * 0.5, #end -> x - approx_w + 3.0 };
+  fs = FONT_VALUE;
+  w = measure_text_px(txt, fs, bold) + 8.0;
+  bh = fs + 5.0;
+  bx = match anchor { #start -> x - 4.0, #middle -> x - w * 0.5, #end -> x - w + 4.0 };
+  bg = if is_zed { COLORS[#zedPill] } else { COLORS[#pillBg] };
   [
     #rect(
       x: bx,
       y: y - fs + 1.0,
-      width: approx_w,
+      width: w,
       height: bh,
-      rx: 2.5,
-      style: Style(fill: COLORS[#bg], stroke: "none", stroke_width: 0.0, opacity: 0.88, dash_array: ""),
+      rx: 4.0,
+      style: Style(fill: bg, stroke: "none", stroke_width: 0.0, opacity: 0.92, dash_array: ""),
     ),
     #text(
       x:,
@@ -129,11 +161,17 @@ pill_label(
   ]
 }
 
-/// Builds horizontal gridlines, Y-axis tick labels, and rotated Y-axis title.
+/// Maps tick values through `sc` into pixel coordinates.
+map_ticks(sc: Scale, ticks: [f64]) -> [f64] = loop i {
+  initial .acc: [f64] = [];
+  while i < ticks.len;
+  acc' = acc.push(scale_map(sc, ticks[i] else #outOfBounds -> 0.0));
+}.acc;
+
+/// Builds Y-axis tick labels (`12px`) and rotated Y-axis title (`13.5px` bold) with measured safe offset.
 y_axis_nodes(
   px: f64,
   py: f64,
-  pw: f64,
   ph: f64,
   sc: Scale,
   ticks: [f64],
@@ -146,28 +184,17 @@ y_axis_nodes(
     tv = ticks[i] else #outOfBounds -> 0.0;
     lbl = labels[i] else #outOfBounds -> "";
     ty = scale_map(sc, tv);
-    acc' = acc
-      .push(#line(x1: px, y1: ty, x2: px + pw, y2: ty, style: grid_style()))
-      .push(
-        #text(
-          x: px - 7.0,
-          y: ty + 3.5,
-          content: lbl,
-          font_size: 9.0,
-          font_weight: "",
-          fill: COLORS[#sub],
-          anchor: #end,
-          rotate_deg: 0.0,
-        ),
-      );
+    acc' = acc.push(txt_node(px - 10.0, ty + 4.0, lbl, FONT_TICK, false, COLORS[#sub], #end));
   }.acc;
   if y_title.byte_len > 0 {
+    mw = max_label_px(labels, FONT_TICK, false);
+    tx = fmax(18.0, px - mw - 26.0);
     base.push(
       #text(
-        x: px - 54.0,
+        x: tx,
         y: py + ph * 0.5,
         content: y_title,
-        font_size: 10.0,
+        font_size: FONT_AXIS_LABEL,
         font_weight: "bold",
         fill: COLORS[#muted],
         anchor: #middle,
@@ -177,7 +204,8 @@ y_axis_nodes(
   } else { base }
 }
 
-/// Builds vertical gridlines, X-axis tick labels, and X-axis title.
+/// Builds collision-free X-axis tick labels (`12px`, planned via `plan_x_ticks`) and `13.5px` bold X-axis
+/// title.
 x_axis_nodes(
   px: f64,
   py: f64,
@@ -188,90 +216,38 @@ x_axis_nodes(
   labels: [Utf8String],
   x_title: Utf8String,
 ) -> [SceneNode] {
-  base = loop i {
+  xs = map_ticks(sc, ticks);
+  plan = plan_x_ticks(xs, labels, FONT_TICK, 8.0);
+  base = loop k {
     initial .acc: [SceneNode] = [];
-    while i < ticks.len;
-    tv = ticks[i] else #outOfBounds -> 0.0;
-    lbl = labels[i] else #outOfBounds -> "";
-    tx = scale_map(sc, tv);
-    acc' = acc
-      .push(#line(x1: tx, y1: py, x2: tx, y2: py + ph, style: grid_style()))
-      .push(
-        #text(
-          x: tx,
-          y: py + ph + 15.0,
-          content: lbl,
-          font_size: 9.0,
-          font_weight: "",
-          fill: COLORS[#sub],
-          anchor: #middle,
-          rotate_deg: 0.0,
-        ),
-      );
+    while k < plan.indices.len;
+    idx = plan.indices[k] else #outOfBounds -> 0;
+    tx = xs[idx] else #outOfBounds -> px;
+    lbl = labels[idx] else #outOfBounds -> "";
+    acc' = acc.push(
+      #text(
+        x: tx,
+        y: py + ph + 20.0,
+        content: lbl,
+        font_size: FONT_TICK,
+        font_weight: "",
+        fill: COLORS[#sub],
+        anchor: plan.anchor,
+        rotate_deg: plan.rotate_deg,
+      ),
+    );
   }.acc;
   if x_title.byte_len > 0 {
     base.push(
-      #text(
-        x: px + pw * 0.5,
-        y: py + ph + 34.0,
-        content: x_title,
-        font_size: 10.0,
-        font_weight: "bold",
-        fill: COLORS[#muted],
-        anchor: #middle,
-        rotate_deg: 0.0,
+      txt_node(
+        px + pw * 0.5,
+        py + ph + 44.0 + plan.extra_bottom,
+        x_title,
+        FONT_AXIS_LABEL,
+        true,
+        COLORS[#muted],
+        #middle,
       ),
     )
   } else { base }
-}
-
-/// Renders a multi-column horizontal swatch legend box below panels.
-grid_legend(
-  x: f64,
-  y: f64,
-  width: f64,
-  cols: int,
-  labels: [Utf8String],
-  colors: [Utf8String],
-) -> [SceneNode] {
-  c = if cols > 0 { cols } else { 1 };
-  n = labels.len;
-  rows = (n + c - 1) div c;
-  col_w = width / int_to_f64(c);
-  row_h = 19.0;
-  box_h = int_to_f64(if rows > 0 { rows } else { 1 }) * row_h + 12.0;
-  init: [SceneNode] = [
-    #rect(
-      x:,
-      y:,
-      width:,
-      height: box_h,
-      rx: 4.0,
-      style: style_fill_stroke(COLORS[#bg], COLORS[#border], 0.9),
-    ),
-  ];
-  loop i {
-    initial .acc = init;
-    while i < n;
-    col_i = i mod c;
-    row_i = i div c;
-    lx = x + 10.0 + int_to_f64(col_i) * col_w;
-    ly = y + 8.0 + int_to_f64(row_i) * row_h;
-    clr = colors[i] else #outOfBounds -> COLORS[#sub];
-    lbl = labels[i] else #outOfBounds -> "";
-    acc' = acc
-      .push(#rect(x: lx, y: ly + 1.0, width: 11.0, height: 11.0, rx: 2.0, style: style_fill(clr)))
-      .push(
-        #text(
-          x: lx + 16.0,
-          y: ly + 10.0,
-          content: lbl,
-          font_size: 9.2,
-          font_weight: "",
-          fill: COLORS[#ink],
-          anchor: #start,
-          rotate_deg: 0.0,
-        ),
-      );
-  }.acc
 }

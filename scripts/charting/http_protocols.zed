@@ -1,9 +1,9 @@
 //! Pure-Zed HTTP Arena protocol geomean, stripped binary size, and 1->16 core scaling SVG renderer built on
-//! `libzed.charting` (`PortCaps = []`).
+//! `libzed.charting` v2 (`PortCaps = []`).
 
 import libzed.charting.scale.{scale_map, scale_new};
 
-import libzed.charting.scene.{Point2D, SceneNode, style_fill, style_fill_stroke, style_stroke};
+import libzed.charting.scene.{Point2D, SceneNode, style_stroke};
 
 import libzed.math.num.{int_to_f64};
 
@@ -12,39 +12,41 @@ import charting.http_throughput.{HttpRow, empty_http_row, extract_http_rows};
 import charting.json.{JsonDoc, json_children, json_f64, json_get};
 
 import charting.primitives.{
+  bar_style,
   chart_header,
-  grid_legend,
+  header_legend,
   line_node,
-  panel_chrome,
+  map_ticks,
+  marker_node,
   pill_label,
   rect_node,
+  tufte_panel,
   txt_node,
   x_axis_nodes,
   y_axis_nodes,
 };
 
 import charting.style.{
+  AuditedSvg,
+  BAR_RX,
   COLORS,
+  FONT_TICK,
   dashed_style,
   fmt_bytes,
   fmt_ratio,
   lang_color,
   new_canvas,
   push_layer,
+  render_audited_svg,
   safe_geomean,
   series_color,
-  to_svg,
 };
 
-/// Distinct protocol groups in HTTP Arena.
-local PROTOCOLS = ["http1", "http2", "http3", "websocket", "mixed"];
+/// Distinct protocol groups in `results/http_arena.json`.
+local PROTOCOLS = ["HTTP/1.1", "HTTP/2", "HTTP/3 / QUIC", "gRPC", "WebSocket"];
 
-/// Human-readable label for each protocol group.
-local proto_label(p: Utf8String) -> Utf8String = if p == "http1" { "HTTP/1.1" } else if p == "http2" {
-  "HTTP/2"
-} else if p == "http3" { "HTTP/3" } else if p == "websocket" { "WebSocket" } else if p == "mixed" {
-  "Mixed / TLS"
-} else { p };
+/// Compact display label for each protocol group.
+local proto_label(p: Utf8String) -> Utf8String = if p == "HTTP/3 / QUIC" { "HTTP/3" } else { p };
 
 /// Computes geomean Zed/C and Rust/C throughput ratios for a protocol group.
 local proto_geomean(rows: [HttpRow], proto: Utf8String) -> (f64, f64) {
@@ -62,54 +64,36 @@ local proto_geomean(rows: [HttpRow], proto: Utf8String) -> (f64, f64) {
 
 /// Renders left panel: protocol-level geomean throughput ratio vs C.
 local proto_bar_panel(px: f64, py: f64, pw: f64, ph: f64, rows: [HttpRow]) -> [SceneNode] {
-  gx = px + 62.0;
-  gw = pw - 82.0;
-  gy = py + 36.0;
-  gh = ph - 76.0;
-  sc_y = scale_new(#linear, 0.0, 2.0, gy + gh, gy);
-  base = panel_chrome(px, py, pw, ph, "Protocol Geomean Throughput vs C (Higher is Better)")
-    .concat(
-      y_axis_nodes(
-        gx,
-        gy,
-        gw,
-        gh,
-        sc_y,
-        [0.0, 0.5, 1.0, 1.5, 2.0],
-        ["0x", "0.5x", "1.0x", "1.5x", "2.0x"],
-        "Throughput / C",
-      ),
-    )
-    .push(
-      line_node(gx, scale_map(sc_y, 1.0), gx + gw, scale_map(sc_y, 1.0), dashed_style(COLORS[#ink], 1.1)),
-    );
-  slot = gw / int_to_f64(PROTOCOLS.len);
-  bw = slot * 0.28;
-  base_y = scale_map(sc_y, 0.0);
+  sc_y = scale_new(#linear, 0.0, 2.35, py + ph, py);
+  y_tks = [0.0, 0.5, 1.0, 1.5, 2.0];
+  ys = map_ticks(sc_y, y_tks);
+  ref_y = scale_map(sc_y, 1.0);
+  base = tufte_panel(px, py, pw, ph, "Protocol Geomean Throughput vs C (Higher is Better)", [], ys)
+    .concat(y_axis_nodes(px, py, ph, sc_y, y_tks, ["0x", "0.5x", "1.0x", "1.5x", "2.0x"], "Throughput / C"))
+    .push(line_node(px, ref_y, px + pw, ref_y, dashed_style(COLORS[#sub], 1.2)));
+  slot = pw / int_to_f64(PROTOCOLS.len);
+  bw = 42.0;
+  gap = 12.0;
+  base_y = py + ph;
   loop i {
     initial .acc = base;
     while i < PROTOCOLS.len;
     pk = PROTOCOLS[i] else #outOfBounds -> "";
     gm = proto_geomean(rows, pk);
-    xc = gx + (int_to_f64(i) + 0.5) * slot;
-    zy = scale_map(sc_y, if gm[0] > 2.0 { 2.0 } else { gm[0] });
-    ry = scale_map(sc_y, if gm[1] > 2.0 { 2.0 } else { gm[1] });
+    xc = px + (int_to_f64(i) + 0.5) * slot;
+    zv = if gm[0] > 2.0 { 2.0 } else { gm[0] };
+    rv = if gm[1] > 2.0 { 2.0 } else { gm[1] };
+    zy = scale_map(sc_y, zv);
+    ry = scale_map(sc_y, rv);
+    zx = xc - gap * 0.5 - bw;
+    rx = xc + gap * 0.5;
     acc' = acc
-      .push(
-        rect_node(
-          xc - bw - 2.0,
-          zy,
-          bw,
-          base_y - zy,
-          2.5,
-          style_fill_stroke(lang_color("zed"), COLORS[#ink], 0.9),
-        ),
-      )
-      .push(rect_node(xc + 2.0, ry, bw, base_y - ry, 2.5, style_fill(lang_color("rust"))))
-      .push(txt_node(xc, gy + gh + 16.0, proto_label(pk), 8.8, true, COLORS[#ink], #middle))
-      .concat(pill_label(xc - bw * 0.55, zy - 6.0, fmt_ratio(gm[0]), COLORS[#zed], true, #middle, 8.2))
+      .push(rect_node(zx, zy, bw, base_y - zy, BAR_RX, bar_style("zed")))
+      .push(rect_node(rx, ry, bw, base_y - ry, BAR_RX, bar_style("rust")))
+      .push(txt_node(xc, base_y + 22.0, proto_label(pk), FONT_TICK, true, COLORS[#ink], #middle))
+      .concat(pill_label(zx + bw * 0.5, zy - 10.0, fmt_ratio(gm[0]), COLORS[#zed], true, #middle, true))
       .concat(
-        pill_label(xc + bw * 0.55, ry - 6.0, fmt_ratio(gm[1]), lang_color("rust"), false, #middle, 8.0),
+        pill_label(rx + bw * 0.5, ry - 10.0, fmt_ratio(gm[1]), lang_color("rust"), false, #middle, false),
       );
   }.acc
 }
@@ -121,57 +105,42 @@ local binary_size_panel(px: f64, py: f64, pw: f64, ph: f64, doc: JsonDoc) -> [Sc
   c_b = json_f64(doc, json_get(doc, bnode, "c"), 0.0);
   r_b = json_f64(doc, json_get(doc, bnode, "rust"), 0.0);
   hi = if z_b > c_b && z_b > r_b { z_b } else if c_b > r_b { c_b } else { r_b };
-  lx = px + 94.0;
-  sc = scale_new(#linear, 0.0, if hi > 0.0 { hi * 1.35 } else { 1048576.0 }, lx, px + pw - 20.0);
+  sc = scale_new(#linear, 0.0, if hi > 0.0 { hi * 1.15 } else { 1048576.0 }, px, px + pw - 96.0);
   names = ["Zed (AOT)", "C (-O3)", "Rust (--release)"];
   keys = ["zed", "c", "rust"];
   vals = [z_b, c_b, r_b];
-  row_h = (ph - 48.0) / 3.0;
+  row_h = (ph - 16.0) / 3.0;
   loop i {
-    initial .acc = panel_chrome(px, py, pw, ph, "Stripped Arena Binary Size (Lower is Better)");
+    initial .acc = tufte_panel(px, py, pw, ph, "Stripped Arena Binary Size (Lower is Better)", [], []);
     while i < 3;
     lk = keys[i] else #outOfBounds -> "";
     v = vals[i] else #outOfBounds -> 0.0;
-    yc = py + 38.0 + (int_to_f64(i) + 0.5) * row_h;
-    bw = if v > 0.0 { scale_map(sc, v) - lx } else { 2.0 };
+    yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
+    bw = if v > 0.0 { scale_map(sc, v) - px } else { 4.0 };
     is_z = lk == "zed";
     clr = if is_z { COLORS[#zed] } else { COLORS[#ink] };
     acc' = acc
-      .push(txt_node(lx - 8.0, yc + 3.5, names[i] else #outOfBounds -> "", 9.0, is_z, clr, #end))
-      .push(rect_node(lx, yc - 11.0, bw, 22.0, 3.0, style_fill(lang_color(lk))))
-      .concat(pill_label(lx + bw + 6.0, yc + 3.5, fmt_bytes(v), clr, is_z, #start, 8.8));
+      .push(txt_node(px - 10.0, yc + 4.0, names[i] else #outOfBounds -> "", FONT_TICK, is_z, clr, #end))
+      .push(rect_node(px, yc - 12.0, bw, 24.0, BAR_RX, bar_style(lk)))
+      .concat(pill_label(px + bw + 8.0, yc + 4.0, fmt_bytes(v), clr, is_z, #start, is_z));
   }.acc
 }
 
 /// Renders bottom-right panel: HTTP Arena 1->16 core scaling curves.
 local http_scaling_panel(px: f64, py: f64, pw: f64, ph: f64, doc: JsonDoc) -> [SceneNode] {
-  gx = px + 58.0;
-  gy = py + 34.0;
-  gw = pw - 78.0;
-  gh = ph - 72.0;
-  sc_x = scale_new(#linear, 1.0, 16.0, gx, gx + gw);
-  sc_y = scale_new(#linear, 0.0, 16.5, gy + gh, gy);
-  base = panel_chrome(px, py, pw, ph, "HTTP Arena 1->16 Core Scaling (Zed AOT)")
-    .concat(x_axis_nodes(gx, gy, gw, gh, sc_x, [1.0, 4.0, 8.0, 16.0], ["1", "4", "8", "16"], "Cores"))
-    .concat(
-      y_axis_nodes(
-        gx,
-        gy,
-        gw,
-        gh,
-        sc_y,
-        [0.0, 4.0, 8.0, 12.0, 16.0],
-        ["0x", "4x", "8x", "12x", "16x"],
-        "Speedup",
-      ),
-    )
+  sc_x = scale_new(#linear, 1.0, 16.0, px, px + pw);
+  sc_y = scale_new(#linear, 0.0, 16.5, py + ph, py);
+  y_tks = [0.0, 4.0, 8.0, 12.0, 16.0];
+  base = tufte_panel(px, py, pw, ph, "HTTP Arena 1->16 Core Scaling (Zed AOT)", [], map_ticks(sc_y, y_tks))
+    .concat(x_axis_nodes(px, py, pw, ph, sc_x, [1.0, 4.0, 8.0, 16.0], ["1", "4", "8", "16"], "CPU Cores"))
+    .concat(y_axis_nodes(px, py, ph, sc_y, y_tks, ["0x", "4x", "8x", "12x", "16x"], "Speedup"))
     .push(
       line_node(
         scale_map(sc_x, 1.0),
         scale_map(sc_y, 1.0),
         scale_map(sc_x, 16.0),
         scale_map(sc_y, 16.0),
-        dashed_style(COLORS[#sub], 1.1),
+        dashed_style(COLORS[#sub], 1.2),
       ),
     );
   wlist = json_children(doc, json_get(doc, json_get(doc, doc.root, "scaling_1to16"), "workloads"));
@@ -179,42 +148,46 @@ local http_scaling_panel(px: f64, py: f64, pw: f64, ph: f64, doc: JsonDoc) -> [S
     initial .acc = base;
     while i < wlist.len;
     p_arr = json_children(doc, json_get(doc, wlist[i] else #outOfBounds -> -1, "points"));
-    pts = loop j {
+    clr = series_color(i);
+    built = loop j {
       initial .ps: [Point2D] = [];
+      initial .dots: [SceneNode] = [];
       while j < p_arr.len;
       pn = p_arr[j] else #outOfBounds -> -1;
       c = json_f64(doc, json_get(doc, pn, "cores"), 0.0);
       sp = json_f64(doc, json_get(doc, pn, "speedup"), 0.0);
-      ps' = if c > 0.0 && sp > 0.0 { ps.push(Point2D(x: scale_map(sc_x, c), y: scale_map(sc_y, sp))) } else {
-        ps
-      };
-    }.ps;
-    seg: [SceneNode] = if pts.len >= 2 {
-      [#polyline(points: pts, style: style_stroke(series_color(i), 1.9))]
+      cx = scale_map(sc_x, c);
+      cy = scale_map(sc_y, sp);
+      ps' = if c > 0.0 && sp > 0.0 { ps.push(Point2D(x: cx, y: cy)) } else { ps };
+      dots' = if c > 0.0 && sp > 0.0 { dots.push(marker_node(cx, cy, 3.6, clr)) } else { dots };
+    };
+    seg: [SceneNode] = if built.ps.len >= 2 {
+      [#polyline(points: built.ps, style: style_stroke(clr, 2.0))]
     } else { [] };
-    acc' = acc.concat(seg);
+    acc' = acc.concat(seg).concat(built.dots);
   }.acc
 }
 
 /// Renders `charts/http_arena_protocols.svg`: 3-panel protocol summary, binary size, and scaling.
-render_http_protocols_svg(doc: JsonDoc) -> Utf8String {
+render_http_protocols_svg(doc: JsonDoc) -> AuditedSvg {
   rows = extract_http_rows(doc);
-  w = 1220.0;
-  h = 640.0;
+  w = 1380.0;
   title = "HTTP Arena — Protocol Summary, Binary Footprint and Multi-Core Scaling";
-  sub = "Pure-Zed AOT vs C (-O3) and Rust (--release) across HTTP/1.1, HTTP/2, HTTP/3, and WebSocket";
-  s0 = new_canvas(w, h, title, sub);
-  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
-  s2 = push_layer(s1, "proto", proto_bar_panel(22.0, 68.0, 620.0, 502.0, rows));
-  s3 = push_layer(s2, "size", binary_size_panel(656.0, 68.0, 542.0, 198.0, doc));
-  s4 = push_layer(s3, "scaling", http_scaling_panel(656.0, 280.0, 542.0, 290.0, doc));
-  leg = grid_legend(
-    22.0,
-    582.0,
-    w - 44.0,
-    3,
+  sub = "Pure-Zed AOT vs C (-O3) and Rust (--release) across HTTP/1.1, HTTP/2, HTTP/3, gRPC, and WebSocket";
+  (hdr_nodes, hdr_y) = chart_header(w, title, sub);
+  (leg_nodes, leg_y, leg_ok) = header_legend(
+    w,
+    hdr_y + 4.0,
     ["Zed (AOT)", "C (-O3) Baseline (1.0x)", "Rust (--release)"],
     [lang_color("zed"), lang_color("c"), lang_color("rust")],
   );
-  to_svg(push_layer(s4, "legend", leg))
+  py = leg_y + 28.0;
+  h = py + 480.0 + 74.0;
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", hdr_nodes);
+  s2 = push_layer(s1, "legend", leg_nodes);
+  s3 = push_layer(s2, "proto", proto_bar_panel(92.0, py, 650.0, 480.0, rows));
+  s4 = push_layer(s3, "size", binary_size_panel(904.0, py, 440.0, 176.0, doc));
+  s5 = push_layer(s4, "scaling", http_scaling_panel(864.0, py + 236.0, 480.0, 244.0, doc));
+  render_audited_svg(s5, leg_ok)
 }

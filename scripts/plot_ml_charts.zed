@@ -1,8 +1,6 @@
-//! Pure-Zed CLI entrypoint replacing `scripts/plot_ml_charts.py`. Reads `results/ml_benchmarks.json` and
-//! emits 3 per-benchmark SVGs in `charts/` and 2 summary SVGs in `docs/charts/`. Only this thin CLI holds
-//! `port(Files), stdio`.
-
-import runner.host_io.{read_text_or, write_text};
+//! Pure-Zed CLI entrypoint replacing `scripts/plot_ml_charts.py`. Reads `results/ml_benchmarks.json`,
+//! enforces fail-closed `audit_scene`, and emits 3 per-benchmark SVGs in `charts/` and 2 summary SVGs in
+//! `docs/charts/`. Only this thin CLI holds `port(Files), stdio`.
 
 import charting.json.{JsonDoc, parse_json};
 
@@ -14,24 +12,34 @@ import charting.ml_charts.{
   render_ml_vs_c_bar_svg,
 };
 
+import charting.style.{AuditedSvg};
+
+import runner.host_io.{read_text_or, write_text};
+
 /// Resolves the repository root passed as CLI argument (or `.` when omitted).
 local resolve_root(m: MainArgs) -> Utf8String {
   a1 = m.args[1] else #outOfBounds -> "";
   if a1.byte_len > 0 { a1 } else { m.args[0] else #outOfBounds -> "." }
 }
 
-/// Writes a generated SVG string to `path` and logs status on `m.stdout`.
-local emit_svg(m: MainArgs, path: Utf8String, svg: Utf8String) -> bool {
-  ok = write_text(path, svg);
-  if ok {
-    m.stdout <- "wrote " ++ path ++ "\n";
-  } else {
-    m.stdout <- "ERROR writing " ++ path ++ "\n";
-  };
-  ok
-}
+/// Writes an audited SVG string to `path` fail-closed and logs status on `m.stdout`.
+local emit_svg(m: MainArgs, path: Utf8String, res: AuditedSvg) -> bool = match res {
+  #auditFailed(msg:) -> {
+    m.stdout <- "AUDIT FAILED " ++ path ++ ": " ++ msg ++ "\n";
+    false
+  },
+  svg -> {
+    ok = write_text(path, svg);
+    if ok {
+      m.stdout <- "wrote " ++ path ++ "\n";
+    } else {
+      m.stdout <- "ERROR writing " ++ path ++ "\n";
+    };
+    ok
+  },
+};
 
-/// Emits all 5 ML benchmark SVGs from parsed `ml_benchmarks.json`.
+/// Emits all 5 audited ML benchmark SVGs from parsed `ml_benchmarks.json`.
 local emit_all_ml_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
   benches = extract_ml_benches(doc);
   c1 = loop i {
@@ -48,7 +56,7 @@ local emit_all_ml_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
   c1 + if ok_bar { 1 } else { 0 } + if ok_sc { 1 } else { 0 }
 }
 
-/// Entrypoint: parses `results/ml_benchmarks.json` and emits all 5 ML SVG charts.
+/// Entrypoint: parses `results/ml_benchmarks.json` and emits all 5 audited ML SVG charts.
 main(m: MainArgs) {
   root = resolve_root(m);
   src = read_text_or(root ++ "/results/ml_benchmarks.json", "");

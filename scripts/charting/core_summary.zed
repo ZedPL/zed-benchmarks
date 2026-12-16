@@ -1,9 +1,9 @@
-//! Pure-Zed geometric-mean summary and stripped binary-size SVG renderers built on `libzed.charting`
+//! Pure-Zed geometric-mean summary and stripped binary-size SVG renderers built on `libzed.charting` v2
 //! (`PortCaps = []`).
 
 import libzed.charting.scale.{scale_map, scale_new};
 
-import libzed.charting.scene.{SceneNode, style_fill, style_fill_stroke};
+import libzed.charting.scene.{SceneNode};
 
 import libzed.math.num.{int_to_f64};
 
@@ -12,28 +12,32 @@ import charting.core_overview.{active_langs, lang_cold_ms, lang_pmu_insns, langs
 import charting.json.{JsonDoc, json_children, json_f64, json_get};
 
 import charting.primitives.{
+  bar_style,
   chart_header,
   line_node,
-  panel_chrome,
+  map_ticks,
   pill_label,
   rect_node,
+  tufte_panel,
   txt_node,
   x_axis_nodes,
 };
 
 import charting.style.{
+  AuditedSvg,
+  BAR_RX,
   COLORS,
+  FONT_TICK,
   LANG_ORDER,
   dashed_style,
   fmt_bytes,
   fmt_ratio,
-  lang_color,
   lang_display,
   log10_ticks,
   new_canvas,
   push_layer,
+  render_audited_svg,
   safe_geomean,
-  to_svg,
 };
 
 /// 1 MB stripped binary size budget in bytes.
@@ -72,7 +76,7 @@ local collect_geomean_rows(doc: JsonDoc, bnodes: [int]) -> ([Utf8String], [f64],
   (res.ls, res.rt_gm, res.pmu_gm)
 }
 
-/// Renders one horizontal log10 geomean ratio panel.
+/// Renders one horizontal log10 geomean ratio panel with Tufte open L-spines and measured pills.
 local geomean_panel(
   px: f64,
   py: f64,
@@ -82,74 +86,58 @@ local geomean_panel(
   langs: [Utf8String],
   vals: [f64],
 ) -> [SceneNode] {
-  lx = px + 114.0;
-  lw = pw - 134.0;
-  sc = scale_new(#log(base: 10.0), 0.7, 120.0, lx, lx + lw);
-  tks = log10_ticks(0.7, 120.0);
+  sc = scale_new(#log(base: 10.0), 0.7, 220.0, px, px + pw - 74.0);
+  tks = log10_ticks(0.7, 150.0);
+  xs = map_ticks(sc, tks);
   tl = loop k {
     initial .acc: [Utf8String] = [];
     while k < tks.len;
     acc' = acc.push(fmt_ratio(tks[k] else #outOfBounds -> 1.0));
   }.acc;
   ref_x = scale_map(sc, 1.0);
-  chrome = panel_chrome(px, py, pw, ph, title)
-    .concat(x_axis_nodes(lx, py + 32.0, lw, ph - 58.0, sc, tks, tl, "Geometric Mean Ratio vs C (log10)"))
-    .push(line_node(ref_x, py + 32.0, ref_x, py + ph - 26.0, dashed_style(COLORS[#ink], 1.1)));
+  chrome = tufte_panel(px, py, pw, ph, title, xs, [])
+    .concat(x_axis_nodes(px, py, pw, ph, sc, tks, tl, "Geometric Mean Ratio vs C (log10)"))
+    .push(line_node(ref_x, py, ref_x, py + ph, dashed_style(COLORS[#sub], 1.2)));
   n = if langs.len > 0 { langs.len } else { 1 };
-  row_h = (ph - 68.0) / int_to_f64(n);
-  bh = if row_h * 0.58 > 22.0 { 22.0 } else { row_h * 0.58 };
+  row_h = (ph - 16.0) / int_to_f64(n);
+  bh = if row_h * 0.56 > 24.0 { 24.0 } else { row_h * 0.56 };
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < langs.len;
     lk = langs[i] else #outOfBounds -> "";
     v = vals[i] else #outOfBounds -> 0.0;
-    yc = py + 40.0 + (int_to_f64(i) + 0.5) * row_h;
-    cl = if v > 120.0 { 120.0 } else if v < 0.7 { 0.7 } else { v };
-    bw = if v > 0.0 { scale_map(sc, cl) - lx } else { 2.0 };
+    yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
+    cl = if v > 220.0 { 220.0 } else if v < 0.7 { 0.7 } else { v };
+    bw = if v > 0.0 { scale_map(sc, cl) - px } else { 4.0 };
     is_z = lk == "zed";
-    st = if is_z { style_fill_stroke(lang_color(lk), COLORS[#ink], 1.1) } else { style_fill(lang_color(lk)) };
-    p = pill_label(
-      lx + bw + 6.0,
-      yc + 3.5,
-      fmt_ratio(v),
-      if is_z { COLORS[#zed] } else { COLORS[#ink] },
-      is_z,
-      #start,
-      8.8,
-    );
+    clr = if is_z { COLORS[#zed] } else { COLORS[#ink] };
+    p = pill_label(px + bw + 8.0, yc + 4.0, fmt_ratio(v), clr, is_z, #start, is_z);
     acc' = acc
-      .push(
-        txt_node(
-          lx - 8.0,
-          yc + 3.5,
-          lang_display(lk),
-          9.2,
-          is_z,
-          if is_z { COLORS[#zed] } else { COLORS[#ink] },
-          #end,
-        ),
-      )
-      .push(rect_node(lx, yc - bh * 0.5, bw, bh, 3.0, st))
+      .push(txt_node(px - 10.0, yc + 4.0, lang_display(lk), FONT_TICK, is_z, clr, #end))
+      .push(rect_node(px, yc - bh * 0.5, bw, bh, BAR_RX, bar_style(lk)))
       .concat(p);
   }.acc;
   chrome.concat(bars)
 }
 
 /// Renders `charts/geomean_summary.svg`: dual-panel geomean runtime & PMU instruction ratio vs C.
-render_geomean_summary_svg(doc: JsonDoc) -> Utf8String {
+render_geomean_summary_svg(doc: JsonDoc) -> AuditedSvg {
   bnodes = json_children(doc, json_get(doc, doc.root, "results"));
   rows = collect_geomean_rows(doc, bnodes);
-  w = 1160.0;
-  h = 460.0;
+  w = 1360.0;
   title = "Geometric Mean Summary Across All 8 Core Benchmarks (Normalized to C -O3)";
   sub = "1.0x = C (-O3) baseline  |  Lower is better  |  Measured on Linux x86_64 with hardware PMU";
+  (hdr_nodes, hdr_y) = chart_header(w, title, sub);
+  py = hdr_y + 32.0;
+  ph = 352.0;
+  h = py + ph + 72.0;
   s0 = new_canvas(w, h, title, sub);
-  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
-  p1 = geomean_panel(24.0, 68.0, 548.0, 360.0, "Cold Runtime Geomean vs C", rows[0], rows[1]);
-  p2 = geomean_panel(588.0, 68.0, 548.0, 360.0, "Hardware PMU Instructions Geomean vs C", rows[0], rows[2]);
+  s1 = push_layer(s0, "header", hdr_nodes);
+  p1 = geomean_panel(136.0, py, 512.0, ph, "Cold Runtime Geomean vs C", rows[0], rows[1]);
+  p2 = geomean_panel(812.0, py, 512.0, ph, "Hardware PMU Instructions Geomean vs C", rows[0], rows[2]);
   s2 = push_layer(s1, "runtime", p1);
   s3 = push_layer(s2, "pmu", p2);
-  to_svg(s3)
+  render_audited_svg(s3, true)
 }
 
 /// Collects geometric-mean stripped binary sizes in bytes for compiled languages.
@@ -176,62 +164,48 @@ local collect_binary_sizes(doc: JsonDoc, bnodes: [int]) -> ([Utf8String], [f64])
 }
 
 /// Renders `charts/binary_size.svg`: stripped AOT ELF size comparison against the 1 MB budget.
-render_binary_size_svg(doc: JsonDoc) -> Utf8String {
+render_binary_size_svg(doc: JsonDoc) -> AuditedSvg {
   bnodes = json_children(doc, json_get(doc, doc.root, "results"));
   rows = collect_binary_sizes(doc, bnodes);
   langs = rows[0];
   sizes = rows[1];
-  w = 960.0;
-  h = 420.0;
-  lx = 134.0;
-  lw = 776.0;
-  sc = scale_new(#log(base: 10.0), 8192.0, 8388608.0, lx, lx + lw);
-  tks = [16384.0, 65536.0, 262144.0, ONE_MB_BYTES, 4194304.0];
-  tl = ["16 KB", "64 KB", "256 KB", "1 MB", "4 MB"];
+  w = 1120.0;
   title = "Stripped Native Executable Size — Geometric Mean Across Benchmarks";
   sub = "Log10 scale  |  Dashed line = 1 MB single-binary target  |  Lower is smaller";
-  s0 = new_canvas(w, h, title, sub);
-  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  (hdr_nodes, hdr_y) = chart_header(w, title, sub);
+  px = 148.0;
+  py = hdr_y + 32.0;
+  pw = 856.0;
+  ph = 280.0;
+  h = py + ph + 72.0;
+  sc = scale_new(#log(base: 10.0), 8192.0, 12582912.0, px, px + pw - 86.0);
+  tks = [16384.0, 65536.0, 262144.0, ONE_MB_BYTES, 4194304.0];
+  xs = map_ticks(sc, tks);
+  tl = ["16 KB", "64 KB", "256 KB", "1 MB", "4 MB"];
   ref_x = scale_map(sc, ONE_MB_BYTES);
-  chrome = panel_chrome(24.0, 68.0, w - 48.0, 320.0, "Stripped Binary Size (bytes, log10)")
-    .concat(x_axis_nodes(lx, 100.0, lw, 240.0, sc, tks, tl, "Binary Size"))
-    .push(line_node(ref_x, 100.0, ref_x, 340.0, dashed_style(COLORS[#zed], 1.3)));
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", hdr_nodes);
+  chrome = tufte_panel(px, py, pw, ph, "Stripped Binary Size (bytes, log10)", xs, [])
+    .concat(x_axis_nodes(px, py, pw, ph, sc, tks, tl, "Binary Size"))
+    .push(line_node(ref_x, py, ref_x, py + ph, dashed_style(COLORS[#zed], 1.4)));
   n = if langs.len > 0 { langs.len } else { 1 };
-  row_h = 228.0 / int_to_f64(n);
+  row_h = (ph - 16.0) / int_to_f64(n);
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < langs.len;
     lk = langs[i] else #outOfBounds -> "";
     sz = sizes[i] else #outOfBounds -> 0.0;
-    yc = 110.0 + (int_to_f64(i) + 0.5) * row_h;
-    bw = if sz > 8192.0 { scale_map(sc, sz) - lx } else { 2.0 };
+    yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
+    bw = if sz > 8192.0 { scale_map(sc, sz) - px } else { 4.0 };
     is_z = lk == "zed";
-    st = if is_z { style_fill_stroke(lang_color(lk), COLORS[#ink], 1.1) } else { style_fill(lang_color(lk)) };
-    p = pill_label(
-      lx + bw + 6.0,
-      yc + 3.5,
-      fmt_bytes(sz),
-      if is_z { COLORS[#zed] } else { COLORS[#ink] },
-      is_z,
-      #start,
-      9.0,
-    );
+    clr = if is_z { COLORS[#zed] } else { COLORS[#ink] };
+    p = pill_label(px + bw + 8.0, yc + 4.0, fmt_bytes(sz), clr, is_z, #start, is_z);
     acc' = acc
-      .push(
-        txt_node(
-          lx - 8.0,
-          yc + 3.5,
-          lang_display(lk),
-          9.4,
-          is_z,
-          if is_z { COLORS[#zed] } else { COLORS[#ink] },
-          #end,
-        ),
-      )
-      .push(rect_node(lx, yc - 12.0, bw, 24.0, 3.0, st))
+      .push(txt_node(px - 10.0, yc + 4.0, lang_display(lk), FONT_TICK, is_z, clr, #end))
+      .push(rect_node(px, yc - 13.0, bw, 26.0, BAR_RX, bar_style(lk)))
       .concat(p);
   }.acc;
   s2 = push_layer(s1, "panel", chrome);
   s3 = push_layer(s2, "bars", bars);
-  to_svg(s3)
+  render_audited_svg(s3, true)
 }

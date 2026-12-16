@@ -1,28 +1,36 @@
 //! Pure-Zed overview-vs-C SVG chart renderer and shared benchmark JSON extractors built on `libzed.charting`
-//! (`PortCaps = []`).
+//! v2 (`PortCaps = []`).
+
+import libzed.charting.metrics.{fmin};
 
 import libzed.charting.scale.{Scale, scale_map, scale_new};
 
-import libzed.charting.scene.{SceneNode, style_fill, style_fill_stroke};
+import libzed.charting.scene.{SceneNode};
 
 import libzed.math.num.{int_to_f64};
 
 import charting.json.{JsonDoc, json_children, json_f64, json_get, json_node};
 
 import charting.primitives.{
+  bar_style,
   chart_header,
-  grid_legend,
+  header_legend,
   line_node,
-  panel_chrome,
+  map_ticks,
   pill_label,
   rect_node,
+  tufte_panel,
   txt_node,
   y_axis_nodes,
 };
 
 import charting.style.{
+  AuditedSvg,
+  BAR_RX,
   COLORS,
+  FONT_TICK,
   LANG_ORDER,
+  bench_short,
   dashed_style,
   fmt_ratio,
   lang_color,
@@ -30,7 +38,7 @@ import charting.style.{
   log10_ticks,
   new_canvas,
   push_layer,
-  to_svg,
+  render_audited_svg,
 };
 
 /// Returns the `languages` object node inside a benchmark node.
@@ -68,7 +76,7 @@ active_langs(doc: JsonDoc, bnodes: [int], candidates: [Utf8String]) -> [Utf8Stri
   out' = if has_any { out.push(lk) } else { out };
 }.out;
 
-/// Renders one benchmark's grouped ratio bars inside the overview panel.
+/// Renders one benchmark's grouped borderless bars inside an overview panel.
 local overview_bench_bars(
   doc: JsonDoc,
   bnode: int,
@@ -82,10 +90,10 @@ local overview_bench_bars(
   lmap = langs_map_node(doc, bnode);
   c_ms = lang_cold_ms(doc, json_get(doc, lmap, "c"));
   n_l = if langs.len > 0 { langs.len } else { 1 };
-  bw = slot_w * 0.82 / int_to_f64(n_l);
-  gx = x_start + slot_w * 0.09;
-  nm = json_node(doc, bnode).key;
-  lbl = txt_node(x_start + slot_w * 0.5, base_y + 16.0, nm, 8.2, true, COLORS[#ink], #middle);
+  bw = slot_w * 0.78 / int_to_f64(n_l);
+  gx = x_start + slot_w * 0.11;
+  nm = bench_short(json_node(doc, bnode).key);
+  lbl = txt_node(x_start + slot_w * 0.5, base_y + 22.0, nm, FONT_TICK, true, COLORS[#ink], #middle);
   loop j {
     initial .acc: [SceneNode] = [lbl];
     while j < langs.len;
@@ -95,18 +103,17 @@ local overview_bench_bars(
     cl = if rat > hi_cap { hi_cap } else if rat < 0.5 { 0.5 } else { rat };
     yt = scale_map(sc_y, cl);
     bx = gx + int_to_f64(j) * bw;
-    st = if lk == "zed" { style_fill_stroke(lang_color(lk), COLORS[#ink], 0.9) } else {
-      style_fill(lang_color(lk))
-    };
-    bar: [SceneNode] = if rat > 0.0 { [rect_node(bx, yt, bw - 1.5, base_y - yt, 2.0, st)] } else { [] };
+    bar: [SceneNode] = if rat > 0.0 {
+      [rect_node(bx, yt, bw - 2.0, base_y - yt, BAR_RX, bar_style(lk))]
+    } else { [] };
     tag: [SceneNode] = if lk == "zed" && rat > 0.0 {
-      pill_label(bx + bw * 0.5, yt - 6.0, fmt_ratio(rat), COLORS[#zed], true, #middle, 7.6)
+      pill_label(bx + bw * 0.5, yt - 10.0, fmt_ratio(rat), COLORS[#zed], true, #middle, true)
     } else { [] };
     acc' = acc.concat(bar).concat(tag);
   }.acc
 }
 
-/// Renders one half (compiled or managed/scripting) of `overview_vs_c.svg`.
+/// Renders one half (native compiled or managed/scripting) of `overview_vs_c.svg`.
 local overview_panel(
   doc: JsonDoc,
   bnodes: [int],
@@ -118,69 +125,42 @@ local overview_panel(
   title: Utf8String,
   hi_cap: f64,
 ) -> [SceneNode] {
-  gx = px + 62.0;
-  gy = py + 34.0;
-  gw = pw - 78.0;
-  gh = ph - 72.0;
-  sc_y = scale_new(#log(base: 10.0), 0.5, hi_cap, gy + gh, gy);
+  sc_hi = hi_cap * 1.45;
+  sc_y = scale_new(#log(base: 10.0), 0.5, sc_hi, py + ph, py);
   tks = log10_ticks(0.5, hi_cap);
+  ys = map_ticks(sc_y, tks);
   tl = loop k {
     initial .acc: [Utf8String] = [];
     while k < tks.len;
     acc' = acc.push(fmt_ratio(tks[k] else #outOfBounds -> 1.0));
   }.acc;
-  chrome = panel_chrome(px, py, pw, ph, title)
-    .concat(y_axis_nodes(gx, gy, gw, gh, sc_y, tks, tl, "Slowdown vs C (log10)"))
-    .push(
-      line_node(gx, scale_map(sc_y, 1.0), gx + gw, scale_map(sc_y, 1.0), dashed_style(COLORS[#ink], 1.1)),
-    );
-  slot = gw / int_to_f64(if bnodes.len > 0 { bnodes.len } else { 1 });
-  base_y = scale_map(sc_y, 0.5);
+  ref_y = scale_map(sc_y, 1.0);
+  chrome = tufte_panel(px, py, pw, ph, title, [], ys)
+    .concat(y_axis_nodes(px, py, ph, sc_y, tks, tl, "Slowdown vs C (log10)"))
+    .push(line_node(px, ref_y, px + pw, ref_y, dashed_style(COLORS[#sub], 1.2)));
+  slot = pw / int_to_f64(if bnodes.len > 0 { bnodes.len } else { 1 });
+  base_y = py + ph;
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < bnodes.len;
     bn = bnodes[i] else #outOfBounds -> -1;
     acc' = acc.concat(
-      overview_bench_bars(doc, bn, langs, gx + int_to_f64(i) * slot, slot, sc_y, base_y, hi_cap),
+      overview_bench_bars(doc, bn, langs, px + int_to_f64(i) * slot, slot, sc_y, base_y, fmin(hi_cap, sc_hi)),
     );
   }.acc;
   chrome.concat(bars)
 }
 
 /// Renders `charts/overview_vs_c.svg`: full cross-language slowdown vs C (-O3) across all benchmarks.
-render_overview_vs_c_svg(doc: JsonDoc) -> Utf8String {
+render_overview_vs_c_svg(doc: JsonDoc) -> AuditedSvg {
   bnodes = json_children(doc, json_get(doc, doc.root, "results"));
   native = active_langs(doc, bnodes, ["zed", "c", "rust", "zig"]);
   managed = active_langs(doc, bnodes, ["zed", "go", "java", "node", "python"]);
   all_l = active_langs(doc, bnodes, LANG_ORDER);
-  w = 1220.0;
-  h = 760.0;
+  w = 1360.0;
   title = "Cross-Language Benchmark Overview — Cold Runtime Slowdown vs C (-O3)";
   sub = "1.0x = C (-O3) parity  |  Log10 scale  |  Lower is faster  |  All 8 core benchmarks";
-  s0 = new_canvas(w, h, title, sub);
-  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
-  p1 = overview_panel(
-    doc,
-    bnodes,
-    native,
-    22.0,
-    68.0,
-    w - 44.0,
-    294.0,
-    "Native Systems Languages (Zed vs C, Rust, Zig)",
-    5.0,
-  );
-  p2 = overview_panel(
-    doc,
-    bnodes,
-    managed,
-    22.0,
-    384.0,
-    w - 44.0,
-    294.0,
-    "Zed vs Managed & Scripting Runtimes (Go, Java, Node, Python)",
-    200.0,
-  );
+  (hdr_nodes, hdr_y) = chart_header(w, title, sub);
   lbls = loop i {
     initial .ls: [Utf8String] = [];
     initial .cs: [Utf8String] = [];
@@ -189,9 +169,39 @@ render_overview_vs_c_svg(doc: JsonDoc) -> Utf8String {
     ls' = ls.push(lang_display(lk));
     cs' = cs.push(lang_color(lk));
   };
-  leg = grid_legend(22.0, 690.0, w - 44.0, 4, lbls.ls, lbls.cs);
-  s2 = push_layer(s1, "native", p1);
-  s3 = push_layer(s2, "managed", p2);
-  s4 = push_layer(s3, "legend", leg);
-  to_svg(s4)
+  (leg_nodes, leg_y, leg_ok) = header_legend(w, hdr_y + 4.0, lbls.ls, lbls.cs);
+  px = 104.0;
+  pw = w - 132.0;
+  ph = 264.0;
+  p1_y = leg_y + 26.0;
+  p2_y = p1_y + ph + 78.0;
+  h = p2_y + ph + 52.0;
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", hdr_nodes);
+  s2 = push_layer(s1, "legend", leg_nodes);
+  p1 = overview_panel(
+    doc,
+    bnodes,
+    native,
+    px,
+    p1_y,
+    pw,
+    ph,
+    "Native Systems Languages (Zed vs C, Rust, Zig)",
+    5.0,
+  );
+  p2 = overview_panel(
+    doc,
+    bnodes,
+    managed,
+    px,
+    p2_y,
+    pw,
+    ph,
+    "Zed vs Managed & Scripting Runtimes (Go, Java, Node, Python)",
+    200.0,
+  );
+  s3 = push_layer(s2, "native", p1);
+  s4 = push_layer(s3, "managed", p2);
+  render_audited_svg(s4, leg_ok)
 }

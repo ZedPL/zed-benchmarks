@@ -1,0 +1,78 @@
+//! Deterministic 4-way differential parity driver (`--interp == --opt off == --opt release == stripped AOT`)
+//! exercising `scripts/charting/` v2 primitives, `audit_scene`, and fail-closed negative controls
+//! (`PortCaps = []`).
+
+import libzed.charting.audit.{audit_legend_uniformity, audit_scene};
+
+import charting.primitives.{
+  bar_style,
+  chart_header,
+  header_legend,
+  pill_label,
+  rect_node,
+  tufte_panel,
+  txt_node,
+};
+
+import charting.style.{
+  AUDIT_MIN_FONT,
+  AUDIT_MIN_PAD,
+  AuditedSvg,
+  BAR_RX,
+  COLORS,
+  FONT_TICK,
+  new_canvas,
+  push_layer,
+  render_audited_svg,
+};
+
+/// Returns byte length on audited SVG success or `-1` on failure.
+local svg_len_or_err(res: AuditedSvg) -> int = match res {
+  #auditFailed(msg:) -> {
+    _ = msg;
+    -1
+  },
+  svg -> svg.byte_len,
+};
+
+/// Entrypoint returning deterministic checksum across audited v2 scene + negative-control rejection.
+main() -> int {
+  w = 960.0;
+  title = "Zed Charting v2 — Parity Probe";
+  sub = "12px floor  |  Tufte open spines  |  Uniform header legend";
+  (hdr, hdr_y) = chart_header(w, title, sub);
+  (leg, leg_y, leg_ok) = header_legend(
+    w,
+    hdr_y + 4.0,
+    ["Zed (AOT)", "C (-O3)", "Rust (--release)"],
+    [COLORS[#zed], COLORS[#c], COLORS[#rust]],
+  );
+  py = leg_y + 28.0;
+  panel = tufte_panel(120.0, py, 760.0, 220.0, "Runtime Ratio vs C", [], [py + 110.0]);
+  bars = [
+    rect_node(120.0, py + 24.0, 260.0, 26.0, BAR_RX, bar_style("zed")),
+    rect_node(120.0, py + 84.0, 250.0, 26.0, BAR_RX, bar_style("c")),
+    rect_node(120.0, py + 144.0, 275.0, 26.0, BAR_RX, bar_style("rust")),
+  ]
+    .concat(pill_label(388.0, py + 41.0, "1.02x", COLORS[#zed], true, #start, true))
+    .concat(pill_label(378.0, py + 101.0, "1.00x", COLORS[#ink], false, #start, false))
+    .concat(pill_label(403.0, py + 161.0, "1.08x", COLORS[#ink], false, #start, false));
+  s0 = new_canvas(w, py + 280.0, title, sub);
+  s1 = push_layer(s0, "header", hdr);
+  s2 = push_layer(s1, "legend", leg);
+  s3 = push_layer(s2, "panel", panel);
+  s4 = push_layer(s3, "bars", bars);
+  ok_len = svg_len_or_err(render_audited_svg(s4, leg_ok));
+  bad_s = push_layer(
+    new_canvas(400.0, 200.0, "Bad", ""),
+    "collide",
+    [
+      txt_node(100.0, 100.0, "Overlap A", FONT_TICK, true, COLORS[#ink], #start),
+      txt_node(104.0, 102.0, "Overlap B", FONT_TICK, true, COLORS[#ink], #start),
+    ],
+  );
+  neg_ok = if !audit_scene(bad_s, AUDIT_MIN_FONT, AUDIT_MIN_PAD).ok
+    && !audit_legend_uniformity([80.0, 110.0])
+    && svg_len_or_err(render_audited_svg(bad_s, true)) == -1 { 1 } else { 0 };
+  if ok_len > 0 && neg_ok == 1 { ok_len } else { -1 }
+}

@@ -1,9 +1,9 @@
 //! Pure-Zed multi-core speedup curves and parallel efficiency / PMU instruction inflation SVG renderers built
-//! on `libzed.charting` (`PortCaps = []`).
+//! on `libzed.charting` v2 (`PortCaps = []`).
 
 import libzed.charting.scale.{Scale, scale_map, scale_new};
 
-import libzed.charting.scene.{Point2D, SceneNode, style_fill_stroke, style_stroke};
+import libzed.charting.scene.{Point2D, SceneNode, style_fill, style_stroke};
 
 import libzed.math.num.{int_to_f64};
 
@@ -11,30 +11,35 @@ import charting.json.{JsonDoc, json_children, json_f64, json_get};
 
 import charting.primitives.{
   chart_header,
-  grid_legend,
+  header_legend,
   line_node,
-  panel_chrome,
+  map_ticks,
+  marker_node,
   pill_label,
   rect_node,
+  tufte_panel,
   txt_node,
   x_axis_nodes,
   y_axis_nodes,
 };
 
 import charting.style.{
+  AuditedSvg,
+  BAR_RX,
+  COLORS,
+  FONT_TICK,
   SCALING_KEYS,
   bench_title,
-  COLORS,
   dashed_style,
   fmt_pct,
   fmt_ratio,
   new_canvas,
   push_layer,
+  render_audited_svg,
   series_color,
-  to_svg,
 };
 
-/// Draws one benchmark polyline onto a multi-core metric panel (`#speedup`, `#efficiency`, or `#inflation`).
+/// Draws one benchmark polyline with white-haloed markers onto a multi-core metric panel.
 local metric_series_nodes(
   doc: JsonDoc,
   bnode: int,
@@ -59,12 +64,10 @@ local metric_series_nodes(
     cy = scale_map(sc_y, raw);
     ok = cores > 0.0 && raw > 0.0;
     pts' = if ok { pts.push(Point2D(x: cx, y: cy)) } else { pts };
-    dots' = if ok {
-      dots.push(#circle(cx:, cy:, r: 3.2, style: style_fill_stroke(color, COLORS[#bg], 0.9)))
-    } else { dots };
+    dots' = if ok { dots.push(marker_node(cx, cy, 4.0, color)) } else { dots };
   };
   seg: [SceneNode] = if built.pts.len >= 2 {
-    [#polyline(points: built.pts, style: style_stroke(color, 2.0))]
+    [#polyline(points: built.pts, style: style_stroke(color, 2.2))]
   } else { [] };
   seg.concat(built.dots)
 }
@@ -110,12 +113,8 @@ local curve_panel(
   y_title: Utf8String,
   metric: #speedup | #efficiency | #inflation,
 ) -> [SceneNode] {
-  gx = px + 62.0;
-  gy = py + 28.0;
-  gw = pw - 82.0;
-  gh = ph - 80.0;
-  sc_x = scale_new(#linear, 1.0, 16.0, gx, gx + gw);
-  sc_y = scale_new(#linear, y_lo, y_hi, gy + gh, gy);
+  sc_x = scale_new(#linear, 1.0, 16.0, px, px + pw);
+  sc_y = scale_new(#linear, y_lo, y_hi, py + ph, py);
   ref_ln = match metric {
     #speedup -> line_node(
       scale_map(sc_x, 1.0),
@@ -125,34 +124,34 @@ local curve_panel(
       dashed_style(COLORS[#sub], 1.2),
     ),
     #efficiency -> line_node(
-      gx,
+      px,
       scale_map(sc_y, 100.0),
-      gx + gw,
+      px + pw,
       scale_map(sc_y, 100.0),
-      dashed_style(COLORS[#sub], 1.1),
+      dashed_style(COLORS[#sub], 1.2),
     ),
     #inflation -> line_node(
-      gx,
+      px,
       scale_map(sc_y, 1.0),
-      gx + gw,
+      px + pw,
       scale_map(sc_y, 1.0),
-      dashed_style(COLORS[#ink], 1.1),
+      dashed_style(COLORS[#sub], 1.2),
     ),
   };
-  base = panel_chrome(px, py, pw, ph, title)
+  base = tufte_panel(px, py, pw, ph, title, [], map_ticks(sc_y, yt))
     .concat(
       x_axis_nodes(
-        gx,
-        gy,
-        gw,
-        gh,
+        px,
+        py,
+        pw,
+        ph,
         sc_x,
         [1.0, 2.0, 4.0, 8.0, 12.0, 16.0],
         ["1", "2", "4", "8", "12", "16"],
         "CPU Cores",
       ),
     )
-    .concat(y_axis_nodes(gx, gy, gw, gh, sc_y, yt, yl, y_title))
+    .concat(y_axis_nodes(px, py, ph, sc_y, yt, yl, y_title))
     .push(ref_ln);
   loop i {
     initial .acc = base;
@@ -167,21 +166,27 @@ local curve_panel(
 }
 
 /// Renders `charts/multicore_speedup_curves.svg`: 1->16 core speedup curves + 16-core ranking bar panel.
-render_multicore_speedup_svg(doc: JsonDoc) -> Utf8String {
+render_multicore_speedup_svg(doc: JsonDoc) -> AuditedSvg {
   res_node = json_get(doc, doc.root, "results");
-  w = 1220.0;
-  h = 640.0;
+  w = 1380.0;
   title = "Multi-Core Scaling — Speedup Curves and 16-Core Peak Ranking";
   sub = "Zed Native AOT across 1 to 16 CPU cores  |  Bit-exact single-core parity verified";
+  (hdr_nodes, hdr_y) = chart_header(w, title, sub);
+  li = scaling_legend_items();
+  (leg_nodes, leg_y, leg_ok) = header_legend(w, hdr_y + 4.0, li[0], li[1]);
+  py = leg_y + 28.0;
+  ph = 428.0;
+  h = py + ph + 74.0;
   s0 = new_canvas(w, h, title, sub);
-  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  s1 = push_layer(s0, "header", hdr_nodes);
+  s2 = push_layer(s1, "legend", leg_nodes);
   p1 = curve_panel(
     doc,
     res_node,
-    22.0,
-    68.0,
-    738.0,
-    488.0,
+    96.0,
+    py,
+    700.0,
+    ph,
     "Speedup vs Core Count (1 -> 16)",
     0.0,
     16.5,
@@ -190,46 +195,51 @@ render_multicore_speedup_svg(doc: JsonDoc) -> Utf8String {
     "Speedup (x)",
     #speedup,
   );
-  bx = 922.0;
-  sc_b = scale_new(#linear, 0.0, 16.5, bx, bx + 254.0);
-  row_h = 426.0 / int_to_f64(SCALING_KEYS.len);
+  bx = 1004.0;
+  bw_panel = 340.0;
+  sc_b = scale_new(#linear, 0.0, 16.5, bx, bx + bw_panel - 76.0);
+  row_h = (ph - 16.0) / int_to_f64(SCALING_KEYS.len);
   p2 = loop i {
-    initial .acc = panel_chrome(774.0, 68.0, 424.0, 488.0, "Peak Speedup (16 Cores)");
+    initial .acc = tufte_panel(bx, py, bw_panel, ph, "Peak Speedup (16 Cores)", [], []);
     while i < SCALING_KEYS.len;
     k = SCALING_KEYS[i] else #outOfBounds -> "";
     bn = json_get(doc, res_node, k);
     sp = if bn >= 0 { max_core_speedup(doc, bn) } else { 0.0 };
-    yc = 112.0 + (int_to_f64(i) + 0.5) * row_h;
-    bw = if sp > 0.0 { scale_map(sc_b, if sp > 16.5 { 16.5 } else { sp }) - bx } else { 2.0 };
-    p = pill_label(bx + bw + 6.0, yc + 3.5, fmt_ratio(sp), COLORS[#ink], true, #start, 8.6);
+    yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
+    bw = if sp > 0.0 { scale_map(sc_b, if sp > 16.5 { 16.5 } else { sp }) - bx } else { 4.0 };
+    p = pill_label(bx + bw + 8.0, yc + 4.0, fmt_ratio(sp), COLORS[#ink], true, #start, false);
     acc' = acc
-      .push(txt_node(bx - 8.0, yc + 3.5, bench_title(k), 8.6, false, COLORS[#ink], #end))
-      .push(rect_node(bx, yc - 9.0, bw, 18.0, 2.5, style_fill_stroke(series_color(i), COLORS[#ink], 0.6)))
+      .push(txt_node(bx - 10.0, yc + 4.0, bench_title(k), FONT_TICK, false, COLORS[#ink], #end))
+      .push(rect_node(bx, yc - 10.0, bw, 20.0, BAR_RX, style_fill(series_color(i))))
       .concat(p);
   }.acc;
-  li = scaling_legend_items();
-  s2 = push_layer(s1, "left", p1);
-  s3 = push_layer(s2, "right", p2);
-  s4 = push_layer(s3, "legend", grid_legend(22.0, 566.0, w - 44.0, 5, li[0], li[1]));
-  to_svg(s4)
+  s3 = push_layer(s2, "left", p1);
+  s4 = push_layer(s3, "right", p2);
+  render_audited_svg(s4, leg_ok)
 }
 
 /// Renders `charts/multicore_efficiency_pmu.svg`: dual-panel parallel efficiency & PMU inflation.
-render_multicore_efficiency_pmu_svg(doc: JsonDoc) -> Utf8String {
+render_multicore_efficiency_pmu_svg(doc: JsonDoc) -> AuditedSvg {
   res_node = json_get(doc, doc.root, "results");
-  w = 1220.0;
-  h = 640.0;
+  w = 1380.0;
   title = "Multi-Core Scaling — Parallel Efficiency and PMU Instruction Inflation";
   sub = "Left: Speedup / Cores (%)  |  Right: Hardware instructions vs 1-core baseline (1.0x = ideal)";
+  (hdr_nodes, hdr_y) = chart_header(w, title, sub);
+  li = scaling_legend_items();
+  (leg_nodes, leg_y, leg_ok) = header_legend(w, hdr_y + 4.0, li[0], li[1]);
+  py = leg_y + 28.0;
+  ph = 420.0;
+  h = py + ph + 74.0;
   s0 = new_canvas(w, h, title, sub);
-  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  s1 = push_layer(s0, "header", hdr_nodes);
+  s2 = push_layer(s1, "legend", leg_nodes);
   p1 = curve_panel(
     doc,
     res_node,
-    22.0,
-    68.0,
-    582.0,
-    488.0,
+    96.0,
+    py,
+    560.0,
+    ph,
     "Parallel Efficiency (Speedup / Cores %)",
     0.0,
     110.0,
@@ -241,10 +251,10 @@ render_multicore_efficiency_pmu_svg(doc: JsonDoc) -> Utf8String {
   p2 = curve_panel(
     doc,
     res_node,
-    616.0,
-    68.0,
-    582.0,
-    488.0,
+    784.0,
+    py,
+    560.0,
+    ph,
     "Hardware PMU Instruction Inflation",
     0.8,
     1.6,
@@ -253,9 +263,7 @@ render_multicore_efficiency_pmu_svg(doc: JsonDoc) -> Utf8String {
     "Instruction Ratio",
     #inflation,
   );
-  li = scaling_legend_items();
-  s2 = push_layer(s1, "eff", p1);
-  s3 = push_layer(s2, "inf", p2);
-  s4 = push_layer(s3, "legend", grid_legend(22.0, 566.0, w - 44.0, 5, li[0], li[1]));
-  to_svg(s4)
+  s3 = push_layer(s2, "eff", p1);
+  s4 = push_layer(s3, "inf", p2);
+  render_audited_svg(s4, leg_ok)
 }
