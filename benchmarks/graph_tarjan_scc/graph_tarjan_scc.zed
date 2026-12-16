@@ -1,0 +1,303 @@
+//! Deterministic iterative Tarjan Strongly Connected Components benchmark (`graph_tarjan_scc`).
+//!
+//! Synthesizes a deterministic CSR directed graph of `V` vertices and `E = 4 * V` edges (`seed = 42`),
+//! executes zero-recursion iterative Tarjan SCC using explicit DFS and Tarjan stacks with Perceus `RC=1`
+//! in-place array reuse, and emits the canonical SCC count, maximum SCC size, and 56-bit checksum.
+
+local type VIdx = int[0..=4000000];
+
+local type EIdx = int[0..=16000000];
+
+local type DiscVal = int[-1..=4000000];
+
+local type U56 = int[0..=72057594037927935];
+
+local DEFAULT_V = 4096;
+
+local MIN_V = 3;
+
+local MAX_V = 4000000;
+
+local OUT_DEGREE = 4;
+
+local LCG_SEED = 42;
+
+local LCG_MUL = 1103515245;
+
+local LCG_INC = 12345;
+
+local LCG_MASK = 2147483647;
+
+local GLOBAL_JUMP_MASK = 7;
+
+local LOCAL_WINDOW = 33;
+
+local LOCAL_HALF = 16;
+
+local UNVISITED = -1;
+
+local MASK56 = 72057594037927935;
+
+local CHK_NODE_MUL = 31;
+
+local CHK_SCC_MUL = 131;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+local ASCII_HEX_A = 87;
+
+local DEC_BASE = 10;
+
+local HEX_BASE = 16;
+
+local HEX_DIGITS = 14;
+
+/// Builds the deterministic CSR edge array of length `4 * v` (`seed = 42`).
+local build_csr_graph(v: int[3..=4000000]) -> [VIdx] {
+  res = loop u {
+    initial .state: int[0..=2147483647] = LCG_SEED;
+    initial .edges: [VIdx] = [];
+    while u < v;
+    inner = loop k {
+      initial .st: int[0..=2147483647] = state;
+      initial .es = edges;
+      while k < OUT_DEGREE;
+      nst = bitAnd(st * LCG_MUL + LCG_INC, LCG_MASK);
+      shifted = shr(nst, 3);
+      raw_dst = if bitAnd(nst, GLOBAL_JUMP_MASK) == 0 { shifted mod v } else {
+        off = shifted mod LOCAL_WINDOW - LOCAL_HALF;
+        cand = u + off;
+        if cand < 0 then (cand + v) mod v else cand mod v
+      };
+      dst = if raw_dst == u then (u + 1) mod v else raw_dst;
+      st' = nst;
+      es' = es.push(min(dst, MAX_V));
+    };
+    state' = inner.st;
+    edges' = inner.es;
+  };
+  res.edges
+}
+
+/// Allocates a flat array of length `v` filled with [val].
+local fill_disc(v: int[3..=4000000], val: DiscVal) -> [DiscVal] = loop i {
+  initial .arr: [DiscVal] = [];
+  while i < v;
+  arr' = arr.push(val);
+}.arr;
+
+/// Allocates a flat `VIdx` array of length `v` filled with `0`.
+local fill_vidx(v: int[3..=4000000]) -> [VIdx] = loop i {
+  initial .arr: [VIdx] = [];
+  while i < v;
+  arr' = arr.push(0);
+}.arr;
+
+/// Allocates a flat edge-offset array of length `v` filled with `0`.
+local fill_eoff(v: int[3..=4000000]) -> [int[0..=4]] = loop i {
+  initial .arr: [int[0..=4]] = [];
+  while i < v;
+  arr' = arr.push(0);
+}.arr;
+
+/// Allocates a flat `0`/`1` membership array of length `v` initialized to `0`.
+local fill_flag(v: int[3..=4000000]) -> [int[0..=1]] = loop i {
+  initial .arr: [int[0..=1]] = [];
+  while i < v;
+  arr' = arr.push(0);
+}.arr;
+
+/// Executes iterative Tarjan SCC over CSR [edges] and returns `(sccs, max_scc, chk)`.
+local run_tarjan_scc(v: int[3..=4000000], edges: [VIdx]) -> (VIdx, VIdx, U56) {
+  disc0 = fill_disc(v, UNVISITED);
+  low0 = fill_vidx(v);
+  on_stack0 = fill_flag(v);
+  t_stack0 = fill_vidx(v);
+  call_v0 = fill_vidx(v);
+  call_e0 = fill_eoff(v);
+  out = loop root {
+    initial .disc = disc0;
+    initial .low = low0;
+    initial .on_stack = on_stack0;
+    initial .t_stack = t_stack0;
+    initial .call_v = call_v0;
+    initial .call_e = call_e0;
+    initial .timer: VIdx = 0;
+    initial .t_len: VIdx = 0;
+    initial .sccs: VIdx = 0;
+    initial .max_scc: VIdx = 0;
+    initial .chk: U56 = 0;
+    while root < v;
+    d_root = disc[root] else #outOfBounds -> UNVISITED;
+    if d_root == UNVISITED {
+      disc1 = disc.set(root, timer) else #outOfBounds -> disc;
+      low1 = low.set(root, timer) else #outOfBounds -> low;
+      ts1 = t_stack.set(t_len, root) else #outOfBounds -> t_stack;
+      os1 = on_stack.set(root, 1) else #outOfBounds -> on_stack;
+      cv1 = call_v.set(0, root) else #outOfBounds -> call_v;
+      ce1 = call_e.set(0, 0) else #outOfBounds -> call_e;
+      dfs = loop {
+        initial .d = disc1;
+        initial .l = low1;
+        initial .os = os1;
+        initial .ts = ts1;
+        initial .cv = cv1;
+        initial .ce = ce1;
+        initial .tm: VIdx = min(timer + 1, MAX_V);
+        initial .tl: VIdx = min(t_len + 1, MAX_V);
+        initial .cl: VIdx = 1;
+        initial .sc: VIdx = sccs;
+        initial .ms: VIdx = max_scc;
+        initial .ck: U56 = chk;
+        while cl > 0;
+        top = cl - 1;
+        u = cv[top] else #outOfBounds -> 0;
+        ei = ce[top] else #outOfBounds -> 0;
+        if ei < OUT_DEGREE {
+          ce_next = ce.set(top, ei + 1) else #outOfBounds -> ce;
+          eidx: EIdx = min(u * OUT_DEGREE + ei, 16000000);
+          w = edges[eidx] else #outOfBounds -> 0;
+          dw = d[w] else #outOfBounds -> UNVISITED;
+          if dw == UNVISITED {
+            d' = d.set(w, tm) else #outOfBounds -> d;
+            l' = l.set(w, tm) else #outOfBounds -> l;
+            ts' = ts.set(tl, w) else #outOfBounds -> ts;
+            os' = os.set(w, 1) else #outOfBounds -> os;
+            cv' = cv.set(cl, w) else #outOfBounds -> cv;
+            ce' = ce_next.set(cl, 0) else #outOfBounds -> ce_next;
+            tm' = min(tm + 1, MAX_V);
+            tl' = min(tl + 1, MAX_V);
+            cl' = min(cl + 1, MAX_V);
+          } else {
+            ce' = ce_next;
+            os_w = os[w] else #outOfBounds -> 0;
+            if os_w == 1 {
+              lu = l[u] else #outOfBounds -> 0;
+              if dw >= 0 && dw < lu {
+                l' = l.set(u, min(dw, MAX_V)) else #outOfBounds -> l;
+              };
+            };
+          };
+        } else {
+          ncl: VIdx = if cl > 0 then cl - 1 else 0;
+          lu = l[u] else #outOfBounds -> 0;
+          du = d[u] else #outOfBounds -> UNVISITED;
+          popped = if lu == du {
+            loop {
+              initial .pos = os;
+              initial .ptl: VIdx = tl;
+              initial .psz: VIdx = 0;
+              initial .pck: U56 = ck;
+              initial .pgoing = true;
+              while pgoing && ptl > 0;
+              ntl: VIdx = if ptl > 0 then ptl - 1 else 0;
+              member = ts[ntl] else #outOfBounds -> 0;
+              pos' = pos.set(member, 0) else #outOfBounds -> pos;
+              ptl' = ntl;
+              psz' = min(psz + 1, MAX_V);
+              pck' = bitAnd(pck * CHK_NODE_MUL + member + 1, MASK56);
+              pgoing' = member != u;
+            }
+          } else { { pos: os, ptl: tl, psz: 0, pck: ck, pgoing: false } };
+          os' = popped.pos;
+          tl' = popped.ptl;
+          if lu == du {
+            sc' = min(sc + 1, MAX_V);
+            ms' = if popped.psz > ms then popped.psz else ms;
+            ck' = bitAnd(popped.pck * CHK_SCC_MUL + popped.psz, MASK56);
+          };
+          cl' = ncl;
+          if ncl > 0 {
+            parent = cv[ncl - 1] else #outOfBounds -> 0;
+            lp = l[parent] else #outOfBounds -> 0;
+            if lu < lp {
+              l' = l.set(parent, lu) else #outOfBounds -> l;
+            };
+          };
+        };
+      };
+      disc' = dfs.d;
+      low' = dfs.l;
+      on_stack' = dfs.os;
+      t_stack' = dfs.ts;
+      call_v' = dfs.cv;
+      call_e' = dfs.ce;
+      timer' = dfs.tm;
+      t_len' = dfs.tl;
+      sccs' = dfs.sc;
+      max_scc' = dfs.ms;
+      chk' = dfs.ck;
+    };
+  };
+  (out.sccs, out.max_scc, out.chk)
+}
+
+/// Maps a bounded decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character.
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
+  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A + n,
+);
+
+/// Formats a non-negative integer in base 10.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
+  v div DEC_BASE,
+)
+  ++ dec_digit(v mod DEC_BASE);
+
+/// Formats a 56-bit unsigned checksum as 14 lowercase hex digits.
+local fmt_hex14(v: U56, rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem == 0 { acc } else {
+  fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(v mod HEX_BASE) ++ acc)
+};
+
+/// Parses a non-negative vertex count from [s], clamped to `MIN_V..=MAX_V` with [fallback].
+local parse_v(s: Utf8String, fallback: int[3..=4000000]) -> int[3..=4000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: VIdx = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_V then next else MAX_V;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    v = parsed.acc;
+    if !parsed.saw then fallback else if v < MIN_V then MIN_V else v
+  }
+}
+
+/// Runs iterative Tarjan SCC for [v] vertices and formats the canonical digest line.
+run_bench(v: int[3..=4000000]) -> Utf8String {
+  edges = build_csr_graph(v);
+  (sccs, max_scc, chk) = run_tarjan_scc(v, edges);
+  "vertices="
+    ++ fmt_nonneg(v)
+    ++ " edges="
+    ++ fmt_nonneg(v * OUT_DEGREE)
+    ++ " sccs="
+    ++ fmt_nonneg(sccs)
+    ++ " max_scc="
+    ++ fmt_nonneg(max_scc)
+    ++ " chk="
+    ++ fmt_hex14(chk, HEX_DIGITS, "")
+    ++ "\n"
+}
+
+/// CLI entry point reading `V` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw = m.args[1] else #outOfBounds -> "4096";
+  v = parse_v(raw, DEFAULT_V);
+  m.stdout <- run_bench(v);
+}
