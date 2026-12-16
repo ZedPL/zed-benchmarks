@@ -1,46 +1,28 @@
-//! Deterministic sparse weighted directed graph shortest paths (`graph_dijkstra`).
-//!
-//! Synthesizes a deterministic directed graph of `N` vertices and `4 * N` edges (`seed = 42`): each vertex
-//! `u` has a guaranteed ring edge `u -> (u + 1) mod N` plus three pseudo-random non-self-loop edges with
-//! weights in `1..=1000`. Runs single-source Dijkstra from vertex `0` using packed CSR adjacency lists and a
-//! hole-sifting binary min-heap, then reports reachability, maximum shortest-path distance, total distance
-//! sum, and a 56-bit rolling checksum.
-//!
-//! ## Performance Architecture
-//! - Zero non-tail helper calls inside `[build_graph]`, `[dijk_pop]`, `[dijk_sift_down]`, `[dijk_settle]`,
-//!   `[dijk_relax]`, and `[dijk_sift_up]`: the entire graph-build and Dijkstra pipeline runs via zero-frame
-//!   mutual tail calls with ZERO `proof_taint`, ZERO `zed_jit_prim_binary`, and ZERO per-pop/per-edge tuple
-//!   heap allocations.
-//! - Tracks logical heap backing capacity `hcap` as an unboxed scalar (eliminating all `heap.len()` runtime
-//!   calls) and skips writing `hw` before hole-sifting up into reused slots (`hsize < hcap`).
-//! - Performs all `dist.set` and `heap.set` updates directly with `else #outOfBounds -> []` so Perceus `RC=1`
-//!   in-place reuse mutates persistent-vector leaves with zero cloning.
+// graph_dijkstra - Deterministic sparse weighted directed graph shortest paths using packed adjacency lists
+// and a 4-level radix-4096 monotone bucket priority queue (Cherkassky-Goldberg-Silverstein 1999) for
+// non-negative integer weights. Usage: graph_dijkstra [N] (default N = 5000)
 
-/// 31-bit non-negative LCG state (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
-/// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
-/// Vertex index or heap size (`0..=16_000_000`).
 local type VIdx = int[0..=16000000];
 
-/// Packed CSR edge index (`0..=64_000_000`).
-local type EIdx = int[0..=64000000];
+local type BaseDist = int[0..=100000000000];
 
-/// Shortest-path distance (`0..=10^18`, where `10^18` denotes unreachable).
-local type Dist = int[0..=1000000000000000000];
+local type Dist = int[0..=100000005000];
 
-/// Packed CSR edge word `dest * 1024 + weight` (weight is in `1..=1000 < 1024`).
-local type EdgeWord = int[0..=20000000000];
+local type EdgeWord = int[0..=16384001023];
 
-/// Packed min-heap entry `dist * 2^24 + vertex` (orders by `dist ASC`, then `vertex ASC`).
-local type HeapWord = int[0..=4000000000000000000];
+local type PoolWord = int[0..=1073741891108863];
 
-/// Bounded sum of reachable distances (`0..=10^18`).
 local type DistSum = int[0..=1000000000000000000];
 
-local INF_DIST = 1000000000000000000;
+local type LinkIdx = int[-1..=67108862];
+
+local type PoolCount = int[0..=67108862];
+
+local INF_DIST = 100000000000;
 
 local MASK56 = 72057594037927935;
 
@@ -48,38 +30,89 @@ local WT_SHIFT = 1024;
 
 local WT_MASK = 1023;
 
-local NODE_SHIFT = 16777216;
+local LINK_SHIFT = 67108864;
 
-local NODE_MASK = 16777215;
+local LINK_MASK = 67108863;
 
-/// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
-local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
+local MAX_VIDX = 16000000;
 
-/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
-local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(if n < 10 then 48 + n else 87 + n);
+local MAX_LINK = 67108862;
 
-/// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
-local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
-  ++ dec_digit(v mod 10);
+local MAX_DIST_SUM = 1000000000000000000;
 
-/// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
+local LCG_MUL = 1103515245;
+
+local LCG_INC = 12345;
+
+local LCG_MASK = 2147483647;
+
+local INIT_RNG = 42;
+
+local WEIGHT_MOD = 1000;
+
+local OUT_DEGREE = 4;
+
+local MIN_N = 3;
+
+local DEFAULT_N = 5000;
+
+local CHK_MUL = 31;
+
+local BUCKET_BITS_1 = 4096;
+
+local BUCKET_BITS_2 = 16777216;
+
+local BUCKET_BITS_3 = 68719476736;
+
+local BUCKET_MASK = 4095;
+
+local TOTAL_BUCKETS = 16384;
+
+local L1_OFF = 4096;
+
+local L2_OFF = 8192;
+
+local L3_OFF = 12288;
+
+local ASCII_ZERO = 48;
+
+local ASCII_HEX_A_OFF = 87;
+
+local DEC_BASE = 10;
+
+local HEX_BASE = 16;
+
+local HEX_MASK = 15;
+
+local HEX_DIGITS = 14;
+
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
+  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
+);
+
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
+  v div DEC_BASE,
+)
+  ++ dec_digit(v mod DEC_BASE);
+
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex14(v div 16, rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
+  == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_MASK)) ++ acc);
 
-/// Parses a leading non-negative CLI vertex count (`0..=16_000_000`) from [s], returning [fallback] if empty.
-local parse_nonneg_int(s: Utf8String, fallback: int[0..=16000000]) -> int[0..=16000000] {
+local parse_nonneg_int(s: Utf8String, fallback: VIdx) -> VIdx {
   len = s.byte_len;
   if len <= 0 { fallback } else {
     parsed = loop i {
-      initial .acc: int[0..=16000000] = 0;
+      initial .acc: VIdx = 0;
       initial .saw = false;
       initial .done = false;
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
         if b is int[48..=57] {
-          next = acc * 10 + (b - 48);
-          acc' = if next <= 16000000 then next else 16000000;
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_VIDX then next else MAX_VIDX;
           saw' = true;
         } else if saw {
           done' = true;
@@ -90,167 +123,230 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=16000000]) -> int[0..=16
   }
 }
 
-/// Synthesizes all `4 * n` packed directed edges for vertices `u = 0..<n` in a pure leaf loop.
-///
-/// ## Invariants
-/// - Zero non-tail calls keep all LCG math unboxed and the returned `[EdgeWord]` array untainted.
-local build_graph(u: VIdx, n: int[3..=16000000], rng: U31, edges: [EdgeWord]) -> [EdgeWord] = if u >= n {
-  edges
-} else {
-  v0 = if u + 1 >= n then 0 else u + 1;
-  s1 = bitAnd(rng * 1103515245 + 12345, 2147483647);
-  e0 = v0 * WT_SHIFT + (1 + s1 mod 1000);
-  s2a = bitAnd(s1 * 1103515245 + 12345, 2147483647);
-  rv1 = s2a mod n;
-  v1 = if rv1 == u then if u + 2 >= n then max(u + 2 - n, 0) else min(u + 2, 16000000) else rv1;
-  s2b = bitAnd(s2a * 1103515245 + 12345, 2147483647);
-  e1 = v1 * WT_SHIFT + (1 + s2b mod 1000);
-  s3a = bitAnd(s2b * 1103515245 + 12345, 2147483647);
-  rv2 = s3a mod n;
-  v2 = if rv2 == u then if u + 2 >= n then max(u + 2 - n, 0) else min(u + 2, 16000000) else rv2;
-  s3b = bitAnd(s3a * 1103515245 + 12345, 2147483647);
-  e2 = v2 * WT_SHIFT + (1 + s3b mod 1000);
-  s4a = bitAnd(s3b * 1103515245 + 12345, 2147483647);
-  rv3 = s4a mod n;
-  v3 = if rv3 == u then if u + 2 >= n then max(u + 2 - n, 0) else min(u + 2, 16000000) else rv3;
-  s4b = bitAnd(s4a * 1103515245 + 12345, 2147483647);
-  e3 = v3 * WT_SHIFT + (1 + s4b mod 1000);
-  build_graph(min(u + 1, 16000000), n, s4b, edges.push(e0).push(e1).push(e2).push(e3))
-};
+local build_graph(n: int[3..=16000000]) -> [EdgeWord] {
+  res = loop u {
+    initial .rng: U31 = INIT_RNG;
+    initial .edges: [EdgeWord] = [];
+    while u < n;
+    v0 = if u + 1 >= n then 0 else min(u + 1, MAX_VIDX);
+    alt = if u + 2 >= n then max(u + 2 - n, 0) else min(u + 2, MAX_VIDX);
+    s1 = bitAnd(rng * LCG_MUL + LCG_INC, LCG_MASK);
+    e0 = v0 * WT_SHIFT + (1 + s1 mod WEIGHT_MOD);
+    s2a = bitAnd(s1 * LCG_MUL + LCG_INC, LCG_MASK);
+    rv1 = s2a mod n;
+    v1 = if rv1 == u then alt else rv1;
+    s2b = bitAnd(s2a * LCG_MUL + LCG_INC, LCG_MASK);
+    e1 = v1 * WT_SHIFT + (1 + s2b mod WEIGHT_MOD);
+    s3a = bitAnd(s2b * LCG_MUL + LCG_INC, LCG_MASK);
+    rv2 = s3a mod n;
+    v2 = if rv2 == u then alt else rv2;
+    s3b = bitAnd(s3a * LCG_MUL + LCG_INC, LCG_MASK);
+    e2 = v2 * WT_SHIFT + (1 + s3b mod WEIGHT_MOD);
+    s4a = bitAnd(s3b * LCG_MUL + LCG_INC, LCG_MASK);
+    rv3 = s4a mod n;
+    v3 = if rv3 == u then alt else rv3;
+    s4b = bitAnd(s4a * LCG_MUL + LCG_INC, LCG_MASK);
+    e3 = v3 * WT_SHIFT + (1 + s4b mod WEIGHT_MOD);
+    rng' = s4b;
+    edges' = edges.push(e0).push(e1).push(e2).push(e3);
+  };
+  res.edges
+}
 
-/// Builds a uniquely-owned (`RC=1`) flat `[Dist]` array initialized to `INF_DIST` for indices `i..<n`.
-local init_dist(i: VIdx, n: int[3..=16000000], acc: [Dist]) -> [Dist] = if i >= n { acc } else {
-  init_dist(min(i + 1, 16000000), n, acc.push(INF_DIST))
-};
+local init_dist(n: int[3..=16000000]) -> [Dist] {
+  res = loop i {
+    initial .acc: [Dist] = [0];
+    while i < n - 1;
+    acc' = acc.push(INF_DIST);
+  };
+  res.acc
+}
 
-/// Pops the minimum packed entry at `heap[0]` and tail-calls `[dijk_sift_down]` or `[dijk_settle]`.
-local dijk_pop(
-  edges: [EdgeWord],
-  dist: [Dist],
-  heap: [HeapWord],
-  hsize: VIdx,
-  hcap: VIdx,
-) -> [Dist] = if hsize == 0 { dist } else {
-  top = heap[0] else #outOfBounds -> 0;
-  nsz = hsize - 1;
-  if nsz == 0 { dijk_settle(edges, dist, heap, 0, hcap, top) } else {
-    last_val = heap[nsz] else #outOfBounds -> 0;
-    dijk_sift_down(edges, dist, heap, nsz, hcap, 0, last_val, top)
-  }
-};
+local init_heads() -> [LinkIdx] {
+  res = loop i {
+    initial .acc: [LinkIdx] = [0];
+    while i < TOTAL_BUCKETS - 1;
+    acc' = acc.push(-1);
+  };
+  res.acc
+}
 
-/// Hole-sifts [val] downward from [idx] in the binary min-heap, then tail-calls `[dijk_settle]`.
-local dijk_sift_down(
-  edges: [EdgeWord],
-  dist: [Dist],
-  heap: [HeapWord],
-  hsize: VIdx,
-  hcap: VIdx,
-  idx: VIdx,
-  val: HeapWord,
-  top: HeapWord,
-) -> [Dist] {
-  left = idx * 2 + 1;
-  if left >= hsize {
-    h2 = heap.set(idx, val) else #outOfBounds -> [];
-    dijk_settle(edges, dist, h2, hsize, hcap, top)
-  } else {
-    lv = heap[left] else #outOfBounds -> 0;
-    right = left + 1;
-    has_r = right < hsize;
-    rv = if has_r then (heap[right] else #outOfBounds -> 4000000000000000000) else 4000000000000000000;
-    use_r = has_r && rv < lv;
-    b_idx = if use_r then min(right, 16000000) else min(left, 16000000);
-    b_val = if use_r then rv else lv;
-    if val <= b_val {
-      h2 = heap.set(idx, val) else #outOfBounds -> [];
-      dijk_settle(edges, dist, h2, hsize, hcap, top)
-    } else {
-      h2 = heap.set(idx, b_val) else #outOfBounds -> [];
-      dijk_sift_down(edges, dist, h2, hsize, hcap, b_idx, val, top)
+local bucket_slot_slow(nd: Dist, base0: BaseDist) -> int[0..=16383] {
+  base1 = base0 div BUCKET_BITS_1 * BUCKET_BITS_1;
+  if nd < base1 + BUCKET_BITS_2 { L1_OFF + bitAnd(nd div BUCKET_BITS_1, BUCKET_MASK) } else {
+    base2 = base0 div BUCKET_BITS_2 * BUCKET_BITS_2;
+    if nd < base2 + BUCKET_BITS_3 { L2_OFF + bitAnd(nd div BUCKET_BITS_2, BUCKET_MASK) } else {
+      L3_OFF + bitAnd(nd div BUCKET_BITS_3, BUCKET_MASK)
     }
   }
 }
 
-/// Unpacks popped entry [top], discards stale duplicates (`d > dist[u]`), or enters `[dijk_relax]`.
-local dijk_settle(
+local pull_list(cur: LinkIdx, base0: BaseDist, dist: [Dist], heads: [LinkIdx], pool: [PoolWord]) -> (
+  [LinkIdx],
+  [PoolWord],
+) = if cur < 0 { (heads, pool) } else {
+  pw = pool[cur] else #outOfBounds -> 0;
+  u = pw div LINK_SHIFT;
+  nxt = bitAnd(pw, LINK_MASK) - 1;
+  d = dist[u] else #outOfBounds -> INF_DIST;
+  if d >= base0 {
+    slot = if d < base0 + BUCKET_BITS_1 then bitAnd(d, BUCKET_MASK) else bucket_slot_slow(d, base0);
+    old_h = heads[slot] else #outOfBounds -> -1;
+    npw = u * LINK_SHIFT + (old_h + 1);
+    p2 = pool.set(cur, npw) else #outOfBounds -> pool;
+    h2 = heads.set(slot, cur) else #outOfBounds -> heads;
+    pull_list(nxt, base0, dist, h2, p2)
+  } else { pull_list(nxt, base0, dist, heads, pool) }
+};
+
+local scan_nonempty(heads: [LinkIdx], off: int[0..=12288], idx: int[0..=4096]) -> int[0..=4096] = if idx
+  >= BUCKET_BITS_1 { BUCKET_BITS_1 } else {
+  h = heads[off + idx] else #outOfBounds -> -1;
+  if h >= 0 { idx } else { scan_nonempty(heads, off, idx + 1) }
+};
+
+local find_min_in_list(
+  cur: LinkIdx,
+  best: BaseDist,
+  min_allowed: BaseDist,
+  dist: [Dist],
+  pool: [PoolWord],
+) -> BaseDist = if cur < 0 { best } else {
+  pw = pool[cur] else #outOfBounds -> 0;
+  u = pw div LINK_SHIFT;
+  nxt = bitAnd(pw, LINK_MASK) - 1;
+  d = dist[u] else #outOfBounds -> INF_DIST;
+  nb = if d >= min_allowed && d < best then min(d, INF_DIST) else best;
+  find_min_in_list(nxt, nb, min_allowed, dist, pool)
+};
+
+local dijk_drain_l0(
   edges: [EdgeWord],
   dist: [Dist],
-  heap: [HeapWord],
-  hsize: VIdx,
-  hcap: VIdx,
-  top: HeapWord,
+  heads: [LinkIdx],
+  pool: [PoolWord],
+  base0: BaseDist,
+  cur_off: int[0..=4096],
+  pending: PoolCount,
+  pool_len: PoolCount,
+) -> ([Dist], [LinkIdx], [PoolWord], PoolCount, PoolCount) = if pending == 0 || cur_off >= BUCKET_BITS_1 {
+  (dist, heads, pool, pending, pool_len)
+} else {
+  slot = bitAnd(base0 + cur_off, BUCKET_MASK);
+  head = heads[slot] else #outOfBounds -> -1;
+  if head < 0 { dijk_drain_l0(edges, dist, heads, pool, base0, cur_off + 1, pending, pool_len) } else {
+    pw = pool[head] else #outOfBounds -> 0;
+    nxt = bitAnd(pw, LINK_MASK) - 1;
+    h0 = heads.set(slot, nxt) else #outOfBounds -> heads;
+    u = pw div LINK_SHIFT;
+    d = base0 + cur_off;
+    du = dist[u] else #outOfBounds -> INF_DIST;
+    if d > du { dijk_drain_l0(edges, dist, h0, pool, base0, cur_off, pending - 1, pool_len) } else {
+      base = u * OUT_DEGREE;
+      lim0 = base0 + BUCKET_BITS_1;
+      pk0 = edges[base] else #outOfBounds -> 0;
+      v0 = pk0 div WT_SHIFT;
+      nd0 = d + bitAnd(pk0, WT_MASK);
+      dv0 = dist[v0] else #outOfBounds -> INF_DIST;
+      (d1, h1, p1, q1, l1) = if nd0 < dv0 {
+        dn = dist.set(v0, nd0) else #outOfBounds -> dist;
+        bs = if nd0 < lim0 then bitAnd(nd0, BUCKET_MASK) else bucket_slot_slow(nd0, base0);
+        oh = h0[bs] else #outOfBounds -> -1;
+        pn = pool.push(v0 * LINK_SHIFT + (oh + 1));
+        hn = h0.set(bs, pool_len) else #outOfBounds -> h0;
+        (dn, hn, pn, pending, min(pool_len + 1, MAX_LINK))
+      } else { (dist, h0, pool, pending - 1, pool_len) };
+      pk1 = edges[base + 1] else #outOfBounds -> 0;
+      v1 = pk1 div WT_SHIFT;
+      nd1 = d + bitAnd(pk1, WT_MASK);
+      dv1 = d1[v1] else #outOfBounds -> INF_DIST;
+      (d2, h2, p2, q2, l2) = if nd1 < dv1 {
+        dn = d1.set(v1, nd1) else #outOfBounds -> d1;
+        bs = if nd1 < lim0 then bitAnd(nd1, BUCKET_MASK) else bucket_slot_slow(nd1, base0);
+        oh = h1[bs] else #outOfBounds -> -1;
+        pn = p1.push(v1 * LINK_SHIFT + (oh + 1));
+        hn = h1.set(bs, l1) else #outOfBounds -> h1;
+        (dn, hn, pn, min(q1 + 1, MAX_LINK), min(l1 + 1, MAX_LINK))
+      } else { (d1, h1, p1, q1, l1) };
+      pk2 = edges[base + 2] else #outOfBounds -> 0;
+      v2 = pk2 div WT_SHIFT;
+      nd2 = d + bitAnd(pk2, WT_MASK);
+      dv2 = d2[v2] else #outOfBounds -> INF_DIST;
+      (d3, h3, p3, q3, l3) = if nd2 < dv2 {
+        dn = d2.set(v2, nd2) else #outOfBounds -> d2;
+        bs = if nd2 < lim0 then bitAnd(nd2, BUCKET_MASK) else bucket_slot_slow(nd2, base0);
+        oh = h2[bs] else #outOfBounds -> -1;
+        pn = p2.push(v2 * LINK_SHIFT + (oh + 1));
+        hn = h2.set(bs, l2) else #outOfBounds -> h2;
+        (dn, hn, pn, min(q2 + 1, MAX_LINK), min(l2 + 1, MAX_LINK))
+      } else { (d2, h2, p2, q2, l2) };
+      pk3 = edges[base + 3] else #outOfBounds -> 0;
+      v3 = pk3 div WT_SHIFT;
+      nd3 = d + bitAnd(pk3, WT_MASK);
+      dv3 = d3[v3] else #outOfBounds -> INF_DIST;
+      (d4, h4, p4, q4, l4) = if nd3 < dv3 {
+        dn = d3.set(v3, nd3) else #outOfBounds -> d3;
+        bs = if nd3 < lim0 then bitAnd(nd3, BUCKET_MASK) else bucket_slot_slow(nd3, base0);
+        oh = h3[bs] else #outOfBounds -> -1;
+        pn = p3.push(v3 * LINK_SHIFT + (oh + 1));
+        hn = h3.set(bs, l3) else #outOfBounds -> h3;
+        (dn, hn, pn, min(q3 + 1, MAX_LINK), min(l3 + 1, MAX_LINK))
+      } else { (d3, h3, p3, q3, l3) };
+      dijk_drain_l0(edges, d4, h4, p4, base0, cur_off, q4, l4)
+    }
+  }
+};
+
+local dijk_outer(
+  edges: [EdgeWord],
+  dist: [Dist],
+  heads: [LinkIdx],
+  pool: [PoolWord],
+  base0: BaseDist,
+  pending: PoolCount,
+  pool_len: PoolCount,
 ) -> [Dist] {
-  raw_d = top div NODE_SHIFT;
-  d = if raw_d <= INF_DIST then raw_d else INF_DIST;
-  raw_u = bitAnd(top, NODE_MASK);
-  u = if raw_u <= 16000000 then raw_u else 0;
-  du = dist[u] else #outOfBounds -> INF_DIST;
-  if d > du { dijk_pop(edges, dist, heap, hsize, hcap) } else {
-    dijk_relax(edges, dist, heap, hsize, hcap, d, u * 4, 0)
+  (d1, h1, p1, pend1, plen1) = dijk_drain_l0(edges, dist, heads, pool, base0, 0, pending, pool_len);
+  if pend1 == 0 { d1 } else {
+    min_d = min(base0 + BUCKET_BITS_1, INF_DIST);
+    i1 = scan_nonempty(h1, L1_OFF, 0);
+    if i1 < BUCKET_BITS_1 {
+      b1 = L1_OFF + i1;
+      lst = h1[b1] else #outOfBounds -> -1;
+      hc = h1.set(b1, -1) else #outOfBounds -> h1;
+      new_base = find_min_in_list(lst, INF_DIST, min_d, d1, p1);
+      if new_base < INF_DIST {
+        (h2, p2) = pull_list(lst, new_base, d1, hc, p1);
+        dijk_outer(edges, d1, h2, p2, new_base, pend1, plen1)
+      } else { dijk_outer(edges, d1, hc, p1, base0, pend1, plen1) }
+    } else {
+      i2 = scan_nonempty(h1, L2_OFF, 0);
+      if i2 < BUCKET_BITS_1 {
+        b2 = L2_OFF + i2;
+        lst = h1[b2] else #outOfBounds -> -1;
+        hc = h1.set(b2, -1) else #outOfBounds -> h1;
+        new_base = find_min_in_list(lst, INF_DIST, min_d, d1, p1);
+        if new_base < INF_DIST {
+          (h2, p2) = pull_list(lst, new_base, d1, hc, p1);
+          dijk_outer(edges, d1, h2, p2, new_base, pend1, plen1)
+        } else { dijk_outer(edges, d1, hc, p1, base0, pend1, plen1) }
+      } else {
+        i3 = scan_nonempty(h1, L3_OFF, 0);
+        if i3 < BUCKET_BITS_1 {
+          b3 = L3_OFF + i3;
+          lst = h1[b3] else #outOfBounds -> -1;
+          hc = h1.set(b3, -1) else #outOfBounds -> h1;
+          new_base = find_min_in_list(lst, INF_DIST, min_d, d1, p1);
+          if new_base < INF_DIST {
+            (h2, p2) = pull_list(lst, new_base, d1, hc, p1);
+            dijk_outer(edges, d1, h2, p2, new_base, pend1, plen1)
+          } else { dijk_outer(edges, d1, hc, p1, base0, pend1, plen1) }
+        } else { d1 }
+      }
+    }
   }
 }
 
-/// Relaxes the 4 outgoing CSR edges of the settled vertex, pushing improved distances via `[dijk_sift_up]`.
-local dijk_relax(
-  edges: [EdgeWord],
-  dist: [Dist],
-  heap: [HeapWord],
-  hsize: VIdx,
-  hcap: VIdx,
-  d: Dist,
-  eidx: EIdx,
-  step: int[0..=4],
-) -> [Dist] = if step >= 4 { dijk_pop(edges, dist, heap, hsize, hcap) } else {
-  packed = edges[eidx] else #outOfBounds -> 0;
-  raw_v = packed div WT_SHIFT;
-  v = if raw_v <= 16000000 then raw_v else 0;
-  w = bitAnd(packed, WT_MASK);
-  cand_nd = d + w;
-  nd = if cand_nd <= INF_DIST then cand_nd else INF_DIST;
-  dv = dist[v] else #outOfBounds -> INF_DIST;
-  next_e = min(eidx + 1, 64000000);
-  next_s = step + 1;
-  if nd < dv {
-    dist2 = dist.set(v, nd) else #outOfBounds -> [];
-    cand_hw = nd * NODE_SHIFT + v;
-    hw = if cand_hw <= 4000000000000000000 then cand_hw else 4000000000000000000;
-    // Reuse existing heap slots when `hsize < hcap` without a redundant pre-sift write.
-    h1 = if hsize < hcap { heap } else { heap.push(hw) };
-    ncap = if hsize < hcap then hcap else min(hcap + 1, 16000000);
-    nsz = min(hsize + 1, 16000000);
-    dijk_sift_up(edges, dist2, h1, nsz, ncap, d, next_e, next_s, hsize, hw)
-  } else { dijk_relax(edges, dist, heap, hsize, hcap, d, next_e, next_s) }
-};
-
-/// Hole-sifts [val] upward from [idx] in the binary min-heap, then resumes `[dijk_relax]`.
-local dijk_sift_up(
-  edges: [EdgeWord],
-  dist: [Dist],
-  heap: [HeapWord],
-  hsize: VIdx,
-  hcap: VIdx,
-  d: Dist,
-  next_e: EIdx,
-  next_s: int[0..=4],
-  idx: VIdx,
-  val: HeapWord,
-) -> [Dist] = if idx == 0 {
-  h2 = heap.set(0, val) else #outOfBounds -> [];
-  dijk_relax(edges, dist, h2, hsize, hcap, d, next_e, next_s)
-} else {
-  parent = (idx - 1) div 2;
-  pv = heap[parent] else #outOfBounds -> 0;
-  if val < pv {
-    h2 = heap.set(idx, pv) else #outOfBounds -> [];
-    dijk_sift_up(edges, dist, h2, hsize, hcap, d, next_e, next_s, parent, val)
-  } else {
-    h2 = heap.set(idx, val) else #outOfBounds -> [];
-    dijk_relax(edges, dist, h2, hsize, hcap, d, next_e, next_s)
-  }
-};
-
-/// Summarizes reachability, maximum distance, total distance sum, and 56-bit checksum across `0..<n`.
 local summarize_dist(
   idx: VIdx,
   n: int[3..=16000000],
@@ -261,34 +357,28 @@ local summarize_dist(
   chk: U56,
 ) -> (VIdx, Dist, DistSum, U56) = if idx >= n { (reachable, max_dist, sum_dist, chk) } else {
   dv = dist[idx] else #outOfBounds -> INF_DIST;
-  next_chk = bitAnd(chk * 31 + dv, MASK56);
-  next_idx = min(idx + 1, 16000000);
+  next_chk = bitAnd(chk * CHK_MUL + dv, MASK56);
+  next_idx = min(idx + 1, MAX_VIDX);
   if dv < INF_DIST {
     next_max = if dv > max_dist then dv else max_dist;
-    next_reach = min(reachable + 1, 16000000);
+    next_reach = min(reachable + 1, MAX_VIDX);
     cand_sum = sum_dist + dv;
-    next_sum = if cand_sum <= INF_DIST then cand_sum else sum_dist;
+    next_sum = if cand_sum <= MAX_DIST_SUM then cand_sum else sum_dist;
     summarize_dist(next_idx, n, dist, next_reach, next_max, next_sum, next_chk)
   } else { summarize_dist(next_idx, n, dist, reachable, max_dist, sum_dist, next_chk) }
 };
 
-/// Executes `graph_dijkstra` for [raw_n] vertices (clamped to `3..=16_000_000`) and formats stdout.
-///
-/// ## Params
-/// - [raw_n]: Requested vertex count (`0..=16_000_000`, clamped below to `3`).
-///
-/// ## Returns
-/// Canonical single-line `vertices=... edges=... reachable=... max_dist=... sum_dist=... chk=<14-hex>\n`.
-run_bench(raw_n: int[0..=16000000]) -> Utf8String {
-  n = if raw_n < 3 then 3 else raw_n;
-  edges = build_graph(0, n, 42, []);
-  dist0 = init_dist(1, n, [0]);
-  dist_final = dijk_pop(edges, dist0, [0], 1, 1);
+run_bench(raw_n: VIdx) -> Utf8String {
+  n = if raw_n < MIN_N then MIN_N else raw_n;
+  edges = build_graph(n);
+  dist0 = init_dist(n);
+  heads0 = init_heads();
+  dist_final = dijk_outer(edges, dist0, heads0, [0], 0, 1, 1);
   (reachable, max_dist, sum_dist, chk) = summarize_dist(0, n, dist_final, 0, 0, 0, 0);
   "vertices="
     ++ fmt_nonneg(n)
     ++ " edges="
-    ++ fmt_nonneg(n * 4)
+    ++ fmt_nonneg(n * OUT_DEGREE)
     ++ " reachable="
     ++ fmt_nonneg(reachable)
     ++ " max_dist="
@@ -296,17 +386,12 @@ run_bench(raw_n: int[0..=16000000]) -> Utf8String {
     ++ " sum_dist="
     ++ fmt_nonneg(sum_dist)
     ++ " chk="
-    ++ fmt_hex14(chk, 14, "")
+    ++ fmt_hex14(chk, HEX_DIGITS, "")
     ++ "\n"
 }
 
-/// CLI entry point reading `N` from `m.args[1]` (default `5000`) and writing to `m.stdout`.
-///
-/// ## Params
-/// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
   raw_n = m.args[1] else #outOfBounds -> "5000";
-  n = parse_nonneg_int(raw_n, 5000);
-  out = run_bench(n);
-  m.stdout <- out;
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  m.stdout <- run_bench(n);
 }
