@@ -1,0 +1,318 @@
+//! Sub-byte / exact-range telemetry frame bitfield packing, unpacking, CRC-6 validation, and signed delta
+//! aggregation (`subbyte_int_pack`).
+//!
+//! Frame layout (32 bits):
+//! - `[31..28]` 4-bit opcode (`int[0..=15]`)
+//! - `[27..16]` 12-bit device ID (`int[0..=4095]`)
+//! - `[15..6]` signed 10-bit two's-complement delta (`int[-512..=511]`)
+//! - `[5..0]` 6-bit CRC-6/ITU (poly `0x03`) over the 26-bit payload (`int[0..=63]`)
+
+/// Bounded frame count (`16..=10_000_000`).
+local type FrameCount = int[16..=10000000];
+
+/// 4-bit unsigned opcode (`0..=15`).
+local type Opcode = int[0..=15];
+
+/// 12-bit unsigned device identifier (`0..=4095`).
+local type DevId = int[0..=4095];
+
+/// Signed 10-bit two's-complement delta (`-512..=511`).
+local type SignedDelta = int[-512..=511];
+
+/// 6-bit unsigned CRC-6/ITU remainder (`0..=63`).
+local type Crc6 = int[0..=63];
+
+/// 32-bit unsigned packed telemetry frame word.
+local type PackedFrame = int[0..=4294967295];
+
+/// 31-bit non-negative LCG state (`0..=2^31 - 1`).
+local type U31 = int[0..=2147483647];
+
+/// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
+local type U56 = int[0..=72057594037927935];
+
+local DEFAULT_FRAMES = 65536;
+
+local MIN_FRAMES = 16;
+
+local MAX_FRAMES = 10000000;
+
+local OPCODE_MASK = 15;
+
+local OPCODE_SHIFT = 28;
+
+local DEV_MASK = 4095;
+
+local DEV_SHIFT = 16;
+
+local DELTA_MASK = 1023;
+
+local DELTA_SHIFT = 6;
+
+local DELTA_SIGN_BIT = 512;
+
+local DELTA_RANGE = 1024;
+
+local PAYLOAD_OP_SHIFT = 22;
+
+local PAYLOAD_DEV_SHIFT = 10;
+
+local CRC6_MASK = 63;
+
+local CRC6_SHIFT2 = 2;
+
+local NIBBLE_MASK = 15;
+
+local NIBBLE_BITS = 4;
+
+local PAYLOAD_NIBBLES = 7;
+
+local CORRUPT_MOD = 17;
+
+local LCG_SEED = 5150;
+
+local LCG_MULT = 1103515245;
+
+local LCG_INC = 12345;
+
+local LCG_MASK = 2147483647;
+
+local GEN_OP_SHIFT = 16;
+
+local GEN_DEV_SHIFT = 4;
+
+local GEN_DELTA_SHIFT = 10;
+
+local PARITY_SHIFT16 = 16;
+
+local PARITY_SHIFT8 = 8;
+
+local PARITY_SHIFT4 = 4;
+
+local PARITY_SHIFT2 = 2;
+
+local CHK_MULT = 31;
+
+local FRAME_MASK = 4294967295;
+
+MASK56 = 72057594037927935;
+
+local DEC_BASE = 10;
+
+local HEX_BASE = 16;
+
+local HEX_DIGITS = 14;
+
+local HEX_NIBBLE_MASK = 15;
+
+local ASCII_ZERO = 48;
+
+local ASCII_HEX_A_OFF = 87;
+
+local ARGV_FRAMES = 1;
+
+/// Auto-total `S0` constant map of per-opcode scale factors (`1..=8`).
+local OPCODE_SCALE = {
+  0 -> 1,
+  1 -> 2,
+  2 -> 3,
+  3 -> 4,
+  4 -> 5,
+  5 -> 6,
+  6 -> 7,
+  7 -> 8,
+  8 -> 2,
+  9 -> 3,
+  10 -> 5,
+  11 -> 7,
+  12 -> 1,
+  13 -> 4,
+  14 -> 6,
+  15 -> 8,
+};
+
+/// Auto-total `S0` constant map of per-opcode signed 4-bit biases (`int[-8..=7]`).
+local OPCODE_BIAS = {
+  0 -> -8,
+  1 -> -7,
+  2 -> -6,
+  3 -> -5,
+  4 -> -4,
+  5 -> -3,
+  6 -> -2,
+  7 -> -1,
+  8 -> 0,
+  9 -> 1,
+  10 -> 2,
+  11 -> 3,
+  12 -> 4,
+  13 -> 5,
+  14 -> 6,
+  15 -> 7,
+};
+
+/// Auto-total `S0` constant map of 16-entry CRC-6/ITU (`0x03`) nibble remainders (`0..=63`).
+local CRC6_NIBBLE_LUT = {
+  0 -> 0,
+  1 -> 3,
+  2 -> 6,
+  3 -> 5,
+  4 -> 12,
+  5 -> 15,
+  6 -> 10,
+  7 -> 9,
+  8 -> 24,
+  9 -> 27,
+  10 -> 30,
+  11 -> 29,
+  12 -> 20,
+  13 -> 23,
+  14 -> 18,
+  15 -> 17,
+};
+
+/// Unpacked sub-byte telemetry frame record.
+local type TelemetryFrame = { opcode: Opcode, dev_id: DevId, delta: SignedDelta, crc6: Crc6 };
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
+local hex_nibble(n: Opcode) -> Utf8String = from_codepoint(
+  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
+);
+
+/// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
+  v div DEC_BASE,
+)
+  ++ dec_digit(v mod DEC_BASE);
+
+/// Formats a signed integer in canonical base-10 decimal notation.
+local fmt_signed(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_nonneg(-v) else fmt_nonneg(v);
+
+/// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
+local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
+  == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+
+/// Parses a leading non-negative frame count (`16..=10_000_000`) from [s], or returns [fallback].
+local parse_frames(s: Utf8String, fallback: FrameCount) -> FrameCount {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=10000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b is int[48..=57] {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_FRAMES then next else MAX_FRAMES;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    v = parsed.acc;
+    if !parsed.saw then fallback else if v < MIN_FRAMES then MIN_FRAMES else v
+  }
+}
+
+/// Computes 6-bit CRC-6/ITU over the 26-bit telemetry payload [payload26] via `CRC6_NIBBLE_LUT`.
+local compute_crc6(payload26: int[0..=67108863]) -> Crc6 = loop step {
+  initial .crc: Crc6 = 0;
+  while step < PAYLOAD_NIBBLES;
+  shift = max((PAYLOAD_NIBBLES - 1 - step) * NIBBLE_BITS, 0);
+  nib = bitAnd(shr(payload26, shift), NIBBLE_MASK);
+  idx: Opcode = bitAnd(bitXor(shr(crc, CRC6_SHIFT2), nib), NIBBLE_MASK);
+  crc' = bitAnd(bitXor(bitAnd(shl(crc, NIBBLE_BITS), CRC6_MASK), CRC6_NIBBLE_LUT[idx]), CRC6_MASK);
+}.crc;
+
+/// Packs `(opcode, dev_id, delta)` and its computed 6-bit CRC-6 into a 32-bit frame word.
+local pack_frame(opcode: Opcode, dev_id: DevId, delta: SignedDelta) -> PackedFrame {
+  u10 = bitAnd(if delta < 0 then delta + DELTA_RANGE else delta, DELTA_MASK);
+  payload26: int[0..=67108863] = bitOr(
+    bitOr(shl(opcode, PAYLOAD_OP_SHIFT), shl(dev_id, PAYLOAD_DEV_SHIFT)),
+    u10,
+  );
+  crc = compute_crc6(payload26);
+  bitOr(shl(payload26, DELTA_SHIFT), crc)
+}
+
+/// Unpacks a 32-bit telemetry word [word] into exact sub-byte fields with 10-bit sign extension.
+local unpack_frame(word: PackedFrame) -> TelemetryFrame {
+  op: Opcode = bitAnd(shr(word, OPCODE_SHIFT), OPCODE_MASK);
+  dev: DevId = bitAnd(shr(word, DEV_SHIFT), DEV_MASK);
+  raw10 = bitAnd(shr(word, DELTA_SHIFT), DELTA_MASK);
+  delta: SignedDelta = if raw10 >= DELTA_SIGN_BIT then raw10 - DELTA_RANGE else raw10;
+  crc: Crc6 = bitAnd(word, CRC6_MASK);
+  { opcode: op, dev_id: dev, delta: delta, crc6: crc }
+}
+
+/// Computes odd parity (`0` or `1`) of a 32-bit telemetry frame word [word].
+local word_parity(word: PackedFrame) -> int[0..=1] {
+  x1 = bitXor(word, shr(word, PARITY_SHIFT16));
+  x2 = bitXor(x1, shr(x1, PARITY_SHIFT8));
+  x3 = bitXor(x2, shr(x2, PARITY_SHIFT4));
+  x4 = bitXor(x3, shr(x3, PARITY_SHIFT2));
+  bitAnd(bitXor(x4, shr(x4, 1)), 1)
+}
+
+/// Processes [total_frames] packed telemetry frames with CRC-6 verification and delta aggregation.
+local run_pack_loop(total_frames: FrameCount) = loop i {
+  initial .rng: U31 = LCG_SEED;
+  initial .valid = 0;
+  initial .corrupt = 0;
+  initial .parity_ones = 0;
+  initial .net_delta = 0;
+  initial .chk: U56 = 0;
+  while i < total_frames;
+  s1 = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+  s2 = bitAnd(s1 * LCG_MULT + LCG_INC, LCG_MASK);
+  opcode: Opcode = bitAnd(shr(s1, GEN_OP_SHIFT), OPCODE_MASK);
+  dev_id: DevId = bitAnd(shr(s1, GEN_DEV_SHIFT), DEV_MASK);
+  delta: SignedDelta = bitAnd(shr(s2, GEN_DELTA_SHIFT), DELTA_MASK) - DELTA_SIGN_BIT;
+  raw_word = pack_frame(opcode, dev_id, delta);
+  word: PackedFrame = if i mod CORRUPT_MOD == 0 then bitAnd(bitXor(raw_word, 1), FRAME_MASK) else raw_word;
+  f = unpack_frame(word);
+  payload26: int[0..=67108863] = shr(word, DELTA_SHIFT);
+  calc_crc = compute_crc6(payload26);
+  rng' = s2;
+  if f.crc6 == calc_crc {
+    adj = f.delta * OPCODE_SCALE[f.opcode] + OPCODE_BIAS[f.opcode];
+    valid' = valid + 1;
+    net_delta' = net_delta + adj;
+    parity_ones' = parity_ones + word_parity(word);
+    chk' = bitAnd(chk * CHK_MULT + f.opcode + f.dev_id + (f.delta + DELTA_SIGN_BIT) + f.crc6, MASK56);
+  } else {
+    corrupt' = corrupt + 1;
+    chk' = bitAnd(chk * CHK_MULT + f.crc6 + calc_crc, MASK56);
+  };
+};
+
+/// Executes `subbyte_int_pack` for [total_frames] frames and formats the canonical digest line.
+run_bench(total_frames: FrameCount) -> Utf8String {
+  res = run_pack_loop(total_frames);
+  "frames="
+    ++ fmt_nonneg(total_frames)
+    ++ " valid="
+    ++ fmt_nonneg(max(res.valid, 0))
+    ++ " corrupt="
+    ++ fmt_nonneg(max(res.corrupt, 0))
+    ++ " parity="
+    ++ fmt_nonneg(max(res.parity_ones, 0))
+    ++ " net="
+    ++ fmt_signed(res.net_delta)
+    ++ " chk="
+    ++ fmt_hex14(res.chk, HEX_DIGITS, "")
+    ++ "\n"
+}
+
+/// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw = m.args[ARGV_FRAMES] else #outOfBounds -> "65536";
+  n = parse_frames(raw, DEFAULT_FRAMES);
+  m.stdout <- run_bench(n);
+}
