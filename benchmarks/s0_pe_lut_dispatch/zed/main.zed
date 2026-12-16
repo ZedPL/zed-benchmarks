@@ -1,0 +1,279 @@
+//! Protocol opcode & CRC-16 nibble transition table interpreter (`s0_pe_lut_dispatch`).
+//!
+//! Executes `N` deterministic protocol frames against fixed `S0`-foldable auto-total constant maps for opcode
+//! multipliers, additive biases, payload shifts, mode transitions, and the 16-entry CRC-16/CCITT nibble
+//! lookup table (`0x1021`).
+
+/// Bounded protocol step count (`16..=100_000_000`).
+local type Steps = int[16..=100000000];
+
+/// 4-bit protocol opcode / nibble (`0..=15`).
+local type Nibble = int[0..=15];
+
+/// 8-bit frame payload (`0..=255`).
+local type Byte = int[0..=255];
+
+/// 2-bit protocol state-machine mode (`0..=3`).
+local type Mode = int[0..=3];
+
+/// 16-bit CRC-16/CCITT register (`0..=65535`).
+local type U16 = int[0..=65535];
+
+/// 31-bit non-negative LCG / accumulator state (`0..=2^31 - 1`).
+local type U31 = int[0..=2147483647];
+
+/// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
+local type U56 = int[0..=72057594037927935];
+
+local DEFAULT_STEPS = 2000000;
+
+local MIN_STEPS = 16;
+
+local MAX_STEPS = 100000000;
+
+local OPCODE_MASK = 15;
+
+local OPCODE_SHIFT = 16;
+
+local PAYLOAD_MASK = 255;
+
+local PAYLOAD_SHIFT = 8;
+
+local NIBBLE_MASK = 15;
+
+local NIBBLE_SHIFT = 4;
+
+local CRC_TOP_SHIFT = 12;
+
+local CRC_MASK = 65535;
+
+local CRC_INIT = 65535;
+
+local MODE_MASK = 3;
+
+local LCG_SEED = 1337;
+
+local LCG_MULT = 1103515245;
+
+local LCG_INC = 12345;
+
+local LCG_MASK = 2147483647;
+
+local CHK_MULT = 31;
+
+local CRC_CHK_WEIGHT = 7;
+
+local MASK56 = 72057594037927935;
+
+local DEC_BASE = 10;
+
+local HEX_BASE = 16;
+
+local HEX_DIGITS = 14;
+
+local HEX_NIBBLE_MASK = 15;
+
+local ASCII_ZERO = 48;
+
+local ASCII_HEX_A_OFF = 87;
+
+local ARGV_STEPS = 1;
+
+/// Auto-total `S0` constant map of per-opcode state multipliers.
+local OP_MULT = {
+  0 -> 3,
+  1 -> 5,
+  2 -> 7,
+  3 -> 11,
+  4 -> 13,
+  5 -> 17,
+  6 -> 19,
+  7 -> 23,
+  8 -> 29,
+  9 -> 31,
+  10 -> 37,
+  11 -> 41,
+  12 -> 43,
+  13 -> 47,
+  14 -> 53,
+  15 -> 59,
+};
+
+/// Auto-total `S0` constant map of per-opcode additive biases.
+local OP_BIAS = {
+  0 -> 11,
+  1 -> 19,
+  2 -> 29,
+  3 -> 37,
+  4 -> 47,
+  5 -> 59,
+  6 -> 71,
+  7 -> 83,
+  8 -> 97,
+  9 -> 109,
+  10 -> 127,
+  11 -> 139,
+  12 -> 151,
+  13 -> 167,
+  14 -> 181,
+  15 -> 193,
+};
+
+/// Auto-total `S0` constant map of per-opcode payload shift amounts.
+local OP_SHIFT = {
+  0 -> 1,
+  1 -> 2,
+  2 -> 3,
+  3 -> 4,
+  4 -> 5,
+  5 -> 6,
+  6 -> 7,
+  7 -> 1,
+  8 -> 2,
+  9 -> 3,
+  10 -> 4,
+  11 -> 5,
+  12 -> 6,
+  13 -> 7,
+  14 -> 2,
+  15 -> 5,
+};
+
+/// Auto-total `S0` constant map of per-opcode mode transition deltas.
+local OP_NEXT_MODE = {
+  0 -> 1,
+  1 -> 2,
+  2 -> 3,
+  3 -> 0,
+  4 -> 2,
+  5 -> 3,
+  6 -> 0,
+  7 -> 1,
+  8 -> 3,
+  9 -> 0,
+  10 -> 1,
+  11 -> 2,
+  12 -> 1,
+  13 -> 3,
+  14 -> 2,
+  15 -> 0,
+};
+
+/// Auto-total `S0` constant map of 16-entry CRC-16/CCITT (`0x1021`) nibble remainders.
+local CRC16_NIBBLE_LUT = {
+  0 -> 0,
+  1 -> 4129,
+  2 -> 8258,
+  3 -> 12387,
+  4 -> 16516,
+  5 -> 20645,
+  6 -> 24774,
+  7 -> 28903,
+  8 -> 33032,
+  9 -> 37161,
+  10 -> 41290,
+  11 -> 45419,
+  12 -> 49548,
+  13 -> 53677,
+  14 -> 57806,
+  15 -> 61935,
+};
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
+local hex_nibble(n: Nibble) -> Utf8String = from_codepoint(
+  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
+);
+
+/// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
+  v div DEC_BASE,
+)
+  ++ dec_digit(v mod DEC_BASE);
+
+/// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
+local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
+  == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+
+/// Parses a leading non-negative step count (`16..=100_000_000`) from [s], or returns [fallback].
+local parse_steps(s: Utf8String, fallback: Steps) -> Steps {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=100000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b is int[48..=57] {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_STEPS then next else MAX_STEPS;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    v = parsed.acc;
+    if !parsed.saw then fallback else if v < MIN_STEPS then MIN_STEPS else v
+  }
+}
+
+/// Advances the 16-bit CRC-16/CCITT state [crc] by one 4-bit [nib] via `CRC16_NIBBLE_LUT`.
+local crc_nibble_step(crc: U16, nib: Nibble) -> U16 {
+  idx = bitAnd(bitXor(shr(crc, CRC_TOP_SHIFT), nib), NIBBLE_MASK);
+  bitAnd(bitXor(bitAnd(shl(crc, NIBBLE_SHIFT), CRC_MASK), CRC16_NIBBLE_LUT[idx]), CRC_MASK)
+}
+
+/// Runs [steps] protocol frames through the `S0`-foldable LUT dispatch loop.
+local run_dispatch(steps: Steps) = loop i {
+  initial .state: U31 = LCG_SEED;
+  initial .mode: Mode = 0;
+  initial .crc: U16 = CRC_INIT;
+  initial .acc: U31 = 1;
+  initial .chk: U56 = 0;
+  while i < steps;
+  s = bitAnd(state * LCG_MULT + LCG_INC, LCG_MASK);
+  opcode: Nibble = bitAnd(shr(s, OPCODE_SHIFT), OPCODE_MASK);
+  payload: Byte = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
+  mult = OP_MULT[opcode];
+  bias = OP_BIAS[opcode];
+  shift = OP_SHIFT[opcode];
+  next_mode = bitAnd(bitXor(mode, OP_NEXT_MODE[opcode]), MODE_MASK);
+  hi: Nibble = bitAnd(shr(payload, NIBBLE_SHIFT), NIBBLE_MASK);
+  lo: Nibble = bitAnd(payload, NIBBLE_MASK);
+  crc1 = crc_nibble_step(crc, hi);
+  crc2 = crc_nibble_step(crc1, lo);
+  next_acc = bitAnd(acc * mult + shl(payload, shift) + bias + next_mode + crc2, LCG_MASK);
+  state' = s;
+  mode' = next_mode;
+  crc' = crc2;
+  acc' = next_acc;
+  chk' = bitAnd(chk * CHK_MULT + next_acc + crc2 * CRC_CHK_WEIGHT + next_mode, MASK56);
+};
+
+/// Executes `s0_pe_lut_dispatch` for [steps] frames and formats the canonical digest line.
+run_bench(steps: Steps) -> Utf8String {
+  res = run_dispatch(steps);
+  "steps="
+    ++ fmt_nonneg(steps)
+    ++ " mode="
+    ++ fmt_nonneg(res.mode)
+    ++ " crc="
+    ++ fmt_nonneg(res.crc)
+    ++ " acc="
+    ++ fmt_nonneg(res.acc)
+    ++ " chk="
+    ++ fmt_hex14(res.chk, HEX_DIGITS, "")
+    ++ "\n"
+}
+
+/// CLI entry point reading `STEPS` (`m.args[1]`, default `2000000`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw = m.args[ARGV_STEPS] else #outOfBounds -> "2000000";
+  steps = parse_steps(raw, DEFAULT_STEPS);
+  m.stdout <- run_bench(steps);
+}
