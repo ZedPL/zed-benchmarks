@@ -13,6 +13,8 @@ Reads ``results/ml_benchmarks.json`` produced by ``scripts/run_ml_benchmarks.py`
      binary size check (< 1 MB ceiling) with bit-identical checksum badges.
   2. ``docs/charts/ml_scaling.{png,svg}`` — 1..N-core scaling speedup & median runtime curves
      with ideal linear reference line and 1-core == N-core determinism check.
+  3. ``charts/ml_{llama_q4_gemv,torch_autograd,jax_vmap_scan}.{png,svg}`` — per-workload
+     Zed AOT vs GCC -O3 C runtime, stripped binary size, and scaling breakdown.
 
 Verified clean under ``python3 -W error``.
 """
@@ -39,6 +41,7 @@ import seaborn as sns
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_IN = ROOT / "results" / "ml_benchmarks.json"
 DEFAULT_OUT_DIR = ROOT / "docs" / "charts"
+DEFAULT_CHARTS_DIR = ROOT / "charts"
 
 ZED_COLOR = "#1f6feb"
 C_COLOR = "#475569"
@@ -300,6 +303,80 @@ def plot_ml_scaling(data: dict[str, Any], out_dir: Path) -> None:
     plt.close(fig)
 
 
+
+def plot_single_ml_benchmark(b: dict[str, Any], data: dict[str, Any], charts_dir: Path) -> None:
+    bid = b["id"]
+    c_ms = float(b["c"]["median_ms"])
+    z_ms = float(b["zed"]["median_ms"])
+    ratio = float(b["zed_over_c_ratio"])
+    c_kb = float(b["c"]["binary_bytes"]) / 1024.0
+    z_kb = float(b["zed"]["binary_bytes"]) / 1024.0
+
+    fig, (ax_t, ax_sz) = plt.subplots(1, 2, figsize=(11.2, 4.6), gridspec_kw={"width_ratios": [1.2, 1.0]})
+
+    langs = ["GCC -O3 C", "Zed AOT"]
+    times = [c_ms, z_ms]
+    colors = [C_COLOR, ZED_COLOR]
+    edges = ["#1e293b", "#0f3d91"]
+    bars_t = ax_t.bar(langs, times, width=0.52, color=colors, edgecolor=edges, linewidth=0.8)
+    ymax_t = max(times) * 1.28
+    ax_t.set_ylim(0.0, ymax_t)
+    ax_t.set_ylabel("Median Wall Time (ms) — lower is better")
+    ax_t.set_title(f"{b['short_label']} Runtime (N={b['n']}, {data['mode']} mode)")
+    ax_t.text(
+        bars_t[0].get_x() + bars_t[0].get_width() / 2,
+        c_ms + ymax_t * 0.02,
+        f"{c_ms:.2f} ms\n(1.00x baseline)",
+        ha="center",
+        va="bottom",
+        fontsize=9.0,
+        color="#334155",
+        fontweight="bold",
+    )
+    ax_t.text(
+        bars_t[1].get_x() + bars_t[1].get_width() / 2,
+        z_ms + ymax_t * 0.02,
+        f"{z_ms:.2f} ms\n({ratio:.2f}x C)",
+        ha="center",
+        va="bottom",
+        fontsize=9.0,
+        color="#0f3d91",
+        fontweight="bold",
+    )
+
+    bars_s = ax_sz.bar(langs, [c_kb, z_kb], width=0.52, color=colors, edgecolor=edges, linewidth=0.8)
+    ax_sz.axhline(1024.0, color="#dc2626", linestyle=":", linewidth=1.3, label="1 MB (1,024 KB) ceiling")
+    ax_sz.set_ylim(0.0, 1180.0)
+    ax_sz.set_ylabel("Stripped Binary Size (KB)")
+    ax_sz.set_title("Standalone Stripped ELF Size (0 Leaked Symbols)")
+    ax_sz.legend(frameon=True, facecolor="#ffffff", edgecolor="#cbd5e1", loc="upper right", fontsize=8.5)
+    for bar, kb, col in zip(bars_s, (c_kb, z_kb), ("#334155", "#0f3d91")):
+        ax_sz.text(
+            bar.get_x() + bar.get_width() / 2,
+            kb + 22.0,
+            f"{kb:.1f} KB",
+            ha="center",
+            va="bottom",
+            fontsize=9.0,
+            color=col,
+            fontweight="bold",
+        )
+
+    host = data["host"]
+    fig.suptitle(
+        f"{bid} — Zed AOT vs GCC -O3 C (bit-identical chk={b['checksum']}, "
+        f"{host['cpu_count']} vCPU {host['arch']})",
+        fontsize=11.4,
+        fontweight="bold",
+        y=0.98,
+    )
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.92))
+
+    for ext in ("png", "svg"):
+        fig.savefig(charts_dir / f"{bid}.{ext}", dpi=180)
+    plt.close(fig)
+
+
 def _reject_non_finite(token: str) -> Any:
     raise ValueError(f"Non-finite JSON constant not permitted: {token!r}")
 
@@ -307,16 +384,29 @@ def _reject_non_finite(token: str) -> Any:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Plot Seaborn ML benchmark charts from JSON.")
     parser.add_argument("--input", type=Path, default=DEFAULT_IN, help="Input ML results JSON")
-    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Output chart directory")
+    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Output overview chart directory")
+    parser.add_argument(
+        "--charts-dir",
+        type=Path,
+        default=DEFAULT_CHARTS_DIR,
+        help="Output per-benchmark chart directory (default: charts)",
+    )
     args = parser.parse_args()
 
     data = json.loads(args.input.read_text(encoding="utf-8"), parse_constant=_reject_non_finite)
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    args.charts_dir.mkdir(parents=True, exist_ok=True)
     configure_theme()
     plot_ml_vs_c_bar(data, args.out_dir)
     plot_ml_scaling(data, args.out_dir)
+    for b in data["benchmarks"]:
+        plot_single_ml_benchmark(b, data, args.charts_dir)
     out_disp = args.out_dir.relative_to(ROOT) if args.out_dir.is_relative_to(ROOT) else args.out_dir
-    print(f"Generated ml_vs_c_bar.{{png,svg}} and ml_scaling.{{png,svg}} in {out_disp}")
+    charts_disp = args.charts_dir.relative_to(ROOT) if args.charts_dir.is_relative_to(ROOT) else args.charts_dir
+    print(
+        f"Generated ml_vs_c_bar.{{png,svg}} and ml_scaling.{{png,svg}} in {out_disp}, "
+        f"plus {len(data['benchmarks'])} per-benchmark ML charts in {charts_disp}"
+    )
     return 0
 
 

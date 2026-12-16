@@ -63,6 +63,12 @@ Following Zed's compiler-pushdown architecture (thin declarative library kernels
 | `ml_torch_autograd` | Autograd & AdamW | `20` | `120` | Dependent-shape 2-layer MLP forward, analytic reverse-mode VJP/AD, decoupled AdamW |
 | `ml_jax_vmap_scan` | Functional ML & SI units | `50` | `500` | Batched `vmap(grad(f))` + diagonal SSM/RNN `lax.scan` + compile-time erased SI physical units |
 
+![Pure-Zed ML benchmarks vs GCC -O3 C](docs/charts/ml_vs_c_bar.png)
+*Vector:* [ml_vs_c_bar.svg](docs/charts/ml_vs_c_bar.svg)
+
+![Pure-Zed ML 1..N-core thread scaling](docs/charts/ml_scaling.png)
+*Vector:* [ml_scaling.svg](docs/charts/ml_scaling.svg)
+
 ## Compiler-Pushdown Benchmarks (2 Workloads — Zed vs. GCC `-O3` C)
 
 Two additional standalone C-vs-Zed workloads isolate automatic recursive-to-wavefront DP lowering and nested-loop optimization (`nested_licm`, `iv_mod_sr`, SIMD, and multicore) with bit-identical SHA-256 stdout parity:

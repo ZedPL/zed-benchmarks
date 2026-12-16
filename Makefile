@@ -1,6 +1,6 @@
 PYTHON ?= python3
 UV := $(shell command -v uv 2>/dev/null)
-PLOT_PY = $(if $(UV),$(UV) run --with matplotlib --with seaborn python3 -W error,$(PYTHON) -W error)
+PLOT_PY = $(if $(UV),$(UV) run --with matplotlib --with seaborn --with pandas python3 -W error,$(PYTHON) -W error)
 CORES ?= 1,2,4,8,12,16
 PIN_CORES ?= 0
 SAMPLES ?= 5

@@ -345,8 +345,15 @@ def stripped_size_bytes(path: Path) -> int:
         return copy.stat().st_size if res.returncode == 0 else path.stat().st_size
 
 
-def build_all() -> dict:
-    """Formats-checks Zed, builds Zed/C/Rust binaries, and audits every standalone Zed ELF."""
+def _rustc_available() -> bool:
+    if not shutil.which("rustc"):
+        return False
+    res = subprocess.run(["rustc", "--version"], capture_output=True)
+    return res.returncode == 0
+
+
+def build_all(include_rust: bool = True) -> dict:
+    """Formats-checks Zed, builds Zed/C(/Rust) binaries, and audits every standalone Zed ELF."""
     zedc = resolve_zedc()
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
     # 1. Verify 0-drift CanonFmt on all Zed sources
@@ -392,36 +399,38 @@ def build_all() -> dict:
         cwd=ROOT,
         check=True,
     )
-    # 4. Build idiomatic safe Rust (-C opt-level=3 -C target-cpu=native -C lto)
-    subprocess.run(
-        [
-            "rustc",
-            "--edition",
-            "2021",
-            "-C",
-            "opt-level=3",
-            "-C",
-            "target-cpu=native",
-            "-C",
-            "lto",
-            "-C",
-            "codegen-units=1",
-            "-D",
-            "warnings",
-            str(ARENA_DIR / "rust" / "main.rs"),
-            "-o",
-            str(BUILD_DIR / "rust"),
-        ],
-        cwd=ROOT,
-        check=True,
-    )
+    sizes: dict[str, int] = {
+        "c": stripped_size_bytes(BUILD_DIR / "c"),
+        **{k: v["size_bytes"] for k, v in zed_audits.items()},
+    }
+    if include_rust:
+        # 4. Build idiomatic safe Rust (-C opt-level=3 -C target-cpu=native -C lto)
+        subprocess.run(
+            [
+                "rustc",
+                "--edition",
+                "2021",
+                "-C",
+                "opt-level=3",
+                "-C",
+                "target-cpu=native",
+                "-C",
+                "lto",
+                "-C",
+                "codegen-units=1",
+                "-D",
+                "warnings",
+                str(ARENA_DIR / "rust" / "main.rs"),
+                "-o",
+                str(BUILD_DIR / "rust"),
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+        sizes["rust"] = stripped_size_bytes(BUILD_DIR / "rust")
     return {
         "zed_elf_audits": zed_audits,
-        "stripped_sizes_bytes": {
-            "c": stripped_size_bytes(BUILD_DIR / "c"),
-            "rust": stripped_size_bytes(BUILD_DIR / "rust"),
-            **{k: v["size_bytes"] for k, v in zed_audits.items()},
-        },
+        "stripped_sizes_bytes": sizes,
     }
 
 
@@ -454,15 +463,16 @@ def _recv_http_responses(sock: socket.socket, count: int) -> bytes:
     return bytes(buf)
 
 
-def verify_live_loopback_tcp() -> dict:
+def verify_live_loopback_tcp(include_rust: bool = True) -> dict:
     """Verifies live loopback TCP serving across all HTTP/1.1 profiles, persistent keep-alive,
-    pipelining, and fail-closed negative controls (400/403/404/405) for Zed, C, and Rust."""
+    pipelining, and fail-closed negative controls (400/403/404/405) for Zed, C, and (optionally) Rust."""
     results: dict[str, dict] = {}
     targets = [
         ("zed", [str(BUILD_DIR / "zed_serve_main"), "--serve", "--port", "0", "--max-conns", "2"]),
         ("c", [str(BUILD_DIR / "c"), "--serve", "--port", "0", "--max-conns", "2"]),
-        ("rust", [str(BUILD_DIR / "rust"), "--serve", "--port", "0", "--max-conns", "2"]),
     ]
+    if include_rust:
+        targets.append(("rust", [str(BUILD_DIR / "rust"), "--serve", "--port", "0", "--max-conns", "2"]))
     ka_steps: list[tuple[str, bytes, int]] = [
         (
             "pipeline_json_baseline",
@@ -1138,6 +1148,12 @@ def main() -> int:
     ap.add_argument("--report", default="HTTP_ARENA_REPORT.md", help="Output Markdown report path")
     ap.add_argument("--charts-dir", default="charts", help="Output charts directory")
     ap.add_argument("--dry-run", action="store_true", help="Print resolved workload plan and exit without executing")
+    ap.add_argument(
+        "--verify-only",
+        action="store_true",
+        help="Build/audit binaries, run fail-closed negative controls, verify FNV-1a parity and live TCP, then exit",
+    )
+    ap.add_argument("--build-only", action="store_true", help="Build and audit HttpArena binaries only, then exit")
     ap.add_argument("--render-only", default="", help="Re-render Markdown + charts from existing JSON")
     ap.add_argument("--no-charts", action="store_true", help="Skip regenerating Seaborn charts")
     args = ap.parse_args()
@@ -1178,47 +1194,68 @@ def main() -> int:
 
     require_pmu = args.require_pmu or (os.environ.get("ZED_BENCH_REQUIRE_PMU", "0") == "1")
 
+    include_rust = True if not (args.verify_only or args.build_only) else _rustc_available()
+    verify_langs = ("zed", "c", "rust") if include_rust else ("zed", "c")
+
     print("=== Step 1: Build & Audit (Zed 0-drift fmt + <1MB ELF audit, C -O3, Rust -O3) ===", flush=True)
     if args.no_build:
-        for req_bin in [BUILD_DIR / "c", BUILD_DIR / "rust", *(BUILD_DIR / f"zed_{t}" for t in ZED_TARGETS)]:
+        req_bins = [BUILD_DIR / "c", *(BUILD_DIR / f"zed_{t}" for t in ZED_TARGETS)]
+        if include_rust:
+            req_bins.append(BUILD_DIR / "rust")
+        for req_bin in req_bins:
             if not req_bin.is_file():
                 raise FileNotFoundError(
                     f"--no-build specified, but compiled binary is missing: {req_bin} (re-run without --no-build)"
                 )
+        sizes: dict[str, int] = {
+            "c": stripped_size_bytes(BUILD_DIR / "c"),
+            **{f"zed_{t}": (BUILD_DIR / f"zed_{t}").stat().st_size for t in ZED_TARGETS},
+        }
+        if include_rust:
+            sizes["rust"] = stripped_size_bytes(BUILD_DIR / "rust")
         build_info = {
             "zed_elf_audits": {f"zed_{t}": audit_zed_elf(BUILD_DIR / f"zed_{t}") for t in ZED_TARGETS},
-            "stripped_sizes_bytes": {
-                "c": stripped_size_bytes(BUILD_DIR / "c"),
-                "rust": stripped_size_bytes(BUILD_DIR / "rust"),
-                **{f"zed_{t}": (BUILD_DIR / f"zed_{t}").stat().st_size for t in ZED_TARGETS},
-            },
+            "stripped_sizes_bytes": sizes,
         }
     else:
-        build_info = build_all()
+        build_info = build_all(include_rust=include_rust)
     for name, aud in build_info["zed_elf_audits"].items():
         print(f"  ELF OK {name:16s} {aud['size_kib']:6.1f} KiB ({aud['size_bytes']:,} B) < 1 MB", flush=True)
+    if args.build_only:
+        print(f"HTTP_ARENA_BUILD_OK langs={','.join(verify_langs)}", flush=True)
+        return 0
 
     print("=== Step 2: Fail-Closed Negative Controls ===", flush=True)
     neg_ctrl = run_negative_controls()
     print(f"  NEG_CTRL_OK {neg_ctrl}", flush=True)
 
-    print(f"=== Step 3: Exact 3-Way Checksum Parity ({len(WORKLOADS)*3}/{len(WORKLOADS)*3}, iters={args.verify_iters}) ===", flush=True)
+    n_langs = len(verify_langs)
+    print(
+        f"=== Step 3: Exact {n_langs}-Way Checksum Parity ({len(WORKLOADS)*n_langs}/{len(WORKLOADS)*n_langs}, iters={args.verify_iters}) ===",
+        flush=True,
+    )
     parity_by_w: dict[str, dict] = {}
     for w in WORKLOADS:
         outs = {}
-        for lang in ("zed", "c", "rust"):
+        for lang in verify_langs:
             cmd = [str(bin_path_for(lang, w)), "--workload", w["id"], "--iters", str(args.verify_iters)]
             outs[lang] = subprocess.check_output(cmd, cwd=ROOT, text=True).strip()
         parity_by_w[w["id"]] = verify_parity_outputs(w["id"], outs)
         print(
-            f"  PARITY 3/3 {w['id']:18s} reqs={parity_by_w[w['id']]['reqs']:4d} "
+            f"  PARITY {n_langs}/{n_langs} {w['id']:18s} reqs={parity_by_w[w['id']]['reqs']:4d} "
             f"bytes={parity_by_w[w['id']]['bytes']:6d} fnv64={parity_by_w[w['id']]['fnv64']}",
             flush=True,
         )
 
     print("=== Step 4: Live Loopback TCP Server Verification (127.0.0.1) ===", flush=True)
-    live_tcp = verify_live_loopback_tcp()
-    print(f"  LIVE_TCP_3WAY_OK {live_tcp}", flush=True)
+    live_tcp = verify_live_loopback_tcp(include_rust=include_rust)
+    print(f"  LIVE_TCP_{n_langs}WAY_OK {live_tcp}", flush=True)
+    if args.verify_only:
+        print(
+            f"HTTP_ARENA_VERIFY_OK workloads={len(WORKLOADS)} langs={','.join(verify_langs)} checks={len(WORKLOADS)*n_langs}",
+            flush=True,
+        )
+        return 0
 
     print(f"=== Step 5: Core-0 Timing (p50/p99/p99.9), RSS & PMU 1x->8x Scaling (samples={args.samples}) ===", flush=True)
     workload_results: list[dict] = []

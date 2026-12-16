@@ -330,6 +330,8 @@ def invoke_plot_charts(
             "matplotlib",
             "--with",
             "seaborn",
+            "--with",
+            "pandas",
             "python3",
             "-W",
             "error",
@@ -502,6 +504,31 @@ def render_markdown_report(
                     f"*Vector:* [ml_scaling.svg]({docs_charts_rel}/ml_scaling.svg)",
                     "",
                 ])
+            for ml_stem, ml_alt in (
+                ("ml_llama_q4_gemv", "ml_llama_q4_gemv Zed AOT vs GCC -O3 C"),
+                ("ml_torch_autograd", "ml_torch_autograd Zed AOT vs GCC -O3 C"),
+                ("ml_jax_vmap_scan", "ml_jax_vmap_scan Zed AOT vs GCC -O3 C"),
+            ):
+                if (cdir / f"{ml_stem}.png").is_file():
+                    lines.extend([
+                        f"![{ml_alt}]({charts_rel}/{ml_stem}.png)",
+                        f"*Vector:* [{ml_stem}.svg]({charts_rel}/{ml_stem}.svg)",
+                        "",
+                    ])
+        arena_blocks: list[str] = []
+        for stem, alt in (
+            ("http_arena_throughput", "HttpArena throughput and relative performance vs C"),
+            ("http_arena_latency_pmu", "HttpArena latency and hardware-PMU instructions per request"),
+            ("http_arena_protocols", "HttpArena multi-protocol breakdown, 1-to-16 core scaling, ELF size and RSS"),
+        ):
+            if (cdir / f"{stem}.png").is_file():
+                arena_blocks.extend([
+                    f"![{alt}]({charts_rel}/{stem}.png)",
+                    f"*Vector:* [{stem}.svg]({charts_rel}/{stem}.svg)",
+                    "",
+                ])
+        if arena_blocks:
+            lines.extend(["### HttpArena Multi-Protocol Charts (Seaborn)", "", *arena_blocks])
 
     for bench, bdata in report.get("results", {}).items():
         lines.extend([

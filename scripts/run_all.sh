@@ -79,7 +79,7 @@ if [[ -z "$SAMPLES" ]]; then
 fi
 
 if command -v uv >/dev/null 2>&1; then
-    PLOT_CMD=(uv run --with matplotlib --with seaborn python3 -W error)
+    PLOT_CMD=(uv run --with matplotlib --with seaborn --with pandas python3 -W error)
 else
     PLOT_CMD=(python3 -W error)
 fi

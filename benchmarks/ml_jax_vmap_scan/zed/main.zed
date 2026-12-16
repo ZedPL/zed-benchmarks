@@ -12,6 +12,16 @@ local STATE = 32;
 
 local DT = 0.02;
 
+local FNV_OFFSET = 1469598103934665603;
+
+local FNV_PRIME = 1099511628211;
+
+local I31_MASK = 2147483647;
+
+local FMT_SCALE = 1000000;
+
+local FMT_SCALE_F = 1000000.0;
+
 /// Higher-order `vmap` lifting a vector-to-vector transform across a batch.
 local vmap_vec(f: [f64] -> [f64], batch: [[f64]]) -> [[f64]] = loop i {
   initial .out: [[f64]] = [];
@@ -131,9 +141,9 @@ local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if
 
 local fmt_f6(x: f64) -> Utf8String {
   neg = x < 0.0;
-  q = round_i((if neg then 0.0 - x else x) * 1000000.0);
-  ip = q div 1000000;
-  fp = q mod 1000000;
+  q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
+  ip = q div FMT_SCALE;
+  fp = q mod FMT_SCALE;
   pad = loop k {
     initial .rem = fp;
     initial .s = "";
@@ -268,12 +278,12 @@ main(m: MainArgs) {
   grad_energy = run_vmap_energy(n_steps);
   (h_final, y_sq, kin_pos) = run_ssm_kinematics(n_steps);
   chk = loop i {
-    initial .h = 1469598103934665603;
+    initial .h = FNV_OFFSET;
     while i < STATE;
-    q = round_i((h_final[i] else #outOfBounds -> 0.0) * 1000000.0);
-    h' = bitXor(h, bitAnd(q, 2147483647)) * 1099511628211;
+    q = round_i((h_final[i] else #outOfBounds -> 0.0) * FMT_SCALE_F);
+    h' = bitXor(h, bitAnd(q, I31_MASK)) * FNV_PRIME;
   }.h;
-  chk2 = bitXor(chk, bitAnd(round_i(kin_pos * 1000000.0), 2147483647)) * 1099511628211;
+  chk2 = bitXor(chk, bitAnd(round_i(kin_pos * FMT_SCALE_F), I31_MASK)) * FNV_PRIME;
   m.stdout <- "steps="
     ++ int_dec(n_steps)
     ++ " batch=32 state=32 energy="

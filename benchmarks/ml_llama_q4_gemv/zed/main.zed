@@ -26,6 +26,28 @@ local LN2 = 0.6931471805599453;
 
 local INV_LN2 = 1.4426950408889634;
 
+local XXH_PRIME1 = 2654435761;
+
+local XXH_PRIME2 = 2246822519;
+
+local LCG0_MUL = 1103515245;
+
+local LCG0_INC = 12345;
+
+local LCG1_MUL = 1664525;
+
+local LCG1_INC = 1013904223;
+
+local FNV_OFFSET = 1469598103934665603;
+
+local FNV_PRIME = 1099511628211;
+
+local I31_MASK = 2147483647;
+
+local FMT_SCALE = 1000000;
+
+local FMT_SCALE_F = 1000000.0;
+
 /// Packed GGUF Q4_0 matrix: [rows] x [cols] stored as `[rows * (cols / 32)]` scales and `[rows * (cols / 2)]`
 /// packed nibble bytes (`lo = 0..15`, `hi = 0..15`, signed value `nib - 8`).
 struct Q4Matrix { rows: int, cols: int, scales: [f64], qs: [int] }
@@ -148,15 +170,15 @@ local mk_q4_matrix(rows: int, cols: int, seed: int) -> Q4Matrix {
   scales = loop b {
     initial .sc: [f64] = [];
     while b < tot_b;
-    h = bitAnd((seed + b * 2654435761) * 2246822519, 1023);
+    h = bitAnd((seed + b * XXH_PRIME1) * XXH_PRIME2, 1023);
     sc' = sc.push((0.02 + f64(h) * 0.00004) / sqrt(f64(cols)));
   }.sc;
   tot_bytes = rows * (cols div 2);
   qs = loop idx {
     initial .out: [int] = [];
     while idx < tot_bytes;
-    h0 = bitAnd(seed + idx * 1103515245 + 12345, 15);
-    h1 = bitAnd(seed + idx * 1664525 + 1013904223, 15);
+    h0 = bitAnd(seed + idx * LCG0_MUL + LCG0_INC, 15);
+    h1 = bitAnd(seed + idx * LCG1_MUL + LCG1_INC, 15);
     out' = out.push(bitOr(h0, shl(h1, 4)));
   }.out;
   Q4Matrix(rows:, cols:, scales:, qs:)
@@ -310,9 +332,9 @@ local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if
 
 local fmt_f6(x: f64) -> Utf8String {
   neg = x < 0.0;
-  q = round_i((if neg then 0.0 - x else x) * 1000000.0);
-  ip = q div 1000000;
-  fp = q mod 1000000;
+  q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
+  ip = q div FMT_SCALE;
+  fp = q mod FMT_SCALE;
   pad = loop k {
     initial .rem = fp;
     initial .s = "";
@@ -351,13 +373,13 @@ local format_llama_result(n_steps: int, final_x: [f64]) -> Utf8String {
   stats = loop i {
     initial .l2 = 0.0;
     initial .sm = 0.0;
-    initial .chk = 1469598103934665603;
+    initial .chk = FNV_OFFSET;
     while i < D;
     v = get_f(final_x, i);
-    q = round_i(v * 1000000.0);
+    q = round_i(v * FMT_SCALE_F);
     l2' = l2 + v * v;
     sm' = sm + v;
-    chk' = bitXor(chk, bitAnd(q, 2147483647)) * 1099511628211;
+    chk' = bitXor(chk, bitAnd(q, I31_MASK)) * FNV_PRIME;
   };
   "steps="
     ++ int_dec(n_steps)

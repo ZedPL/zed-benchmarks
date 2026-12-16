@@ -626,7 +626,7 @@ def invoke_plot_scaling(scaling_json: Path, charts_dir: Path) -> bool:
         return False
     uv_bin = shutil.which("uv")
     cmd = (
-        [uv_bin, "run", "--with", "matplotlib", "--with", "seaborn", "python3", "-W", "error", str(script)]
+        [uv_bin, "run", "--with", "matplotlib", "--with", "seaborn", "--with", "pandas", "python3", "-W", "error", str(script)]
         if uv_bin
         else [sys.executable, "-W", "error", str(script)]
     ) + ["--scaling-json", str(scaling_json), "--out-dir", str(charts_dir)]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and verify all 18 benchmark suites (9 core + 4 bddicken/languages x 8 langs + 2 compiler-pushdown + 3 ML x 2 langs)
+# Build and verify all 19 benchmark suites (9 core + 4 bddicken/languages x 8 langs + 2 compiler-pushdown + 3 ML x 2 langs + http_arena)
 # for bit-identical stdout parity across C, C++, Rust, Go, Java, Julia, Python, and Zed.
 #
 # Usage:
@@ -74,10 +74,20 @@ ALL_BENCHMARKS=(
     bddicken_loops
     bddicken_levenshtein
 )
+INCLUDE_HTTP_ARENA=0
 if [[ -n "$BENCH_FILTER" ]]; then
-    IFS=',' read -r -a BENCHMARKS <<< "$BENCH_FILTER"
+    IFS=',' read -r -a RAW_BENCHMARKS <<< "$BENCH_FILTER"
+    BENCHMARKS=()
+    for b in "${RAW_BENCHMARKS[@]}"; do
+        if [[ "$b" == "http_arena" ]]; then
+            INCLUDE_HTTP_ARENA=1
+        elif [[ -n "$b" ]]; then
+            BENCHMARKS+=("$b")
+        fi
+    done
 else
     BENCHMARKS=("${ALL_BENCHMARKS[@]}")
+    INCLUDE_HTTP_ARENA=1
 fi
 
 resolve_zedc() {
@@ -98,15 +108,19 @@ resolve_zedc() {
 
 lang_available() {
     local lang="$1"
+    local zedc_bin=""
     case "$lang" in
-        c)      command -v gcc >/dev/null 2>&1 ;;
-        cpp)    command -v g++ >/dev/null 2>&1 ;;
-        rust)   command -v rustc >/dev/null 2>&1 ;;
-        go)     command -v go >/dev/null 2>&1 ;;
-        java)   command -v javac >/dev/null 2>&1 && command -v java >/dev/null 2>&1 ;;
-        julia)  command -v julia >/dev/null 2>&1 ;;
-        python) command -v python3 >/dev/null 2>&1 ;;
-        zed)    [[ -n "$(resolve_zedc)" ]] ;;
+        c)      command -v gcc >/dev/null 2>&1 && gcc --version >/dev/null 2>&1 ;;
+        cpp)    command -v g++ >/dev/null 2>&1 && g++ --version >/dev/null 2>&1 ;;
+        rust)   command -v rustc >/dev/null 2>&1 && rustc --version >/dev/null 2>&1 ;;
+        go)     command -v go >/dev/null 2>&1 && go version >/dev/null 2>&1 ;;
+        java)   command -v javac >/dev/null 2>&1 && javac -version >/dev/null 2>&1 && command -v java >/dev/null 2>&1 && java -version >/dev/null 2>&1 ;;
+        julia)  command -v julia >/dev/null 2>&1 && julia --version >/dev/null 2>&1 ;;
+        python) command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1 ;;
+        zed)
+            zedc_bin="$(resolve_zedc)"
+            [[ -n "$zedc_bin" ]] && "$zedc_bin" --version >/dev/null 2>&1
+            ;;
         *)      return 1 ;;
     esac
 }
@@ -228,6 +242,18 @@ build_one() {
             fi
             "$zedc_bin" build --dot-assign --strip --no-dwarf --opt speed \
                 -o "$out_dir/zed" "$src_dir/main.zed"
+            local elf_bytes
+            elf_bytes="$(stat -c %s "$out_dir/zed" 2>/dev/null || wc -c < "$out_dir/zed")"
+            if [[ "$elf_bytes" -ge 1000000 ]]; then
+                echo "ELF_SIZE_FAIL [$bench/zed]: ${elf_bytes} B >= 1,000,000 B ceiling" >&2
+                exit 1
+            fi
+            if command -v nm >/dev/null 2>&1; then
+                if nm -D "$out_dir/zed" 2>/dev/null | grep -iEq 'cranelift|rustc|llvm|zed_driver|zed_codegen'; then
+                    echo "ELF_SYMBOL_LEAK [$bench/zed]: compiler symbol found in stripped binary" >&2
+                    exit 1
+                fi
+            fi
             ;;
         *)
             echo "Unsupported language: $lang" >&2
@@ -259,7 +285,7 @@ run_one() {
     esac
 }
 
-if [[ "$DO_BUILD" -eq 1 ]]; then
+if [[ "$DO_BUILD" -eq 1 && ${#BENCHMARKS[@]} -gt 0 ]]; then
     echo "=== Building ${#BENCHMARKS[@]} benchmarks x ${#LANGS[@]} languages ==="
     built=0
     for bench in "${BENCHMARKS[@]}"; do
@@ -273,6 +299,10 @@ if [[ "$DO_BUILD" -eq 1 ]]; then
         echo "  built: $bench ($b_cnt langs)"
     done
     echo "BUILD_OK count=$built"
+fi
+if [[ "$DO_BUILD" -eq 1 && "$DO_RUN" -eq 0 && "$INCLUDE_HTTP_ARENA" -eq 1 ]]; then
+    echo "=== Building & Auditing http_arena (15 workloads) ==="
+    python3 "$ROOT_DIR/scripts/run_http_arena.py" --build-only
 fi
 
 if [[ "$DO_RUN" -eq 1 ]]; then
@@ -328,6 +358,19 @@ print(b.get(key) or "")
         printf "  PASS %-18s N=%-8s sha256=%s langs=%d sample='%s'\n" \
             "$bench" "$n" "$ref_sha" "$b_langs" "$first_line"
     done
+
+    if [[ "$INCLUDE_HTTP_ARENA" -eq 1 ]]; then
+        echo "=== Verifying http_arena (15 workloads + live loopback TCP) ==="
+        ha_args=(--verify-only)
+        if [[ "$DO_BUILD" -eq 0 ]]; then
+            ha_args+=(--no-build)
+        fi
+        if ! python3 "$ROOT_DIR/scripts/run_http_arena.py" "${ha_args[@]}"; then
+            failures=$((failures + 1))
+        else
+            total_checks=$((total_checks + 15))
+        fi
+    fi
 
     if [[ "$failures" -ne 0 ]]; then
         echo "VERIFY_FAILED checks=$total_checks failures=$failures" >&2

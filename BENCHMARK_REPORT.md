@@ -61,6 +61,26 @@
 ![Pure-Zed ML 1..N-core thread scaling](docs/charts/ml_scaling.png)
 *Vector:* [ml_scaling.svg](docs/charts/ml_scaling.svg)
 
+![ml_llama_q4_gemv Zed AOT vs GCC -O3 C](charts/ml_llama_q4_gemv.png)
+*Vector:* [ml_llama_q4_gemv.svg](charts/ml_llama_q4_gemv.svg)
+
+![ml_torch_autograd Zed AOT vs GCC -O3 C](charts/ml_torch_autograd.png)
+*Vector:* [ml_torch_autograd.svg](charts/ml_torch_autograd.svg)
+
+![ml_jax_vmap_scan Zed AOT vs GCC -O3 C](charts/ml_jax_vmap_scan.png)
+*Vector:* [ml_jax_vmap_scan.svg](charts/ml_jax_vmap_scan.svg)
+
+### HttpArena Multi-Protocol Charts (Seaborn)
+
+![HttpArena throughput and relative performance vs C](charts/http_arena_throughput.png)
+*Vector:* [http_arena_throughput.svg](charts/http_arena_throughput.svg)
+
+![HttpArena latency and hardware-PMU instructions per request](charts/http_arena_latency_pmu.png)
+*Vector:* [http_arena_latency_pmu.svg](charts/http_arena_latency_pmu.svg)
+
+![HttpArena multi-protocol breakdown, 1-to-16 core scaling, ELF size and RSS](charts/http_arena_protocols.png)
+*Vector:* [http_arena_protocols.svg](charts/http_arena_protocols.svg)
+
 ## `nbody` (`N = 5,000,000`, domain `numeric-fp64`)
 
 - **Verified stdout SHA-256:** `a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8`
