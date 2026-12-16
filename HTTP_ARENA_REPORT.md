@@ -10,14 +10,11 @@
 
 ## Visual Overview (Seaborn)
 
-![HttpArena Throughput & Relative Performance vs C](charts/http_arena_throughput.png)
-*Vector:* [http_arena_throughput.svg](charts/http_arena_throughput.svg)
+![HttpArena Throughput & Relative Performance vs C](charts/http_arena_throughput.svg)
 
-![HttpArena Latency & Hardware-PMU Instructions per Request](charts/http_arena_latency_pmu.png)
-*Vector:* [http_arena_latency_pmu.svg](charts/http_arena_latency_pmu.svg)
+![HttpArena Latency & Hardware-PMU Instructions per Request](charts/http_arena_latency_pmu.svg)
 
-![HttpArena Multi-Protocol Breakdown, Binary Size, RSS & 1-16 Core Scaling](charts/http_arena_protocols.png)
-*Vector:* [http_arena_protocols.svg](charts/http_arena_protocols.svg)
+![HttpArena Multi-Protocol Breakdown, Binary Size, RSS & 1-16 Core Scaling](charts/http_arena_protocols.svg)
 
 ## Throughput & Latency Across All 13 HttpArena Categories (Core-0 Pinned)
 

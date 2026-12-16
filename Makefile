@@ -1,7 +1,6 @@
-ZEDC ?= zedc
-PYTHON ?= python3
-UV := $(shell command -v uv 2>/dev/null)
-PLOT_PY = $(if $(UV),$(UV) run --with matplotlib --with seaborn --with pandas python3 -W error,$(PYTHON) -W error)
+ZEDC ?= $(shell command -v zedc 2>/dev/null || echo ../zedc/build/cargo/release/zedc)
+ZED_LIBZED_DIR ?= $(abspath ../libzed)
+CHART_BIN_DIR = build/chart_bins
 CORES ?= 1,2,4,8,12,16
 PIN_CORES ?= 0
 SAMPLES ?= 5
@@ -32,10 +31,14 @@ http-arena:
 	ZED_BENCH_REQUIRE_PMU=1 $(ZEDC) run --dot-assign scripts/run_http_arena.zed -- --samples $(SAMPLES) --out results/http_arena.json --report HTTP_ARENA_REPORT.md
 
 charts:
-	$(PLOT_PY) scripts/plot_charts.py
-	$(PLOT_PY) scripts/plot_http_arena.py
-	$(PLOT_PY) scripts/plot_ml_charts.py
-	$(PLOT_PY) scripts/plot_multicore_charts.py
+	@mkdir -p $(CHART_BIN_DIR) charts docs/charts
+	@for cli in plot_charts plot_http_arena plot_ml_charts plot_multicore_charts; do \
+		if ZED_LIBZED_DIR=$(ZED_LIBZED_DIR) $(ZEDC) build --strip --no-dwarf --opt release --deny-warnings --dot-assign -o $(CHART_BIN_DIR)/$$cli scripts/$$cli.zed 2>/dev/null; then \
+			$(CHART_BIN_DIR)/$$cli "$$PWD"; \
+		else \
+			ZED_LIBZED_DIR=$(ZED_LIBZED_DIR) $(ZEDC) run --dot-assign scripts/$$cli.zed -- "$$PWD"; \
+		fi; \
+	done
 
 report:
 	@if [ -f results/bench_full.json ]; then $(ZEDC) run --dot-assign scripts/run_bench.zed -- --render-only results/bench_full.json --report BENCHMARK_REPORT.md --no-charts; fi

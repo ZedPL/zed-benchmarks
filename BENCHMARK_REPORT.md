@@ -35,58 +35,43 @@
 
 ### Cross-Language Overview Charts (Seaborn)
 
-![Cross-language overview relative to GCC -O3 C](charts/overview_vs_c.png)
-*Vector:* [overview_vs_c.svg](charts/overview_vs_c.svg)
+![Cross-language overview relative to GCC -O3 C](charts/overview_vs_c.svg)
 
-![Overall geometric mean across all benchmarks relative to GCC -O3 C](charts/geomean_summary.png)
-*Vector:* [geomean_summary.svg](charts/geomean_summary.svg)
+![Overall geometric mean across all benchmarks relative to GCC -O3 C](charts/geomean_summary.svg)
 
-![Standalone stripped native binary sizes](charts/binary_size.png)
-*Vector:* [binary_size.svg](charts/binary_size.svg)
+![Standalone stripped native binary sizes](charts/binary_size.svg)
 
-![Zed 1-to-16 physical-core scalability](charts/scaling_1to16.png)
-*Vector:* [scaling_1to16.svg](charts/scaling_1to16.svg)
+![Zed 1-to-16 physical-core scalability](charts/scaling_1to16.svg)
 
-![Zed 1-to-16 core speedup curves](charts/multicore_speedup_curves.png)
-*Vector:* [multicore_speedup_curves.svg](charts/multicore_speedup_curves.svg)
+![Zed 1-to-16 core speedup curves](charts/multicore_speedup_curves.svg)
 
-![Zed 1-to-16 core parallel efficiency and PMU overhead](charts/multicore_efficiency_pmu.png)
-*Vector:* [multicore_efficiency_pmu.svg](charts/multicore_efficiency_pmu.svg)
+![Zed 1-to-16 core parallel efficiency and PMU overhead](charts/multicore_efficiency_pmu.svg)
 
 ### Pure-Zed ML Suite Charts (Seaborn)
 
-![Pure-Zed ML benchmarks vs GCC -O3 C](docs/charts/ml_vs_c_bar.png)
-*Vector:* [ml_vs_c_bar.svg](docs/charts/ml_vs_c_bar.svg)
+![Pure-Zed ML benchmarks vs GCC -O3 C](docs/charts/ml_vs_c_bar.svg)
 
-![Pure-Zed ML 1..N-core thread scaling](docs/charts/ml_scaling.png)
-*Vector:* [ml_scaling.svg](docs/charts/ml_scaling.svg)
+![Pure-Zed ML 1..N-core thread scaling](docs/charts/ml_scaling.svg)
 
-![ml_llama_q4_gemv Zed AOT vs GCC -O3 C](charts/ml_llama_q4_gemv.png)
-*Vector:* [ml_llama_q4_gemv.svg](charts/ml_llama_q4_gemv.svg)
+![ml_llama_q4_gemv Zed AOT vs GCC -O3 C](charts/ml_llama_q4_gemv.svg)
 
-![ml_torch_autograd Zed AOT vs GCC -O3 C](charts/ml_torch_autograd.png)
-*Vector:* [ml_torch_autograd.svg](charts/ml_torch_autograd.svg)
+![ml_torch_autograd Zed AOT vs GCC -O3 C](charts/ml_torch_autograd.svg)
 
-![ml_jax_vmap_scan Zed AOT vs GCC -O3 C](charts/ml_jax_vmap_scan.png)
-*Vector:* [ml_jax_vmap_scan.svg](charts/ml_jax_vmap_scan.svg)
+![ml_jax_vmap_scan Zed AOT vs GCC -O3 C](charts/ml_jax_vmap_scan.svg)
 
 ### HttpArena Multi-Protocol Charts (Seaborn)
 
-![HttpArena throughput and relative performance vs C](charts/http_arena_throughput.png)
-*Vector:* [http_arena_throughput.svg](charts/http_arena_throughput.svg)
+![HttpArena throughput and relative performance vs C](charts/http_arena_throughput.svg)
 
-![HttpArena latency and hardware-PMU instructions per request](charts/http_arena_latency_pmu.png)
-*Vector:* [http_arena_latency_pmu.svg](charts/http_arena_latency_pmu.svg)
+![HttpArena latency and hardware-PMU instructions per request](charts/http_arena_latency_pmu.svg)
 
-![HttpArena multi-protocol breakdown, 1-to-16 core scaling, ELF size and RSS](charts/http_arena_protocols.png)
-*Vector:* [http_arena_protocols.svg](charts/http_arena_protocols.svg)
+![HttpArena multi-protocol breakdown, 1-to-16 core scaling, ELF size and RSS](charts/http_arena_protocols.svg)
 
 ## `nbody` (`N = 5,000,000`, domain `numeric-fp64`)
 
 - **Verified stdout SHA-256:** `a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8`
 
-![nbody comparison](charts/nbody.png)
-*Vector:* [nbody.svg](charts/nbody.svg)
+![nbody comparison](charts/nbody.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -97,8 +82,7 @@
 
 - **Verified stdout SHA-256:** `a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f`
 
-![spectral_norm comparison](charts/spectral_norm.png)
-*Vector:* [spectral_norm.svg](charts/spectral_norm.svg)
+![spectral_norm comparison](charts/spectral_norm.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -109,8 +93,7 @@
 
 - **Verified stdout SHA-256:** `a30935fe7dfa41e5b51d1774c123b9a242a0dea7c96291c41f8539d5c3d03b75`
 
-![binary_trees comparison](charts/binary_trees.png)
-*Vector:* [binary_trees.svg](charts/binary_trees.svg)
+![binary_trees comparison](charts/binary_trees.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -121,8 +104,7 @@
 
 - **Verified stdout SHA-256:** `5038cb36cec9240c2454532489da01eb626a2979d02faf4e53eaf841a2ac5ee0`
 
-![mandelbrot comparison](charts/mandelbrot.png)
-*Vector:* [mandelbrot.svg](charts/mandelbrot.svg)
+![mandelbrot comparison](charts/mandelbrot.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -133,8 +115,7 @@
 
 - **Verified stdout SHA-256:** `496853c07b61c35473bd742f66bbcf51dc054288614ab62f1529fc07703ebdb5`
 
-![fannkuch_redux comparison](charts/fannkuch_redux.png)
-*Vector:* [fannkuch_redux.svg](charts/fannkuch_redux.svg)
+![fannkuch_redux comparison](charts/fannkuch_redux.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -145,8 +126,7 @@
 
 - **Verified stdout SHA-256:** `7d0551b0a0862e749f47429a292403d0c1c7be2d0b0730cce8367113a4c2cbe4`
 
-![word_freq_hash comparison](charts/word_freq_hash.png)
-*Vector:* [word_freq_hash.svg](charts/word_freq_hash.svg)
+![word_freq_hash comparison](charts/word_freq_hash.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -157,8 +137,7 @@
 
 - **Verified stdout SHA-256:** `acb35f3cd1cd6e32546909f2af5056390deedc619b47e7f62e16aad847436f6b`
 
-![json_escape_scan comparison](charts/json_escape_scan.png)
-*Vector:* [json_escape_scan.svg](charts/json_escape_scan.svg)
+![json_escape_scan comparison](charts/json_escape_scan.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -169,8 +148,7 @@
 
 - **Verified stdout SHA-256:** `1422c30aaa34ec6f65658e56e812164f9445a1ec4b665118c2b725b9d26466a4`
 
-![graph_dijkstra comparison](charts/graph_dijkstra.png)
-*Vector:* [graph_dijkstra.svg](charts/graph_dijkstra.svg)
+![graph_dijkstra comparison](charts/graph_dijkstra.svg)
 
 | Language | Cold Wall (Median) | Warm JIT | Retired Instructions | Cycles | Cache Misses | Peak RSS | Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

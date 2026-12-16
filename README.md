@@ -4,17 +4,17 @@ Standalone cross-language benchmark suite comparing single-threaded performance,
 
 ## Cross-Language Visual Summary (Seaborn)
 
-![Overall geometric mean across all benchmarks relative to GCC -O3 C](charts/geomean_summary.png)
+![Overall geometric mean across all benchmarks relative to GCC -O3 C](charts/geomean_summary.svg)
 
-![Cross-language overview relative to GCC -O3 C](charts/overview_vs_c.png)
+![Cross-language overview relative to GCC -O3 C](charts/overview_vs_c.svg)
 
-![Zed 1-to-16 physical-core scalability](charts/scaling_1to16.png)
+![Zed 1-to-16 physical-core scalability](charts/scaling_1to16.svg)
 
-![Zed 1-to-16 core speedup curves with geometric mean and ideal linear reference](charts/multicore_speedup_curves.png)
+![Zed 1-to-16 core speedup curves with geometric mean and ideal linear reference](charts/multicore_speedup_curves.svg)
 
-![Zed 1-to-16 core parallel efficiency and hardware-PMU retired-instruction overhead](charts/multicore_efficiency_pmu.png)
+![Zed 1-to-16 core parallel efficiency and hardware-PMU retired-instruction overhead](charts/multicore_efficiency_pmu.svg)
 
-![Standalone stripped native executable sizes](charts/binary_size.png)
+![Standalone stripped native executable sizes](charts/binary_size.svg)
 
 Full per-benchmark 3-panel Seaborn charts (Wall Time, Retired Instructions, and Peak RSS across all 8 languages) and raw tables live in **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** and the static visual gallery in **[`docs/index.html`](docs/index.html)**, and are regenerated automatically on every `scripts/run_bench.zed`, `scripts/run_scaling_1to16.zed`, `scripts/run_multicore_scaling.zed`, or `make charts` / `scripts/run_all.sh` run.
 
@@ -22,11 +22,11 @@ Full per-benchmark 3-panel Seaborn charts (Wall Time, Retired Instructions, and 
 
 In addition to the 9×8 compute kernels, `benchmarks/http_arena/` benchmarks the complete **pure-Zed multi-protocol network stack** (HTTP/1.1 plaintext/JSON/routing+404/pipelining/chunked/multipart/gzip/static-ETag/DB-queries/DB-updates, HTTP/2 + HPACK, HTTP/3 + QPACK over QUIC 1-RTT, gRPC + Protobuf over HTTP/2, and RFC 6455 WebSocket upgrade + room broadcast, plus capability-gated live loopback TCP serving) against idiomatic **C11 (`gcc -O3 -flto`)** and **safe Rust (`rustc -O3 -C lto`)** with 45/45 verified byte-for-byte FNV-1a response parity (15 categories × 3 languages). Full tables, hardware-PMU `1x → 8x` & `1..16` core scaling results, `< 1 MB` stripped ELF audits, and root-cause analysis live in **[`HTTP_ARENA_REPORT.md`](HTTP_ARENA_REPORT.md)**.
 
-![HttpArena Throughput & Relative Performance vs C](charts/http_arena_throughput.png)
+![HttpArena Throughput & Relative Performance vs C](charts/http_arena_throughput.svg)
 
-![HttpArena Latency & Hardware-PMU Instructions per Request](charts/http_arena_latency_pmu.png)
+![HttpArena Latency & Hardware-PMU Instructions per Request](charts/http_arena_latency_pmu.svg)
 
-![HttpArena Multi-Protocol Breakdown, 1-to-16 Core Scaling, ELF Size & Peak RSS](charts/http_arena_protocols.png)
+![HttpArena Multi-Protocol Breakdown, 1-to-16 Core Scaling, ELF Size & Peak RSS](charts/http_arena_protocols.svg)
 
 ## Core Benchmark Selection (9 Workloads × 8 Languages)
 
@@ -63,11 +63,9 @@ Following Zed's compiler-pushdown architecture (thin declarative library kernels
 | `ml_torch_autograd` | Autograd & AdamW | `20` | `120` | Dependent-shape 2-layer MLP forward, analytic reverse-mode VJP/AD, decoupled AdamW |
 | `ml_jax_vmap_scan` | Functional ML & SI units | `50` | `500` | Batched `vmap(grad(f))` + diagonal SSM/RNN `lax.scan` + compile-time erased SI physical units |
 
-![Pure-Zed ML benchmarks vs GCC -O3 C](docs/charts/ml_vs_c_bar.png)
-*Vector:* [ml_vs_c_bar.svg](docs/charts/ml_vs_c_bar.svg)
+![Pure-Zed ML benchmarks vs GCC -O3 C](docs/charts/ml_vs_c_bar.svg)
 
-![Pure-Zed ML 1..N-core thread scaling](docs/charts/ml_scaling.png)
-*Vector:* [ml_scaling.svg](docs/charts/ml_scaling.svg)
+![Pure-Zed ML 1..N-core thread scaling](docs/charts/ml_scaling.svg)
 
 ## Compiler-Pushdown Benchmarks (2 Workloads — Zed vs. GCC `-O3` C)
 
@@ -118,13 +116,13 @@ benchmarks/<name>/{c,cpp,rust,go,java,julia,python,zed}/
 benchmarks/http_arena/                15-category HttpArena suite (pure-Zed stack, C11, safe Rust, Containerfile, README)
 benchmarks/levenshtein_dp/variants/   2D indexed-family Zed, hand-lowered Zed, and OpenMP tiled-wavefront C references
 benchmarks/levenshtein_dp/WAVEFRONT_ANALYSIS.md   What zedc emits for the recurrence & wavefront lowering targets
-charts/                               Auto-generated Seaborn comparison charts (overview, binary sizes, per-benchmark, HttpArena, 1-16 scaling)
-docs/charts/                          Auto-generated Seaborn ML comparison & 1..N-core scaling charts
-scripts/run_all.sh                    Unified single-core + 1..16-core + ML + Seaborn chart regeneration pipeline (--zed-only supported)
-scripts/plot_charts.py                Seaborn chart generator (auto-invoked by run_bench.zed & run_scaling_1to16.zed)
-scripts/plot_http_arena.py            Seaborn chart generator for charts/http_arena_*.{png,svg}
-scripts/plot_ml_charts.py             Seaborn chart generator for docs/charts/ml_{vs_c_bar,scaling}.{png,svg}
-scripts/plot_multicore_charts.py      Seaborn chart generator for charts/multicore_{speedup_curves,efficiency_pmu}.{png,svg}
+charts/                               Auto-generated pure-Zed libzed.charting SVG charts (overview, binary sizes, per-benchmark, HttpArena, 1-16 scaling)
+docs/charts/                          Auto-generated pure-Zed libzed.charting ML comparison & 1..N-core scaling charts
+scripts/run_all.sh                    Unified single-core + 1..16-core + ML + pure-Zed SVG chart regeneration pipeline (--zed-only supported)
+scripts/plot_charts.zed                Pure-Zed libzed.charting SVG generator (auto-invoked by run_bench.zed & run_scaling_1to16.zed)
+scripts/plot_http_arena.zed            Pure-Zed libzed.charting SVG generator for charts/http_arena_*.svg
+scripts/plot_ml_charts.zed             Pure-Zed libzed.charting SVG generator for docs/charts/ml_{vs_c_bar,scaling}.svg
+scripts/plot_multicore_charts.zed      Pure-Zed libzed.charting SVG generator for charts/multicore_{speedup_curves,efficiency_pmu}.svg
 scripts/verify_all.sh                 Build and verify 114/114 bit-identical stdout parity (13×8 cross-lang + 5×2 C-vs-Zed)
 scripts/run_bench.zed                  Pinned-core timing, RSS, binary size, PMU & Markdown report runner
 scripts/run_http_arena.zed             HttpArena build, ELF audit, 45/45 parity, Core-0 PMU 1x->8x, live TCP & 1..16 scaling runner
@@ -171,7 +169,7 @@ zedc run --dot-assign scripts/run_bench.zed -- --mode bench --samples 5 --no-bui
   --out results/bench.json --report BENCHMARK_REPORT.md
 ```
 
-Re-benchmark only Zed after a compiler optimization and merge cleanly into `results/bench_full.json` (auto-regenerating `BENCHMARK_REPORT.md` and all Seaborn `charts/*.{png,svg}`):
+Re-benchmark only Zed after a compiler optimization and merge cleanly into `results/bench_full.json` (auto-regenerating `BENCHMARK_REPORT.md` and all Seaborn `charts/*.svg`):
 
 ```bash
 make bench-zed
@@ -195,7 +193,7 @@ bash scripts/verify_all.sh --mode smoke --benches levenshtein_dp,graph_dijkstra
 
 Two complementary runners cover 1..16-core scalability:
 
-1. **`scripts/run_multicore_scaling.zed`** — Unified core + `bddicken` + ML (`--suite core|bddicken|ml|all`) scalability runner supporting `--cores 1,2,4,8,12,16` and `--all-cores` (`1..=16`). Pins threads via `taskset` with `ZED_THREADS=k ZED_RT_WORKERS=k`, collects Linux `perf stat` hardware PMU counters (`instructions`, `cycles`, `cache-misses`), wall-clock median/IQR ms, peak RSS KiB, enforces 100% bit-identical stdout SHA-256 parity (`1-core == N-core`), writes `results/multicore_scaling.{json,csv}`, and automatically invokes `scripts/plot_multicore_charts.py` to emit `charts/multicore_speedup_curves.{png,svg}` and `charts/multicore_efficiency_pmu.{png,svg}`. Uses `--require-pmu` (fail-closed) for hardware-PMU runs and `--allow-wall-fallback` for CI/sandbox smoke checks.
+1. **`scripts/run_multicore_scaling.zed`** — Unified core + `bddicken` + ML (`--suite core|bddicken|ml|all`) scalability runner supporting `--cores 1,2,4,8,12,16` and `--all-cores` (`1..=16`). Pins threads via `taskset` with `ZED_THREADS=k ZED_RT_WORKERS=k`, collects Linux `perf stat` hardware PMU counters (`instructions`, `cycles`, `cache-misses`), wall-clock median/IQR ms, peak RSS KiB, enforces 100% bit-identical stdout SHA-256 parity (`1-core == N-core`), writes `results/multicore_scaling.{json,csv}`, and automatically invokes `scripts/plot_multicore_charts.zed` to emit `charts/multicore_speedup_curves.svg` and `charts/multicore_efficiency_pmu.svg`. Uses `--require-pmu` (fail-closed) for hardware-PMU runs and `--allow-wall-fallback` for CI/sandbox smoke checks.
 2. **`scripts/run_scaling_1to16.zed`** — Detailed physical-core curve runner with `--base-core`, `--cpu-order`, SMT-sibling rejection (`--allow-smt`), and Markdown table rendering (`--render-only`).
 
 ```bash
@@ -233,7 +231,7 @@ ZED_BENCH_REQUIRE_PMU=1 zedc run --dot-assign scripts/run_http_arena.zed -- \
   --samples 5 --out results/http_arena.json --report HTTP_ARENA_REPORT.md
 ```
 
-Regenerate `HTTP_ARENA_REPORT.md` and `charts/http_arena_*.png` from `results/http_arena.json` without re-running:
+Regenerate `HTTP_ARENA_REPORT.md` and `charts/http_arena_*.svg` from `results/http_arena.json` without re-running:
 
 ```bash
 zedc run --dot-assign scripts/run_http_arena.zed -- --render-only results/http_arena.json --report HTTP_ARENA_REPORT.md

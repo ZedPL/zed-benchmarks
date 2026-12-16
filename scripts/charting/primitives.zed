@@ -1,0 +1,277 @@
+//! Reusable vector chart chrome, headers, pill badges, diamonds, axes, legends, and label nudging built on
+//! `libzed.charting.scene` (`PortCaps = []`).
+
+import libzed.charting.scale.{Scale, scale_map};
+
+import libzed.charting.scene.{SceneNode, Style, style_fill, style_fill_stroke};
+
+import libzed.math.num.{int_to_f64};
+
+import charting.style.{COLORS, grid_style};
+
+/// Compact helper for a horizontal `#text` node to reduce codegen duplication.
+txt_node(
+  x: f64,
+  y: f64,
+  content: Utf8String,
+  font_size: f64,
+  bold: bool,
+  fill: Utf8String,
+  anchor: #start | #middle | #end,
+) -> SceneNode = #text(
+  x:,
+  y:,
+  content:,
+  font_size:,
+  font_weight: if bold { "bold" } else { "" },
+  fill:,
+  anchor:,
+  rotate_deg: 0.0,
+);
+
+/// Compact helper for a `#rect` node.
+rect_node(x: f64, y: f64, width: f64, height: f64, rx: f64, style: Style) -> SceneNode = #rect(
+  x:,
+  y:,
+  width:,
+  height:,
+  rx:,
+  style:,
+);
+
+/// Compact helper for a `#line` node.
+line_node(x1: f64, y1: f64, x2: f64, y2: f64, style: Style) -> SceneNode = #line(x1:, y1:, x2:, y2:, style:);
+
+/// Builds a panel background rectangle, clean border, and centered panel title.
+panel_chrome(px: f64, py: f64, pw: f64, ph: f64, title: Utf8String) -> [SceneNode] = [
+  #rect(
+    x: px,
+    y: py,
+    width: pw,
+    height: ph,
+    rx: 3.0,
+    style: style_fill_stroke(COLORS[#panel], COLORS[#border], 1.0),
+  ),
+  #text(
+    x: px + pw * 0.5,
+    y: py - 11.0,
+    content: title,
+    font_size: 11.5,
+    font_weight: "bold",
+    fill: COLORS[#ink],
+    anchor: #middle,
+    rotate_deg: 0.0,
+  ),
+];
+
+/// Builds a centered chart title and optional subtitle in the header band.
+chart_header(cx: f64, title: Utf8String, subtitle: Utf8String) -> [SceneNode] {
+  base = [
+    #text(
+      x: cx,
+      y: 27.0,
+      content: title,
+      font_size: 14.0,
+      font_weight: "bold",
+      fill: COLORS[#ink],
+      anchor: #middle,
+      rotate_deg: 0.0,
+    ),
+  ];
+  if subtitle.byte_len > 0 {
+    base.push(
+      #text(
+        x: cx,
+        y: 45.0,
+        content: subtitle,
+        font_size: 10.0,
+        font_weight: "",
+        fill: COLORS[#sub],
+        anchor: #middle,
+        rotate_deg: 0.0,
+      ),
+    )
+  } else { base }
+}
+
+/// Builds a crisp semi-opaque white pill backing behind a value annotation.
+pill_label(
+  x: f64,
+  y: f64,
+  txt: Utf8String,
+  color: Utf8String,
+  bold: bool,
+  anchor: #start | #middle | #end,
+  fs: f64,
+) -> [SceneNode] {
+  approx_w = int_to_f64(txt.byte_len) * fs * 0.56 + 6.0;
+  bh = fs + 4.0;
+  bx = match anchor { #start -> x - 3.0, #middle -> x - approx_w * 0.5, #end -> x - approx_w + 3.0 };
+  [
+    #rect(
+      x: bx,
+      y: y - fs + 1.0,
+      width: approx_w,
+      height: bh,
+      rx: 2.5,
+      style: Style(fill: COLORS[#bg], stroke: "none", stroke_width: 0.0, opacity: 0.88, dash_array: ""),
+    ),
+    #text(
+      x:,
+      y:,
+      content: txt,
+      font_size: fs,
+      font_weight: if bold { "bold" } else { "" },
+      fill: color,
+      anchor:,
+      rotate_deg: 0.0,
+    ),
+  ]
+}
+
+/// Builds horizontal gridlines, Y-axis tick labels, and rotated Y-axis title.
+y_axis_nodes(
+  px: f64,
+  py: f64,
+  pw: f64,
+  ph: f64,
+  sc: Scale,
+  ticks: [f64],
+  labels: [Utf8String],
+  y_title: Utf8String,
+) -> [SceneNode] {
+  base = loop i {
+    initial .acc: [SceneNode] = [];
+    while i < ticks.len;
+    tv = ticks[i] else #outOfBounds -> 0.0;
+    lbl = labels[i] else #outOfBounds -> "";
+    ty = scale_map(sc, tv);
+    acc' = acc
+      .push(#line(x1: px, y1: ty, x2: px + pw, y2: ty, style: grid_style()))
+      .push(
+        #text(
+          x: px - 7.0,
+          y: ty + 3.5,
+          content: lbl,
+          font_size: 9.0,
+          font_weight: "",
+          fill: COLORS[#sub],
+          anchor: #end,
+          rotate_deg: 0.0,
+        ),
+      );
+  }.acc;
+  if y_title.byte_len > 0 {
+    base.push(
+      #text(
+        x: px - 54.0,
+        y: py + ph * 0.5,
+        content: y_title,
+        font_size: 10.0,
+        font_weight: "bold",
+        fill: COLORS[#muted],
+        anchor: #middle,
+        rotate_deg: -90.0,
+      ),
+    )
+  } else { base }
+}
+
+/// Builds vertical gridlines, X-axis tick labels, and X-axis title.
+x_axis_nodes(
+  px: f64,
+  py: f64,
+  pw: f64,
+  ph: f64,
+  sc: Scale,
+  ticks: [f64],
+  labels: [Utf8String],
+  x_title: Utf8String,
+) -> [SceneNode] {
+  base = loop i {
+    initial .acc: [SceneNode] = [];
+    while i < ticks.len;
+    tv = ticks[i] else #outOfBounds -> 0.0;
+    lbl = labels[i] else #outOfBounds -> "";
+    tx = scale_map(sc, tv);
+    acc' = acc
+      .push(#line(x1: tx, y1: py, x2: tx, y2: py + ph, style: grid_style()))
+      .push(
+        #text(
+          x: tx,
+          y: py + ph + 15.0,
+          content: lbl,
+          font_size: 9.0,
+          font_weight: "",
+          fill: COLORS[#sub],
+          anchor: #middle,
+          rotate_deg: 0.0,
+        ),
+      );
+  }.acc;
+  if x_title.byte_len > 0 {
+    base.push(
+      #text(
+        x: px + pw * 0.5,
+        y: py + ph + 34.0,
+        content: x_title,
+        font_size: 10.0,
+        font_weight: "bold",
+        fill: COLORS[#muted],
+        anchor: #middle,
+        rotate_deg: 0.0,
+      ),
+    )
+  } else { base }
+}
+
+/// Renders a multi-column horizontal swatch legend box below panels.
+grid_legend(
+  x: f64,
+  y: f64,
+  width: f64,
+  cols: int,
+  labels: [Utf8String],
+  colors: [Utf8String],
+) -> [SceneNode] {
+  c = if cols > 0 { cols } else { 1 };
+  n = labels.len;
+  rows = (n + c - 1) div c;
+  col_w = width / int_to_f64(c);
+  row_h = 19.0;
+  box_h = int_to_f64(if rows > 0 { rows } else { 1 }) * row_h + 12.0;
+  init: [SceneNode] = [
+    #rect(
+      x:,
+      y:,
+      width:,
+      height: box_h,
+      rx: 4.0,
+      style: style_fill_stroke(COLORS[#bg], COLORS[#border], 0.9),
+    ),
+  ];
+  loop i {
+    initial .acc = init;
+    while i < n;
+    col_i = i mod c;
+    row_i = i div c;
+    lx = x + 10.0 + int_to_f64(col_i) * col_w;
+    ly = y + 8.0 + int_to_f64(row_i) * row_h;
+    clr = colors[i] else #outOfBounds -> COLORS[#sub];
+    lbl = labels[i] else #outOfBounds -> "";
+    acc' = acc
+      .push(#rect(x: lx, y: ly + 1.0, width: 11.0, height: 11.0, rx: 2.0, style: style_fill(clr)))
+      .push(
+        #text(
+          x: lx + 16.0,
+          y: ly + 10.0,
+          content: lbl,
+          font_size: 9.2,
+          font_weight: "",
+          fill: COLORS[#ink],
+          anchor: #start,
+          rotate_deg: 0.0,
+        ),
+      );
+  }.acc
+}

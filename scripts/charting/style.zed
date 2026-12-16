@@ -1,0 +1,208 @@
+//! Shared palette, formatters, geometric mean, log10 ticks, and `libzed.charting` scene helpers
+//! (`PortCaps = []`).
+
+import libzed.charting.svg.{render_svg};
+
+import libzed.charting.scale.{f64_floor_int, fmt_f64, log10_safe, pow10_f64};
+
+import libzed.charting.scene.{Scene2D, SceneNode, Style, scene_new, scene_push_group};
+
+import libzed.math.num.{int_to_f64};
+
+/// Publication palette used across all benchmark charts.
+COLORS = {
+  #bg -> "#FFFFFF",
+  #panel -> "#F8FAFC",
+  #grid -> "#CBD5E1",
+  #border -> "#94A3B8",
+  #ink -> "#0F172A",
+  #sub -> "#475569",
+  #muted -> "#334155",
+  #zed -> "#2563EB",
+  #zedEdge -> "#0B3EA8",
+  #zedText -> "#1D4ED8",
+  #c -> "#334155",
+  #rust -> "#D97706",
+  #zig -> "#CA8A04",
+  #go -> "#0891B2",
+  #java -> "#DC2626",
+  #node -> "#16A34A",
+  #python -> "#7C3AED",
+  #gold -> "#F59E0B",
+  #red -> "#B91C1C",
+  #ideal -> "#64748B",
+  #mlC -> "#64748B",
+  #mlZed -> "#1F6FEB",
+  #mlZedEdge -> "#0D47A1",
+};
+
+/// Canonical language order for core benchmark charts.
+LANG_ORDER = ["zed", "c", "rust", "zig", "go", "java", "node", "python"];
+
+/// Categorical color cycle for multi-benchmark scaling curves.
+SERIES_PALETTE = [
+  "#2563EB",
+  "#EA580C",
+  "#16A34A",
+  "#DC2626",
+  "#7C3AED",
+  "#0891B2",
+  "#CA8A04",
+  "#DB2777",
+  "#475569",
+  "#059669",
+];
+
+/// Returns the display color for a language key.
+lang_color(lk: Utf8String) -> Utf8String = if lk == "zed" { COLORS[#zed] } else if lk == "c" {
+  COLORS[#c]
+} else if lk == "rust" { COLORS[#rust] } else if lk == "zig" { COLORS[#zig] } else if lk == "go" {
+  COLORS[#go]
+} else if lk == "java" { COLORS[#java] } else if lk == "node" { COLORS[#node] } else if lk == "python" {
+  COLORS[#python]
+} else { COLORS[#sub] };
+
+/// Returns the human-readable display label for a language key.
+lang_display(lk: Utf8String) -> Utf8String = if lk == "zed" { "Zed (AOT)" } else if lk == "c" {
+  "C (GCC -O3)"
+} else if lk == "rust" { "Rust (-O3)" } else if lk == "zig" { "Zig (Fast)" } else if lk == "go" {
+  "Go"
+} else if lk == "java" { "Java (JVM)" } else if lk == "node" { "Node.js (V8)" } else if lk == "python" {
+  "Python 3"
+} else { lk };
+
+/// Returns series color at `idx` modulo `SERIES_PALETTE.len`.
+series_color(idx: int) -> Utf8String = SERIES_PALETTE[idx mod SERIES_PALETTE.len];
+
+/// Formats a ratio (`0.98x`, `12.4x`, `145x`).
+fmt_ratio(v: f64) -> Utf8String = if v >= 100.0 { fmt_f64(v, 0) ++ "x" } else if v >= 10.0 {
+  fmt_f64(v, 1) ++ "x"
+} else { fmt_f64(v, 2) ++ "x" };
+
+/// Formats a percentage (`101%`, `98.4%`, `1.25%`).
+fmt_pct(v: f64) -> Utf8String = if v >= 100.0 { fmt_f64(v, 0) ++ "%" } else if v >= 10.0 {
+  fmt_f64(v, 1) ++ "%"
+} else { fmt_f64(v, 2) ++ "%" };
+
+/// Formats wall time in milliseconds (`1.24s`, `48.2ms`, `0.35ms`).
+fmt_ms(v: f64) -> Utf8String = if v >= 1000.0 { fmt_f64(v / 1000.0, 2) ++ "s" } else if v >= 100.0 {
+  fmt_f64(v, 0) ++ "ms"
+} else if v >= 10.0 { fmt_f64(v, 1) ++ "ms" } else { fmt_f64(v, 2) ++ "ms" };
+
+/// Formats latency in microseconds (`4.2ms`, `18.5us`, `0.42us`).
+fmt_us(v: f64) -> Utf8String = if v >= 1000.0 { fmt_f64(v / 1000.0, 2) ++ "ms" } else if v >= 10.0 {
+  fmt_f64(v, 1) ++ "us"
+} else { fmt_f64(v, 2) ++ "us" };
+
+/// Formats throughput in req/s (`1.45M`, `248k`, `940`).
+fmt_rps(v: f64) -> Utf8String = if v >= 1000000.0 { fmt_f64(v / 1000000.0, 2) ++ "M" } else if v >= 1000.0 {
+  fmt_f64(v / 1000.0, 1) ++ "k"
+} else { fmt_f64(v, 0) };
+
+/// Formats retired hardware instructions (`2.45B`, `184M`, `42.1K`, `820`).
+fmt_insns(v: f64) -> Utf8String = if v >= 1000000000.0 { fmt_f64(v / 1000000000.0, 2) ++ "B" } else if v
+  >= 1000000.0 { fmt_f64(v / 1000000.0, 1) ++ "M" } else if v >= 1000.0 {
+  fmt_f64(v / 1000.0, 1) ++ "K"
+} else { fmt_f64(v, 0) };
+
+/// Formats memory RSS given in KiB (`128 MiB`, `4.2 MiB`, `840 KiB`).
+fmt_rss(kib: f64) -> Utf8String = if kib >= 1024.0 { fmt_f64(kib / 1024.0, 1) ++ " MiB" } else {
+  fmt_f64(kib, 0) ++ " KiB"
+};
+
+/// Formats binary size given in bytes (`1.24 MB`, `382 KB`, `912 B`).
+fmt_bytes(b: f64) -> Utf8String = if b >= 1048576.0 { fmt_f64(b / 1048576.0, 2) ++ " MB" } else if b
+  >= 1024.0 { fmt_f64(b / 1024.0, 0) ++ " KB" } else { fmt_f64(b, 0) ++ " B" };
+
+/// Computes geometric mean over positive entries of `vals` (`0.0` when none are positive).
+safe_geomean(vals: [f64]) -> f64 {
+  st = loop i {
+    initial .acc = 0.0;
+    initial .cnt = 0;
+    while i < vals.len;
+    v = vals[i] else #outOfBounds -> 0.0;
+    if v > 0.0 {
+      acc' = acc + log(v);
+      cnt' = cnt + 1;
+    };
+  };
+  if st.cnt > 0 { exp(st.acc / int_to_f64(st.cnt)) } else { 0.0 }
+}
+
+/// Generates clean powers-of-10 tick marks within `[lo, hi]`.
+log10_ticks(lo: f64, hi: f64) -> [f64] {
+  p_start = f64_floor_int(log10_safe(if lo > 0.0 { lo } else { 0.000001 }));
+  p_end = f64_floor_int(log10_safe(if hi > lo { hi } else { lo * 10.0 })) + 1;
+  loop {
+    initial .p = p_start;
+    initial .out: [f64] = [];
+    while p <= p_end && out.len < 16;
+    tv = pow10_f64(p);
+    if tv >= lo * 0.99 && tv <= hi * 1.01 {
+      out' = out.push(tv);
+    };
+    p' = p + 1;
+  }.out
+}
+
+/// Builds a dashed stroke `Style` (`dash_array: "6,4"`).
+dashed_style(color: Utf8String, width: f64) -> Style = Style(
+  fill: "none",
+  stroke: color,
+  stroke_width: width,
+  opacity: 0.95,
+  dash_array: "6,4",
+);
+
+/// Builds a light gridline style (`dash_array: "3,3"`).
+grid_style() -> Style = Style(
+  fill: "none",
+  stroke: COLORS[#grid],
+  stroke_width: 0.8,
+  opacity: 0.85,
+  dash_array: "3,3",
+);
+
+/// Serializes `scene` into canonical XML-valid SVG 1.1 via `libzed.bench_charts.charts.render_scene_svg`.
+to_svg(scene: Scene2D) -> Utf8String = render_svg(scene);
+
+/// Builds a fresh white-background `Scene2D` canvas ready for groups.
+new_canvas(w: f64, h: f64, title: Utf8String, summary: Utf8String) -> Scene2D = scene_new(
+  w,
+  h,
+  title,
+  summary,
+  COLORS[#bg],
+);
+
+/// Pushes an unclipped group onto `scene`.
+push_layer(scene: Scene2D, id: Utf8String, nodes: [SceneNode]) -> Scene2D = scene_push_group(
+  scene,
+  id,
+  #none,
+  #noClip,
+  nodes,
+);
+
+/// Ordered benchmark keys for the 1->16 multi-core scaling charts.
+SCALING_KEYS = [
+  "nbody",
+  "spectral_norm",
+  "binary_trees",
+  "mandelbrot",
+  "fannkuch_redux",
+  "word_freq_hash",
+  "json_escape_scan",
+  "graph_dijkstra",
+  "levenshtein_dp",
+];
+
+/// Display titles for each core benchmark key.
+bench_title(k: Utf8String) -> Utf8String = if k == "nbody" { "N-Body Simulation" } else if k
+  == "spectral_norm" { "Spectral Norm" } else if k == "binary_trees" { "Binary Trees" } else if k
+  == "mandelbrot" { "Mandelbrot Set" } else if k == "fannkuch_redux" { "Fannkuch-Redux" } else if k
+  == "word_freq_hash" { "Word Frequency Hash" } else if k == "json_escape_scan" {
+  "JSON Escape Scan"
+} else if k == "graph_dijkstra" { "Graph Dijkstra" } else if k == "levenshtein_dp" { "Levenshtein DP" } else {
+  k
+};

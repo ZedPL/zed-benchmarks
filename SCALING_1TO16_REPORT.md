@@ -8,14 +8,11 @@
 
 ## Visual Overview (Seaborn)
 
-![Zed 1-to-16 Core Scalability Curve](charts/scaling_1to16.png)
-*Vector:* [scaling_1to16.svg](charts/scaling_1to16.svg)
+![Zed 1-to-16 Core Scalability Curve](charts/scaling_1to16.svg)
 
-![Zed 1-to-16 Core Speedup Curves](charts/multicore_speedup_curves.png)
-*Vector:* [multicore_speedup_curves.svg](charts/multicore_speedup_curves.svg)
+![Zed 1-to-16 Core Speedup Curves](charts/multicore_speedup_curves.svg)
 
-![Zed 1-to-16 Core Parallel Efficiency and PMU Overhead](charts/multicore_efficiency_pmu.png)
-*Vector:* [multicore_efficiency_pmu.svg](charts/multicore_efficiency_pmu.svg)
+![Zed 1-to-16 Core Parallel Efficiency and PMU Overhead](charts/multicore_efficiency_pmu.svg)
 
 ## Speedup Matrix `T(1) / T(k)` (median wall)
 

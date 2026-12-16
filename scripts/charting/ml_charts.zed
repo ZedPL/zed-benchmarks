@@ -1,0 +1,340 @@
+//! Pure-Zed ML/AI benchmark SVG chart renderers (`charts/ml_*.svg` and `docs/charts/ml_*.svg`) built on
+//! `libzed.charting` (`PortCaps = []`).
+
+import libzed.charting.scale.{Scale, scale_map, scale_new};
+
+import libzed.charting.scene.{Point2D, SceneNode, style_fill, style_fill_stroke, style_stroke};
+
+import libzed.math.num.{int_to_f64};
+
+import charting.json.{JsonDoc, json_children, json_f64, json_get, json_str};
+
+import charting.primitives.{
+  chart_header,
+  grid_legend,
+  line_node,
+  panel_chrome,
+  pill_label,
+  rect_node,
+  txt_node,
+  x_axis_nodes,
+  y_axis_nodes,
+};
+
+import charting.style.{
+  COLORS,
+  dashed_style,
+  fmt_bytes,
+  fmt_ms,
+  fmt_ratio,
+  lang_color,
+  new_canvas,
+  push_layer,
+  series_color,
+  to_svg,
+};
+
+/// Single ML benchmark entry extracted from `results/ml_benchmarks.json`.
+struct MlBench {
+  id: Utf8String,
+  label: Utf8String,
+  c_ms: f64,
+  zed_ms: f64,
+  c_bytes: f64,
+  zed_bytes: f64,
+  ratio: f64,
+  node_idx: int,
+}
+
+/// Empty `MlBench` sentinel for bounds-checked indexing.
+empty_ml_bench() -> MlBench = MlBench(
+  id: "",
+  label: "",
+  c_ms: 0.0,
+  zed_ms: 0.0,
+  c_bytes: 0.0,
+  zed_bytes: 0.0,
+  ratio: 1.0,
+  node_idx: -1,
+);
+
+/// Extracts all ML benchmark records from `ml_benchmarks.json`.
+extract_ml_benches(doc: JsonDoc) -> [MlBench] {
+  arr = json_children(doc, json_get(doc, doc.root, "benchmarks"));
+  loop i {
+    initial .acc: [MlBench] = [];
+    while i < arr.len;
+    bn = arr[i] else #outOfBounds -> -1;
+    id = json_str(doc, json_get(doc, bn, "id"), "");
+    lbl = json_str(doc, json_get(doc, bn, "short_label"), id);
+    cn = json_get(doc, bn, "c");
+    zn = json_get(doc, bn, "zed");
+    c_ms = json_f64(doc, json_get(doc, cn, "median_ms"), 0.0);
+    z_ms = json_f64(doc, json_get(doc, zn, "median_ms"), 0.0);
+    rat = json_f64(doc, json_get(doc, bn, "zed_over_c_ratio"), if c_ms > 0.0 { z_ms / c_ms } else { 1.0 });
+    row = MlBench(
+      id:,
+      label: lbl,
+      c_ms:,
+      zed_ms: z_ms,
+      c_bytes: json_f64(doc, json_get(doc, cn, "binary_bytes"), 0.0),
+      zed_bytes: json_f64(doc, json_get(doc, zn, "binary_bytes"), 0.0),
+      ratio: rat,
+      node_idx: bn,
+    );
+    acc' = if id.byte_len > 0 { acc.push(row) } else { acc };
+  }.acc
+}
+
+/// Renders a 2-bar Zed-vs-C comparison panel (used for both runtime and binary size).
+local ml_pair_panel(
+  px: f64,
+  py: f64,
+  pw: f64,
+  ph: f64,
+  title: Utf8String,
+  z_val: f64,
+  c_val: f64,
+  z_lbl: Utf8String,
+  c_lbl: Utf8String,
+) -> [SceneNode] {
+  hi = if z_val > c_val { z_val * 1.32 } else { c_val * 1.32 };
+  sc = scale_new(#linear, 0.0, if hi > 0.0 { hi } else { 10.0 }, py + ph - 46.0, py + 44.0);
+  by = scale_map(sc, 0.0);
+  zy = scale_map(sc, z_val);
+  cy = scale_map(sc, c_val);
+  bw = 62.0;
+  x1 = px + pw * 0.30;
+  x2 = px + pw * 0.70;
+  panel_chrome(px, py, pw, ph, title)
+    .push(
+      rect_node(x1 - bw * 0.5, zy, bw, by - zy, 3.0, style_fill_stroke(lang_color("zed"), COLORS[#ink], 1.0)),
+    )
+    .push(rect_node(x2 - bw * 0.5, cy, bw, by - cy, 3.0, style_fill(lang_color("c"))))
+    .concat(pill_label(x1, zy - 8.0, z_lbl, COLORS[#zed], true, #middle, 8.8))
+    .concat(pill_label(x2, cy - 8.0, c_lbl, COLORS[#ink], false, #middle, 8.8))
+    .push(txt_node(x1, by + 18.0, "Zed (AOT)", 9.2, true, COLORS[#zed], #middle))
+    .push(txt_node(x2, by + 18.0, "C (-O3)", 9.2, false, COLORS[#ink], #middle))
+}
+
+/// Renders one ML thread-scaling polyline + dots onto `(sc_x, sc_y)`.
+local ml_scaling_series(
+  doc: JsonDoc,
+  node_idx: int,
+  clr: Utf8String,
+  sc_x: Scale,
+  sc_y: Scale,
+) -> [SceneNode] {
+  sc_arr = json_children(doc, json_get(doc, node_idx, "scaling"));
+  built = loop j {
+    initial .pts: [Point2D] = [];
+    initial .dots: [SceneNode] = [];
+    while j < sc_arr.len;
+    sn = sc_arr[j] else #outOfBounds -> -1;
+    th = json_f64(doc, json_get(doc, sn, "threads"), 0.0);
+    sp = json_f64(doc, json_get(doc, sn, "speedup"), 0.0);
+    cx = scale_map(sc_x, th);
+    cy = scale_map(sc_y, sp);
+    pts' = if th > 0.0 && sp > 0.0 { pts.push(Point2D(x: cx, y: cy)) } else { pts };
+    dots' = if th > 0.0 && sp > 0.0 {
+      dots.push(#circle(cx:, cy:, r: 3.6, style: style_fill_stroke(clr, COLORS[#bg], 1.0)))
+    } else { dots };
+  };
+  seg: [SceneNode] = if built.pts.len >= 2 {
+    [#polyline(points: built.pts, style: style_stroke(clr, 2.2))]
+  } else { [] };
+  seg.concat(built.dots)
+}
+
+/// Renders one per-benchmark ML detail SVG (runtime + binary size + thread scaling).
+render_ml_detail_svg(doc: JsonDoc, b: MlBench) -> Utf8String {
+  w = 1120.0;
+  h = 440.0;
+  title = b.label ++ " — Zed Native AOT vs C (-O3)";
+  sub = "Zed / C ratio: " ++ fmt_ratio(b.ratio) ++ "  |  Runtime, binary footprint, and multi-thread scaling";
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  p1 = ml_pair_panel(
+    24.0,
+    68.0,
+    330.0,
+    336.0,
+    "Single-Thread Runtime (ms)",
+    b.zed_ms,
+    b.c_ms,
+    fmt_ms(b.zed_ms),
+    fmt_ms(b.c_ms),
+  );
+  p2 = ml_pair_panel(
+    370.0,
+    68.0,
+    300.0,
+    336.0,
+    "Stripped Binary Size",
+    b.zed_bytes,
+    b.c_bytes,
+    fmt_bytes(b.zed_bytes),
+    fmt_bytes(b.c_bytes),
+  );
+  gx = 742.0;
+  gy = 104.0;
+  gw = 334.0;
+  gh = 254.0;
+  sc_x = scale_new(#linear, 1.0, 16.0, gx, gx + gw);
+  sc_y = scale_new(#linear, 0.0, 16.5, gy + gh, gy);
+  p3 = panel_chrome(686.0, 68.0, 410.0, 336.0, "Multi-Thread Speedup (Zed AOT)")
+    .concat(
+      x_axis_nodes(gx, gy, gw, gh, sc_x, [1.0, 2.0, 4.0, 8.0, 16.0], ["1", "2", "4", "8", "16"], "Threads"),
+    )
+    .concat(
+      y_axis_nodes(
+        gx,
+        gy,
+        gw,
+        gh,
+        sc_y,
+        [0.0, 4.0, 8.0, 12.0, 16.0],
+        ["0x", "4x", "8x", "12x", "16x"],
+        "Speedup",
+      ),
+    )
+    .push(
+      line_node(
+        scale_map(sc_x, 1.0),
+        scale_map(sc_y, 1.0),
+        scale_map(sc_x, 16.0),
+        scale_map(sc_y, 16.0),
+        dashed_style(COLORS[#sub], 1.1),
+      ),
+    )
+    .concat(ml_scaling_series(doc, b.node_idx, COLORS[#zed], sc_x, sc_y));
+  s2 = push_layer(s1, "runtime", p1);
+  s3 = push_layer(s2, "size", p2);
+  s4 = push_layer(s3, "scaling", p3);
+  to_svg(s4)
+}
+
+/// Renders `docs/charts/ml_vs_c_bar.svg`: summary bar chart of Zed/C runtime ratios across ML workloads.
+render_ml_vs_c_bar_svg(doc: JsonDoc) -> Utf8String {
+  benches = extract_ml_benches(doc);
+  gm = json_f64(doc, json_get(doc, json_get(doc, doc.root, "summary"), "geomean_zed_over_c"), 1.0);
+  w = 960.0;
+  h = 480.0;
+  gx = 92.0;
+  gy = 86.0;
+  gw = 820.0;
+  gh = 310.0;
+  sc_y = scale_new(#linear, 0.0, 1.6, gy + gh, gy);
+  title = "ML / AI Kernels — Zed AOT vs C (-O3) Runtime Ratio";
+  sub = "Geomean Zed / C = " ++ fmt_ratio(gm) ++ "  |  1.0x = C parity  |  Lower is faster";
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  ry = scale_map(sc_y, 1.0);
+  panel = panel_chrome(26.0, 68.0, w - 52.0, 386.0, "Zed / C Runtime Ratio (Lower is Better)")
+    .concat(
+      y_axis_nodes(
+        gx,
+        gy,
+        gw,
+        gh,
+        sc_y,
+        [0.0, 0.5, 1.0, 1.5],
+        ["0x", "0.5x", "1.0x", "1.5x"],
+        "Zed / C Ratio",
+      ),
+    )
+    .push(line_node(gx, ry, gx + gw, ry, dashed_style(COLORS[#ink], 1.2)));
+  slot = gw / int_to_f64(if benches.len > 0 { benches.len } else { 1 });
+  bw = slot * 0.42;
+  base_y = scale_map(sc_y, 0.0);
+  bars = loop i {
+    initial .acc: [SceneNode] = [];
+    while i < benches.len;
+    b = benches[i] else #outOfBounds -> empty_ml_bench();
+    xc = gx + (int_to_f64(i) + 0.5) * slot;
+    yt = scale_map(sc_y, if b.ratio > 1.6 { 1.6 } else { b.ratio });
+    p = pill_label(
+      xc,
+      yt - 9.0,
+      fmt_ratio(b.ratio) ++ " (" ++ fmt_ms(b.zed_ms) ++ ")",
+      COLORS[#zed],
+      true,
+      #middle,
+      9.2,
+    );
+    acc' = acc
+      .push(
+        rect_node(
+          xc - bw * 0.5,
+          yt,
+          bw,
+          base_y - yt,
+          3.5,
+          style_fill_stroke(COLORS[#zed], COLORS[#ink], 1.1),
+        ),
+      )
+      .push(txt_node(xc, gy + gh + 20.0, b.label, 9.8, true, COLORS[#ink], #middle))
+      .concat(p);
+  }.acc;
+  s2 = push_layer(s1, "panel", panel);
+  s3 = push_layer(s2, "bars", bars);
+  to_svg(s3)
+}
+
+/// Renders `docs/charts/ml_scaling.svg`: multi-thread scaling across all ML benchmarks.
+render_ml_scaling_svg(doc: JsonDoc) -> Utf8String {
+  benches = extract_ml_benches(doc);
+  w = 960.0;
+  h = 540.0;
+  gx = 88.0;
+  gy = 82.0;
+  gw = 824.0;
+  gh = 340.0;
+  sc_x = scale_new(#linear, 1.0, 16.0, gx, gx + gw);
+  sc_y = scale_new(#linear, 0.0, 16.5, gy + gh, gy);
+  title = "ML / AI Kernels — Multi-Thread Scaling (Zed Native AOT)";
+  sub = "Measured speedup relative to 1-thread wall time  |  Dashed diagonal = ideal linear scaling";
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  panel = panel_chrome(26.0, 68.0, w - 52.0, 404.0, "Speedup vs Thread Count")
+    .concat(
+      x_axis_nodes(gx, gy, gw, gh, sc_x, [1.0, 2.0, 4.0, 8.0, 16.0], ["1", "2", "4", "8", "16"], "Threads"),
+    )
+    .concat(
+      y_axis_nodes(
+        gx,
+        gy,
+        gw,
+        gh,
+        sc_y,
+        [0.0, 4.0, 8.0, 12.0, 16.0],
+        ["0x", "4x", "8x", "12x", "16x"],
+        "Speedup (x)",
+      ),
+    )
+    .push(
+      line_node(
+        scale_map(sc_x, 1.0),
+        scale_map(sc_y, 1.0),
+        scale_map(sc_x, 16.0),
+        scale_map(sc_y, 16.0),
+        dashed_style(COLORS[#sub], 1.2),
+      ),
+    );
+  drawn = loop i {
+    initial .acc: [SceneNode] = [];
+    initial .lbls: [Utf8String] = [];
+    initial .clrs: [Utf8String] = [];
+    while i < benches.len;
+    b = benches[i] else #outOfBounds -> empty_ml_bench();
+    clr = series_color(i);
+    acc' = acc.concat(ml_scaling_series(doc, b.node_idx, clr, sc_x, sc_y));
+    lbls' = lbls.push(b.label);
+    clrs' = clrs.push(clr);
+  };
+  leg = grid_legend(26.0, 480.0, w - 52.0, 3, drawn.lbls, drawn.clrs);
+  s2 = push_layer(s1, "panel", panel);
+  s3 = push_layer(s2, "series", drawn.acc);
+  s4 = push_layer(s3, "legend", leg);
+  to_svg(s4)
+}

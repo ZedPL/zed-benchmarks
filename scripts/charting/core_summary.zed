@@ -1,0 +1,237 @@
+//! Pure-Zed geometric-mean summary and stripped binary-size SVG renderers built on `libzed.charting`
+//! (`PortCaps = []`).
+
+import libzed.charting.scale.{scale_map, scale_new};
+
+import libzed.charting.scene.{SceneNode, style_fill, style_fill_stroke};
+
+import libzed.math.num.{int_to_f64};
+
+import charting.core_overview.{active_langs, lang_cold_ms, lang_pmu_insns, langs_map_node};
+
+import charting.json.{JsonDoc, json_children, json_f64, json_get};
+
+import charting.primitives.{
+  chart_header,
+  line_node,
+  panel_chrome,
+  pill_label,
+  rect_node,
+  txt_node,
+  x_axis_nodes,
+};
+
+import charting.style.{
+  COLORS,
+  LANG_ORDER,
+  dashed_style,
+  fmt_bytes,
+  fmt_ratio,
+  lang_color,
+  lang_display,
+  log10_ticks,
+  new_canvas,
+  push_layer,
+  safe_geomean,
+  to_svg,
+};
+
+/// 1 MB stripped binary size budget in bytes.
+local ONE_MB_BYTES = 1048576.0;
+
+/// Collects per-language geometric-mean slowdown vs C and PMU instruction ratio vs C.
+local collect_geomean_rows(doc: JsonDoc, bnodes: [int]) -> ([Utf8String], [f64], [f64]) {
+  langs = active_langs(doc, bnodes, LANG_ORDER);
+  res = loop li {
+    initial .ls: [Utf8String] = [];
+    initial .rt_gm: [f64] = [];
+    initial .pmu_gm: [f64] = [];
+    while li < langs.len;
+    lk = langs[li] else #outOfBounds -> "";
+    rats = loop bi {
+      initial .rs: [f64] = [];
+      initial .ps: [f64] = [];
+      while bi < bnodes.len;
+      bn = bnodes[bi] else #outOfBounds -> -1;
+      lmap = langs_map_node(doc, bn);
+      c_ln = json_get(doc, lmap, "c");
+      l_ln = json_get(doc, lmap, lk);
+      c_ms = lang_cold_ms(doc, c_ln);
+      l_ms = lang_cold_ms(doc, l_ln);
+      c_in = lang_pmu_insns(doc, c_ln);
+      l_in = lang_pmu_insns(doc, l_ln);
+      rs' = if c_ms > 0.0 && l_ms > 0.0 { rs.push(l_ms / c_ms) } else { rs };
+      ps' = if c_in > 0.0 && l_in > 0.0 { ps.push(l_in / c_in) } else { ps };
+    };
+    g_rt = safe_geomean(rats.rs);
+    g_pm = safe_geomean(rats.ps);
+    ls' = if g_rt > 0.0 { ls.push(lk) } else { ls };
+    rt_gm' = if g_rt > 0.0 { rt_gm.push(g_rt) } else { rt_gm };
+    pmu_gm' = if g_rt > 0.0 { pmu_gm.push(g_pm) } else { pmu_gm };
+  };
+  (res.ls, res.rt_gm, res.pmu_gm)
+}
+
+/// Renders one horizontal log10 geomean ratio panel.
+local geomean_panel(
+  px: f64,
+  py: f64,
+  pw: f64,
+  ph: f64,
+  title: Utf8String,
+  langs: [Utf8String],
+  vals: [f64],
+) -> [SceneNode] {
+  lx = px + 114.0;
+  lw = pw - 134.0;
+  sc = scale_new(#log(base: 10.0), 0.7, 120.0, lx, lx + lw);
+  tks = log10_ticks(0.7, 120.0);
+  tl = loop k {
+    initial .acc: [Utf8String] = [];
+    while k < tks.len;
+    acc' = acc.push(fmt_ratio(tks[k] else #outOfBounds -> 1.0));
+  }.acc;
+  ref_x = scale_map(sc, 1.0);
+  chrome = panel_chrome(px, py, pw, ph, title)
+    .concat(x_axis_nodes(lx, py + 32.0, lw, ph - 58.0, sc, tks, tl, "Geometric Mean Ratio vs C (log10)"))
+    .push(line_node(ref_x, py + 32.0, ref_x, py + ph - 26.0, dashed_style(COLORS[#ink], 1.1)));
+  n = if langs.len > 0 { langs.len } else { 1 };
+  row_h = (ph - 68.0) / int_to_f64(n);
+  bh = if row_h * 0.58 > 22.0 { 22.0 } else { row_h * 0.58 };
+  bars = loop i {
+    initial .acc: [SceneNode] = [];
+    while i < langs.len;
+    lk = langs[i] else #outOfBounds -> "";
+    v = vals[i] else #outOfBounds -> 0.0;
+    yc = py + 40.0 + (int_to_f64(i) + 0.5) * row_h;
+    cl = if v > 120.0 { 120.0 } else if v < 0.7 { 0.7 } else { v };
+    bw = if v > 0.0 { scale_map(sc, cl) - lx } else { 2.0 };
+    is_z = lk == "zed";
+    st = if is_z { style_fill_stroke(lang_color(lk), COLORS[#ink], 1.1) } else { style_fill(lang_color(lk)) };
+    p = pill_label(
+      lx + bw + 6.0,
+      yc + 3.5,
+      fmt_ratio(v),
+      if is_z { COLORS[#zed] } else { COLORS[#ink] },
+      is_z,
+      #start,
+      8.8,
+    );
+    acc' = acc
+      .push(
+        txt_node(
+          lx - 8.0,
+          yc + 3.5,
+          lang_display(lk),
+          9.2,
+          is_z,
+          if is_z { COLORS[#zed] } else { COLORS[#ink] },
+          #end,
+        ),
+      )
+      .push(rect_node(lx, yc - bh * 0.5, bw, bh, 3.0, st))
+      .concat(p);
+  }.acc;
+  chrome.concat(bars)
+}
+
+/// Renders `charts/geomean_summary.svg`: dual-panel geomean runtime & PMU instruction ratio vs C.
+render_geomean_summary_svg(doc: JsonDoc) -> Utf8String {
+  bnodes = json_children(doc, json_get(doc, doc.root, "results"));
+  rows = collect_geomean_rows(doc, bnodes);
+  w = 1160.0;
+  h = 460.0;
+  title = "Geometric Mean Summary Across All 8 Core Benchmarks (Normalized to C -O3)";
+  sub = "1.0x = C (-O3) baseline  |  Lower is better  |  Measured on Linux x86_64 with hardware PMU";
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  p1 = geomean_panel(24.0, 68.0, 548.0, 360.0, "Cold Runtime Geomean vs C", rows[0], rows[1]);
+  p2 = geomean_panel(588.0, 68.0, 548.0, 360.0, "Hardware PMU Instructions Geomean vs C", rows[0], rows[2]);
+  s2 = push_layer(s1, "runtime", p1);
+  s3 = push_layer(s2, "pmu", p2);
+  to_svg(s3)
+}
+
+/// Collects geometric-mean stripped binary sizes in bytes for compiled languages.
+local collect_binary_sizes(doc: JsonDoc, bnodes: [int]) -> ([Utf8String], [f64]) {
+  cands = ["zed", "c", "rust", "zig", "go"];
+  res = loop li {
+    initial .ls: [Utf8String] = [];
+    initial .sz: [f64] = [];
+    while li < cands.len;
+    lk = cands[li] else #outOfBounds -> "";
+    vals = loop bi {
+      initial .vs: [f64] = [];
+      while bi < bnodes.len;
+      bn = bnodes[bi] else #outOfBounds -> -1;
+      ln = json_get(doc, langs_map_node(doc, bn), lk);
+      b = if ln >= 0 { json_f64(doc, json_get(doc, ln, "stripped_binary_bytes"), 0.0) } else { 0.0 };
+      vs' = if b > 0.0 { vs.push(b) } else { vs };
+    }.vs;
+    gm = safe_geomean(vals);
+    ls' = if gm > 0.0 { ls.push(lk) } else { ls };
+    sz' = if gm > 0.0 { sz.push(gm) } else { sz };
+  };
+  (res.ls, res.sz)
+}
+
+/// Renders `charts/binary_size.svg`: stripped AOT ELF size comparison against the 1 MB budget.
+render_binary_size_svg(doc: JsonDoc) -> Utf8String {
+  bnodes = json_children(doc, json_get(doc, doc.root, "results"));
+  rows = collect_binary_sizes(doc, bnodes);
+  langs = rows[0];
+  sizes = rows[1];
+  w = 960.0;
+  h = 420.0;
+  lx = 134.0;
+  lw = 776.0;
+  sc = scale_new(#log(base: 10.0), 8192.0, 8388608.0, lx, lx + lw);
+  tks = [16384.0, 65536.0, 262144.0, ONE_MB_BYTES, 4194304.0];
+  tl = ["16 KB", "64 KB", "256 KB", "1 MB", "4 MB"];
+  title = "Stripped Native Executable Size — Geometric Mean Across Benchmarks";
+  sub = "Log10 scale  |  Dashed line = 1 MB single-binary target  |  Lower is smaller";
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  ref_x = scale_map(sc, ONE_MB_BYTES);
+  chrome = panel_chrome(24.0, 68.0, w - 48.0, 320.0, "Stripped Binary Size (bytes, log10)")
+    .concat(x_axis_nodes(lx, 100.0, lw, 240.0, sc, tks, tl, "Binary Size"))
+    .push(line_node(ref_x, 100.0, ref_x, 340.0, dashed_style(COLORS[#zed], 1.3)));
+  n = if langs.len > 0 { langs.len } else { 1 };
+  row_h = 228.0 / int_to_f64(n);
+  bars = loop i {
+    initial .acc: [SceneNode] = [];
+    while i < langs.len;
+    lk = langs[i] else #outOfBounds -> "";
+    sz = sizes[i] else #outOfBounds -> 0.0;
+    yc = 110.0 + (int_to_f64(i) + 0.5) * row_h;
+    bw = if sz > 8192.0 { scale_map(sc, sz) - lx } else { 2.0 };
+    is_z = lk == "zed";
+    st = if is_z { style_fill_stroke(lang_color(lk), COLORS[#ink], 1.1) } else { style_fill(lang_color(lk)) };
+    p = pill_label(
+      lx + bw + 6.0,
+      yc + 3.5,
+      fmt_bytes(sz),
+      if is_z { COLORS[#zed] } else { COLORS[#ink] },
+      is_z,
+      #start,
+      9.0,
+    );
+    acc' = acc
+      .push(
+        txt_node(
+          lx - 8.0,
+          yc + 3.5,
+          lang_display(lk),
+          9.4,
+          is_z,
+          if is_z { COLORS[#zed] } else { COLORS[#ink] },
+          #end,
+        ),
+      )
+      .push(rect_node(lx, yc - 12.0, bw, 24.0, 3.0, st))
+      .concat(p);
+  }.acc;
+  s2 = push_layer(s1, "panel", chrome);
+  s3 = push_layer(s2, "bars", bars);
+  to_svg(s3)
+}

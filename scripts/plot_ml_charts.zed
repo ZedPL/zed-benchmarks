@@ -1,0 +1,67 @@
+//! Pure-Zed CLI entrypoint replacing `scripts/plot_ml_charts.py`. Reads `results/ml_benchmarks.json` and
+//! emits 3 per-benchmark SVGs in `charts/` and 2 summary SVGs in `docs/charts/`. Only this thin CLI holds
+//! `port(Files), stdio`.
+
+import runner.host_io.{read_text_or, write_text};
+
+import charting.json.{JsonDoc, parse_json};
+
+import charting.ml_charts.{
+  empty_ml_bench,
+  extract_ml_benches,
+  render_ml_detail_svg,
+  render_ml_scaling_svg,
+  render_ml_vs_c_bar_svg,
+};
+
+/// Resolves the repository root passed as CLI argument (or `.` when omitted).
+local resolve_root(m: MainArgs) -> Utf8String {
+  a1 = m.args[1] else #outOfBounds -> "";
+  if a1.byte_len > 0 { a1 } else { m.args[0] else #outOfBounds -> "." }
+}
+
+/// Writes a generated SVG string to `path` and logs status on `m.stdout`.
+local emit_svg(m: MainArgs, path: Utf8String, svg: Utf8String) -> bool {
+  ok = write_text(path, svg);
+  if ok {
+    m.stdout <- "wrote " ++ path ++ "\n";
+  } else {
+    m.stdout <- "ERROR writing " ++ path ++ "\n";
+  };
+  ok
+}
+
+/// Emits all 5 ML benchmark SVGs from parsed `ml_benchmarks.json`.
+local emit_all_ml_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
+  benches = extract_ml_benches(doc);
+  c1 = loop i {
+    initial .cnt = 0;
+    while i < benches.len;
+    b = benches[i] else #outOfBounds -> empty_ml_bench();
+    ok = if b.id.byte_len > 0 {
+      emit_svg(m, root ++ "/charts/" ++ b.id ++ ".svg", render_ml_detail_svg(doc, b))
+    } else { false };
+    cnt' = if ok { cnt + 1 } else { cnt };
+  }.cnt;
+  ok_bar = emit_svg(m, root ++ "/docs/charts/ml_vs_c_bar.svg", render_ml_vs_c_bar_svg(doc));
+  ok_sc = emit_svg(m, root ++ "/docs/charts/ml_scaling.svg", render_ml_scaling_svg(doc));
+  c1 + if ok_bar { 1 } else { 0 } + if ok_sc { 1 } else { 0 }
+}
+
+/// Entrypoint: parses `results/ml_benchmarks.json` and emits all 5 ML SVG charts.
+main(m: MainArgs) {
+  root = resolve_root(m);
+  src = read_text_or(root ++ "/results/ml_benchmarks.json", "");
+  match parse_json(src) {
+    #invalidJson -> {
+      m.stdout <- "ERROR: invalid JSON in results/ml_benchmarks.json\n";
+    },
+    #nestingTooDeep -> {
+      m.stdout <- "ERROR: nesting too deep in results/ml_benchmarks.json\n";
+    },
+    doc -> {
+      _ = emit_all_ml_svgs(m, root, doc);
+      m.stdout <- "plot_ml_charts complete\n";
+    },
+  };
+}

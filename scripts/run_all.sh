@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Unified benchmark + Seaborn chart regeneration entrypoint for ZedPL/zed-benchmarks.
+# Unified benchmark + pure-Zed SVG chart regeneration entrypoint for ZedPL/zed-benchmarks.
 #
 # Usage:
 #   scripts/run_all.sh [--charts-only] [--zed-only] [--with-http-arena]
@@ -79,11 +79,6 @@ if [[ -z "$SAMPLES" ]]; then
     fi
 fi
 
-if command -v uv >/dev/null 2>&1; then
-    PLOT_CMD=(uv run --with matplotlib --with seaborn --with pandas python3 -W error)
-else
-    PLOT_CMD=(python3 -W error)
-fi
 
 if [[ "$CHARTS_ONLY" -eq 0 ]]; then
     BENCH_ARGS=(--mode "$MODE" --samples "$SAMPLES" --no-charts)
@@ -113,10 +108,7 @@ if [[ "$CHARTS_ONLY" -eq 0 ]]; then
     fi
 fi
 
-"${PLOT_CMD[@]}" scripts/plot_charts.py
-"${PLOT_CMD[@]}" scripts/plot_http_arena.py
-"${PLOT_CMD[@]}" scripts/plot_ml_charts.py
-"${PLOT_CMD[@]}" scripts/plot_multicore_charts.py
+make charts
 if [[ "$MODE" == "bench" && -f results/bench_full.json ]]; then
     "$ZEDC" run --dot-assign scripts/run_bench.zed -- --render-only results/bench_full.json --report BENCHMARK_REPORT.md --no-charts
 fi
@@ -126,4 +118,4 @@ fi
 if [[ -f results/http_arena.json ]]; then
     "$ZEDC" run --dot-assign scripts/run_http_arena.zed -- --render-only results/http_arena.json --report HTTP_ARENA_REPORT.md --no-charts
 fi
-echo "All Seaborn charts and Markdown reports regenerated cleanly in charts/, docs/charts/, and *_REPORT.md."
+echo "All pure-Zed SVG charts and Markdown reports regenerated cleanly in charts/, docs/charts/, and *_REPORT.md."

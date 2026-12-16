@@ -1,0 +1,49 @@
+//! Pure-Zed CLI entrypoint replacing `scripts/plot_multicore_charts.py`. Reads `results/scaling_1to16.json`
+//! and emits `charts/multicore_speedup_curves.svg` and `charts/multicore_efficiency_pmu.svg`. Only this thin
+//! CLI holds `port(Files), stdio`.
+
+import runner.host_io.{read_text_or, write_text};
+
+import charting.json.{parse_json};
+
+import charting.multicore_charts.{render_multicore_efficiency_pmu_svg, render_multicore_speedup_svg};
+
+/// Resolves the repository root passed as CLI argument (or `.` when omitted).
+local resolve_root(m: MainArgs) -> Utf8String {
+  a1 = m.args[1] else #outOfBounds -> "";
+  if a1.byte_len > 0 { a1 } else { m.args[0] else #outOfBounds -> "." }
+}
+
+/// Writes a generated SVG string to `path` and logs status on `m.stdout`.
+local emit_svg(m: MainArgs, path: Utf8String, svg: Utf8String) -> bool {
+  ok = write_text(path, svg);
+  if ok {
+    m.stdout <- "wrote " ++ path ++ "\n";
+  } else {
+    m.stdout <- "ERROR writing " ++ path ++ "\n";
+  };
+  ok
+}
+
+/// Entrypoint: parses `results/scaling_1to16.json` and emits the 2 multi-core SVG charts.
+main(m: MainArgs) {
+  root = resolve_root(m);
+  src = read_text_or(root ++ "/results/scaling_1to16.json", "");
+  match parse_json(src) {
+    #invalidJson -> {
+      m.stdout <- "ERROR: invalid JSON in results/scaling_1to16.json\n";
+    },
+    #nestingTooDeep -> {
+      m.stdout <- "ERROR: nesting too deep in results/scaling_1to16.json\n";
+    },
+    doc -> {
+      _ = emit_svg(m, root ++ "/charts/multicore_speedup_curves.svg", render_multicore_speedup_svg(doc));
+      _ = emit_svg(
+        m,
+        root ++ "/charts/multicore_efficiency_pmu.svg",
+        render_multicore_efficiency_pmu_svg(doc),
+      );
+      m.stdout <- "plot_multicore_charts complete\n";
+    },
+  };
+}

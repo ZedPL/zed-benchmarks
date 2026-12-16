@@ -1,0 +1,90 @@
+//! Pure-Zed CLI entrypoint replacing `scripts/plot_charts.py`. Reads `results/bench_full.json` and
+//! `results/scaling_1to16.json` and emits all 12 core SVGs into `charts/`. Only this thin CLI holds
+//! `port(Files), stdio`.
+
+import charting.core_detail.{render_bench_detail_svg, render_scaling_1to16_svg};
+
+import charting.core_overview.{render_overview_vs_c_svg};
+
+import charting.core_summary.{render_binary_size_svg, render_geomean_summary_svg};
+
+import runner.host_io.{read_text_or, write_text};
+
+import charting.json.{JsonDoc, parse_json};
+
+/// Core benchmark keys rendered as standalone 3-panel detail SVGs.
+CORE_BENCH_KEYS = [
+  "nbody",
+  "spectral_norm",
+  "binary_trees",
+  "mandelbrot",
+  "fannkuch_redux",
+  "word_freq_hash",
+  "json_escape_scan",
+  "graph_dijkstra",
+];
+
+/// Resolves the repository root passed as CLI argument (or `.` when omitted).
+local resolve_root(m: MainArgs) -> Utf8String {
+  a1 = m.args[1] else #outOfBounds -> "";
+  if a1.byte_len > 0 { a1 } else { m.args[0] else #outOfBounds -> "." }
+}
+
+/// Writes a generated SVG string to `path` and logs status on `m.stdout`.
+local emit_svg(m: MainArgs, path: Utf8String, svg: Utf8String) -> bool {
+  ok = write_text(path, svg);
+  if ok {
+    m.stdout <- "wrote " ++ path ++ "\n";
+  } else {
+    m.stdout <- "ERROR writing " ++ path ++ "\n";
+  };
+  ok
+}
+
+/// Renders all core benchmark SVGs from parsed `bench_full.json`.
+local emit_core_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
+  ok0 = emit_svg(m, root ++ "/charts/overview_vs_c.svg", render_overview_vs_c_svg(doc));
+  ok1 = emit_svg(m, root ++ "/charts/geomean_summary.svg", render_geomean_summary_svg(doc));
+  ok2 = emit_svg(m, root ++ "/charts/binary_size.svg", render_binary_size_svg(doc));
+  c0 = if ok0 { 1 } else { 0 } + if ok1 { 1 } else { 0 } + if ok2 { 1 } else { 0 };
+  loop i {
+    initial .cnt = c0;
+    while i < CORE_BENCH_KEYS.len;
+    k = CORE_BENCH_KEYS[i] else #outOfBounds -> "";
+    ok = emit_svg(m, root ++ "/charts/" ++ k ++ ".svg", render_bench_detail_svg(doc, k));
+    cnt' = if ok { cnt + 1 } else { cnt };
+  }.cnt
+}
+
+/// Entrypoint: parses `results/bench_full.json` & `results/scaling_1to16.json` and writes 12 SVGs.
+main(m: MainArgs) {
+  root = resolve_root(m);
+  bench_src = read_text_or(root ++ "/results/bench_full.json", "");
+  written = match parse_json(bench_src) {
+    #invalidJson -> {
+      m.stdout <- "ERROR: invalid JSON in results/bench_full.json\n";
+      0
+    },
+    #nestingTooDeep -> {
+      m.stdout <- "ERROR: nesting too deep in results/bench_full.json\n";
+      0
+    },
+    doc -> emit_core_svgs(m, root, doc),
+  };
+  scale_src = read_text_or(root ++ "/results/scaling_1to16.json", "");
+  s_ok = match parse_json(scale_src) {
+    #invalidJson -> {
+      m.stdout <- "ERROR: invalid JSON in results/scaling_1to16.json\n";
+      0
+    },
+    #nestingTooDeep -> {
+      m.stdout <- "ERROR: nesting too deep in results/scaling_1to16.json\n";
+      0
+    },
+    sdoc -> if emit_svg(m, root ++ "/charts/scaling_1to16.svg", render_scaling_1to16_svg(sdoc)) { 1 } else {
+      0
+    },
+  };
+  m.stdout <- "plot_charts complete\n";
+  _ = written + s_ok;
+}

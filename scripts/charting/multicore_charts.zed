@@ -1,0 +1,261 @@
+//! Pure-Zed multi-core speedup curves and parallel efficiency / PMU instruction inflation SVG renderers built
+//! on `libzed.charting` (`PortCaps = []`).
+
+import libzed.charting.scale.{Scale, scale_map, scale_new};
+
+import libzed.charting.scene.{Point2D, SceneNode, style_fill_stroke, style_stroke};
+
+import libzed.math.num.{int_to_f64};
+
+import charting.json.{JsonDoc, json_children, json_f64, json_get};
+
+import charting.primitives.{
+  chart_header,
+  grid_legend,
+  line_node,
+  panel_chrome,
+  pill_label,
+  rect_node,
+  txt_node,
+  x_axis_nodes,
+  y_axis_nodes,
+};
+
+import charting.style.{
+  SCALING_KEYS,
+  bench_title,
+  COLORS,
+  dashed_style,
+  fmt_pct,
+  fmt_ratio,
+  new_canvas,
+  push_layer,
+  series_color,
+  to_svg,
+};
+
+/// Draws one benchmark polyline onto a multi-core metric panel (`#speedup`, `#efficiency`, or `#inflation`).
+local metric_series_nodes(
+  doc: JsonDoc,
+  bnode: int,
+  color: Utf8String,
+  sc_x: Scale,
+  sc_y: Scale,
+  metric: #speedup | #efficiency | #inflation,
+) -> [SceneNode] {
+  p_arr = json_children(doc, json_get(doc, bnode, "points"));
+  built = loop i {
+    initial .pts: [Point2D] = [];
+    initial .dots: [SceneNode] = [];
+    while i < p_arr.len;
+    pn = p_arr[i] else #outOfBounds -> -1;
+    cores = json_f64(doc, json_get(doc, pn, "cores"), 0.0);
+    raw = match metric {
+      #speedup -> json_f64(doc, json_get(doc, pn, "speedup"), 0.0),
+      #efficiency -> json_f64(doc, json_get(doc, pn, "efficiency"), 0.0) * 100.0,
+      #inflation -> json_f64(doc, json_get(doc, pn, "insn_inflation"), 0.0),
+    };
+    cx = scale_map(sc_x, cores);
+    cy = scale_map(sc_y, raw);
+    ok = cores > 0.0 && raw > 0.0;
+    pts' = if ok { pts.push(Point2D(x: cx, y: cy)) } else { pts };
+    dots' = if ok {
+      dots.push(#circle(cx:, cy:, r: 3.2, style: style_fill_stroke(color, COLORS[#bg], 0.9)))
+    } else { dots };
+  };
+  seg: [SceneNode] = if built.pts.len >= 2 {
+    [#polyline(points: built.pts, style: style_stroke(color, 2.0))]
+  } else { [] };
+  seg.concat(built.dots)
+}
+
+/// Extracts the maximum measured speedup across core counts for a benchmark.
+local max_core_speedup(doc: JsonDoc, bnode: int) -> f64 {
+  p_arr = json_children(doc, json_get(doc, bnode, "points"));
+  loop i {
+    initial .best = 0.0;
+    while i < p_arr.len;
+    pn = p_arr[i] else #outOfBounds -> -1;
+    sp = json_f64(doc, json_get(doc, pn, "speedup"), 0.0);
+    best' = if sp > best { sp } else { best };
+  }.best
+}
+
+/// Builds the legend labels and colors for all 9 scaling benchmarks.
+local scaling_legend_items() -> ([Utf8String], [Utf8String]) {
+  res = loop i {
+    initial .lbls: [Utf8String] = [];
+    initial .clrs: [Utf8String] = [];
+    while i < SCALING_KEYS.len;
+    k = SCALING_KEYS[i] else #outOfBounds -> "";
+    lbls' = lbls.push(bench_title(k));
+    clrs' = clrs.push(series_color(i));
+  };
+  (res.lbls, res.clrs)
+}
+
+/// Renders one multi-core curve panel for `#speedup`, `#efficiency`, or `#inflation`.
+local curve_panel(
+  doc: JsonDoc,
+  res_node: int,
+  px: f64,
+  py: f64,
+  pw: f64,
+  ph: f64,
+  title: Utf8String,
+  y_lo: f64,
+  y_hi: f64,
+  yt: [f64],
+  yl: [Utf8String],
+  y_title: Utf8String,
+  metric: #speedup | #efficiency | #inflation,
+) -> [SceneNode] {
+  gx = px + 62.0;
+  gy = py + 28.0;
+  gw = pw - 82.0;
+  gh = ph - 80.0;
+  sc_x = scale_new(#linear, 1.0, 16.0, gx, gx + gw);
+  sc_y = scale_new(#linear, y_lo, y_hi, gy + gh, gy);
+  ref_ln = match metric {
+    #speedup -> line_node(
+      scale_map(sc_x, 1.0),
+      scale_map(sc_y, 1.0),
+      scale_map(sc_x, 16.0),
+      scale_map(sc_y, 16.0),
+      dashed_style(COLORS[#sub], 1.2),
+    ),
+    #efficiency -> line_node(
+      gx,
+      scale_map(sc_y, 100.0),
+      gx + gw,
+      scale_map(sc_y, 100.0),
+      dashed_style(COLORS[#sub], 1.1),
+    ),
+    #inflation -> line_node(
+      gx,
+      scale_map(sc_y, 1.0),
+      gx + gw,
+      scale_map(sc_y, 1.0),
+      dashed_style(COLORS[#ink], 1.1),
+    ),
+  };
+  base = panel_chrome(px, py, pw, ph, title)
+    .concat(
+      x_axis_nodes(
+        gx,
+        gy,
+        gw,
+        gh,
+        sc_x,
+        [1.0, 2.0, 4.0, 8.0, 12.0, 16.0],
+        ["1", "2", "4", "8", "12", "16"],
+        "CPU Cores",
+      ),
+    )
+    .concat(y_axis_nodes(gx, gy, gw, gh, sc_y, yt, yl, y_title))
+    .push(ref_ln);
+  loop i {
+    initial .acc = base;
+    while i < SCALING_KEYS.len;
+    k = SCALING_KEYS[i] else #outOfBounds -> "";
+    bn = json_get(doc, res_node, k);
+    seg: [SceneNode] = if bn >= 0 { metric_series_nodes(doc, bn, series_color(i), sc_x, sc_y, metric) } else {
+      []
+    };
+    acc' = acc.concat(seg);
+  }.acc
+}
+
+/// Renders `charts/multicore_speedup_curves.svg`: 1->16 core speedup curves + 16-core ranking bar panel.
+render_multicore_speedup_svg(doc: JsonDoc) -> Utf8String {
+  res_node = json_get(doc, doc.root, "results");
+  w = 1220.0;
+  h = 640.0;
+  title = "Multi-Core Scaling — Speedup Curves and 16-Core Peak Ranking";
+  sub = "Zed Native AOT across 1 to 16 CPU cores  |  Bit-exact single-core parity verified";
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  p1 = curve_panel(
+    doc,
+    res_node,
+    22.0,
+    68.0,
+    738.0,
+    488.0,
+    "Speedup vs Core Count (1 -> 16)",
+    0.0,
+    16.5,
+    [0.0, 4.0, 8.0, 12.0, 16.0],
+    ["0x", "4x", "8x", "12x", "16x"],
+    "Speedup (x)",
+    #speedup,
+  );
+  bx = 922.0;
+  sc_b = scale_new(#linear, 0.0, 16.5, bx, bx + 254.0);
+  row_h = 426.0 / int_to_f64(SCALING_KEYS.len);
+  p2 = loop i {
+    initial .acc = panel_chrome(774.0, 68.0, 424.0, 488.0, "Peak Speedup (16 Cores)");
+    while i < SCALING_KEYS.len;
+    k = SCALING_KEYS[i] else #outOfBounds -> "";
+    bn = json_get(doc, res_node, k);
+    sp = if bn >= 0 { max_core_speedup(doc, bn) } else { 0.0 };
+    yc = 112.0 + (int_to_f64(i) + 0.5) * row_h;
+    bw = if sp > 0.0 { scale_map(sc_b, if sp > 16.5 { 16.5 } else { sp }) - bx } else { 2.0 };
+    p = pill_label(bx + bw + 6.0, yc + 3.5, fmt_ratio(sp), COLORS[#ink], true, #start, 8.6);
+    acc' = acc
+      .push(txt_node(bx - 8.0, yc + 3.5, bench_title(k), 8.6, false, COLORS[#ink], #end))
+      .push(rect_node(bx, yc - 9.0, bw, 18.0, 2.5, style_fill_stroke(series_color(i), COLORS[#ink], 0.6)))
+      .concat(p);
+  }.acc;
+  li = scaling_legend_items();
+  s2 = push_layer(s1, "left", p1);
+  s3 = push_layer(s2, "right", p2);
+  s4 = push_layer(s3, "legend", grid_legend(22.0, 566.0, w - 44.0, 5, li[0], li[1]));
+  to_svg(s4)
+}
+
+/// Renders `charts/multicore_efficiency_pmu.svg`: dual-panel parallel efficiency & PMU inflation.
+render_multicore_efficiency_pmu_svg(doc: JsonDoc) -> Utf8String {
+  res_node = json_get(doc, doc.root, "results");
+  w = 1220.0;
+  h = 640.0;
+  title = "Multi-Core Scaling — Parallel Efficiency and PMU Instruction Inflation";
+  sub = "Left: Speedup / Cores (%)  |  Right: Hardware instructions vs 1-core baseline (1.0x = ideal)";
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  p1 = curve_panel(
+    doc,
+    res_node,
+    22.0,
+    68.0,
+    582.0,
+    488.0,
+    "Parallel Efficiency (Speedup / Cores %)",
+    0.0,
+    110.0,
+    [0.0, 25.0, 50.0, 75.0, 100.0],
+    [fmt_pct(0.0), fmt_pct(25.0), fmt_pct(50.0), fmt_pct(75.0), fmt_pct(100.0)],
+    "Efficiency (%)",
+    #efficiency,
+  );
+  p2 = curve_panel(
+    doc,
+    res_node,
+    616.0,
+    68.0,
+    582.0,
+    488.0,
+    "Hardware PMU Instruction Inflation",
+    0.8,
+    1.6,
+    [0.8, 1.0, 1.2, 1.4, 1.6],
+    ["0.8x", "1.0x", "1.2x", "1.4x", "1.6x"],
+    "Instruction Ratio",
+    #inflation,
+  );
+  li = scaling_legend_items();
+  s2 = push_layer(s1, "eff", p1);
+  s3 = push_layer(s2, "inf", p2);
+  s4 = push_layer(s3, "legend", grid_legend(22.0, 566.0, w - 44.0, 5, li[0], li[1]));
+  to_svg(s4)
+}

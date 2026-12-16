@@ -1,0 +1,59 @@
+//! Pure-Zed linear SVG rendering kernel and quadratic negative control for hardware-PMU 1x -> 8x scaling
+//! verification (`PortCaps = []`).
+
+import libzed.charting.scale.{Scale, fmt_f64, scale_map, scale_new};
+
+import libzed.math.num.{int_to_f64};
+
+import libzed.charting.scene.{SceneNode, style_fill};
+
+import charting.style.{COLORS, new_canvas, push_layer, series_color, to_svg};
+
+/// Renders `n` horizontal bars via `libzed.charting` in strictly `O(n)` time and memory.
+render_linear_bars_svg(n: int) -> Utf8String {
+  h = 80.0 + int_to_f64(n) * 14.0;
+  w = 720.0;
+  sc = scale_new(#linear, 0.0, 100.0, 60.0, 680.0);
+  bars = loop i {
+    initial .acc: [SceneNode] = [];
+    while i < n;
+    v = int_to_f64((i * 37 + 13) mod 100) + 1.0;
+    y = 40.0 + int_to_f64(i) * 14.0;
+    bw = scale_map(sc, v) - 60.0;
+    clr = series_color(i);
+    acc' = acc
+      .push(#rect(x: 60.0, y:, width: bw, height: 10.0, rx: 2.0, style: style_fill(clr)))
+      .push(
+        #text(
+          x: 54.0,
+          y: y + 8.0,
+          content: fmt_f64(int_to_f64(i), 0),
+          font_size: 8.0,
+          font_weight: "",
+          fill: COLORS[#ink],
+          anchor: #end,
+          rotate_deg: 0.0,
+        ),
+      );
+  }.acc;
+  s0 = new_canvas(w, h, "PMU Scaling Probe", "Linear O(N) SVG benchmark");
+  s1 = push_layer(s0, "bars", bars);
+  to_svg(s1)
+}
+
+/// Deliberate `O(n^2)` negative-control workload that must be rejected by the `10.5x` ceiling.
+quadratic_negative_control(n: int) -> int = loop i {
+  initial .acc = 0;
+  while i < n;
+  inner = loop j {
+    initial .s = 0;
+    while j < n;
+    s' = s + (i * 31 + j * 17) mod 97;
+  }.s;
+  acc' = acc + inner;
+}.acc;
+
+/// Evaluates whether a `1x -> 8x` hardware-PMU ratio stays within the `10.5x` hard cap.
+eval_linear_verdict(w1: int, w8: int) -> bool {
+  if w1 <= 0 { false } else { w8 * 10 <= w1 * 105 }
+}

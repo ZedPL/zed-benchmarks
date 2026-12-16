@@ -1,0 +1,258 @@
+//! Pure-Zed HTTP Arena throughput and latency/PMU SVG chart renderers built on `libzed.charting`
+//! (`PortCaps = []`).
+
+import libzed.charting.scale.{Scale, scale_map, scale_new};
+
+import libzed.charting.scene.{SceneNode, style_fill, style_fill_stroke};
+
+import libzed.math.num.{int_to_f64};
+
+import charting.json.{JsonDoc, json_children, json_f64, json_get, json_str};
+
+import charting.primitives.{
+  chart_header,
+  grid_legend,
+  line_node,
+  panel_chrome,
+  pill_label,
+  rect_node,
+  txt_node,
+  x_axis_nodes,
+};
+
+import charting.style.{
+  COLORS,
+  dashed_style,
+  fmt_insns,
+  fmt_ratio,
+  fmt_rps,
+  fmt_us,
+  lang_color,
+  log10_ticks,
+  new_canvas,
+  push_layer,
+  to_svg,
+};
+
+/// Single HTTP Arena workload metric row extracted from `results/http_arena.json`.
+struct HttpRow {
+  label: Utf8String,
+  protocol: Utf8String,
+  zed_rps: f64,
+  c_rps: f64,
+  rust_rps: f64,
+  zed_p99_us: f64,
+  c_p99_us: f64,
+  rust_p99_us: f64,
+  zed_insns: f64,
+  c_insns: f64,
+  rust_insns: f64,
+}
+
+/// Returns an empty `HttpRow` sentinel for bounds-checked indexing.
+empty_http_row() -> HttpRow = HttpRow(
+  label: "",
+  protocol: "",
+  zed_rps: 0.0,
+  c_rps: 0.0,
+  rust_rps: 0.0,
+  zed_p99_us: 0.0,
+  c_p99_us: 0.0,
+  rust_p99_us: 0.0,
+  zed_insns: 0.0,
+  c_insns: 0.0,
+  rust_insns: 0.0,
+);
+
+/// Extracts all workload rows from `http_arena.json`.
+extract_http_rows(doc: JsonDoc) -> [HttpRow] {
+  items = json_children(doc, json_get(doc, doc.root, "workloads"));
+  loop i {
+    initial .acc: [HttpRow] = [];
+    while i < items.len;
+    wn = items[i] else #outOfBounds -> -1;
+    lbl = json_str(doc, json_get(doc, wn, "label"), "");
+    proto = json_str(doc, json_get(doc, wn, "protocol"), "");
+    langs = json_get(doc, wn, "languages");
+    zn = json_get(doc, langs, "zed");
+    cn = json_get(doc, langs, "c");
+    rn = json_get(doc, langs, "rust");
+    row = HttpRow(
+      label: lbl,
+      protocol: proto,
+      zed_rps: json_f64(doc, json_get(doc, zn, "throughput_req_s"), 0.0),
+      c_rps: json_f64(doc, json_get(doc, cn, "throughput_req_s"), 0.0),
+      rust_rps: json_f64(doc, json_get(doc, rn, "throughput_req_s"), 0.0),
+      zed_p99_us: json_f64(doc, json_get(doc, json_get(doc, zn, "latency_ns"), "p99"), 0.0) / 1000.0,
+      c_p99_us: json_f64(doc, json_get(doc, json_get(doc, cn, "latency_ns"), "p99"), 0.0) / 1000.0,
+      rust_p99_us: json_f64(doc, json_get(doc, json_get(doc, rn, "latency_ns"), "p99"), 0.0) / 1000.0,
+      zed_insns: json_f64(doc, json_get(doc, json_get(doc, zn, "pmu"), "instructions"), 0.0),
+      c_insns: json_f64(doc, json_get(doc, json_get(doc, cn, "pmu"), "instructions"), 0.0),
+      rust_insns: json_f64(doc, json_get(doc, json_get(doc, rn, "pmu"), "instructions"), 0.0),
+    );
+    acc' = if lbl.byte_len > 0 { acc.push(row) } else { acc };
+  }.acc
+}
+
+/// Renders the grouped throughput bars for all HTTP Arena workloads.
+local throughput_bars(rows: [HttpRow], px: f64, py: f64, ph: f64, sc: Scale) -> [SceneNode] {
+  n = rows.len;
+  row_h = (ph - 18.0) / int_to_f64(if n > 0 { n } else { 1 });
+  bh = row_h * 0.24;
+  loop i {
+    initial .acc: [SceneNode] = [];
+    while i < n;
+    r = rows[i] else #outOfBounds -> empty_http_row();
+    y0 = py + 20.0 + int_to_f64(i) * row_h;
+    zw = if r.zed_rps > 1000.0 { scale_map(sc, r.zed_rps) - px } else { 2.0 };
+    cw = if r.c_rps > 1000.0 { scale_map(sc, r.c_rps) - px } else { 2.0 };
+    rw = if r.rust_rps > 1000.0 { scale_map(sc, r.rust_rps) - px } else { 2.0 };
+    rt = if r.c_rps > 0.0 { fmt_rps(r.zed_rps) ++ " (" ++ fmt_ratio(r.zed_rps / r.c_rps) ++ " vs C)" } else {
+      fmt_rps(r.zed_rps)
+    };
+    p = pill_label(px + zw + 6.0, y0 + bh + 1.0, rt, COLORS[#zed], true, #start, 8.2);
+    acc' = acc
+      .push(txt_node(px - 10.0, y0 + row_h * 0.48, r.label, 8.8, true, COLORS[#ink], #end))
+      .push(rect_node(px, y0 + 2.0, zw, bh, 2.0, style_fill_stroke(lang_color("zed"), COLORS[#ink], 0.8)))
+      .push(rect_node(px, y0 + 3.0 + bh, cw, bh, 2.0, style_fill(lang_color("c"))))
+      .push(rect_node(px, y0 + 4.0 + bh * 2.0, rw, bh, 2.0, style_fill(lang_color("rust"))))
+      .concat(p);
+  }.acc
+}
+
+/// Renders `charts/http_arena_throughput.svg`: 15-workload grouped horizontal throughput bars.
+render_http_throughput_svg(doc: JsonDoc) -> Utf8String {
+  rows = extract_http_rows(doc);
+  w = 1140.0;
+  h = 840.0;
+  px = 260.0;
+  py = 80.0;
+  pw = 830.0;
+  ph = 670.0;
+  hi_rps = loop i {
+    initial .m = 1000.0;
+    while i < rows.len;
+    r = rows[i] else #outOfBounds -> empty_http_row();
+    m1 = if r.zed_rps > m { r.zed_rps } else { m };
+    m2 = if r.c_rps > m1 { r.c_rps } else { m1 };
+    m' = if r.rust_rps > m2 { r.rust_rps } else { m2 };
+  }.m;
+  sc = scale_new(#log(base: 10.0), 1000.0, hi_rps * 2.5, px, px + pw);
+  title = "HTTP Arena — Throughput Across 15 Workloads (Zed vs C vs Rust)";
+  sub = "Requests/sec (log10 scale, higher is better)  |  FNV-64 byte-identical parity verified";
+  tks = log10_ticks(1000.0, hi_rps * 2.5);
+  tl = loop j {
+    initial .acc: [Utf8String] = [];
+    while j < tks.len;
+    acc' = acc.push(fmt_rps(tks[j] else #outOfBounds -> 1000.0));
+  }.acc;
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  chrome = panel_chrome(22.0, py - 14.0, w - 44.0, ph + 54.0, "Throughput (req/s, log10)").concat(
+    x_axis_nodes(px, py + 12.0, pw, ph - 12.0, sc, tks, tl, "Throughput (req/s)"),
+  );
+  leg = grid_legend(
+    22.0,
+    py + ph + 48.0,
+    w - 44.0,
+    3,
+    ["Zed (AOT)", "C (-O3)", "Rust (--release)"],
+    [lang_color("zed"), lang_color("c"), lang_color("rust")],
+  );
+  s2 = push_layer(s1, "panel", chrome);
+  s3 = push_layer(s2, "bars", throughput_bars(rows, px, py, ph, sc));
+  s4 = push_layer(s3, "legend", leg);
+  to_svg(s4)
+}
+
+/// Renders one row of the p99/PMU ratio panel.
+local http_ratio_row(r: HttpRow, lx: f64, y0: f64, row_h: f64, sc: Scale, use_pmu: bool) -> [SceneNode] {
+  bh = row_h * 0.34;
+  z_rat = if use_pmu { if r.c_insns > 0.0 { r.zed_insns / r.c_insns } else { 1.0 } } else {
+    if r.c_p99_us > 0.0 { r.zed_p99_us / r.c_p99_us } else { 1.0 }
+  };
+  r_rat = if use_pmu { if r.c_insns > 0.0 { r.rust_insns / r.c_insns } else { 1.0 } } else {
+    if r.c_p99_us > 0.0 { r.rust_p99_us / r.c_p99_us } else { 1.0 }
+  };
+  zw = scale_map(sc, if z_rat > 2.2 { 2.2 } else { z_rat }) - lx;
+  rw = scale_map(sc, if r_rat > 2.2 { 2.2 } else { r_rat }) - lx;
+  lbl_v = if use_pmu { fmt_insns(r.zed_insns) } else { fmt_us(r.zed_p99_us) };
+  p = pill_label(
+    lx + zw + 5.0,
+    y0 + bh + 1.0,
+    fmt_ratio(z_rat) ++ " (" ++ lbl_v ++ ")",
+    COLORS[#zed],
+    true,
+    #start,
+    7.8,
+  );
+  [
+    txt_node(lx - 8.0, y0 + row_h * 0.48, r.label, 8.2, false, COLORS[#ink], #end),
+    rect_node(lx, y0 + 2.0, zw, bh, 2.0, style_fill_stroke(lang_color("zed"), COLORS[#ink], 0.7)),
+    rect_node(lx, y0 + 3.0 + bh, rw, bh, 2.0, style_fill(lang_color("rust"))),
+  ].concat(p)
+}
+
+/// Renders one side panel (p99 latency or PMU instruction ratio) for `http_arena_latency_pmu.svg`.
+local http_ratio_panel(
+  px: f64,
+  py: f64,
+  pw: f64,
+  ph: f64,
+  title: Utf8String,
+  rows: [HttpRow],
+  use_pmu: bool,
+) -> [SceneNode] {
+  lx = px + 188.0;
+  lw = pw - 208.0;
+  sc = scale_new(#linear, 0.0, 2.2, lx, lx + lw);
+  ref_x = scale_map(sc, 1.0);
+  chrome = panel_chrome(px, py, pw, ph, title)
+    .concat(
+      x_axis_nodes(
+        lx,
+        py + 30.0,
+        lw,
+        ph - 50.0,
+        sc,
+        [0.0, 0.5, 1.0, 1.5, 2.0],
+        ["0x", "0.5x", "1.0x", "1.5x", "2.0x"],
+        "Ratio vs C (1.0x = parity)",
+      ),
+    )
+    .push(line_node(ref_x, py + 30.0, ref_x, py + ph - 20.0, dashed_style(COLORS[#ink], 1.1)));
+  n = if rows.len > 0 { rows.len } else { 1 };
+  row_h = (ph - 58.0) / int_to_f64(n);
+  bars = loop i {
+    initial .acc: [SceneNode] = [];
+    while i < rows.len;
+    r = rows[i] else #outOfBounds -> empty_http_row();
+    acc' = acc.concat(http_ratio_row(r, lx, py + 36.0 + int_to_f64(i) * row_h, row_h, sc, use_pmu));
+  }.acc;
+  chrome.concat(bars)
+}
+
+/// Renders `charts/http_arena_latency_pmu.svg`: dual-panel p99 latency & PMU instruction ratio.
+render_http_latency_pmu_svg(doc: JsonDoc) -> Utf8String {
+  rows = extract_http_rows(doc);
+  w = 1220.0;
+  h = 780.0;
+  title = "HTTP Arena — Tail Latency (p99) and Hardware PMU Instructions vs C";
+  sub = "Normalized to C (-O3) = 1.0x  |  Lower is better";
+  s0 = new_canvas(w, h, title, sub);
+  s1 = push_layer(s0, "header", chart_header(w * 0.5, title, sub));
+  p1 = http_ratio_panel(22.0, 68.0, 582.0, 646.0, "p99 Latency Ratio vs C", rows, false);
+  p2 = http_ratio_panel(616.0, 68.0, 582.0, 646.0, "PMU Instructions Ratio vs C", rows, true);
+  leg = grid_legend(
+    22.0,
+    724.0,
+    w - 44.0,
+    2,
+    ["Zed (AOT) vs C", "Rust (--release) vs C"],
+    [lang_color("zed"), lang_color("rust")],
+  );
+  s2 = push_layer(s1, "p99", p1);
+  s3 = push_layer(s2, "pmu", p2);
+  s4 = push_layer(s3, "legend", leg);
+  to_svg(s4)
+}
