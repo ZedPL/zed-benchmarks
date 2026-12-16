@@ -1,0 +1,243 @@
+//! `hurwitz_quat_rotate` — Batch 3D rotation via unit-quaternion Hamilton products (`q*v*conj(q)`) and
+//! NLERP/normalization pose stepping in unboxed `f64` registers
+//! (`benchmarks/hurwitz_quat_rotate/zed/main.zed`).
+
+local MIN_N = 1;
+
+local MAX_N = 5000000;
+
+local DEFAULT_N = 200000;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local SCALE_6 = 1000000.0;
+
+local FRAC_DIGITS_6 = 6;
+
+local BIT_LOOP_53 = 53;
+
+local BIT_F_52 = 4503599627370496.0;
+
+local BIT_I_52 = 4503599627370496;
+
+local HALF = 0.5;
+
+local BLEND_T = 0.125;
+
+local BLEND_OM = 0.875;
+
+local DQ_W = 0.9998;
+
+local DQ_X = 0.011;
+
+local DQ_Y = -0.013;
+
+local DQ_Z = 0.010;
+
+local QT0_W = 0.70710678;
+
+local QT0_XYZ = 0.40824829;
+
+local QT1_W = 0.86602540;
+
+local QT1_XYZ = 0.28867513;
+
+local V0_X = 1.0;
+
+local V0_Y = 0.5;
+
+local V0_Z = -0.25;
+
+/// Hurwitz quaternion `w + x*i + y*j + z*k` with `f64` coordinates.
+struct Quat { w: f64, x: f64, y: f64, z: f64 }
+
+/// Accumulated sum of rotated 3D vectors across `N` poses.
+struct PoseSums { sx: f64, sy: f64, sz: f64 }
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats [frac] (`0..=999_999`) as exactly [rem] zero-padded base-10 digits prepended to [acc].
+local fmt_pad6(frac: int[0..=999999], rem: int[0..=6], acc: Utf8String) -> Utf8String = if rem == 0 {
+  acc
+} else { fmt_pad6(frac div DEC_BASE, rem - 1, dec_digit(frac mod DEC_BASE) ++ acc) };
+
+/// Formats finite IEEE-754 `f64` [x] to 6 fractional digits (`%.6f`, round-half-to-even).
+local fmt_f64_6(x: f64) -> Utf8String {
+  neg = x < 0.0;
+  ax = if neg { -x } else { x };
+  scaled = ax * SCALE_6;
+  ext = loop bit {
+    initial .rem = scaled;
+    initial .q: int[0..] = 0;
+    initial bit_f = BIT_F_52;
+    initial bit_i: int[0..] = BIT_I_52;
+    while bit < BIT_LOOP_53;
+    if rem >= bit_f {
+      rem' = rem - bit_f;
+      q' = q + bit_i;
+    };
+    bit_f' = bit_f * HALF;
+    bit_i' = bit_i div 2;
+  };
+  q = ext.q;
+  rem = ext.rem;
+  rounded: int[0..] = if rem > HALF || rem == HALF && q mod 2 == 1 { q + 1 } else { q };
+  whole = rounded div 1000000;
+  frac = rounded mod 1000000;
+  prefix = if neg && rounded > 0 { "-" } else { "" };
+  prefix ++ fmt_nonneg(whole) ++ "." ++ fmt_pad6(frac, FRAC_DIGITS_6, "")
+}
+
+/// Parses a leading non-negative CLI size (`0..=5_000_000`) from [s], returning [fallback] if empty.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=5000000]) -> int[0..=5000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=5000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b is int[48..=57] {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// Normalizes [q] onto the unit 3-sphere `S^3`.
+local quat_norm(q: Quat) -> Quat {
+  n2 = q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z;
+  inv = 1.0 / sqrt(n2);
+  Quat(w: q.w * inv, x: q.x * inv, y: q.y * inv, z: q.z * inv)
+}
+
+/// Steps [n] unit-quaternion poses in unboxed `f64` registers (`0` heap allocations per pose).
+local run_poses(n: int) -> PoseSums {
+  dq = quat_norm(Quat(w: DQ_W, x: DQ_X, y: DQ_Y, z: DQ_Z));
+  qt0 = quat_norm(Quat(w: QT0_W, x: QT0_XYZ, y: QT0_XYZ, z: QT0_XYZ));
+  qt1 = quat_norm(Quat(w: QT1_W, x: -QT1_XYZ, y: QT1_XYZ, z: -QT1_XYZ));
+  dqw = dq.w;
+  dqx = dq.x;
+  dqy = dq.y;
+  dqz = dq.z;
+  t0w = qt0.w;
+  t0x = qt0.x;
+  t0y = qt0.y;
+  t0z = qt0.z;
+  t1w = qt1.w;
+  t1x = qt1.x;
+  t1y = qt1.y;
+  t1z = qt1.z;
+  fin = loop i {
+    initial .qw = 1.0;
+    initial .qx = 0.0;
+    initial .qy = 0.0;
+    initial .qz = 0.0;
+    initial .vx = V0_X;
+    initial .vy = V0_Y;
+    initial .vz = V0_Z;
+    initial .sx = 0.0;
+    initial .sy = 0.0;
+    initial .sz = 0.0;
+    while i < n;
+    // 1. Compose q = quat_norm(quat_mul(q, dq))
+    rw = qw * dqw - qx * dqx - qy * dqy - qz * dqz;
+    rx = qw * dqx + qx * dqw + qy * dqz - qz * dqy;
+    ry = qw * dqy - qx * dqz + qy * dqw + qz * dqx;
+    rz = qw * dqz + qx * dqy - qy * dqx + qz * dqw;
+    inv1 = 1.0 / sqrt(rw * rw + rx * rx + ry * ry + rz * rz);
+    q1w = rw * inv1;
+    q1x = rx * inv1;
+    q1y = ry * inv1;
+    q1z = rz * inv1;
+    // 2. Rotate v1 = quat_mul(quat_mul(q1, (0, vx, vy, vz)), conj(q1))
+    aw = q1w * 0.0 - q1x * vx - q1y * vy - q1z * vz;
+    ax = q1w * vx + q1x * 0.0 + q1y * vz - q1z * vy;
+    ay = q1w * vy - q1x * vz + q1y * 0.0 + q1z * vx;
+    az = q1w * vz + q1x * vy - q1y * vx + q1z * 0.0;
+    v1x = aw * -q1x + ax * q1w + ay * -q1z - az * -q1y;
+    v1y = aw * -q1y - ax * -q1z + ay * q1w + az * -q1x;
+    v1z = aw * -q1z + ax * -q1y - ay * -q1x + az * q1w;
+    // 3. Shortest-arc NLERP qb = quat_nlerp(q1, target, 0.125)
+    is_even = bitAnd(i, 1) == 0;
+    tw = if is_even { t0w } else { t1w };
+    tx = if is_even { t0x } else { t1x };
+    ty = if is_even { t0y } else { t1y };
+    tz = if is_even { t0z } else { t1z };
+    dot = q1w * tw + q1x * tx + q1y * ty + q1z * tz;
+    st = if dot < 0.0 { -BLEND_T } else { BLEND_T };
+    bw = q1w * BLEND_OM + tw * st;
+    bx = q1x * BLEND_OM + tx * st;
+    by = q1y * BLEND_OM + ty * st;
+    bz = q1z * BLEND_OM + tz * st;
+    inv2 = 1.0 / sqrt(bw * bw + bx * bx + by * by + bz * bz);
+    qbw = bw * inv2;
+    qbx = bx * inv2;
+    qby = by * inv2;
+    qbz = bz * inv2;
+    // 4. Rotate v2 = quat_mul(quat_mul(qb, (0, v1x, v1y, v1z)), conj(qb))
+    cw = qbw * 0.0 - qbx * v1x - qby * v1y - qbz * v1z;
+    cx = qbw * v1x + qbx * 0.0 + qby * v1z - qbz * v1y;
+    cy = qbw * v1y - qbx * v1z + qby * 0.0 + qbz * v1x;
+    cz = qbw * v1z + qbx * v1y - qby * v1x + qbz * 0.0;
+    v2x = cw * -qbx + cx * qbw + cy * -qbz - cz * -qby;
+    v2y = cw * -qby - cx * -qbz + cy * qbw + cz * -qbx;
+    v2z = cw * -qbz + cx * -qby - cy * -qbx + cz * qbw;
+    qw' = q1w;
+    qx' = q1x;
+    qy' = q1y;
+    qz' = q1z;
+    vx' = v2x;
+    vy' = v2y;
+    vz' = v2z;
+    sx' = sx + v2x;
+    sy' = sy + v2y;
+    sz' = sz + v2z;
+  };
+  PoseSums(sx: fin.sx, sy: fin.sy, sz: fin.sz)
+}
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`) stepping [n] quaternion poses.
+bench_hurwitz_quat_rotate(n: int) -> f64 {
+  res = run_poses(n);
+  res.sx + res.sy + res.sz
+}
+
+/// Runs `hurwitz_quat_rotate` for [raw_n] (`1..=5_000_000`) and formats canonical stdout.
+run_bench(raw_n: int[0..=5000000]) -> Utf8String {
+  n: int[1..=5000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
+  res = run_poses(n);
+  "poses="
+    ++ fmt_nonneg(n)
+    ++ " sx="
+    ++ fmt_f64_6(res.sx)
+    ++ " sy="
+    ++ fmt_f64_6(res.sy)
+    ++ " sz="
+    ++ fmt_f64_6(res.sz)
+    ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `200000`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "200000";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  out = run_bench(n);
+  m.stdout <- out;
+}
