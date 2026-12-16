@@ -1,0 +1,80 @@
+//! Compile-time `S0`-foldable tiny executable (`tiny_static_hello`).
+//!
+//! Computes an 8-byte FNV-1a-32 signature checksum and formats a multi-line static banner via constant-folded
+//! arithmetic and string interpolation. Under `zedc build --strip --no-dwarf --opt release --dot-assign`, S0
+//! Partial Evaluation folds the entire output to a single constant `stdout` write, emitting a `< 1 KB` Tier-0
+//! static-syscall Linux ELF64 (`0` `PT_INTERP`, `0` `DT_NEEDED`, `0` RPATH, `0` symbols).
+
+/// Static banner line 1.
+local BANNER_L1 = "Zed Tiny Static Benchmark\n";
+
+/// Static banner line 2.
+local BANNER_L2 = "Profile: S0-PE Tier-0 Static Syscall ELF64\n";
+
+/// Static banner line 3.
+local BANNER_L3 = "Zero dynamic loader, zero libc startup.\n";
+
+/// Canonical 32-bit FNV-1a offset basis.
+local FNV1A_OFFSET_32 = 0x811C_9DC5;
+
+/// Canonical 32-bit FNV-1a prime.
+local FNV1A_PRIME_32 = 0x0100_0193;
+
+/// 32-bit unsigned bitmask (`2^32 - 1`).
+local U32_MASK = 0xFFFF_FFFF;
+
+/// Signature byte 0 (`'Z'`).
+local SIG_B0 = 90;
+
+/// Signature byte 1 (`'E'`).
+local SIG_B1 = 69;
+
+/// Signature byte 2 (`'D'`).
+local SIG_B2 = 68;
+
+/// Signature byte 3 (`'-'`).
+local SIG_B3 = 45;
+
+/// Signature byte 4 (`'T'`).
+local SIG_B4 = 84;
+
+/// Signature byte 5 (`'0'`).
+local SIG_B5 = 48;
+
+/// Signature byte 6 (`'!'`).
+local SIG_B6 = 33;
+
+/// Signature byte 7 (`'\n'`).
+local SIG_B7 = 10;
+
+/// Constant-folded 32-bit FNV-1a step 0 (`'Z'`).
+local H0 = bitAnd(bitXor(FNV1A_OFFSET_32, SIG_B0) * FNV1A_PRIME_32, U32_MASK);
+
+/// Constant-folded 32-bit FNV-1a step 1 (`'E'`).
+local H1 = bitAnd(bitXor(H0, SIG_B1) * FNV1A_PRIME_32, U32_MASK);
+
+/// Constant-folded 32-bit FNV-1a step 2 (`'D'`).
+local H2 = bitAnd(bitXor(H1, SIG_B2) * FNV1A_PRIME_32, U32_MASK);
+
+/// Constant-folded 32-bit FNV-1a step 3 (`'-'`).
+local H3 = bitAnd(bitXor(H2, SIG_B3) * FNV1A_PRIME_32, U32_MASK);
+
+/// Constant-folded 32-bit FNV-1a step 4 (`'T'`).
+local H4 = bitAnd(bitXor(H3, SIG_B4) * FNV1A_PRIME_32, U32_MASK);
+
+/// Constant-folded 32-bit FNV-1a step 5 (`'0'`).
+local H5 = bitAnd(bitXor(H4, SIG_B5) * FNV1A_PRIME_32, U32_MASK);
+
+/// Constant-folded 32-bit FNV-1a step 6 (`'!'`).
+local H6 = bitAnd(bitXor(H5, SIG_B6) * FNV1A_PRIME_32, U32_MASK);
+
+/// Final compile-time-folded 32-bit FNV-1a checksum of `"ZED-T0!\n"`.
+local SIG_CHK = bitAnd(bitXor(H6, SIG_B7) * FNV1A_PRIME_32, U32_MASK);
+
+/// Constant-time `O(1)` benchmark entry point for `zedc bench --require-pmu`.
+bench_tiny_static_hello(n: int) -> int = if n >= 0 then SIG_CHK else SIG_CHK;
+
+/// CLI entry point writing the constant-folded banner and digest to `m.stdout`.
+main(m: MainArgs) {
+  m.stdout <- "${BANNER_L1}${BANNER_L2}${BANNER_L3}chk=${SIG_CHK}\n";
+}

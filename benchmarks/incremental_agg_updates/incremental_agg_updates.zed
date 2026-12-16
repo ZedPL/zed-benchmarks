@@ -1,0 +1,381 @@
+//! High-frequency streaming delta updates to grouped keyed aggregates (`incremental_agg_updates`).
+//!
+//! Maintains an 8,192-slot open-addressed linear-probing hash table of up to 4,096 active group keys,
+//! processing `N` skewed streaming `ADD` and `ADJUST` events with incremental count, signed sum, min, max,
+//! and Q8 fixed-point EWMA updates via Perceus `RC == 1` in-place array reuse, plus periodic snapshot queries
+//! every 64 events.
+
+/// 31-bit non-negative LCG state and checksum domain (`0..=2^31 - 1`).
+local type U31 = int[0..=2147483647];
+
+/// Event index or count (`0..=100000000`).
+local type EventCnt = int[0..=100000000];
+
+/// Hash-table slot index (`0..=8191`).
+local type SlotIdx = int[0..=8191];
+
+/// Hash-table slot cursor or group count (`0..=8192`).
+local type SlotCnt = int[0..=8192];
+
+/// Group key (`0` = empty slot, `1..=4096` = active group ID).
+local type GroupKey = int[0..=4096];
+
+/// Non-negative raw metric observation (`0..=4095`).
+local type MetricVal = int[0..=4095];
+
+/// Signed aggregate sum across up to `10^8` events.
+local type AggSum = int[-204800000000..=204800000000];
+
+/// Non-negative Q8 fixed-point EWMA (`0..=1048575`).
+local type EwmaVal = int[0..=1048575];
+
+/// Decimal digit (`0..=9`).
+local type Digit = int[0..=9];
+
+local TABLE_SIZE: SlotCnt = 8192;
+
+local TABLE_MASK: SlotIdx = 8191;
+
+local HOT_KEY_MASK: GroupKey = 255;
+
+local FULL_KEY_MASK: GroupKey = 4095;
+
+local HOT_SELECT_MASK: U31 = 3;
+
+local KEY_SHIFT_DIV: U31 = 4;
+
+local VAL_SHIFT_DIV: U31 = 16;
+
+local VAL_MASK: MetricVal = 4095;
+
+local VAL_OFFSET: MetricVal = 2048;
+
+local OP_MASK: U31 = 15;
+
+local ADJUST_THRESH: U31 = 14;
+
+local ADJ_DIV: MetricVal = 4;
+
+local ADJ_OFFSET: MetricVal = 512;
+
+local EWMA_SCALE: MetricVal = 256;
+
+local EWMA_ADD_KEEP: MetricVal = 7;
+
+local EWMA_ADD_DIV: MetricVal = 8;
+
+local EWMA_ADJ_KEEP: MetricVal = 15;
+
+local EWMA_ADJ_DIV: MetricVal = 16;
+
+local SNAP_MASK: EventCnt = 63;
+
+local DEFAULT_EVENTS: EventCnt = 100000;
+
+local MAX_EVENTS: EventCnt = 100000000;
+
+local MIN_AGG_SUM: AggSum = -204800000000;
+
+local MAX_AGG_SUM: AggSum = 204800000000;
+
+local LCG_SEED: U31 = 987654321;
+
+local LCG_MUL: U31 = 1103515245;
+
+local LCG_INC: U31 = 12345;
+
+local U31_MASK: U31 = 2147483647;
+
+local HASH_MUL: int[0..=4294967295] = 2654435761;
+
+local CHECKSUM_MUL: U31 = 31;
+
+local ASCII_ZERO: int[0..=255] = 48;
+
+local ASCII_NINE: int[0..=255] = 57;
+
+local DECIMAL_BASE: int[0..=255] = 10;
+
+/// Parallel flat-array hash table of grouped incremental aggregates.
+local type AggTable = {
+  keys: [GroupKey],
+  counts: [EventCnt],
+  sums: [AggSum],
+  mins: [MetricVal],
+  maxs: [MetricVal],
+  ewmas: [EwmaVal],
+};
+
+/// Final reduced summary across all occupied groups.
+local type BenchSummary = { groups: SlotCnt, total_count: EventCnt, total_sum: AggSum, checksum: U31 };
+
+/// Advances the shared 31-bit LCG state by one step.
+local next_lcg(state: U31) -> U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
+
+/// Clamps an updated aggregate sum into [AggSum].
+local clamp_sum(v: int) -> AggSum = max(min(v, MAX_AGG_SUM), MIN_AGG_SUM);
+
+/// Folds a non-negative integer [v] (masked to 31 bits) into checksum [acc].
+local fold_u31(acc: U31, v: AggSum) -> U31 = bitAnd(acc * CHECKSUM_MUL + bitAnd(v, U31_MASK), U31_MASK);
+
+/// Folds one group's aggregate state into the running 31-bit checksum [acc].
+local fold_group(
+  acc: U31,
+  key: GroupKey,
+  count: EventCnt,
+  sum: AggSum,
+  min_v: MetricVal,
+  max_v: MetricVal,
+  ewma: EwmaVal,
+) -> U31 {
+  abs_sum = if sum < 0 { 0 - sum } else { sum };
+  sign_bit: AggSum = if sum < 0 { 1 } else { 0 };
+  a1 = fold_u31(acc, key);
+  a2 = fold_u31(a1, count);
+  a3 = fold_u31(a2, abs_sum);
+  a4 = fold_u31(a3, sign_bit);
+  a5 = fold_u31(a4, min_v);
+  a6 = fold_u31(a5, max_v);
+  fold_u31(a6, ewma)
+}
+
+/// Initializes a zero-filled [TABLE_SIZE]-element `[GroupKey]` array.
+local init_keys(i: SlotCnt, acc: [GroupKey]) -> [GroupKey] = if i >= TABLE_SIZE { acc } else {
+  init_keys(i + 1, acc.push(0))
+};
+
+/// Initializes a zero-filled [TABLE_SIZE]-element `[EventCnt]` array.
+local init_counts(i: SlotCnt, acc: [EventCnt]) -> [EventCnt] = if i >= TABLE_SIZE { acc } else {
+  init_counts(i + 1, acc.push(0))
+};
+
+/// Initializes a zero-filled [TABLE_SIZE]-element `[AggSum]` array.
+local init_sums(i: SlotCnt, acc: [AggSum]) -> [AggSum] = if i >= TABLE_SIZE { acc } else {
+  init_sums(i + 1, acc.push(0))
+};
+
+/// Initializes a zero-filled [TABLE_SIZE]-element `[MetricVal]` array.
+local init_metrics(i: SlotCnt, acc: [MetricVal]) -> [MetricVal] = if i >= TABLE_SIZE { acc } else {
+  init_metrics(i + 1, acc.push(0))
+};
+
+/// Initializes a zero-filled [TABLE_SIZE]-element `[EwmaVal]` array.
+local init_ewmas(i: SlotCnt, acc: [EwmaVal]) -> [EwmaVal] = if i >= TABLE_SIZE { acc } else {
+  init_ewmas(i + 1, acc.push(0))
+};
+
+/// Allocates an empty [AggTable] of [TABLE_SIZE] slots.
+local init_table() -> AggTable {
+  .keys = init_keys(0, []);
+  .counts = init_counts(0, []);
+  .sums = init_sums(0, []);
+  .mins = init_metrics(0, []);
+  .maxs = init_metrics(0, []);
+  .ewmas = init_ewmas(0, []);
+}
+
+/// Linearly probes [keys] from [slot] for [key] or the first empty slot (`0`).
+local probe_slot(keys: [GroupKey], slot: SlotIdx, key: GroupKey) -> SlotIdx {
+  cur = keys[slot] else #outOfBounds -> 0;
+  if cur == 0 || cur == key { slot } else {
+    next_slot = bitAnd(slot + 1, TABLE_MASK);
+    probe_slot(keys, next_slot, key)
+  }
+}
+
+/// Applies one incremental `ADD` or `ADJUST` event to [tbl], returning `(slot, updated_tbl)`.
+local apply_event(tbl: AggTable, key: GroupKey, val: MetricVal, is_adjust: bool) -> (SlotIdx, AggTable) {
+  start = bitAnd(key * HASH_MUL, TABLE_MASK);
+  slot = probe_slot(tbl.keys, start, key);
+  cur_key = tbl.keys[slot] else #outOfBounds -> 0;
+  delta = val - VAL_OFFSET;
+  if cur_key == 0 {
+    k1 = tbl.keys.set(slot, key) else #outOfBounds -> tbl.keys;
+    c1 = tbl.counts.set(slot, 1) else #outOfBounds -> tbl.counts;
+    s1 = tbl.sums.set(slot, delta) else #outOfBounds -> tbl.sums;
+    mn1 = tbl.mins.set(slot, val) else #outOfBounds -> tbl.mins;
+    mx1 = tbl.maxs.set(slot, val) else #outOfBounds -> tbl.maxs;
+    ew1 = tbl.ewmas.set(slot, val * EWMA_SCALE) else #outOfBounds -> tbl.ewmas;
+    (
+      slot,
+      {
+        .keys = k1;
+        .counts = c1;
+        .sums = s1;
+        .mins = mn1;
+        .maxs = mx1;
+        .ewmas = ew1;
+      },
+    )
+  } else {
+    if is_adjust {
+      adj = val div ADJ_DIV - ADJ_OFFSET;
+      old_sum = tbl.sums[slot] else #outOfBounds -> 0;
+      old_ew = tbl.ewmas[slot] else #outOfBounds -> 0;
+      new_ew = (old_ew * EWMA_ADJ_KEEP + val * EWMA_SCALE) div EWMA_ADJ_DIV;
+      s1 = tbl.sums.set(slot, clamp_sum(old_sum + adj)) else #outOfBounds -> tbl.sums;
+      ew1 = tbl.ewmas.set(slot, new_ew) else #outOfBounds -> tbl.ewmas;
+      (
+        slot,
+        {
+          .keys = tbl.keys;
+          .counts = tbl.counts;
+          .sums = s1;
+          .mins = tbl.mins;
+          .maxs = tbl.maxs;
+          .ewmas = ew1;
+        },
+      )
+    } else {
+      old_cnt = tbl.counts[slot] else #outOfBounds -> 0;
+      old_sum = tbl.sums[slot] else #outOfBounds -> 0;
+      old_min = tbl.mins[slot] else #outOfBounds -> 0;
+      old_max = tbl.maxs[slot] else #outOfBounds -> 0;
+      old_ew = tbl.ewmas[slot] else #outOfBounds -> 0;
+      new_min = if val < old_min { val } else { old_min };
+      new_max = if val > old_max { val } else { old_max };
+      new_ew = (old_ew * EWMA_ADD_KEEP + val * EWMA_SCALE) div EWMA_ADD_DIV;
+      c1 = tbl.counts.set(slot, min(old_cnt + 1, MAX_EVENTS)) else #outOfBounds -> tbl.counts;
+      s1 = tbl.sums.set(slot, clamp_sum(old_sum + delta)) else #outOfBounds -> tbl.sums;
+      mn1 = tbl.mins.set(slot, new_min) else #outOfBounds -> tbl.mins;
+      mx1 = tbl.maxs.set(slot, new_max) else #outOfBounds -> tbl.maxs;
+      ew1 = tbl.ewmas.set(slot, new_ew) else #outOfBounds -> tbl.ewmas;
+      (
+        slot,
+        {
+          .keys = tbl.keys;
+          .counts = c1;
+          .sums = s1;
+          .mins = mn1;
+          .maxs = mx1;
+          .ewmas = ew1;
+        },
+      )
+    }
+  }
+}
+
+/// Tail-recursively processes streaming events `idx..n_events` against [tbl].
+local stream_loop(idx: EventCnt, n_events: EventCnt, lcg: U31, tbl: AggTable, checksum: U31) -> (
+  AggTable,
+  U31,
+) = if idx >= n_events { (tbl, checksum) } else {
+  s1 = next_lcg(lcg);
+  s2 = next_lcg(s1);
+  is_hot = bitAnd(s1, HOT_SELECT_MASK) != 0;
+  key_raw = s1 div KEY_SHIFT_DIV;
+  key = if is_hot { 1 + bitAnd(key_raw, HOT_KEY_MASK) } else { 1 + bitAnd(key_raw, FULL_KEY_MASK) };
+  val = bitAnd(s2 div VAL_SHIFT_DIV, VAL_MASK);
+  is_adjust = bitAnd(s2, OP_MASK) >= ADJUST_THRESH;
+  (slot, next_tbl) = apply_event(tbl, key, val, is_adjust);
+  next_ck = if bitAnd(idx, SNAP_MASK) == SNAP_MASK {
+    k = next_tbl.keys[slot] else #outOfBounds -> 0;
+    c = next_tbl.counts[slot] else #outOfBounds -> 0;
+    sm = next_tbl.sums[slot] else #outOfBounds -> 0;
+    mn = next_tbl.mins[slot] else #outOfBounds -> 0;
+    mx = next_tbl.maxs[slot] else #outOfBounds -> 0;
+    ew = next_tbl.ewmas[slot] else #outOfBounds -> 0;
+    fold_group(checksum, k, c, sm, mn, mx, ew)
+  } else { checksum };
+  stream_loop(idx + 1, n_events, s2, next_tbl, next_ck)
+};
+
+/// Scans all [TABLE_SIZE] hash-table slots to produce the final [BenchSummary].
+local reduce_table(
+  slot: SlotCnt,
+  tbl: AggTable,
+  groups: SlotCnt,
+  total_count: EventCnt,
+  total_sum: AggSum,
+  checksum: U31,
+) -> BenchSummary = if slot >= TABLE_SIZE {
+  res: BenchSummary = {
+    .groups = groups;
+    .total_count = total_count;
+    .total_sum = total_sum;
+    .checksum = checksum;
+  };
+  res
+} else {
+  k = tbl.keys[slot] else #outOfBounds -> 0;
+  if k == 0 { reduce_table(slot + 1, tbl, groups, total_count, total_sum, checksum) } else {
+    c = tbl.counts[slot] else #outOfBounds -> 0;
+    sm = tbl.sums[slot] else #outOfBounds -> 0;
+    mn = tbl.mins[slot] else #outOfBounds -> 0;
+    mx = tbl.maxs[slot] else #outOfBounds -> 0;
+    ew = tbl.ewmas[slot] else #outOfBounds -> 0;
+    next_ck = fold_group(checksum, k, c, sm, mn, mx, ew);
+    reduce_table(
+      slot + 1,
+      tbl,
+      min(groups + 1, TABLE_SIZE),
+      min(total_count + c, MAX_EVENTS),
+      clamp_sum(total_sum + sm),
+      next_ck,
+    )
+  }
+};
+
+/// Maps a single decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: Digit) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in canonical base-10 decimal notation.
+local fmt_nonneg_rec(v: AggSum, acc: Utf8String) -> Utf8String = if v <= 0 { acc } else {
+  d = v mod DECIMAL_BASE;
+  digit: Digit = if d is Digit { d } else { 0 };
+  fmt_nonneg_rec(v div DECIMAL_BASE, dec_digit(digit) ++ acc)
+};
+
+/// Formats a signed integer [v] as a decimal string.
+local fmt_signed(v: AggSum) -> Utf8String = if v == 0 { "0" } else {
+  if v < 0 { "-" ++ fmt_nonneg_rec(0 - v, "") } else { fmt_nonneg_rec(v, "") }
+};
+
+/// Parses CLI argument [s] into a bounded event count, falling back to [fallback].
+local parse_event_cnt(s: Utf8String, fallback: EventCnt) -> EventCnt {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: EventCnt = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DECIMAL_BASE + (b - ASCII_ZERO);
+          acc' = min(next, MAX_EVENTS);
+          saw' = true;
+        } else {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// Runs the complete `incremental_agg_updates` benchmark for [n_events] events and formats stdout.
+run_bench(n_events: EventCnt) -> Utf8String {
+  tbl0 = init_table();
+  (tbl1, snap_ck) = stream_loop(0, n_events, LCG_SEED, tbl0, 0);
+  s = reduce_table(0, tbl1, 0, 0, 0, snap_ck);
+  "events="
+    ++ fmt_signed(n_events)
+    ++ " groups="
+    ++ fmt_signed(s.groups)
+    ++ " count="
+    ++ fmt_signed(s.total_count)
+    ++ " sum="
+    ++ fmt_signed(s.total_sum)
+    ++ " checksum="
+    ++ fmt_signed(s.checksum)
+    ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `100000`) and writing the summary line.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "100000";
+  n = parse_event_cnt(raw_n, DEFAULT_EVENTS);
+  m.stdout <- run_bench(n);
+}

@@ -1,0 +1,119 @@
+//! Deterministic compute-heavy map-reduce (`parallel_worksteal_reduce`).
+//!
+//! Computes Collatz stopping-time trajectories and Horner modular polynomial mixing over `N` independent
+//! items using a pure comprehension and associative parallel fold `>< (+)` (`PortCaps = []`, zero magic
+//! numbers).
+
+local MIN_N = 1;
+
+local MAX_N = 5000000;
+
+local DEFAULT_N = 200000;
+
+local COLLATZ_OFFSET = 100000;
+
+local COLLATZ_SPAN = 65536;
+
+local COLLATZ_MAX_STEPS = 512;
+
+local COLLATZ_MUL = 3;
+
+local COLLATZ_ADD = 1;
+
+local EVEN_DIV = 2;
+
+local HORNER_A = 131;
+
+local HORNER_B = 17;
+
+local HORNER_C = 31;
+
+local PEAK_MOD = 65521;
+
+local IDX_MOD = 1021;
+
+local POLY_MOD = 1000003;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+/// Formats a single decimal digit `0..=9` as ASCII.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats any non-negative integer [v] in canonical base-10 ASCII.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Parses a leading non-negative integer (`0..=5000000`) from [s], returning [fallback] if empty.
+local parse_nonneg_int(s: Utf8String, fallback: int[1..=5000000]) -> int[0..=5000000] {
+  res = loop idx {
+    initial .acc: int[0..=5000000] = 0;
+    initial .saw: bool = false;
+    initial done: bool = false;
+    while !done && idx < s.len();
+    b = s.byte_at(idx) else #outOfBounds -> 0;
+    if b is int[48..=57] {
+      next_acc = acc * DEC_BASE + (b - ASCII_ZERO);
+      acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
+      saw' = true;
+    } else {
+      done' = true;
+    };
+  };
+  if res.saw { res.acc } else { fallback }
+}
+
+/// Computes the deterministic Collatz + Horner modular work value for item [idx].
+local collatz_item_work(idx: int) -> int {
+  start = COLLATZ_OFFSET + idx mod COLLATZ_SPAN;
+  fin = loop step {
+    initial v: int = start;
+    initial .peak: int = start;
+    initial .steps: int = 0;
+    while v > 1 && step < COLLATZ_MAX_STEPS;
+    nv = if v mod EVEN_DIV == 0 { v div EVEN_DIV } else { COLLATZ_MUL * v + COLLATZ_ADD };
+    v' = nv;
+    peak' = if nv > peak { nv } else { peak };
+    steps' = steps + 1;
+  };
+  h1 = (fin.steps * HORNER_A + fin.peak mod PEAK_MOD) mod POLY_MOD;
+  (h1 * HORNER_B + idx mod IDX_MOD * HORNER_C) mod POLY_MOD
+}
+
+/// Builds the index sequence `[0, 1, ..., n - 1]` for comprehension map-reduce.
+local make_indices(n: int[0..]) -> [int] = loop i {
+  initial out: [int] = [];
+  while i < n;
+  out' = out.push(i);
+  out'
+};
+
+/// Maps [collatz_item_work] over `0..n` and folds via associative parallel `>< (+)`.
+local reduce_items(n: int[0..]) -> int {
+  mapped = for idx in make_indices(n) { collatz_item_work(idx) };
+  mapped >< (+) else #empty -> 0
+}
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`) over [n] independent map-reduce items.
+bench_parallel_worksteal_reduce(n: int) -> int {
+  m: int[0..] = if n < 0 { 0 } else { n };
+  reduce_items(m)
+}
+
+/// Runs `parallel_worksteal_reduce` for [raw_n] (`1..=5_000_000`) and formats canonical stdout.
+run_bench(raw_n: int[0..=5000000]) -> Utf8String {
+  n: int[1..=5000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
+  total = reduce_items(n);
+  safe_total: int[0..] = if total < 0 { 0 } else { total };
+  "items=" ++ fmt_nonneg(n) ++ " total=" ++ fmt_nonneg(safe_total) ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `200000`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "200000";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  out = run_bench(n);
+  m.stdout <- out;
+}
