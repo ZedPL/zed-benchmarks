@@ -1,7 +1,15 @@
 // Pure CLI argument parser supporting `--flag val`, `--flag=val`, boolean flags, and positionals
 // (`PortCaps = []`).
 
-import runner.str_util.{IDX_ZERO, NOT_FOUND, STEP_ONE, parse_int, str_find_from, str_starts_with};
+import runner.str_util.{
+  IDX_ZERO,
+  NOT_FOUND,
+  STEP_ONE,
+  parse_int,
+  str_byte_slice,
+  str_find_from,
+  str_starts_with,
+};
 
 /// Length of `"--"` long-option prefix.
 DASH_DASH_LEN = 2;
@@ -28,17 +36,24 @@ cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliA
     initial .i = start;
     initial .opts: [CliOpt] = [];
     initial .pos: [Utf8String] = [];
+    initial .after_dd = false;
     while i < argv.len;
     tok = argv[i] else #outOfBounds -> "";
-    if str_starts_with(tok, "--") && tok.byte_len > DASH_DASH_LEN {
+    if after_dd {
+      pos' = pos.push(tok);
+      i' = i + STEP_ONE;
+    } else if tok == "--" {
+      after_dd' = true;
+      i' = i + STEP_ONE;
+    } else if str_starts_with(tok, "--") && tok.byte_len > DASH_DASH_LEN {
       eq_idx = str_find_from(tok, "=", DASH_DASH_LEN);
       if eq_idx >= IDX_ZERO {
-        k = tok.slice(DASH_DASH_LEN, eq_idx);
-        v = tok.slice(eq_idx + STEP_ONE, tok.byte_len);
+        k = str_byte_slice(tok, DASH_DASH_LEN, eq_idx);
+        v = str_byte_slice(tok, eq_idx + STEP_ONE, tok.byte_len);
         opts' = opts.push(CliOpt(key: k, val: v));
         i' = i + STEP_ONE;
       } else {
-        k = tok.slice(DASH_DASH_LEN, tok.byte_len);
+        k = str_byte_slice(tok, DASH_DASH_LEN, tok.byte_len);
         if is_bool_flag(k, bool_flags) || i + STEP_ONE >= argv.len {
           opts' = opts.push(CliOpt(key: k, val: "true"));
           i' = i + STEP_ONE;

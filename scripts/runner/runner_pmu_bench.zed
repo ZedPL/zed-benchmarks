@@ -1,0 +1,193 @@
+// Real hardware-PMU `1x -> 8x` scaling benchmark suite for `scripts/runner/**` (SHA-256, JSON parse+emit,
+// ELF64 scan, `O(n log n)` mergesort, + 2 fail-closed negative controls).
+
+import runner.elf_parse.{ELF64_EHDR_SIZE, ELF64_SHENT_MIN, audit_elf64_bytes};
+
+import runner.json_emit.{json_stringify};
+
+import runner.json_parse.{j_obj, json_parse};
+
+import runner.sha256.{sha256_str_hex};
+
+import runner.stats.{pmu_linear_pass, pmu_linear_preferred, sort_f64};
+
+import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, str_repeat};
+
+import runner.verify_core.{build_synthetic_bench_json};
+
+/// Decimals for PMU scaling ratio printout.
+DEC_RATIO = 2;
+
+/// Generates a deterministic reverse-ordered `f64` array of length `n` (outside measured region).
+local make_rev_f64(n: int) -> [f64] = loop {
+  initial i = IDX_ZERO;
+  initial .out: [f64] = [];
+  while i < n;
+  out' = out.push(f64(n - i) * 1.375);
+  i' = i + STEP_ONE;
+}.out;
+
+/// Generates a valid ELF64 byte buffer with `n_sec` zeroed sections (outside measured region).
+local make_elf64_n_sections(n_sec: int) -> [int] {
+  shoff = ELF64_EHDR_SIZE;
+  total = shoff + n_sec * ELF64_SHENT_MIN;
+  loop {
+    initial i = IDX_ZERO;
+    initial .out: [int] = [];
+    while i < total;
+    b = if i == IDX_ZERO { 127 } else if i == STEP_ONE { 69 } else if i == 2 { 76 } else if i == 3 {
+      70
+    } else if i == 4 { 2 } else if i == 5 { STEP_ONE } else if i == 40 { shoff } else if i == 52 {
+      ELF64_EHDR_SIZE
+    } else if i == 58 { ELF64_SHENT_MIN } else if i == 60 { bitAnd(n_sec, 255) } else if i == 61 {
+      bitAnd(shr(n_sec, 8), 255)
+    } else { IDX_ZERO };
+    out' = out.push(b);
+    i' = i + STEP_ONE;
+  }.out
+}
+
+/// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `sha256_str_hex(payload)`.
+local pmu_sha256(payload: Utf8String) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    dig = sha256_str_hex(payload);
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if dig.byte_len == 64 { cnt } else { -1 }
+  }
+}
+
+/// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `json_parse` + `json_stringify`.
+local pmu_json_roundtrip(doc: Utf8String) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    v = json_parse(doc) else #jsonError -> j_obj([]);
+    out = json_stringify(v);
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if out.byte_len > IDX_ZERO { cnt } else { -1 }
+  }
+}
+
+/// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `audit_elf64_bytes(buf)`.
+local pmu_elf_scan(buf: [int]) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    a = audit_elf64_bytes(buf);
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if a.valid { cnt } else { -1 }
+  }
+}
+
+/// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `O(n log n)` `sort_f64(xs)`.
+local pmu_sort_f64(xs: [f64]) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    s = sort_f64(xs);
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if s.len == xs.len { cnt } else { -1 }
+  }
+}
+
+/// Intentional `O(n^2)` compute negative control (MUST exceed `10.5x`).
+local pmu_neg_quad_cpu(n: int) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    acc = loop {
+      initial i = IDX_ZERO;
+      initial .tot = IDX_ZERO;
+      while i < n;
+      sub = loop {
+        initial j = IDX_ZERO;
+        initial .s = IDX_ZERO;
+        while j < n;
+        s' = s + bitXor(i, j);
+        j' = j + STEP_ONE;
+      }.s;
+      tot' = tot + sub;
+      i' = i + STEP_ONE;
+    }.tot;
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if acc >= IDX_ZERO { cnt } else { -1 }
+  }
+}
+
+/// Intentional `O(n^2)` unexpected-allocation negative control (rebuilds array each step).
+local pmu_neg_quad_alloc(n: int) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    arr = loop {
+      initial i = IDX_ZERO;
+      initial .cur: [int] = [];
+      while i < n;
+      rebuilt = loop {
+        initial j = IDX_ZERO;
+        initial .tmp: [int] = [];
+        while j < cur.len;
+        tmp' = tmp.push(cur[j] else #outOfBounds -> IDX_ZERO);
+        j' = j + STEP_ONE;
+      }.tmp;
+      cur' = rebuilt.push(i);
+      i' = i + STEP_ONE;
+    }.cur;
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if arr.len == n { cnt } else { -1 }
+  }
+}
+
+/// Formats one PMU scaling gate line and returns `(passed, line)`.
+local format_gate(name: Utf8String, c1: int, c8: int, expect_pass: bool) -> (bool, Utf8String) {
+  if c1 <= IDX_ZERO || c8 <= IDX_ZERO { (false, name ++ " ERROR: hardware PMU unavailable\n") } else {
+    ratio = f64(c8) / f64(c1);
+    lin = pmu_linear_pass(c1, c8);
+    pref = pmu_linear_preferred(c1, c8);
+    ok = if expect_pass { lin } else { !lin };
+    msg = name
+      ++ " 1x="
+      ++ show(c1)
+      ++ " 8x="
+      ++ show(c8)
+      ++ " ratio="
+      ++ fmt_fixed(ratio, DEC_RATIO)
+      ++ "x pref="
+      ++ if pref { "true" } else { "false" }
+      ++ " status="
+      ++ if ok { "PASS\n" } else { "FAIL\n" };
+    (ok, msg)
+  }
+}
+
+/// Runs all 4 positive scaling gates and 2 fail-closed negative controls (`0` = all PASS).
+main(m: MainArgs) -> int {
+  // Prepare all inputs OUTSIDE measured regions (zero setup/teardown inside PMU counters)
+  s1 = str_repeat("abcdefgh", 512);
+  s8 = str_repeat("abcdefgh", 4096);
+  j1 = build_synthetic_bench_json(32);
+  j8 = build_synthetic_bench_json(256);
+  e1 = make_elf64_n_sections(64);
+  e8 = make_elf64_n_sections(512);
+  f1 = make_rev_f64(256);
+  f8 = make_rev_f64(2048);
+
+  g1 = format_gate("PMU_SHA256_O_N", pmu_sha256(s1), pmu_sha256(s8), true);
+  g2 = format_gate("PMU_JSON_RT_O_N", pmu_json_roundtrip(j1), pmu_json_roundtrip(j8), true);
+  g3 = format_gate("PMU_ELF64_SCAN_O_N", pmu_elf_scan(e1), pmu_elf_scan(e8), true);
+  g4 = format_gate("PMU_STATS_SORT_O_NLOGN", pmu_sort_f64(f1), pmu_sort_f64(f8), true);
+  g5 = format_gate("PMU_NEG_CTRL_QUAD_CPU", pmu_neg_quad_cpu(128), pmu_neg_quad_cpu(1024), false);
+  g6 = format_gate("PMU_NEG_CTRL_QUAD_ALLOC", pmu_neg_quad_alloc(64), pmu_neg_quad_alloc(512), false);
+
+  m.stdout <- g1[STEP_ONE] ++ g2[STEP_ONE] ++ g3[STEP_ONE] ++ g4[STEP_ONE] ++ g5[STEP_ONE] ++ g6[STEP_ONE];
+  all_ok = g1[IDX_ZERO] && g2[IDX_ZERO] && g3[IDX_ZERO] && g4[IDX_ZERO] && g5[IDX_ZERO] && g6[IDX_ZERO];
+  if all_ok { IDX_ZERO } else { STEP_ONE }
+}

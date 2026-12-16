@@ -1,0 +1,132 @@
+// Pure 4-way differential parity driver (`--interp == --opt off == --opt release == stripped AOT ELF`)
+// (`PortCaps = []`, `live_objects() == 0`).
+
+import runner.cli_parse.{cli_bool, cli_parse, cli_pos, cli_str};
+
+import runner.elf_parse.{ELF64_EHDR_SIZE, audit_elf64_bytes};
+
+import runner.json_emit.{j_f64, j_int, jf, json_stringify};
+
+import runner.json_parse.{JsonVal, j_arr, j_obj, j_str, json_parse};
+
+import runner.parsers.{parse_kv_f64, parse_perf_csv, parse_time_v_rss_kb};
+
+import runner.report_arena.{render_arena_report};
+
+import runner.report_bench.{render_bench_report};
+
+import runner.report_scaling.{render_multicore_csv, render_scaling_report};
+
+import runner.sha256.{fnv1a64_str, sha256_str_hex};
+
+import runner.stats.{compute_stats, geomean_f64, sort_f64};
+
+import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, sanitize_tag};
+
+import runner.verify_core.{build_synthetic_bench_json};
+
+/// Builds a deterministic 64-byte valid ELF64 header with zero phdrs/shdrs for parity testing.
+local minimal_elf64_hdr() -> [int] = loop {
+  initial i = IDX_ZERO;
+  initial .out: [int] = [];
+  while i < ELF64_EHDR_SIZE;
+  b = if i == IDX_ZERO { 127 } else if i == STEP_ONE { 69 } else if i == 2 { 76 } else if i == 3 {
+    70
+  } else if i == 4 { 2 } else if i == 5 { STEP_ONE } else if i == 52 { ELF64_EHDR_SIZE } else { IDX_ZERO };
+  out' = out.push(b);
+  i' = i + STEP_ONE;
+}.out;
+
+/// Builds the synthetic multi-core scaling JSON fixture for differential parity.
+local build_parity_scaling_root() -> JsonVal = j_obj(
+  [
+    jf("core_counts", j_arr([j_int(1), j_int(2), j_int(4)])),
+    jf(
+      "results",
+      j_obj(
+        [
+          jf(
+            "nbody",
+            j_obj(
+              [
+                jf(
+                  "by_cores",
+                  j_obj(
+                    [
+                      jf("1", j_obj([jf("cores", j_int(1)), jf("median_ms", j_f64(40.0, 2))])),
+                      jf("2", j_obj([jf("cores", j_int(2)), jf("median_ms", j_f64(20.5, 2))])),
+                      jf("4", j_obj([jf("cores", j_int(4)), jf("median_ms", j_f64(10.5, 2))])),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  ],
+);
+
+/// Runs the complete pure runner stack and returns `0` iff every check passes deterministically.
+main() -> int {
+  doc = build_synthetic_bench_json(2);
+  parsed = json_parse(doc) else #jsonError -> j_obj([]);
+  md_b = render_bench_report(parsed, "");
+  md_a = render_arena_report(
+    j_obj(
+      [
+        jf(
+          "workloads",
+          j_obj(
+            [
+              jf(
+                "h1_json",
+                j_obj([jf("parity_ok", j_str("true")), jf("zed", j_obj([jf("median_ms", j_f64(1.25, 2))]))]),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+    "",
+  );
+  sc_root = build_parity_scaling_root();
+  md_s = render_scaling_report(sc_root);
+  csv_s = render_multicore_csv(sc_root);
+  sorted = sort_f64([9.0, 3.0, 7.0, 1.0, 5.0, 2.0, 8.0, 4.0, 6.0]);
+  st = compute_stats(sorted);
+  gm = geomean_f64([2.0, 8.0, 32.0]);
+  pmu = parse_perf_csv("200000,,instructions\n100000,,cycles\n");
+  rss = parse_time_v_rss_kb("\tMaximum resident set size (kbytes): 16384\n");
+  kv = parse_kv_f64("a=1\tlat=-3.25", "lat");
+  cli = cli_parse(["p", "--mode", "bench", "--", "--lit"], ["dry-run"], true);
+  elf_ok = audit_elf64_bytes(minimal_elf64_hdr()).valid;
+  rep_hash = show(fnv1a64_str(md_b ++ "\n" ++ md_a ++ "\n" ++ md_s ++ "\n" ++ csv_s));
+  bundle = rep_hash
+    ++ "|"
+    ++ fmt_fixed(st.median_v, 2)
+    ++ "|"
+    ++ fmt_fixed(gm, 3)
+    ++ "|"
+    ++ show(pmu.instructions)
+    ++ "|"
+    ++ show(rss)
+    ++ "|"
+    ++ fmt_fixed(kv, 2)
+    ++ "|"
+    ++ cli_str(cli, "mode", "")
+    ++ "|"
+    ++ cli_pos(cli, IDX_ZERO, "")
+    ++ "|"
+    ++ sanitize_tag("../x")
+    ++ "|"
+    ++ json_stringify(j_f64(0.0 / 0.0, 2))
+    ++ "|"
+    ++ show(fnv1a64_str("zed-runners"))
+    ++ "|"
+    ++ if elf_ok && !cli_bool(cli, "lit") { "OK" } else { "FAIL" };
+  digest = sha256_str_hex(bundle);
+  expected = "e55d0d145d3c837b82869d6bbba0bb687ed2b09226d1a7d80f4c7ceb4538ecbd";
+  if elf_ok && digest == expected { IDX_ZERO } else { STEP_ONE }
+}

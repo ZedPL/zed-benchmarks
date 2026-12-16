@@ -153,10 +153,10 @@ local expand_schedule(padded: [int], off: int) -> [int] {
     initial .w = [];
     while j < SHA256_BLOCK_WORDS;
     base = off + j * 4;
-    b0 = padded[base] else #outOfBounds -> ZERO;
-    b1 = padded[base + ONE] else #outOfBounds -> ZERO;
-    b2 = padded[base + 2] else #outOfBounds -> ZERO;
-    b3 = padded[base + 3] else #outOfBounds -> ZERO;
+    b0 = bitAnd(padded[base] else #outOfBounds -> ZERO, MASK_U8);
+    b1 = bitAnd(padded[base + ONE] else #outOfBounds -> ZERO, MASK_U8);
+    b2 = bitAnd(padded[base + 2] else #outOfBounds -> ZERO, MASK_U8);
+    b3 = bitAnd(padded[base + 3] else #outOfBounds -> ZERO, MASK_U8);
     word = bitOr(bitOr(shl(b0, SHIFT_24), shl(b1, SHIFT_16)), bitOr(shl(b2, BITS_PER_BYTE), b3));
     w' = w.push(word);
     j' = j + ONE;

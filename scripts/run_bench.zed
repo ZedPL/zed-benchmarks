@@ -4,6 +4,7 @@ import runner.cli_parse.{CliArgs, cli_bool, cli_csv, cli_int, cli_parse, cli_str
 
 import runner.host_io.{
   ensure_dir,
+  measure_rss_kb,
   path_exists,
   read_text_or,
   resolve_zedc,
@@ -15,7 +16,7 @@ import runner.host_io.{
   write_text,
 };
 
-import runner.json_emit.{json_escape};
+import runner.json_emit.{json_escape, json_stringify};
 
 import runner.json_parse.{
   JsonField,
@@ -33,7 +34,7 @@ import runner.report_bench.{render_bench_report};
 
 import runner.stats.{PmuCounters, compute_stats};
 
-import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, shell_quote, str_join, str_replace};
+import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, parse_int, shell_quote, str_join, str_replace};
 
 /// Default benchmark sample count when `--samples` is omitted.
 DEFAULT_SAMPLES = 5;
@@ -118,8 +119,9 @@ local measure_samples(
     sha = sha256_captured("r_" ++ bench);
     times' = times.push(r.wall_ms);
     ts_s' = ts_s.push(fmt_fixed(r.wall_ms, JSON_DEC_MS));
+    sha_match = if exp_sha != "" { sha == exp_sha } else { last_sha == "" || sha == last_sha };
     last_sha' = sha;
-    all_ok' = all_ok && r.exit_code == IDX_ZERO && (exp_sha == "" || sha == exp_sha);
+    all_ok' = all_ok && r.exit_code == IDX_ZERO && sha_match;
     s' = s + STEP_ONE;
   };
   SampleRun(times: m.times, ts_s: m.ts_s, last_sha: m.last_sha, all_ok: m.all_ok)
@@ -211,12 +213,7 @@ local run_one_lang(
           valid: false,
         )
       } else { run_perf_stat(base_cmd, cfg.pin_cores, "p_" ++ bench) };
-      rss = shell_int(
-        "/usr/bin/time -v sh -c "
-          ++ shell_quote(cmd)
-          ++ " 2>&1 >/dev/null | awk '/Maximum resident set size/{print $NF}'",
-        "m_" ++ bench,
-      );
+      rss = measure_rss_kb(base_cmd, cfg.pin_cores, "m_" ++ bench);
       bsz = shell_int("stat -c%s " ++ shell_quote("build/" ++ bench ++ "/" ++ lang), "s_" ++ bench);
       enc = encode_lang_json(lang, n_val, meas, pmu, rss, bsz);
       tag = if meas.all_ok { " PASS\n" } else { " SHA_MISMATCH\n" };
@@ -245,9 +242,8 @@ local run_one_bench(
       initial .kvs: [Utf8String] = [];
       while i < base_l.len;
       f = base_l[i] else #outOfBounds -> JsonField(key: "", val: j_null());
-      c_ms = json_int_or(json_obj_or(f.val, "cold"), "median_ms", IDX_ZERO);
       kvs' = if str_in_list(sel_langs, f.key) { kvs } else {
-        kvs.push(json_escape(f.key) ++ ":{\"cold\":{\"median_ms\":" ++ show(c_ms) ++ "}}")
+        kvs.push(json_escape(f.key) ++ ":" ++ json_stringify(f.val))
       };
       i' = i + STEP_ONE;
     }.kvs;
@@ -294,13 +290,45 @@ local run_render_only(render_only: Utf8String, report_path: Utf8String, cdir: Ut
       root -> {
         md = render_bench_report(root, cdir);
         if report_path != "" {
-          _ = write_text(report_path, md);
-          (IDX_ZERO, "Rendered " ++ report_path ++ " from " ++ render_only ++ "\n")
+          if write_text(report_path, md) {
+            (IDX_ZERO, "Rendered " ++ report_path ++ " from " ++ render_only ++ "\n")
+          } else { (EXIT_ERR, "error: cannot write " ++ report_path ++ "\n") }
         } else { (IDX_ZERO, md) }
       },
     }
   }
 }
+
+/// Serializes the top-level cross-language benchmark result JSON payload.
+local build_bench_json(
+  ts: Utf8String,
+  mode: Utf8String,
+  cfg: RunCfg,
+  cpu_s: Utf8String,
+  ncpu: Utf8String,
+  b_kvs: [Utf8String],
+) -> Utf8String = str_join(
+  [
+    "{\"schema_version\":",
+    show(SCHEMA_VERSION),
+    ",\"timestamp_utc\":",
+    json_escape(ts),
+    ",\"mode\":",
+    json_escape(mode),
+    ",\"samples\":",
+    show(cfg.samples),
+    ",\"pin_cores\":",
+    json_escape(cfg.pin_cores),
+    ",\"host\":{\"platform\":",
+    json_escape(cpu_s),
+    ",\"cpu_count\":",
+    ncpu,
+    "},\"results\":{",
+    str_join(b_kvs, ","),
+    "}}\n",
+  ],
+  "",
+);
 
 /// Runs the manifest-driven benchmark suite and writes JSON + optional Markdown report.
 local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdir: Utf8String) -> (
@@ -345,42 +373,25 @@ local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdi
         bi' = bi + STEP_ONE;
       };
       cpu_s = shell_line("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2", "cpu", "x86_64 Linux");
-      ncpu = shell_line("nproc", "nproc", "1");
+      ncpu = show(max(parse_int(shell_line("nproc", "nproc", "1")) else #invalidInt -> STEP_ONE, STEP_ONE));
       ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "ts", "unknown");
       out_path = cli_str(
         a,
         "out",
         if mode == "bench" { "results/bench_full.json" } else { "results/" ++ mode ++ ".json" },
       );
-      json_txt = str_join(
-        [
-          "{\"schema_version\":",
-          show(SCHEMA_VERSION),
-          ",\"timestamp_utc\":",
-          json_escape(ts),
-          ",\"mode\":",
-          json_escape(mode),
-          ",\"samples\":",
-          show(cfg.samples),
-          ",\"pin_cores\":",
-          json_escape(cfg.pin_cores),
-          ",\"host\":{\"platform\":",
-          json_escape(cpu_s),
-          ",\"cpu_count\":",
-          ncpu,
-          "},\"results\":{",
-          str_join(ran.b_kvs, ","),
-          "}}\n",
-        ],
-        "",
-      );
+      json_txt = build_bench_json(ts, mode, cfg, cpu_s, ncpu, ran.b_kvs);
       _ = ensure_dir("results");
-      _ = write_text(out_path, json_txt);
-      _ = if report_path != "" { run_render_only(out_path, report_path, cdir)[IDX_ZERO] } else { IDX_ZERO };
-      (
-        if ran.all_ok { IDX_ZERO } else { EXIT_ERR },
-        ran.log_s ++ "Wrote " ++ out_path ++ " (" ++ show(ran.b_kvs.len) ++ " benchmarks)\n",
-      )
+      wrote_ok = write_text(out_path, json_txt);
+      rep_rc = if wrote_ok && report_path != "" {
+        run_render_only(out_path, report_path, cdir)[IDX_ZERO]
+      } else { IDX_ZERO };
+      if !wrote_ok { (EXIT_ERR, ran.log_s ++ "error: cannot write " ++ out_path ++ "\n") } else {
+        (
+          if ran.all_ok && rep_rc == IDX_ZERO { IDX_ZERO } else { EXIT_ERR },
+          ran.log_s ++ "Wrote " ++ out_path ++ " (" ++ show(ran.b_kvs.len) ++ " benchmarks)\n",
+        )
+      }
     },
   }
 }
@@ -392,7 +403,14 @@ main(m: MainArgs) -> int {
   render_only = cli_str(a, "render-only", "");
   report_path = cli_str(a, "report", "");
   cdir = if cli_bool(a, "no-charts") { "" } else { cli_str(a, "charts-dir", "") };
-  res = if render_only != "" { run_render_only(render_only, report_path, cdir) } else {
+  res = if cli_bool(a, "help") {
+    (
+      IDX_ZERO,
+      "Usage: run_bench [--mode smoke|bench] [--benches a,b] [--langs zed,c] [--samples N] [--warmup N] "
+        ++ "[--pin-cores 0] [--no-build] [--skip-pmu] [--dry-run] [--merge-from F] [--out F] [--report F] "
+        ++ "[--render-only F]\n",
+    )
+  } else if render_only != "" { run_render_only(render_only, report_path, cdir) } else {
     run_bench_suite(a, mode, report_path, cdir)
   };
   m.stdout <- res[STEP_ONE];

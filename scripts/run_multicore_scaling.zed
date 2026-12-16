@@ -96,6 +96,7 @@ local measure_point(
   max_cpu: int,
   warmup: int,
   samples: int,
+  base_k: int,
   base_ms: f64,
   base_sha: Utf8String,
   require_pmu: bool,
@@ -118,16 +119,17 @@ local measure_point(
     while s < samples;
     r = run_captured(cmd, "mr_" ++ bench);
     h = sha256_captured("mr_" ++ bench);
+    det_ok = sha == "" || h == sha;
     ts' = ts.push(r.wall_ms);
     sha' = h;
-    ok' = ok && r.exit_code == IDX_ZERO;
+    ok' = ok && r.exit_code == IDX_ZERO && det_ok;
     s' = s + STEP_ONE;
   };
   st = compute_stats(m.ts);
   pmu = run_perf_stat(base_cmd, mask, "mp_" ++ bench);
   b_ms = if base_ms > 0.0 { base_ms } else { st.median_v };
   spd = if st.median_v > 0.0 { b_ms / st.median_v } else { 1.0 };
-  eff = spd / f64(k) * PCT_SCALE;
+  eff = spd * f64(base_k) / f64(k) * PCT_SCALE;
   par_ok = base_sha == "" || m.sha == base_sha;
   pmu_ok = !require_pmu || pmu.valid;
   ok = m.ok && par_ok && pmu_ok;
@@ -193,14 +195,29 @@ local sweep_one_bench(
         initial i = IDX_ZERO;
         initial .kvs: [Utf8String] = [];
         initial .csv_s = "";
+        initial .base_k = STEP_ONE;
         initial .base_ms = 0.0;
         initial .base_sha = "";
         initial .ok = true;
         while i < cores.len;
         k = cores[i] else #outOfBounds -> STEP_ONE;
-        pt = measure_point(bf.key, bin, n_val, k, max_cpu, warmup, samples, base_ms, base_sha, require_pmu);
+        bk = if i == IDX_ZERO { k } else { base_k };
+        pt = measure_point(
+          bf.key,
+          bin,
+          n_val,
+          k,
+          max_cpu,
+          warmup,
+          samples,
+          bk,
+          base_ms,
+          base_sha,
+          require_pmu,
+        );
         kvs' = kvs.push(pt[IDX_ZERO]);
         csv_s' = csv_s ++ pt[STEP_ONE] ++ "\n";
+        base_k' = bk;
         base_ms' = if i == IDX_ZERO { pt[IDX_CSV] } else { base_ms };
         base_sha' = if i == IDX_ZERO { pt[IDX_LOG] } else { base_sha };
         ok' = ok && pt[IDX_OK];
@@ -232,7 +249,13 @@ main(m: MainArgs) -> int {
   mode = cli_str(a, "mode", "bench");
   cores = parse_core_list(a);
   sel = cli_csv(a, "benches");
-  res = if cli_bool(a, "dry-run") {
+  res = if cli_bool(a, "help") {
+    (
+      IDX_ZERO,
+      "Usage: run_multicore_scaling [--mode smoke|bench] [--cores 1,2,4] [--all-cores] [--benches a,b] "
+        ++ "[--samples N] [--warmup N] [--require-pmu] [--dry-run] [--out-json F] [--out-csv F]\n",
+    )
+  } else if cli_bool(a, "dry-run") {
     (IDX_ZERO, "DRY_RUN multicore_scaling mode=" ++ mode ++ " cores=" ++ show(cores.len) ++ "\n")
   } else {
     match json_parse(read_text_or("manifest.json", "")) {
@@ -273,12 +296,15 @@ main(m: MainArgs) -> int {
           ++ str_join(ran.kvs, ",")
           ++ "}}\n";
         _ = ensure_dir("results");
-        _ = write_text(out_json, body);
-        _ = write_text(out_csv, ran.csv_all);
-        (
-          if ran.ok { IDX_ZERO } else { EXIT_ERR },
-          ran.log ++ "Wrote " ++ out_json ++ " and " ++ out_csv ++ "\n",
-        )
+        w_ok = write_text(out_json, body) && write_text(out_csv, ran.csv_all);
+        if !w_ok {
+          (EXIT_ERR, ran.log ++ "error: cannot write " ++ out_json ++ " or " ++ out_csv ++ "\n")
+        } else {
+          (
+            if ran.ok { IDX_ZERO } else { EXIT_ERR },
+            ran.log ++ "Wrote " ++ out_json ++ " and " ++ out_csv ++ "\n",
+          )
+        }
       },
     }
   };

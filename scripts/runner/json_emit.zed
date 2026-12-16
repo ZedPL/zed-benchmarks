@@ -11,6 +11,8 @@ import runner.str_util.{
   IDX_ZERO,
   STEP_ONE,
   fmt_fixed,
+  is_finite_f64,
+  str_byte_slice,
   str_join,
 };
 
@@ -34,7 +36,7 @@ json_escape(s: Utf8String) -> Utf8String {
     b = s.byte_at(i) else #outOfBounds -> IDX_ZERO;
     esc = escape_json_byte(b);
     if esc != "" {
-      p1 = if i > seg_start { parts.push(s.slice(seg_start, i)) } else { parts };
+      p1 = if i > seg_start { parts.push(str_byte_slice(s, seg_start, i)) } else { parts };
       parts' = p1.push(esc);
       seg_start' = i + STEP_ONE;
       i' = i + STEP_ONE;
@@ -42,7 +44,7 @@ json_escape(s: Utf8String) -> Utf8String {
       i' = i + STEP_ONE;
     }
   };
-  final_parts = if n > res.seg_start { res.parts.push(s.slice(res.seg_start, n)).push("\"") } else {
+  final_parts = if n > res.seg_start { res.parts.push(str_byte_slice(s, res.seg_start, n)).push("\"") } else {
     res.parts.push("\"")
   };
   str_join(final_parts, "")
@@ -99,12 +101,7 @@ j_int(v: int) -> JsonVal = JsonVal(
   obj_v: [],
 );
 
-/// Formats a floating-point number with `decimals` digits into a `JsonVal` number node.
-j_f64(v: f64, decimals: int) -> JsonVal = JsonVal(
-  kind: #jNum,
-  bool_v: false,
-  num_raw: fmt_fixed(v, decimals),
-  str_v: "",
-  arr_v: [],
-  obj_v: [],
-);
+/// Formats a finite floating-point number with `decimals` digits, or `null` for `NaN`/`Inf`.
+j_f64(v: f64, decimals: int) -> JsonVal = if !is_finite_f64(v) { j_null() } else {
+  JsonVal(kind: #jNum, bool_v: false, num_raw: fmt_fixed(v, decimals), str_v: "", arr_v: [], obj_v: [])
+};

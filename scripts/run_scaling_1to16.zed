@@ -67,8 +67,9 @@ local run_render_only(src: Utf8String, report_path: Utf8String) -> (int, Utf8Str
       root -> {
         md = render_scaling_report(root);
         if report_path != "" {
-          _ = write_text(report_path, md);
-          (IDX_ZERO, "Rendered " ++ report_path ++ " from " ++ src ++ "\n")
+          if write_text(report_path, md) {
+            (IDX_ZERO, "Rendered " ++ report_path ++ " from " ++ src ++ "\n")
+          } else { (EXIT_ERR, "error: cannot write " ++ report_path ++ "\n") }
         } else { (IDX_ZERO, md) }
       },
     }
@@ -114,6 +115,7 @@ local measure_point(
   bin: Utf8String,
   n_val: int,
   k: int,
+  base_k: int,
   base_ms: f64,
   base_sha: Utf8String,
 ) -> (Utf8String, bool, f64, Utf8String) {
@@ -136,16 +138,17 @@ local measure_point(
     while s < cfg.samples;
     r = run_captured(cmd, "sr_" ++ bench);
     h = sha256_captured("sr_" ++ bench);
+    det_ok = sha == "" || h == sha;
     ts' = ts.push(r.wall_ms);
     sha' = h;
-    ok' = ok && r.exit_code == IDX_ZERO;
+    ok' = ok && r.exit_code == IDX_ZERO && det_ok;
     s' = s + STEP_ONE;
   };
   st = compute_stats(m.ts);
   pmu_ins = if cfg.skip_pmu { IDX_ZERO } else { run_perf_stat(base_cmd, mask, "sp_" ++ bench).instructions };
   b_ms = if base_ms > 0.0 { base_ms } else { st.median_v };
   spd = if st.median_v > 0.0 { b_ms / st.median_v } else { 1.0 };
-  eff = spd / f64(k) * PCT_SCALE;
+  eff = spd * f64(base_k) / f64(k) * PCT_SCALE;
   par_ok = base_sha == "" || m.sha == base_sha;
   pmu_ok = !cfg.req_pmu || pmu_ins > IDX_ZERO;
   kv = json_escape(show(k))
@@ -194,13 +197,17 @@ local sweep_one_bench(cfg: ScaleCfg, cores: [int], sel: [Utf8String], bf: JsonFi
       sw = loop {
         initial ci = IDX_ZERO;
         initial .pkvs: [Utf8String] = [];
+        initial .bk = STEP_ONE;
         initial .bms = 0.0;
         initial .bsha = "";
         initial .bok = true;
         while ci < cores.len;
-        pt = measure_point(cfg, bf.key, bin, n_val, cores[ci] else #outOfBounds -> STEP_ONE, bms, bsha);
+        ck = cores[ci] else #outOfBounds -> STEP_ONE;
+        cur_bk = if ci == IDX_ZERO { ck } else { bk };
+        pt = measure_point(cfg, bf.key, bin, n_val, ck, cur_bk, bms, bsha);
         pkvs' = pkvs.push(pt[IDX_ZERO]);
         bok' = bok && pt[STEP_ONE];
+        bk' = cur_bk;
         bms' = if ci == IDX_ZERO { pt[IDX_TWO] } else { bms };
         bsha' = if ci == IDX_ZERO { pt[IDX_THREE] } else { bsha };
         ci' = ci + STEP_ONE;
@@ -254,6 +261,13 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
           bi' = bi + STEP_ONE;
         };
         out_path = cli_str(a, "out", "results/scaling_1to16.json");
+        c_strs = loop {
+          initial i = IDX_ZERO;
+          initial .out: [Utf8String] = [];
+          while i < cores.len;
+          out' = out.push(show(cores[i] else #outOfBounds -> STEP_ONE));
+          i' = i + STEP_ONE;
+        }.out;
         ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "sc_ts", "unknown");
         body = "{\"schema_version\":1,\"kind\":\"scaling_1to16\",\"timestamp_utc\":"
           ++ json_escape(ts)
@@ -261,15 +275,24 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
           ++ json_escape(mode)
           ++ ",\"lang\":"
           ++ json_escape(cli_str(a, "lang", "zed"))
-          ++ ",\"all_parity_ok\":"
+          ++ ",\"core_counts\":["
+          ++ str_join(c_strs, ",")
+          ++ "],\"all_parity_ok\":"
           ++ if ran.ok { "true" } else { "false" }
           ++ ",\"results\":{"
           ++ str_join(ran.kvs, ",")
           ++ "}}\n";
         _ = ensure_dir("results");
-        _ = write_text(out_path, body);
-        _ = if report_path != "" { run_render_only(out_path, report_path)[IDX_ZERO] } else { IDX_ZERO };
-        (if ran.ok { IDX_ZERO } else { EXIT_ERR }, ran.log ++ "Wrote " ++ out_path ++ "\n")
+        wrote_ok = write_text(out_path, body);
+        rep_rc = if wrote_ok && report_path != "" { run_render_only(out_path, report_path)[IDX_ZERO] } else {
+          IDX_ZERO
+        };
+        if !wrote_ok { (EXIT_ERR, ran.log ++ "error: cannot write " ++ out_path ++ "\n") } else {
+          (
+            if ran.ok && rep_rc == IDX_ZERO { IDX_ZERO } else { EXIT_ERR },
+            ran.log ++ "Wrote " ++ out_path ++ "\n",
+          )
+        }
       },
     }
   }
@@ -294,7 +317,14 @@ main(m: MainArgs) -> int {
   );
   render_only = cli_str(a, "render-only", "");
   report_path = cli_str(a, "report", "");
-  res = if render_only != "" { run_render_only(render_only, report_path) } else {
+  res = if cli_bool(a, "help") {
+    (
+      IDX_ZERO,
+      "Usage: run_scaling_1to16 [--quick] [--mode smoke|bench] [--cores 1,2,4] [--all-cores] "
+        ++ "[--benches a,b] [--samples N] [--warmup N] [--base-core 0] [--skip-pmu] [--require-pmu] "
+        ++ "[--no-build] [--dry-run] [--out F] [--report F] [--render-only F]\n",
+    )
+  } else if render_only != "" { run_render_only(render_only, report_path) } else {
     run_scaling_suite(a, report_path)
   };
   m.stdout <- res[STEP_ONE];

@@ -1,26 +1,40 @@
-// Stripped ELF binary `< 1 MB` and zero-leaked-symbol auditor for runner CLIs.
+// Stripped ELF binary `< 1 MB`, zero-leaked-symbol, zero-RPATH, and zero-DWARF auditor.
 
 import runner.host_io.{file_size_bytes, run_captured};
 
-import runner.str_util.{IDX_ZERO, parse_int, shell_quote};
+import runner.str_util.{IDX_ZERO, NOT_FOUND, parse_int, shell_quote};
 
 /// Maximum allowed stripped ELF binary size in bytes (`< 1 MB`).
 MAX_ELF_BYTES = 1000000;
 
-/// Result of a stripped ELF binary size and symbol-leak audit.
-struct ElfAudit { bytes: int, leaked_symbols: int, ok: bool }
+/// Result of a stripped ELF binary size, symbol-leak, RPATH, and DWARF audit.
+struct ElfAudit { bytes: int, leaked_symbols: int, has_rpath: bool, has_dwarf: bool, ok: bool }
 
-/// Audits a stripped ELF binary for `< 1 MB` size and zero leaked compiler symbols.
+/// Audits a stripped ELF binary for `< 1 MB` size, zero leaked compiler symbols, no RPATH, and no DWARF.
 audit_elf_binary(path: Utf8String) -> ElfAudit {
   sz = file_size_bytes(path);
+  q = shell_quote(path);
   nm_res = run_captured(
     "nm -D --defined-only "
-      ++ shell_quote(path)
+      ++ q
       ++ " 2>/dev/null | grep -iE 'cranelift|zed_check|zed_driver|rustc_driver' | wc -l",
     "elf_nm",
   );
-  leaks = parse_int(nm_res.stdout) else #invalidInt -> IDX_ZERO;
-  ElfAudit(bytes: sz, leaked_symbols: leaks, ok: sz > IDX_ZERO && sz < MAX_ELF_BYTES && leaks == IDX_ZERO)
+  leaks = if nm_res.exit_code == IDX_ZERO { parse_int(nm_res.stdout) else #invalidInt -> NOT_FOUND } else {
+    NOT_FOUND
+  };
+  rp_res = run_captured("readelf -d " ++ q ++ " 2>/dev/null | grep -iE 'RPATH|RUNPATH' | wc -l", "elf_rp");
+  rp_cnt = if rp_res.exit_code == IDX_ZERO { parse_int(rp_res.stdout) else #invalidInt -> NOT_FOUND } else {
+    NOT_FOUND
+  };
+  dw_res = run_captured("readelf -S " ++ q ++ " 2>/dev/null | grep -F '.debug_' | wc -l", "elf_dw");
+  dw_cnt = if dw_res.exit_code == IDX_ZERO { parse_int(dw_res.stdout) else #invalidInt -> NOT_FOUND } else {
+    NOT_FOUND
+  };
+  has_rpath = rp_cnt != IDX_ZERO;
+  has_dwarf = dw_cnt != IDX_ZERO;
+  ok = sz > IDX_ZERO && sz < MAX_ELF_BYTES && leaks == IDX_ZERO && !has_rpath && !has_dwarf;
+  ElfAudit(bytes: sz, leaked_symbols: max(leaks, IDX_ZERO), has_rpath:, has_dwarf:, ok:)
 }
 
 /// Checks whether a tool binary is available on `PATH`.

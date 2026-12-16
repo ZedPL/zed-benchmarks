@@ -12,7 +12,7 @@ import runner.json_parse.{
   json_str_or,
 };
 
-import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, fmt_int_commas, str_join};
+import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, fmt_int_commas, is_finite_f64, str_join};
 
 /// Bytes per KiB conversion factor.
 BYTES_PER_KIB = 1024.0;
@@ -89,7 +89,8 @@ local render_workload_table(workloads: [JsonField]) -> [Utf8String] {
     initial .out = base;
     while i < workloads.len;
     w = workloads[i] else #outOfBounds -> JsonField(key: "", val: j_null());
-    langs = json_obj_or(w.val, "languages");
+    l_sub = json_obj_or(w.val, "languages");
+    langs = if l_sub.obj_v.len > IDX_ZERO { l_sub } else { w.val };
     z_l = json_obj_or(langs, "zed");
     c_l = json_obj_or(langs, "c");
     r_l = json_obj_or(langs, "rust");
@@ -99,8 +100,10 @@ local render_workload_table(workloads: [JsonField]) -> [Utf8String] {
     z_ms = if z_m0 > 0.0 { z_m0 } else { json_f64_or(z_l, "throughput_req_s", 0.0) };
     c_ms = if c_m0 > 0.0 { c_m0 } else { json_f64_or(c_l, "throughput_req_s", 0.0) };
     r_ms = if r_m0 > 0.0 { r_m0 } else { json_f64_or(r_l, "throughput_req_s", 0.0) };
-    ratio_s = if z_ms > 0.0 && c_ms > 0.0 { fmt_fixed(z_ms / c_ms, DEC_RATIO) ++ "x" } else { "—" };
-    parity_ok = json_bool_or(w.val, "parity_ok", true);
+    ratio_s = if is_finite_f64(z_ms) && is_finite_f64(c_ms) && z_ms > 0.0 && c_ms > 0.0 {
+      fmt_fixed(z_ms / c_ms, DEC_RATIO) ++ "x"
+    } else { "—" };
+    parity_ok = json_bool_or(w.val, "parity_ok", false);
     row = "| `"
       ++ w.key
       ++ "` | "

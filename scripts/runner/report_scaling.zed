@@ -12,7 +12,16 @@ import runner.json_parse.{
   json_str_or,
 };
 
-import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, fmt_int_commas, pad_right, str_join, str_repeat};
+import runner.str_util.{
+  IDX_ZERO,
+  STEP_ONE,
+  fmt_fixed,
+  pad_right,
+  str_contains,
+  str_join,
+  str_repeat,
+  str_replace,
+};
 
 /// Decimals for wall time in milliseconds.
 DEC_MS = 2;
@@ -31,6 +40,31 @@ ASCII_BAR_WIDTH = 32;
 
 /// Benchmark name column width in ASCII efficiency chart.
 NAME_COL_WIDTH = 24;
+
+/// Extracts per-core map from a benchmark entry, supporting `"cores"`, `"by_cores"`, and `"points"`.
+local bench_core_map(bval: JsonVal) -> JsonVal {
+  c0 = json_obj_or(bval, "cores");
+  if c0.obj_v.len > IDX_ZERO { c0 } else {
+    c1 = json_obj_or(bval, "by_cores");
+    if c1.obj_v.len > IDX_ZERO { c1 } else { json_obj_or(bval, "points") }
+  }
+}
+
+/// Returns the maximum core count in `cores` (at least `1`).
+local max_core_count(cores: [int]) -> int = loop {
+  initial i = IDX_ZERO;
+  initial .mx = STEP_ONE;
+  while i < cores.len;
+  c = cores[i] else #outOfBounds -> STEP_ONE;
+  mx' = if c > mx { c } else { mx };
+  i' = i + STEP_ONE;
+}.mx;
+
+/// Escapes a field per RFC 4180 CSV when it contains commas, quotes, or newlines.
+local csv_escape(s: Utf8String) -> Utf8String = if str_contains(s, ",")
+  || str_contains(s, "\"")
+  || str_contains(s, "\n")
+  || str_contains(s, "\r") { "\"" ++ str_replace(s, "\"", "\"\"") ++ "\"" } else { s };
 
 /// Renders the `SCALING_1TO16_REPORT.md` Markdown report from parsed scaling JSON.
 render_scaling_report(root: JsonVal) -> Utf8String {
@@ -62,7 +96,8 @@ render_scaling_report(root: JsonVal) -> Utf8String {
 
 /// Renders RFC 4180 CSV rows for `run_multicore_scaling.zed` (`results/multicore_scaling.csv`).
 render_multicore_csv(root: JsonVal) -> Utf8String {
-  benches = json_obj_or(root, "benchmarks").obj_v;
+  b0 = json_obj_or(root, "benchmarks").obj_v;
+  benches = if b0.len > IDX_ZERO { b0 } else { json_obj_or(root, "results").obj_v };
   rows: [Utf8String] = [
     "benchmark,cores,wall_median_ms,speedup_vs_1c,efficiency_pct,instructions,cycles,ipc",
   ];
@@ -71,8 +106,9 @@ render_multicore_csv(root: JsonVal) -> Utf8String {
     initial .acc = rows;
     while bi < benches.len;
     b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
-    pts = json_obj_or(b.val, "cores").obj_v;
-    base_ms = point_wall_ms(json_obj_or(json_obj_or(b.val, "cores"), "1"));
+    cmap = bench_core_map(b.val);
+    pts = cmap.obj_v;
+    base_ms = point_wall_ms(json_obj_or(cmap, "1"));
     acc' = append_csv_points(acc, b.key, pts, base_ms);
     bi' = bi + STEP_ONE;
   }.acc;
@@ -97,7 +133,7 @@ local append_csv_points(
   ins = json_int_or(pt.val, "instructions", IDX_ZERO);
   cyc = json_int_or(pt.val, "cycles", IDX_ZERO);
   ipc = json_f64_or(pt.val, "ipc", 0.0);
-  line = bench_name
+  line = csv_escape(bench_name)
     ++ ","
     ++ pt.key
     ++ ","
@@ -192,7 +228,7 @@ local render_speedup_matrix(benches: [JsonField], cores: [int]) -> [Utf8String] 
     initial .out = base;
     while bi < benches.len;
     b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
-    c_obj = json_obj_or(b.val, "cores");
+    c_obj = bench_core_map(b.val);
     base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
     cells = loop {
       initial ci = IDX_ZERO;
@@ -213,7 +249,7 @@ local render_speedup_matrix(benches: [JsonField], cores: [int]) -> [Utf8String] 
 /// Renders a Mermaid `xychart-beta` speedup plot across core counts.
 local render_mermaid_chart(benches: [JsonField], cores: [int]) -> [Utf8String] = if benches.len == IDX_ZERO
   || cores.len == IDX_ZERO { [] } else {
-  max_c = cores[cores.len - STEP_ONE] else #outOfBounds -> STEP_ONE;
+  max_c = max_core_count(cores);
   x_labels = format_int_list(cores);
   base: [Utf8String] = [
     "## Scaling Curve (Mermaid)",
@@ -229,7 +265,7 @@ local render_mermaid_chart(benches: [JsonField], cores: [int]) -> [Utf8String] =
     initial .out = base;
     while bi < benches.len;
     b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
-    c_obj = json_obj_or(b.val, "cores");
+    c_obj = bench_core_map(b.val);
     base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
     pts = loop {
       initial ci = IDX_ZERO;
@@ -250,7 +286,7 @@ local render_mermaid_chart(benches: [JsonField], cores: [int]) -> [Utf8String] =
 /// Renders an ASCII parallel-efficiency bar chart at the maximum tested core count.
 local render_ascii_efficiency(benches: [JsonField], cores: [int]) -> [Utf8String] = if benches.len == IDX_ZERO
   || cores.len == IDX_ZERO { [] } else {
-  max_c = cores[cores.len - STEP_ONE] else #outOfBounds -> STEP_ONE;
+  max_c = max_core_count(cores);
   max_key = show(max_c);
   base: [Utf8String] = ["## Parallel Efficiency at " ++ max_key ++ " Cores", "", "```text"];
   lines = loop {
@@ -258,7 +294,7 @@ local render_ascii_efficiency(benches: [JsonField], cores: [int]) -> [Utf8String
     initial .out = base;
     while bi < benches.len;
     b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
-    c_obj = json_obj_or(b.val, "cores");
+    c_obj = bench_core_map(b.val);
     base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
     top_ms = point_wall_ms(json_obj_or(c_obj, max_key));
     spd = if top_ms > 0.0 && base_ms > 0.0 { base_ms / top_ms } else { 0.0 };

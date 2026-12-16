@@ -6,11 +6,14 @@ import runner.str_util.{
   IDX_ZERO,
   NOT_FOUND,
   STEP_ONE,
+  is_finite_f64,
   parse_f64,
   parse_int,
+  str_byte_slice,
   str_contains,
   str_find_from,
   str_lines,
+  str_replace,
   str_starts_with,
 };
 
@@ -39,7 +42,7 @@ parse_perf_csv(stderr_text: Utf8String) -> PmuCounters {
       if v >= IDX_ZERO {
         if str_contains(ev, "instructions") {
           insns' = v;
-        } else if str_contains(ev, "cycles") {
+        } else if str_contains(ev, "cycles") && !str_contains(ev, "stalled") {
           cyc' = v;
         } else if str_contains(ev, "branch-misses") {
           brm' = v;
@@ -75,24 +78,35 @@ parse_time_v_rss_kb(stderr_text: Utf8String) -> int {
     if str_contains(line, "Maximum resident set size") {
       colon = str_find_from(line, ":", IDX_ZERO);
       if colon >= IDX_ZERO {
-        rss' = parse_int(line.slice(colon + STEP_ONE, line.byte_len)) else #invalidInt -> IDX_ZERO;
+        parsed = parse_int(str_byte_slice(line, colon + STEP_ONE, line.byte_len))
+          else #invalidInt -> IDX_ZERO;
+        rss' = if parsed > IDX_ZERO { parsed } else { IDX_ZERO };
       }
     };
     i' = i + STEP_ONE;
   }.rss
 }
 
-/// Extracts key `k=` floating-point value from a whitespace-delimited stdout line (or `-1.0`).
+/// Extracts key `k=` finite floating-point value from a whitespace-delimited stdout line (or `-1.0`).
 parse_kv_f64(line: Utf8String, key: Utf8String) -> f64 {
   prefix = key ++ "=";
-  toks = line.trim().split(" ");
+  norm = str_replace(line.trim(), "	", " ");
+  toks = norm.split(" ");
   loop {
     initial i = IDX_ZERO;
     initial .val = -1.0;
-    while i < toks.len && val < 0.0;
+    initial .found = false;
+    while i < toks.len && !found;
     t = toks[i] else #outOfBounds -> "";
     if str_starts_with(t, prefix) {
-      val' = parse_f64(t.slice(prefix.byte_len, t.byte_len)) else #invalidFloat -> -1.0;
+      parsed = match parse_f64(str_byte_slice(t, prefix.byte_len, t.byte_len)) {
+        #invalidFloat -> (false, -1.0),
+        v -> if is_finite_f64(v) { (true, v) } else { (false, -1.0) },
+      };
+      if parsed[IDX_ZERO] {
+        val' = parsed[STEP_ONE];
+        found' = true;
+      }
     };
     i' = i + STEP_ONE;
   }.val
