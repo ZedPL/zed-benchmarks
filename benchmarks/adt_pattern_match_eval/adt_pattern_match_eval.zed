@@ -1,0 +1,422 @@
+//! Arena-encoded ADT expression evaluator and algebraic simplifier (`adt_pattern_match_eval`).
+//!
+//! Deterministically synthesizes an acyclic `N`-node expression arena using tagged sum-type atoms (`#const`,
+//! `#var`, `#neg`, `#add`, `#sub`, `#mul`, `#div`, `#ifGt`, `#let`), then executes `EVAL_PASSES` rounds of
+//! algebraic simplification and bottom-up evaluation with a 4-slot environment, single-`else` `#divByZero`
+//! guarding, and a canonical 32-bit FNV-1a digest.
+
+/// Tagged algebraic opcode discriminant for each arena expression node.
+local type ExprTag = #const | #var | #neg | #add | #sub | #mul | #div | #ifGt | #let;
+
+/// Flat arena expression node pairing an exhaustive [ExprTag] atom with up to three operand slots.
+local type ExprNode = { tag: ExprTag, a: int, b: int, c: int };
+
+/// Default arena node count when no CLI argument is supplied.
+local DEFAULT_N = 4096;
+
+/// Upper bound on arena node count accepted from CLI.
+local MAX_N = 1000000;
+
+/// Number of repeated simplification and evaluation passes.
+local EVAL_PASSES = 4;
+
+/// Number of initial seed constant leaves guaranteeing valid child indices.
+local SEED_LEAVES = 4;
+
+/// Deterministic 31-bit LCG multiplier.
+local LCG_MUL = 1103515245;
+
+/// Deterministic 31-bit LCG increment.
+local LCG_INC = 12345;
+
+/// Deterministic 31-bit LCG bitmask (`2^31 - 1`).
+local LCG_MASK = 0x7FFF_FFFF;
+
+/// Deterministic initial LCG seed for arena synthesis.
+local ARENA_SEED = 135792468;
+
+/// Modulus keeping intermediate AST values bounded inside unboxed `i64`.
+local VAL_MOD = 1000003;
+
+/// Span of synthesized leaf constant values (`-20..=20`).
+local CONST_SPAN = 41;
+
+/// Bias centering synthesized leaf constant values around zero.
+local CONST_BIAS = 20;
+
+/// Bitmask selecting one of the 4 environment variable slots (`0..=3`).
+local VAR_SLOT_MASK = 3;
+
+/// Percentage denominator for deterministic AST opcode distribution.
+local TAG_PCT_MOD = 100;
+
+/// Cumulative opcode threshold for `#const` nodes.
+local TAG_CONST_LIM = 15;
+
+/// Cumulative opcode threshold for `#var` nodes.
+local TAG_VAR_LIM = 25;
+
+/// Cumulative opcode threshold for `#neg` nodes.
+local TAG_NEG_LIM = 35;
+
+/// Cumulative opcode threshold for `#add` nodes.
+local TAG_ADD_LIM = 50;
+
+/// Cumulative opcode threshold for `#sub` nodes.
+local TAG_SUB_LIM = 63;
+
+/// Cumulative opcode threshold for `#mul` nodes.
+local TAG_MUL_LIM = 75;
+
+/// Cumulative opcode threshold for `#div` nodes.
+local TAG_DIV_LIM = 85;
+
+/// Cumulative opcode threshold for `#ifGt` nodes.
+local TAG_IFGT_LIM = 93;
+
+/// Safe fallback value returned when `#div` encounters a zero divisor.
+local DIV_ZERO_FALLBACK = 7;
+
+/// Canonical 32-bit FNV-1a offset basis.
+local FNV1A_OFFSET_32 = 0x811C_9DC5;
+
+/// Canonical 32-bit FNV-1a prime.
+local FNV1A_PRIME_32 = 0x0100_0193;
+
+/// 32-bit unsigned bitmask (`2^32 - 1`).
+local U32_MASK = 0xFFFF_FFFF;
+
+/// Single-byte bitmask (`0xFF`).
+local BYTE_MASK = 0xFF;
+
+/// Decimal radix (`10`).
+local DEC_RADIX = 10;
+
+/// Hexadecimal radix (`16`).
+local HEX_RADIX = 16;
+
+/// Hexadecimal nibble mask (`0xF`).
+local HEX_NIBBLE_MASK = 0xF;
+
+/// Number of hex digits in a 32-bit digest.
+local HEX32_DIGITS = 8;
+
+/// ASCII code for `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII code for `'9'`.
+local ASCII_NINE = 57;
+
+/// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
+local ASCII_HEX_ALPHA_BIAS = 87;
+
+/// Environment slot 1 constant bias.
+local ENV1_BIAS = 2;
+
+/// Environment slot 2 pass multiplier.
+local ENV2_MUL = 3;
+
+/// Environment slot 2 constant bias.
+local ENV2_BIAS = 5;
+
+/// Environment slot 3 pass multiplier.
+local ENV3_MUL = 7;
+
+/// Environment slot 3 constant bias.
+local ENV3_BIAS = 11;
+
+/// Advances the deterministic 31-bit LCG state by one step.
+local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
+
+/// Wraps an intermediate expression value into `0..<VAL_MOD` using Euclidean remainder.
+local wrap_val(v: int) -> int = v mod VAL_MOD;
+
+/// Performs Euclidean division guarded against zero divisors via single-`else` `#divByZero`.
+local safe_div(lhs: int, rhs: int) -> int = lhs div rhs else #divByZero -> DIV_ZERO_FALLBACK;
+
+/// Folds one integer value into the 32-bit FNV-1a rolling digest.
+local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
+
+/// Constructs a flat arena [ExprNode].
+local mk_node(tag: ExprTag, a: int, b: int, c: int) -> ExprNode = { tag: tag, a: a, b: b, c: c };
+
+/// Reads an arena node by index with fail-closed `#outOfBounds` fallback.
+local get_node(nodes: [ExprNode], idx: int) -> ExprNode = nodes[idx]
+  else #outOfBounds -> mk_node(#const, 0, 0, 0);
+
+/// Reads an evaluated node value by index with fail-closed `#outOfBounds` fallback.
+local get_val(vals: [int], idx: int) -> int = vals[idx] else #outOfBounds -> 0;
+
+/// Synthesizes one deterministic AST node at topological index [idx] (`>= 1`).
+local synth_node(idx: int[1..], s0: int) -> (ExprNode, int) {
+  s1 = next_rng(s0);
+  tag_r = s1 mod TAG_PCT_MOD;
+  s2 = next_rng(s1);
+  if tag_r < TAG_CONST_LIM { (mk_node(#const, s2 mod CONST_SPAN - CONST_BIAS, 0, 0), s2) } else if tag_r
+    < TAG_VAR_LIM { (mk_node(#var, bitAnd(s2, VAR_SLOT_MASK), 0, 0), s2) } else if tag_r < TAG_NEG_LIM {
+    (mk_node(#neg, s2 mod idx, 0, 0), s2)
+  } else if tag_r < TAG_ADD_LIM {
+    s3 = next_rng(s2);
+    (mk_node(#add, s2 mod idx, s3 mod idx, 0), s3)
+  } else if tag_r < TAG_SUB_LIM {
+    s3 = next_rng(s2);
+    (mk_node(#sub, s2 mod idx, s3 mod idx, 0), s3)
+  } else if tag_r < TAG_MUL_LIM {
+    s3 = next_rng(s2);
+    (mk_node(#mul, s2 mod idx, s3 mod idx, 0), s3)
+  } else if tag_r < TAG_DIV_LIM {
+    s3 = next_rng(s2);
+    (mk_node(#div, s2 mod idx, s3 mod idx, 0), s3)
+  } else if tag_r < TAG_IFGT_LIM {
+    s3 = next_rng(s2);
+    s4 = next_rng(s3);
+    (mk_node(#ifGt, s2 mod idx, s3 mod idx, s4 mod idx), s4)
+  } else {
+    s3 = next_rng(s2);
+    s4 = next_rng(s3);
+    (mk_node(#let, bitAnd(s2, VAR_SLOT_MASK), s3 mod idx, s4 mod idx), s4)
+  }
+}
+
+/// Builds a deterministic acyclic arena of [n] expression nodes.
+local build_arena(n: int) -> [ExprNode] {
+  res = loop i {
+    initial .nodes: [ExprNode] = [];
+    initial .rng = ARENA_SEED;
+    while i < n;
+    if i < SEED_LEAVES {
+      s1 = next_rng(rng);
+      nodes' = nodes.push(mk_node(#const, s1 mod CONST_SPAN - CONST_BIAS, 0, 0));
+      rng' = s1;
+    } else {
+      (node, s_next) = synth_node(i, rng);
+      nodes' = nodes.push(node);
+      rng' = s_next;
+    };
+  };
+  res.nodes
+}
+
+/// Applies one algebraic simplification rule to [node] using already-simplified [out] children.
+local simplify_node(node: ExprNode, out: [ExprNode]) -> (ExprNode, int) = match node.tag {
+  #const -> (node, 0),
+  #var -> (node, 0),
+  #let -> (node, 0),
+  #neg -> {
+    na = get_node(out, node.a);
+    if na.tag == #const then (mk_node(#const, wrap_val(-na.a), 0, 0), 1) else (node, 0)
+  },
+  #add -> {
+    na = get_node(out, node.a);
+    nb = get_node(out, node.b);
+    if na.tag == #const && nb.tag == #const then (
+      mk_node(#const, wrap_val(na.a + nb.a), 0, 0),
+      1,
+    ) else if nb.tag == #const && nb.a == 0 then (na, 1) else if na.tag == #const && na.a == 0 then (
+      nb,
+      1,
+    ) else (node, 0)
+  },
+  #sub -> {
+    na = get_node(out, node.a);
+    nb = get_node(out, node.b);
+    if na.tag == #const && nb.tag == #const then (
+      mk_node(#const, wrap_val(na.a - nb.a), 0, 0),
+      1,
+    ) else if nb.tag == #const && nb.a == 0 then (na, 1) else (node, 0)
+  },
+  #mul -> {
+    na = get_node(out, node.a);
+    nb = get_node(out, node.b);
+    if na.tag == #const && nb.tag == #const then (
+      mk_node(#const, wrap_val(na.a * nb.a), 0, 0),
+      1,
+    ) else if na.tag == #const && na.a == 0 || nb.tag == #const && nb.a == 0 then (
+      mk_node(#const, 0, 0, 0),
+      1,
+    ) else if nb.tag == #const && nb.a == 1 then (na, 1) else if na.tag == #const && na.a == 1 then (
+      nb,
+      1,
+    ) else (node, 0)
+  },
+  #div -> {
+    na = get_node(out, node.a);
+    nb = get_node(out, node.b);
+    if na.tag == #const && nb.tag == #const then (
+      mk_node(#const, wrap_val(safe_div(na.a, nb.a)), 0, 0),
+      1,
+    ) else if nb.tag == #const && nb.a == 1 then (na, 1) else (node, 0)
+  },
+  #ifGt -> {
+    nc = get_node(out, node.a);
+    if nc.tag == #const then (if nc.a > 0 then get_node(out, node.b) else get_node(out, node.c), 1) else (
+      node,
+      0,
+    )
+  },
+};
+
+/// Runs one bottom-up algebraic simplification pass across the arena.
+local simplify_arena(nodes: [ExprNode], n: int) -> ([ExprNode], int) {
+  res = loop i {
+    initial .out: [ExprNode] = [];
+    initial .simplified = 0;
+    while i < n;
+    (snode, did) = simplify_node(get_node(nodes, i), out);
+    out' = out.push(snode);
+    simplified' = simplified + did;
+  };
+  (res.out, res.simplified)
+}
+
+/// Evaluates one topological arena pass bottom-up with a 4-slot environment and FNV-1a digest.
+local eval_arena(nodes: [ExprNode], n: int, pass_idx: int, chk_in: int) -> (int, int, int) {
+  res = loop i {
+    initial .vals: [int] = [];
+    initial .e0 = pass_idx + 1;
+    initial .e1 = -(pass_idx + ENV1_BIAS);
+    initial .e2 = pass_idx * ENV2_MUL + ENV2_BIAS;
+    initial .e3 = pass_idx * ENV3_MUL - ENV3_BIAS;
+    initial .guards = 0;
+    initial .chk = chk_in;
+    while i < n;
+    node = get_node(nodes, i);
+    (v, g, ne0, ne1, ne2, ne3) = match node.tag {
+      #const -> (wrap_val(node.a), 0, e0, e1, e2, e3),
+      #var -> {
+        slot = node.a;
+        ev = if slot == 0 then e0 else if slot == 1 then e1 else if slot == 2 then e2 else e3;
+        (wrap_val(ev), 0, e0, e1, e2, e3)
+      },
+      #neg -> (wrap_val(-get_val(vals, node.a)), 0, e0, e1, e2, e3),
+      #add -> (wrap_val(get_val(vals, node.a) + get_val(vals, node.b)), 0, e0, e1, e2, e3),
+      #sub -> (wrap_val(get_val(vals, node.a) - get_val(vals, node.b)), 0, e0, e1, e2, e3),
+      #mul -> (wrap_val(get_val(vals, node.a) * get_val(vals, node.b)), 0, e0, e1, e2, e3),
+      #div -> {
+        lv = get_val(vals, node.a);
+        rv = get_val(vals, node.b);
+        (wrap_val(safe_div(lv, rv)), if rv == 0 then 1 else 0, e0, e1, e2, e3)
+      },
+      #ifGt -> {
+        cv = get_val(vals, node.a);
+        (if cv > 0 then get_val(vals, node.b) else get_val(vals, node.c), 0, e0, e1, e2, e3)
+      },
+      #let -> {
+        slot = node.a;
+        nv = get_val(vals, node.b);
+        bv = get_val(vals, node.c);
+        u0 = if slot == 0 then nv else e0;
+        u1 = if slot == 1 then nv else e1;
+        u2 = if slot == 2 then nv else e2;
+        u3 = if slot == 3 then nv else e3;
+        (wrap_val(bv + nv), 0, u0, u1, u2, u3)
+      },
+    };
+    vals' = vals.push(v);
+    e0' = ne0;
+    e1' = ne1;
+    e2' = ne2;
+    e3' = ne3;
+    guards' = guards + g;
+    chk' = fnv1a_step(chk, v);
+  };
+  root_val = if n > 0 then get_val(res.vals, n - 1) else 0;
+  (root_val, res.guards, res.chk)
+}
+
+/// Executes the full multi-pass simplify + evaluate pipeline over [n] nodes.
+local run_pipeline(n: int) -> (int, int, int, int) {
+  arena0 = build_arena(n);
+  res = loop p {
+    initial .cur = arena0;
+    initial .tot_simp = 0;
+    initial .tot_guards = 0;
+    initial .root_sum = 0;
+    initial .chk = FNV1A_OFFSET_32;
+    while p < EVAL_PASSES;
+    (next_arena, simp) = simplify_arena(cur, n);
+    (root_v, guards, next_chk) = eval_arena(next_arena, n, p, chk);
+    cur' = next_arena;
+    tot_simp' = tot_simp + simp;
+    tot_guards' = tot_guards + guards;
+    root_sum' = wrap_val(root_sum + root_v);
+    chk' = next_chk;
+  };
+  (res.tot_simp, res.tot_guards, res.root_sum, res.chk)
+}
+
+/// Maps a decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
+  if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
+);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_RADIX then dec_digit(v) else fmt_uint(v div DEC_RADIX)
+  ++ dec_digit(v mod DEC_RADIX);
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
+
+/// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
+local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
+  == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=1000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_RADIX + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N then next else MAX_N;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw then parsed.acc else fallback
+  }
+}
+
+/// Benchmark entry point for `zedc bench --require-pmu` (`1x -> 8x` hardware-PMU scaling).
+bench_adt_eval(n: int) -> int {
+  (_, _, _, chk) = run_pipeline(n);
+  chk
+}
+
+/// Runs `adt_pattern_match_eval` over [n] nodes and formats the canonical single-line summary.
+run_bench(n: int[0..=1000000]) -> Utf8String {
+  (tot_simp, tot_guards, root_sum, chk) = run_pipeline(n);
+  chk_u: int[0..] = if chk >= 0 then chk else 0;
+  "nodes="
+    ++ fmt_int(n)
+    ++ " passes="
+    ++ fmt_int(EVAL_PASSES)
+    ++ " simplified="
+    ++ fmt_int(tot_simp)
+    ++ " div_guards="
+    ++ fmt_int(tot_guards)
+    ++ " root_sum="
+    ++ fmt_int(root_sum)
+    ++ " chk="
+    ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
+    ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "4096";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  out = run_bench(n);
+  m.stdout <- out;
+}
