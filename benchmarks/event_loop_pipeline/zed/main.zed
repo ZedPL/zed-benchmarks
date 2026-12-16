@@ -149,7 +149,7 @@ local new_chan() -> BoundedChan = {
 /// Pushes [v] into [q] if space permits, returning `(updated_queue, pushed)`.
 local rq_push(q: RingQueue, v: int) -> (RingQueue, bool) {
   if q.len >= Q_CAP { (q, false) } else {
-    d = q.data.set(q.tail, v) else #outOfBounds -> q.data;
+    d = q.data.set(q.tail, v) else #outOfBounds -> [];
     nt = (q.tail + 1) mod Q_CAP;
     ({ data: d, head: q.head, tail: nt, len: q.len + 1 }, true)
   }
@@ -167,8 +167,8 @@ local rq_pop(q: RingQueue) -> (RingQueue, int, bool) {
 /// Pushes `(val, prio)` into bounded channel [c] if space permits.
 local chan_push(c: BoundedChan, val: int, prio: int) -> BoundedChan {
   if c.len >= CHAN_CAP { c } else {
-    vs = c.vals.set(c.tail, val) else #outOfBounds -> c.vals;
-    ps = c.prios.set(c.tail, prio) else #outOfBounds -> c.prios;
+    vs = c.vals.set(c.tail, val) else #outOfBounds -> [];
+    ps = c.prios.set(c.tail, prio) else #outOfBounds -> [];
     nt = (c.tail + 1) mod CHAN_CAP;
     { vals: vs, prios: ps, head: c.head, tail: nt, len: c.len + 1 }
   }

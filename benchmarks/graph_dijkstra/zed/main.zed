@@ -193,8 +193,8 @@ local pull_list(cur: LinkIdx, base0: BaseDist, dist: [Dist], heads: [LinkIdx], p
     slot = if d < base0 + BUCKET_BITS_1 then bitAnd(d, BUCKET_MASK) else bucket_slot_slow(d, base0);
     old_h = heads[slot] else #outOfBounds -> -1;
     npw = u * LINK_SHIFT + (old_h + 1);
-    p2 = pool.set(cur, npw) else #outOfBounds -> pool;
-    h2 = heads.set(slot, cur) else #outOfBounds -> heads;
+    p2: [PoolWord] = pool.set(cur, npw) else #outOfBounds -> [];
+    h2: [LinkIdx] = heads.set(slot, cur) else #outOfBounds -> [];
     pull_list(nxt, base0, dist, h2, p2)
   } else { pull_list(nxt, base0, dist, heads, pool) }
 };
@@ -237,7 +237,7 @@ local dijk_drain_l0(
   if head < 0 { dijk_drain_l0(edges, dist, heads, pool, base0, cur_off + 1, pending, pool_len) } else {
     pw = pool[head] else #outOfBounds -> 0;
     nxt = bitAnd(pw, LINK_MASK) - 1;
-    h0 = heads.set(slot, nxt) else #outOfBounds -> heads;
+    h0: [LinkIdx] = heads.set(slot, nxt) else #outOfBounds -> [];
     u = pw div LINK_SHIFT;
     d = base0 + cur_off;
     du = dist[u] else #outOfBounds -> INF_DIST;
@@ -249,11 +249,11 @@ local dijk_drain_l0(
       nd0 = d + bitAnd(pk0, WT_MASK);
       dv0 = dist[v0] else #outOfBounds -> INF_DIST;
       (d1, h1, p1, q1, l1) = if nd0 < dv0 {
-        dn = dist.set(v0, nd0) else #outOfBounds -> dist;
+        dn: [Dist] = dist.set(v0, nd0) else #outOfBounds -> [];
         bs = if nd0 < lim0 then bitAnd(nd0, BUCKET_MASK) else bucket_slot_slow(nd0, base0);
         oh = h0[bs] else #outOfBounds -> -1;
         pn = pool.push(v0 * LINK_SHIFT + (oh + 1));
-        hn = h0.set(bs, pool_len) else #outOfBounds -> h0;
+        hn: [LinkIdx] = h0.set(bs, pool_len) else #outOfBounds -> [];
         (dn, hn, pn, pending, min(pool_len + 1, MAX_LINK))
       } else { (dist, h0, pool, pending - 1, pool_len) };
       pk1 = edges[base + 1] else #outOfBounds -> 0;
@@ -261,11 +261,11 @@ local dijk_drain_l0(
       nd1 = d + bitAnd(pk1, WT_MASK);
       dv1 = d1[v1] else #outOfBounds -> INF_DIST;
       (d2, h2, p2, q2, l2) = if nd1 < dv1 {
-        dn = d1.set(v1, nd1) else #outOfBounds -> d1;
+        dn: [Dist] = d1.set(v1, nd1) else #outOfBounds -> [];
         bs = if nd1 < lim0 then bitAnd(nd1, BUCKET_MASK) else bucket_slot_slow(nd1, base0);
         oh = h1[bs] else #outOfBounds -> -1;
         pn = p1.push(v1 * LINK_SHIFT + (oh + 1));
-        hn = h1.set(bs, l1) else #outOfBounds -> h1;
+        hn: [LinkIdx] = h1.set(bs, l1) else #outOfBounds -> [];
         (dn, hn, pn, min(q1 + 1, MAX_LINK), min(l1 + 1, MAX_LINK))
       } else { (d1, h1, p1, q1, l1) };
       pk2 = edges[base + 2] else #outOfBounds -> 0;
@@ -273,11 +273,11 @@ local dijk_drain_l0(
       nd2 = d + bitAnd(pk2, WT_MASK);
       dv2 = d2[v2] else #outOfBounds -> INF_DIST;
       (d3, h3, p3, q3, l3) = if nd2 < dv2 {
-        dn = d2.set(v2, nd2) else #outOfBounds -> d2;
+        dn: [Dist] = d2.set(v2, nd2) else #outOfBounds -> [];
         bs = if nd2 < lim0 then bitAnd(nd2, BUCKET_MASK) else bucket_slot_slow(nd2, base0);
         oh = h2[bs] else #outOfBounds -> -1;
         pn = p2.push(v2 * LINK_SHIFT + (oh + 1));
-        hn = h2.set(bs, l2) else #outOfBounds -> h2;
+        hn: [LinkIdx] = h2.set(bs, l2) else #outOfBounds -> [];
         (dn, hn, pn, min(q2 + 1, MAX_LINK), min(l2 + 1, MAX_LINK))
       } else { (d2, h2, p2, q2, l2) };
       pk3 = edges[base + 3] else #outOfBounds -> 0;
@@ -285,11 +285,11 @@ local dijk_drain_l0(
       nd3 = d + bitAnd(pk3, WT_MASK);
       dv3 = d3[v3] else #outOfBounds -> INF_DIST;
       (d4, h4, p4, q4, l4) = if nd3 < dv3 {
-        dn = d3.set(v3, nd3) else #outOfBounds -> d3;
+        dn: [Dist] = d3.set(v3, nd3) else #outOfBounds -> [];
         bs = if nd3 < lim0 then bitAnd(nd3, BUCKET_MASK) else bucket_slot_slow(nd3, base0);
         oh = h3[bs] else #outOfBounds -> -1;
         pn = p3.push(v3 * LINK_SHIFT + (oh + 1));
-        hn = h3.set(bs, l3) else #outOfBounds -> h3;
+        hn: [LinkIdx] = h3.set(bs, l3) else #outOfBounds -> [];
         (dn, hn, pn, min(q3 + 1, MAX_LINK), min(l3 + 1, MAX_LINK))
       } else { (d3, h3, p3, q3, l3) };
       dijk_drain_l0(edges, d4, h4, p4, base0, cur_off, q4, l4)
@@ -313,7 +313,7 @@ local dijk_outer(
     if i1 < BUCKET_BITS_1 {
       b1 = L1_OFF + i1;
       lst = h1[b1] else #outOfBounds -> -1;
-      hc = h1.set(b1, -1) else #outOfBounds -> h1;
+      hc: [LinkIdx] = h1.set(b1, -1) else #outOfBounds -> [];
       new_base = find_min_in_list(lst, INF_DIST, min_d, d1, p1);
       if new_base < INF_DIST {
         (h2, p2) = pull_list(lst, new_base, d1, hc, p1);
@@ -324,7 +324,7 @@ local dijk_outer(
       if i2 < BUCKET_BITS_1 {
         b2 = L2_OFF + i2;
         lst = h1[b2] else #outOfBounds -> -1;
-        hc = h1.set(b2, -1) else #outOfBounds -> h1;
+        hc: [LinkIdx] = h1.set(b2, -1) else #outOfBounds -> [];
         new_base = find_min_in_list(lst, INF_DIST, min_d, d1, p1);
         if new_base < INF_DIST {
           (h2, p2) = pull_list(lst, new_base, d1, hc, p1);
@@ -335,7 +335,7 @@ local dijk_outer(
         if i3 < BUCKET_BITS_1 {
           b3 = L3_OFF + i3;
           lst = h1[b3] else #outOfBounds -> -1;
-          hc = h1.set(b3, -1) else #outOfBounds -> h1;
+          hc: [LinkIdx] = h1.set(b3, -1) else #outOfBounds -> [];
           new_base = find_min_in_list(lst, INF_DIST, min_d, d1, p1);
           if new_base < INF_DIST {
             (h2, p2) = pull_list(lst, new_base, d1, hc, p1);

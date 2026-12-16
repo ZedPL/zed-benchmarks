@@ -5,106 +5,72 @@
 //! solves each instance via iterative unit propagation, conflict detection, and decision-level backtracking
 //! to emit SAT/UNSAT counts, propagation/conflict totals, and a canonical 32-bit FNV-1a model digest.
 
-/// Default number of SAT instances when no CLI argument is supplied.
 local DEFAULT_N = 4096;
 
-/// Upper bound on SAT instance count accepted from CLI.
 local MAX_N = 200000;
 
-/// Number of Boolean variables per 3-SAT instance (`1..=8`).
 local NVARS = 8;
 
-/// Number of 3-clauses per instance.
 local NCLAUSES = 18;
 
-/// Number of instance families cycled by `idx mod FAMILY_MOD`.
 local FAMILY_MOD = 3;
 
-/// Family index for planted satisfiable Horn/implication instances.
 local FAMILY_PLANTED_SAT = 0;
 
-/// Family index for explicit contradiction-chain UNSAT instances.
 local FAMILY_CHAIN_UNSAT = 1;
 
-/// Length of the embedded implication chain in contradiction instances.
 local CHAIN_LEN = 4;
 
-/// Assignment state: unassigned (`0`).
 local VAL_UNASSIGNED = 0;
 
-/// Assignment state: Boolean true (`1`).
 local VAL_TRUE = 1;
 
-/// Assignment state: Boolean false (`-1`).
 local VAL_FALSE = -1;
 
-/// Unit-propagation status: no conflict, fixpoint reached.
 local PROP_OK = 0;
 
-/// Unit-propagation status: conflicting falsified clause detected.
 local PROP_CONFLICT = 1;
 
-/// Bit width of one nibble-packed solver stack slot (`0..=15`).
 local SLOT_BITS = 4;
 
-/// Bitmask extracting a 4-bit solver stack slot (`0xF`).
 local SLOT_MASK = 0xF;
 
-/// Bit width of one biased literal in a packed 3-clause (`0..=16` fits in 5 bits).
 local LIT_BITS = 5;
 
-/// Second literal bit shift inside a packed 3-clause (`2 * LIT_BITS`).
 local LIT_SHIFT_2 = 10;
 
-/// Bitmask extracting a 5-bit biased literal (`0x1F`).
 local LIT_MASK = 0x1F;
 
-/// Deterministic 31-bit LCG multiplier.
 local LCG_MUL = 1103515245;
 
-/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
-/// Deterministic 31-bit LCG bitmask (`2^31 - 1`).
 local LCG_MASK = 0x7FFF_FFFF;
 
-/// Base seed for per-instance LCG initialization.
 local INSTANCE_SEED_BASE = 42424242;
 
-/// Prime stride separating per-instance seeds.
 local INSTANCE_SEED_STRIDE = 1000003;
 
-/// Canonical 32-bit FNV-1a offset basis.
 local FNV1A_OFFSET_32 = 0x811C_9DC5;
 
-/// Canonical 32-bit FNV-1a prime.
 local FNV1A_PRIME_32 = 0x0100_0193;
 
-/// 32-bit unsigned bitmask (`2^32 - 1`).
 local U32_MASK = 0xFFFF_FFFF;
 
-/// Single-byte bitmask (`0xFF`).
 local BYTE_MASK = 0xFF;
 
-/// Decimal radix (`10`).
 local DEC_RADIX = 10;
 
-/// Hexadecimal radix (`16`).
 local HEX_RADIX = 16;
 
-/// Hexadecimal nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 0xF;
 
-/// Number of hex digits in a 32-bit digest.
 local HEX32_DIGITS = 8;
 
-/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
-/// ASCII code for `'9'`.
 local ASCII_NINE = 57;
 
-/// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_ALPHA_BIAS = 87;
 
 /// Advances the deterministic 31-bit LCG state by one step.
@@ -304,6 +270,41 @@ local unwind_trail(pm0: int, nm0: int, trail: int, tlen0: int, target_len: int) 
   (res.pm, res.nm)
 }
 
+/// Unwinds decisions until an unflipped decision level is found, or returns `found = false`.
+local backtrack_decision(
+  level: int,
+  pm1: int,
+  nm1: int,
+  tr1: int,
+  tl1: int,
+  dec_pos: int,
+  dec_var: int,
+  dec_flipped: int,
+) -> (int, int, int, int, bool, int) {
+  bt = loop {
+    initial .lv = level;
+    initial .p = pm1;
+    initial .n = nm1;
+    initial .tl = tl1;
+    initial .found_flip = false;
+    initial .flip_var = 0;
+    while lv > 0 && !found_flip;
+    top = lv - 1;
+    target = slot_get(dec_pos, top);
+    (pu, nu) = unwind_trail(p, n, tr1, tl, target);
+    if bitAnd(dec_flipped, bit_of(top)) == 0 {
+      found_flip' = true;
+      flip_var' = slot_get(dec_var, top);
+    } else {
+      lv' = top;
+    };
+    p' = pu;
+    n' = nu;
+    tl' = target;
+  };
+  (bt.lv, bt.p, bt.n, bt.tl, bt.found_flip, bt.flip_var)
+}
+
 /// Solves a single 3-SAT instance iteratively with unit propagation and conflict backtracking.
 local solve_instance(clauses: [int]) -> (int, int, int, int) {
   res = loop {
@@ -325,44 +326,30 @@ local solve_instance(clauses: [int]) -> (int, int, int, int) {
     nprops = props + pr1;
     if st == PROP_CONFLICT {
       nconf = conflicts + 1;
-      bt = loop {
-        initial .lv = level;
-        initial .p = pm1;
-        initial .n = nm1;
-        initial .tl = tl1;
-        initial .found_flip = false;
-        initial .flip_var = 0;
-        while lv > 0 && !found_flip;
-        top = lv - 1;
-        target = slot_get(dec_pos, top);
-        (pu, nu) = unwind_trail(p, n, tr1, tl, target);
-        if bitAnd(dec_flipped, bit_of(top)) == 0 {
-          found_flip' = true;
-          flip_var' = slot_get(dec_var, top);
-          p' = pu;
-          n' = nu;
-          tl' = target;
-        } else {
-          lv' = top;
-          p' = pu;
-          n' = nu;
-          tl' = target;
-        };
-      };
-      if !bt.found_flip {
+      (bt_lv, bt_p, bt_n, bt_tl, bt_found, bt_var) = backtrack_decision(
+        level,
+        pm1,
+        nm1,
+        tr1,
+        tl1,
+        dec_pos,
+        dec_var,
+        dec_flipped,
+      );
+      if !bt_found {
         props' = nprops;
         conflicts' = nconf;
         done' = true;
         is_sat' = 0;
       } else {
-        top = bt.lv - 1;
-        (pf, nf) = set_var(bt.p, bt.n, bt.flip_var, VAL_FALSE);
+        top = bt_lv - 1;
+        (pf, nf) = set_var(bt_p, bt_n, bt_var, VAL_FALSE);
         pm' = pf;
         nm' = nf;
-        trail' = slot_set(tr1, bt.tl, bt.flip_var);
-        tlen' = bt.tl + 1;
+        trail' = slot_set(tr1, bt_tl, bt_var);
+        tlen' = bt_tl + 1;
         dec_flipped' = bitOr(dec_flipped, bit_of(top));
-        level' = bt.lv;
+        level' = bt_lv;
         props' = nprops;
         conflicts' = nconf;
       };

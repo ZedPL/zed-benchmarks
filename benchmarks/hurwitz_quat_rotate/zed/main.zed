@@ -127,23 +127,22 @@ local quat_norm(q: Quat) -> Quat {
   Quat(w: q.w * inv, x: q.x * inv, y: q.y * inv, z: q.z * inv)
 }
 
-/// Steps [n] unit-quaternion poses in unboxed `f64` registers (`0` heap allocations per pose).
-local run_poses(n: int) -> PoseSums {
-  dq = quat_norm(Quat(w: DQ_W, x: DQ_X, y: DQ_Y, z: DQ_Z));
-  qt0 = quat_norm(Quat(w: QT0_W, x: QT0_XYZ, y: QT0_XYZ, z: QT0_XYZ));
-  qt1 = quat_norm(Quat(w: QT1_W, x: -QT1_XYZ, y: QT1_XYZ, z: -QT1_XYZ));
-  dqw = dq.w;
-  dqx = dq.x;
-  dqy = dq.y;
-  dqz = dq.z;
-  t0w = qt0.w;
-  t0x = qt0.x;
-  t0y = qt0.y;
-  t0z = qt0.z;
-  t1w = qt1.w;
-  t1x = qt1.x;
-  t1y = qt1.y;
-  t1z = qt1.z;
+/// Executes the unboxed `f64` quaternion pose-stepping loop (`0` heap allocations per pose).
+local run_poses_loop(
+  n: int,
+  dqw: f64,
+  dqx: f64,
+  dqy: f64,
+  dqz: f64,
+  t0w: f64,
+  t0x: f64,
+  t0y: f64,
+  t0z: f64,
+  t1w: f64,
+  t1x: f64,
+  t1y: f64,
+  t1z: f64,
+) -> PoseSums {
   fin = loop i {
     initial .qw = 1.0;
     initial .qx = 0.0;
@@ -211,6 +210,14 @@ local run_poses(n: int) -> PoseSums {
     sz' = sz + v2z;
   };
   PoseSums(sx: fin.sx, sy: fin.sy, sz: fin.sz)
+}
+
+/// Steps [n] unit-quaternion poses in unboxed `f64` registers (`0` heap allocations per pose).
+local run_poses(n: int) -> PoseSums {
+  dq = quat_norm(Quat(w: DQ_W, x: DQ_X, y: DQ_Y, z: DQ_Z));
+  qt0 = quat_norm(Quat(w: QT0_W, x: QT0_XYZ, y: QT0_XYZ, z: QT0_XYZ));
+  qt1 = quat_norm(Quat(w: QT1_W, x: -QT1_XYZ, y: QT1_XYZ, z: -QT1_XYZ));
+  run_poses_loop(n, dq.w, dq.x, dq.y, dq.z, qt0.w, qt0.x, qt0.y, qt0.z, qt1.w, qt1.x, qt1.y, qt1.z)
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) stepping [n] quaternion poses.

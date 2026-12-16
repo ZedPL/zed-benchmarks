@@ -65,7 +65,7 @@ local rosen_eval_and_grad(x: [f64], g0: [f64], n: int[2..=1000000]) -> (f64, [f6
   g_zero = loop i {
     initial .g = g0;
     while i < n;
-    g' = g.set(i, ZERO) else #outOfBounds -> g;
+    g' = g.set(i, ZERO) else #outOfBounds -> [];
   }.g;
   res = loop i {
     initial .loss = ZERO;
@@ -77,8 +77,8 @@ local rosen_eval_and_grad(x: [f64], g0: [f64], n: int[2..=1000000]) -> (f64, [f6
     (da, db) = gpair;
     gi = g[i] else #outOfBounds -> ZERO;
     gn = g[i + 1] else #outOfBounds -> ZERO;
-    g1 = g.set(i, gi + da) else #outOfBounds -> g;
-    g' = g1.set(i + 1, gn + db) else #outOfBounds -> g1;
+    g1: [f64] = g.set(i, gi + da) else #outOfBounds -> [];
+    g' = g1.set(i + 1, gn + db) else #outOfBounds -> [];
     loss' = loss + val;
   };
   (res.loss, res.g)
@@ -186,7 +186,7 @@ run_bench(n: int[2..=1000000]) -> Utf8String {
       while i < n;
       xi = xs[i] else #outOfBounds -> ZERO;
       gi = g_now[i] else #outOfBounds -> ZERO;
-      xs' = xs.set(i, xi - STEP_SIZE * gi) else #outOfBounds -> xs;
+      xs' = xs.set(i, xi - STEP_SIZE * gi) else #outOfBounds -> [];
     }.xs;
     x' = x_next;
     g' = g_now;

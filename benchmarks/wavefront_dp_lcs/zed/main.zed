@@ -142,7 +142,7 @@ local wavefront_lcs(a: [Sym], b: [Sym], rows: Dim, cols: Dim) = loop i {
     bj = b[j] else #outOfBounds -> 0;
     base = max(up, left);
     cand = if ai == bj then max(base, min(diag + match_gain, MAX_SCORE)) else base;
-    dst' = dst.set(j + 1, cand) else #outOfBounds -> dst;
+    dst' = dst.set(j + 1, cand) else #outOfBounds -> [];
     left' = cand;
   };
   prev' = row_step.dst;

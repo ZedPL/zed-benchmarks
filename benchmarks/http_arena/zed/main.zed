@@ -83,7 +83,7 @@ local h1_handle_db_update(db: ArenaDb, wire: [int], lim: HttpLimits) -> (ArenaDb
         rid = (qid + i - 1) mod n + 1;
         old_v = rows[rid - 1] else #outOfBounds -> 0;
         nv = bitAnd(old_v * 1103515245 + 12345, 2147483647) mod 10000 + 1;
-        rows' = rows.set(rid - 1, nv) else #outOfBounds -> rows;
+        rows' = rows.set(rid - 1, nv) else #outOfBounds -> [];
         arr' = http_append_bytes(if i > 0 then arr.push(44) else arr, json_encode_db_row(rid, nv));
       };
       resp = arena_resp(200, req.keep_alive, http_str_bytes("application/json"), upd.arr.push(93));

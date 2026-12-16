@@ -164,7 +164,8 @@ local arena_handle_db(db: ArenaDb, rm: RouteMatch, query_raw: [int], keep_alive:
   params: [QueryParam] = http_parse_query(query_raw, ByteSpan(off: 0, len: query_raw.len))
     else #badRequest -> [];
   p_id = if rm.params.len > 0 {
-    http_parse_int_bytes((rm.params[0] else #outOfBounds -> RouteParam()).value) else #badRequest -> 1
+    p0 = rm.params[0] else #outOfBounds -> RouteParam();
+    http_parse_int_bytes(p0.value) else #badRequest -> 1
   } else { 1 };
   (qid, qcnt) = arena_parse_id_cnt(params, p_id);
   if !multi {

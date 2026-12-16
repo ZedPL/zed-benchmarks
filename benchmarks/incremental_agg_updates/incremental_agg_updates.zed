@@ -190,12 +190,12 @@ local apply_event(tbl: AggTable, key: GroupKey, val: MetricVal, is_adjust: bool)
   cur_key = tbl.keys[slot] else #outOfBounds -> 0;
   delta = val - VAL_OFFSET;
   if cur_key == 0 {
-    k1 = tbl.keys.set(slot, key) else #outOfBounds -> tbl.keys;
-    c1 = tbl.counts.set(slot, 1) else #outOfBounds -> tbl.counts;
-    s1 = tbl.sums.set(slot, delta) else #outOfBounds -> tbl.sums;
-    mn1 = tbl.mins.set(slot, val) else #outOfBounds -> tbl.mins;
-    mx1 = tbl.maxs.set(slot, val) else #outOfBounds -> tbl.maxs;
-    ew1 = tbl.ewmas.set(slot, val * EWMA_SCALE) else #outOfBounds -> tbl.ewmas;
+    k1 = tbl.keys.set(slot, key) else #outOfBounds -> [];
+    c1 = tbl.counts.set(slot, 1) else #outOfBounds -> [];
+    s1 = tbl.sums.set(slot, delta) else #outOfBounds -> [];
+    mn1 = tbl.mins.set(slot, val) else #outOfBounds -> [];
+    mx1 = tbl.maxs.set(slot, val) else #outOfBounds -> [];
+    ew1 = tbl.ewmas.set(slot, val * EWMA_SCALE) else #outOfBounds -> [];
     (
       slot,
       {
@@ -213,8 +213,8 @@ local apply_event(tbl: AggTable, key: GroupKey, val: MetricVal, is_adjust: bool)
       old_sum = tbl.sums[slot] else #outOfBounds -> 0;
       old_ew = tbl.ewmas[slot] else #outOfBounds -> 0;
       new_ew = (old_ew * EWMA_ADJ_KEEP + val * EWMA_SCALE) div EWMA_ADJ_DIV;
-      s1 = tbl.sums.set(slot, clamp_sum(old_sum + adj)) else #outOfBounds -> tbl.sums;
-      ew1 = tbl.ewmas.set(slot, new_ew) else #outOfBounds -> tbl.ewmas;
+      s1 = tbl.sums.set(slot, clamp_sum(old_sum + adj)) else #outOfBounds -> [];
+      ew1 = tbl.ewmas.set(slot, new_ew) else #outOfBounds -> [];
       (
         slot,
         {
@@ -235,11 +235,11 @@ local apply_event(tbl: AggTable, key: GroupKey, val: MetricVal, is_adjust: bool)
       new_min = if val < old_min { val } else { old_min };
       new_max = if val > old_max { val } else { old_max };
       new_ew = (old_ew * EWMA_ADD_KEEP + val * EWMA_SCALE) div EWMA_ADD_DIV;
-      c1 = tbl.counts.set(slot, min(old_cnt + 1, MAX_EVENTS)) else #outOfBounds -> tbl.counts;
-      s1 = tbl.sums.set(slot, clamp_sum(old_sum + delta)) else #outOfBounds -> tbl.sums;
-      mn1 = tbl.mins.set(slot, new_min) else #outOfBounds -> tbl.mins;
-      mx1 = tbl.maxs.set(slot, new_max) else #outOfBounds -> tbl.maxs;
-      ew1 = tbl.ewmas.set(slot, new_ew) else #outOfBounds -> tbl.ewmas;
+      c1 = tbl.counts.set(slot, min(old_cnt + 1, MAX_EVENTS)) else #outOfBounds -> [];
+      s1 = tbl.sums.set(slot, clamp_sum(old_sum + delta)) else #outOfBounds -> [];
+      mn1 = tbl.mins.set(slot, new_min) else #outOfBounds -> [];
+      mx1 = tbl.maxs.set(slot, new_max) else #outOfBounds -> [];
+      ew1 = tbl.ewmas.set(slot, new_ew) else #outOfBounds -> [];
       (
         slot,
         {

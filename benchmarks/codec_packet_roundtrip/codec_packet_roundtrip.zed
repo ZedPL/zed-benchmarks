@@ -163,7 +163,7 @@ local init_payload_buf(i: PayloadLen, acc: [Byte]) -> [Byte] = if i >= MAX_PAYLO
 local get_byte(buf: [Byte], idx: FrameIdx) -> Byte = buf[idx] else #outOfBounds -> 0;
 
 /// Writes one byte [v] into [buf] at [idx] using Perceus in-place reuse when unique.
-local set_byte(buf: [Byte], idx: FrameIdx, v: Byte) -> [Byte] = buf.set(idx, v) else #outOfBounds -> buf;
+local set_byte(buf: [Byte], idx: FrameIdx, v: Byte) -> [Byte] = buf.set(idx, v) else #outOfBounds -> [];
 
 /// Reads a little-endian unsigned 16-bit integer from [buf] starting at [off].
 local read_u16_le(buf: [Byte], off: HeaderOff) -> U16 {

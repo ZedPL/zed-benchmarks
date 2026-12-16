@@ -129,8 +129,8 @@ local update_node(t: AvlArena, u: int) -> AvlArena {
   hr = t.height[r] else #outOfBounds -> 0;
   sl = t.sz[l] else #outOfBounds -> 0;
   sr = t.sz[r] else #outOfBounds -> 0;
-  nh = t.height.set(u, 1 + max(hl, hr)) else #outOfBounds -> t.height;
-  ns = t.sz.set(u, 1 + sl + sr) else #outOfBounds -> t.sz;
+  nh = t.height.set(u, 1 + max(hl, hr)) else #outOfBounds -> [];
+  ns = t.sz.set(u, 1 + sl + sr) else #outOfBounds -> [];
   { keys: t.keys, left: t.left, right: t.right, height: nh, sz: ns, root: t.root }
 }
 
@@ -138,8 +138,8 @@ local update_node(t: AvlArena, u: int) -> AvlArena {
 local rotate_right(t: AvlArena, y: int) -> (AvlArena, int) {
   x = t.left[y] else #outOfBounds -> 0;
   t2 = t.right[x] else #outOfBounds -> 0;
-  nl = t.left.set(y, t2) else #outOfBounds -> t.left;
-  nr = t.right.set(x, y) else #outOfBounds -> t.right;
+  nl = t.left.set(y, t2) else #outOfBounds -> [];
+  nr = t.right.set(x, y) else #outOfBounds -> [];
   t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
   t_y = update_node(t_rot, y);
   (update_node(t_y, x), x)
@@ -149,8 +149,8 @@ local rotate_right(t: AvlArena, y: int) -> (AvlArena, int) {
 local rotate_left(t: AvlArena, x: int) -> (AvlArena, int) {
   y = t.right[x] else #outOfBounds -> 0;
   t2 = t.left[y] else #outOfBounds -> 0;
-  nr = t.right.set(x, t2) else #outOfBounds -> t.right;
-  nl = t.left.set(y, x) else #outOfBounds -> t.left;
+  nr = t.right.set(x, t2) else #outOfBounds -> [];
+  nl = t.left.set(y, x) else #outOfBounds -> [];
   t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
   t_x = update_node(t_rot, x);
   (update_node(t_x, y), y)
@@ -171,7 +171,7 @@ local rebalance_node(t0: AvlArena, u: int) -> (AvlArena, int) {
     hlr = t.height[lr] else #outOfBounds -> 0;
     if hlr > hll {
       (t1, nl_root) = rotate_left(t, l);
-      nl_arr = t1.left.set(u, nl_root) else #outOfBounds -> t1.left;
+      nl_arr = t1.left.set(u, nl_root) else #outOfBounds -> [];
       t2: AvlArena = {
         keys: t1.keys,
         left: nl_arr,
@@ -189,7 +189,7 @@ local rebalance_node(t0: AvlArena, u: int) -> (AvlArena, int) {
     hrr = t.height[rr] else #outOfBounds -> 0;
     if hrl > hrr {
       (t1, nr_root) = rotate_right(t, r);
-      nr_arr = t1.right.set(u, nr_root) else #outOfBounds -> t1.right;
+      nr_arr = t1.right.set(u, nr_root) else #outOfBounds -> [];
       t2: AvlArena = {
         keys: t1.keys,
         left: t1.left,
@@ -243,7 +243,7 @@ local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
       parent = walk.path[idx] else #outOfBounds -> 0;
       dir = walk.dirs[idx] else #outOfBounds -> 0;
       linked: AvlArena = if dir == DIR_LEFT {
-        nl = arena.left.set(parent, child) else #outOfBounds -> arena.left;
+        nl = arena.left.set(parent, child) else #outOfBounds -> [];
         {
           keys: arena.keys,
           left: nl,
@@ -253,7 +253,7 @@ local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
           root: arena.root,
         }
       } else {
-        nr = arena.right.set(parent, child) else #outOfBounds -> arena.right;
+        nr = arena.right.set(parent, child) else #outOfBounds -> [];
         {
           keys: arena.keys,
           left: arena.left,

@@ -109,21 +109,117 @@ local fill_flag(v: int[3..=4000000]) -> [int[0..=1]] = loop i {
   arr' = arr.push(0);
 }.arr;
 
+/// Pops one strongly connected component rooted at [u] from the Tarjan stack.
+local pop_scc(u: VIdx, os: [int[0..=1]], ts: [VIdx], tl: VIdx, ck: U56) -> ([int[0..=1]], VIdx, VIdx, U56) {
+  popped = loop {
+    initial .pos = os;
+    initial .ptl: VIdx = tl;
+    initial .psz: VIdx = 0;
+    initial .pck: U56 = ck;
+    initial .pgoing = true;
+    while pgoing && ptl > 0;
+    ntl: VIdx = if ptl > 0 then ptl - 1 else 0;
+    member = ts[ntl] else #outOfBounds -> 0;
+    pos' = pos.set(member, 0) else #outOfBounds -> [];
+    ptl' = ntl;
+    psz' = min(psz + 1, MAX_V);
+    pck' = bitAnd(pck * CHK_NODE_MUL + member + 1, MASK56);
+    pgoing' = member != u;
+  };
+  (popped.pos, popped.ptl, popped.psz, popped.pck)
+}
+
+/// Runs iterative Tarjan DFS starting from an unvisited root already pushed onto [cv1]/[ce1].
+local tarjan_dfs(
+  edges: [VIdx],
+  disc1: [DiscVal],
+  low1: [VIdx],
+  os1: [int[0..=1]],
+  ts1: [VIdx],
+  cv1: [VIdx],
+  ce1: [int[0..=4]],
+  tm0: VIdx,
+  tl0: VIdx,
+  sccs0: VIdx,
+  max_scc0: VIdx,
+  chk0: U56,
+) -> ([DiscVal], [VIdx], [int[0..=1]], [VIdx], [VIdx], [int[0..=4]], VIdx, VIdx, VIdx, VIdx, U56) {
+  dfs = loop {
+    initial .d = disc1;
+    initial .l = low1;
+    initial .os = os1;
+    initial .ts = ts1;
+    initial .cv = cv1;
+    initial .ce = ce1;
+    initial .tm: VIdx = tm0;
+    initial .tl: VIdx = tl0;
+    initial .cl: VIdx = 1;
+    initial .sc: VIdx = sccs0;
+    initial .ms: VIdx = max_scc0;
+    initial .ck: U56 = chk0;
+    while cl > 0;
+    top = cl - 1;
+    u = cv[top] else #outOfBounds -> 0;
+    ei = ce[top] else #outOfBounds -> 0;
+    if ei < OUT_DEGREE {
+      ce_next: [int[0..=4]] = ce.set(top, ei + 1) else #outOfBounds -> [];
+      eidx: EIdx = min(u * OUT_DEGREE + ei, 16000000);
+      w = edges[eidx] else #outOfBounds -> 0;
+      dw = d[w] else #outOfBounds -> UNVISITED;
+      if dw == UNVISITED {
+        d' = d.set(w, tm) else #outOfBounds -> [];
+        l' = l.set(w, tm) else #outOfBounds -> [];
+        ts' = ts.set(tl, w) else #outOfBounds -> [];
+        os' = os.set(w, 1) else #outOfBounds -> [];
+        cv' = cv.set(cl, w) else #outOfBounds -> [];
+        ce' = ce_next.set(cl, 0) else #outOfBounds -> [];
+        tm' = min(tm + 1, MAX_V);
+        tl' = min(tl + 1, MAX_V);
+        cl' = min(cl + 1, MAX_V);
+      } else {
+        ce' = ce_next;
+        os_w = os[w] else #outOfBounds -> 0;
+        if os_w == 1 {
+          lu = l[u] else #outOfBounds -> 0;
+          if dw >= 0 && dw < lu {
+            l' = l.set(u, min(dw, MAX_V)) else #outOfBounds -> [];
+          };
+        };
+      };
+    } else {
+      ncl: VIdx = if cl > 0 then cl - 1 else 0;
+      lu = l[u] else #outOfBounds -> 0;
+      du = d[u] else #outOfBounds -> UNVISITED;
+      (pos1, ptl1, psz1, pck1) = if lu == du { pop_scc(u, os, ts, tl, ck) } else { (os, tl, 0, ck) };
+      os' = pos1;
+      tl' = ptl1;
+      if lu == du {
+        sc' = min(sc + 1, MAX_V);
+        ms' = if psz1 > ms then psz1 else ms;
+        ck' = bitAnd(pck1 * CHK_SCC_MUL + psz1, MASK56);
+      };
+      cl' = ncl;
+      if ncl > 0 {
+        parent = cv[ncl - 1] else #outOfBounds -> 0;
+        lp = l[parent] else #outOfBounds -> 0;
+        if lu < lp {
+          l' = l.set(parent, lu) else #outOfBounds -> [];
+        };
+      };
+    };
+  };
+  (dfs.d, dfs.l, dfs.os, dfs.ts, dfs.cv, dfs.ce, dfs.tm, dfs.tl, dfs.sc, dfs.ms, dfs.ck)
+}
+
 /// Executes iterative Tarjan SCC over CSR [edges] and returns `(sccs, max_scc, chk)`.
 local run_tarjan_scc(v: int[3..=4000000], edges: [VIdx]) -> (VIdx, VIdx, U56) {
-  disc0 = fill_disc(v, UNVISITED);
-  low0 = fill_vidx(v);
-  on_stack0 = fill_flag(v);
-  t_stack0 = fill_vidx(v);
-  call_v0 = fill_vidx(v);
-  call_e0 = fill_eoff(v);
   out = loop root {
-    initial .disc = disc0;
-    initial .low = low0;
-    initial .on_stack = on_stack0;
-    initial .t_stack = t_stack0;
-    initial .call_v = call_v0;
-    initial .call_e = call_e0;
+    initial .disc = fill_disc(v, UNVISITED);
+    initial .low = fill_vidx(v);
+    initial .on_stack = fill_flag(v);
+    initial .t_stack = fill_vidx(v);
+    initial .call_v = fill_vidx(v);
+    initial .call_e = fill_eoff(v);
     initial .timer: VIdx = 0;
     initial .t_len: VIdx = 0;
     initial .sccs: VIdx = 0;
@@ -132,103 +228,37 @@ local run_tarjan_scc(v: int[3..=4000000], edges: [VIdx]) -> (VIdx, VIdx, U56) {
     while root < v;
     d_root = disc[root] else #outOfBounds -> UNVISITED;
     if d_root == UNVISITED {
-      disc1 = disc.set(root, timer) else #outOfBounds -> disc;
-      low1 = low.set(root, timer) else #outOfBounds -> low;
-      ts1 = t_stack.set(t_len, root) else #outOfBounds -> t_stack;
-      os1 = on_stack.set(root, 1) else #outOfBounds -> on_stack;
-      cv1 = call_v.set(0, root) else #outOfBounds -> call_v;
-      ce1 = call_e.set(0, 0) else #outOfBounds -> call_e;
-      dfs = loop {
-        initial .d = disc1;
-        initial .l = low1;
-        initial .os = os1;
-        initial .ts = ts1;
-        initial .cv = cv1;
-        initial .ce = ce1;
-        initial .tm: VIdx = min(timer + 1, MAX_V);
-        initial .tl: VIdx = min(t_len + 1, MAX_V);
-        initial .cl: VIdx = 1;
-        initial .sc: VIdx = sccs;
-        initial .ms: VIdx = max_scc;
-        initial .ck: U56 = chk;
-        while cl > 0;
-        top = cl - 1;
-        u = cv[top] else #outOfBounds -> 0;
-        ei = ce[top] else #outOfBounds -> 0;
-        if ei < OUT_DEGREE {
-          ce_next = ce.set(top, ei + 1) else #outOfBounds -> ce;
-          eidx: EIdx = min(u * OUT_DEGREE + ei, 16000000);
-          w = edges[eidx] else #outOfBounds -> 0;
-          dw = d[w] else #outOfBounds -> UNVISITED;
-          if dw == UNVISITED {
-            d' = d.set(w, tm) else #outOfBounds -> d;
-            l' = l.set(w, tm) else #outOfBounds -> l;
-            ts' = ts.set(tl, w) else #outOfBounds -> ts;
-            os' = os.set(w, 1) else #outOfBounds -> os;
-            cv' = cv.set(cl, w) else #outOfBounds -> cv;
-            ce' = ce_next.set(cl, 0) else #outOfBounds -> ce_next;
-            tm' = min(tm + 1, MAX_V);
-            tl' = min(tl + 1, MAX_V);
-            cl' = min(cl + 1, MAX_V);
-          } else {
-            ce' = ce_next;
-            os_w = os[w] else #outOfBounds -> 0;
-            if os_w == 1 {
-              lu = l[u] else #outOfBounds -> 0;
-              if dw >= 0 && dw < lu {
-                l' = l.set(u, min(dw, MAX_V)) else #outOfBounds -> l;
-              };
-            };
-          };
-        } else {
-          ncl: VIdx = if cl > 0 then cl - 1 else 0;
-          lu = l[u] else #outOfBounds -> 0;
-          du = d[u] else #outOfBounds -> UNVISITED;
-          popped = if lu == du {
-            loop {
-              initial .pos = os;
-              initial .ptl: VIdx = tl;
-              initial .psz: VIdx = 0;
-              initial .pck: U56 = ck;
-              initial .pgoing = true;
-              while pgoing && ptl > 0;
-              ntl: VIdx = if ptl > 0 then ptl - 1 else 0;
-              member = ts[ntl] else #outOfBounds -> 0;
-              pos' = pos.set(member, 0) else #outOfBounds -> pos;
-              ptl' = ntl;
-              psz' = min(psz + 1, MAX_V);
-              pck' = bitAnd(pck * CHK_NODE_MUL + member + 1, MASK56);
-              pgoing' = member != u;
-            }
-          } else { { pos: os, ptl: tl, psz: 0, pck: ck, pgoing: false } };
-          os' = popped.pos;
-          tl' = popped.ptl;
-          if lu == du {
-            sc' = min(sc + 1, MAX_V);
-            ms' = if popped.psz > ms then popped.psz else ms;
-            ck' = bitAnd(popped.pck * CHK_SCC_MUL + popped.psz, MASK56);
-          };
-          cl' = ncl;
-          if ncl > 0 {
-            parent = cv[ncl - 1] else #outOfBounds -> 0;
-            lp = l[parent] else #outOfBounds -> 0;
-            if lu < lp {
-              l' = l.set(parent, lu) else #outOfBounds -> l;
-            };
-          };
-        };
-      };
-      disc' = dfs.d;
-      low' = dfs.l;
-      on_stack' = dfs.os;
-      t_stack' = dfs.ts;
-      call_v' = dfs.cv;
-      call_e' = dfs.ce;
-      timer' = dfs.tm;
-      t_len' = dfs.tl;
-      sccs' = dfs.sc;
-      max_scc' = dfs.ms;
-      chk' = dfs.ck;
+      disc1: [DiscVal] = disc.set(root, timer) else #outOfBounds -> [];
+      low1: [VIdx] = low.set(root, timer) else #outOfBounds -> [];
+      ts1: [VIdx] = t_stack.set(t_len, root) else #outOfBounds -> [];
+      os1: [int[0..=1]] = on_stack.set(root, 1) else #outOfBounds -> [];
+      cv1: [VIdx] = call_v.set(0, root) else #outOfBounds -> [];
+      ce1: [int[0..=4]] = call_e.set(0, 0) else #outOfBounds -> [];
+      (d2, l2, os2, ts2, cv2, ce2, tm2, tl2, sc2, ms2, ck2) = tarjan_dfs(
+        edges,
+        disc1,
+        low1,
+        os1,
+        ts1,
+        cv1,
+        ce1,
+        min(timer + 1, MAX_V),
+        min(t_len + 1, MAX_V),
+        sccs,
+        max_scc,
+        chk,
+      );
+      disc' = d2;
+      low' = l2;
+      on_stack' = os2;
+      t_stack' = ts2;
+      call_v' = cv2;
+      call_e' = ce2;
+      timer' = tm2;
+      t_len' = tl2;
+      sccs' = sc2;
+      max_scc' = ms2;
+      chk' = ck2;
     };
   };
   (out.sccs, out.max_scc, out.chk)
