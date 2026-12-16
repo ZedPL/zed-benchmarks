@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and verify all 19 benchmark suites (9 core + 4 bddicken/languages x 8 langs + 2 compiler-pushdown + 3 ML x 2 langs + http_arena)
+# Build and verify all 22 benchmark suites (9 core + 4 bddicken/languages x 8 langs + 2 compiler-pushdown + 3 cross-fn fusion + 3 ML x 2 langs + http_arena)
 # for bit-identical stdout parity across C, C++, Rust, Go, Java, Julia, Python, and Zed.
 #
 # Usage:
@@ -66,6 +66,9 @@ ALL_BENCHMARKS=(
     levenshtein_dp
     levenshtein_rec
     loops_u
+    fusion_pipeline_3stage
+    fusion_range_squares
+    fusion_horizontal_fanout
     ml_llama_q4_gemv
     ml_torch_autograd
     ml_jax_vmap_scan
@@ -173,6 +176,12 @@ get_n() {
         levenshtein_rec:bench)  echo 11 ;;
         loops_u:smoke)          echo 1000 ;;
         loops_u:bench)          echo 10000 ;;
+        fusion_pipeline_3stage:smoke)   echo 20000 ;;
+        fusion_pipeline_3stage:bench)   echo 2000000 ;;
+        fusion_range_squares:smoke)     echo 20000 ;;
+        fusion_range_squares:bench)     echo 2000000 ;;
+        fusion_horizontal_fanout:smoke) echo 20000 ;;
+        fusion_horizontal_fanout:bench) echo 2000000 ;;
         ml_llama_q4_gemv:smoke) echo 20 ;;
         ml_llama_q4_gemv:bench) echo 120 ;;
         ml_torch_autograd:smoke) echo 20 ;;

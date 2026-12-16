@@ -78,6 +78,16 @@ Two additional standalone C-vs-Zed workloads isolate automatic recursive-to-wave
 | `levenshtein_rec` | Recursive-to-DP wavefront | `8` | `11` | Naive textbook recursive 2D Levenshtein edit distance vs. C two-row DP baseline |
 | `loops_u` | Nested-loop LICM & SIMD | `1,000` | `10,000` | Ben Dicken classic `10k × 10k` hoistable loop (`j % u`) + non-hoistable dependent sibling (`(i + j) % u`) |
 
+## Cross-Function Zero-RAM Fusion Benchmarks (3 Workloads — Zed vs. Modular GCC `-O3` C)
+
+Three standalone C-vs-Zed workloads benchmark inter-procedural producer-consumer collection pipelines where Zed's `cross_fn_fuse` pass eliminates intermediate heap allocations completely (`0 B` RAM) and streams elements in CPU registers, compared head-to-head against clean, idiomatic modular C baselines (`gcc -O3 -march=native -flto`):
+
+| Benchmark | Domain | `smoke_n` | `bench_n` | Primary Workload Characteristics |
+| --- | --- | ---: | ---: | --- |
+| `fusion_pipeline_3stage` | Vertical 3-stage fusion | `20,000` | `2,000,000` | Modular `sum_all(keep_even(scale_up(xs)))` cross-function map/filter/reduce pipeline |
+| `fusion_range_squares` | Source-free range fusion | `20,000` | `2,000,000` | Modular `sum_all(gen_squares(n))` range generator -> consumer pipeline |
+| `fusion_horizontal_fanout` | Horizontal fan-out fusion | `20,000` | `2,000,000` | Modular `p = produce(xs); sum_all(p) + max_all(p)` multi-consumer fan-out |
+
 ## Fairness & Reproducibility Rules
 
 1. **Idiomatic, optimal single-threaded code in every language.** No reference language is artificially slowed down or restricted from standard release optimizations:
@@ -90,7 +100,7 @@ Two additional standalone C-vs-Zed workloads isolate automatic recursive-to-wave
    - **Python:** `python3 ...` (standard library only)
    - **Zed:** `zedc build --dot-assign --strip --no-dwarf --opt speed ...` (pure `DotAssign` Zed, zero `unsafe`, `< 1 MB` stripped standalone ELF, zero compiler symbols/RPATHs)
 2. **100% offline, zero external dependencies.** Every implementation builds and runs using only its language's standard library.
-3. **Bit-identical canonical stdout across all implementations.** Every benchmark accepts a single integer CLI parameter `N` and produces deterministic stdout verified by SHA-256 across all 8 languages on the 13 cross-language suites (`104/104`) and across C and Zed on the 5 C-vs-Zed suites (`10/10`, `114/114` total) on both `smoke_n` and `bench_n`.
+3. **Bit-identical canonical stdout across all implementations.** Every benchmark accepts a single integer CLI parameter `N` and produces deterministic stdout verified by SHA-256 across all 8 languages on the 13 cross-language suites (`104/104`) and across C and Zed on the 8 C-vs-Zed suites (`16/16`, `120/120` total) on both `smoke_n` and `bench_n`.
 4. **Honest measurement.** `scripts/run_bench.py` supports CPU core pinning (`--pin-cores`), multi-sample median and IQR wall-clock reporting, cold vs. warm timing for JIT runtimes (Java, Julia), peak RSS via `/usr/bin/time -v`, stripped native executable size, hardware PMU counters (`instructions:u`, `cycles:u`, `branch-misses:u`, `cache-misses:u`) via `perf stat`, and Markdown report generation (`--report BENCHMARK_REPORT.md`).
 
 ## Directory Layout

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "zed-benchmarks",
-  "description": "Standalone cross-language benchmark suite (9 core + 4 bddicken/languages workloads x 8 languages + 2 compiler-pushdown & 3 ML workloads x 2 languages) with idiomatic, single-threaded reference implementations across C, C++, Rust, Go, Java, Julia, Python, and Zed.",
+  "description": "Standalone cross-language benchmark suite (9 core + 4 bddicken/languages workloads x 8 languages + 2 compiler-pushdown, 3 cross-function fusion & 3 ML workloads x 2 languages) with idiomatic, single-threaded reference implementations across C, C++, Rust, Go, Java, Julia, Python, and Zed.",
   "languages": {
     "c": {
       "status": "active",
@@ -268,6 +268,48 @@
       "smoke_sha256": "ba9fd5f6da3bf6236331ef7c0af323eebfb03ff948481d1cc36d285bf52926ec",
       "bench_stdout": "n=10000 u=40 r=6027 classic=201027 dep=201027 chk=00000efa492600\n",
       "bench_sha256": "70d745e31e7fba6fc8d5b36d5768f2cb5d5c7be7f24c870113e95b0e778d0b3b"
+    },
+    "fusion_pipeline_3stage": {
+      "domain": "cross-fn-fusion-vertical",
+      "description": "3-stage cross-function vertical producer-consumer pipeline (sum_all(keep_even(scale_up(xs)))) exercising zero-RAM cross_fn_fuse deforestation vs. modular C baseline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 20000,
+      "bench_n": 2000000,
+      "smoke_stdout": "n=20000 sum=1494164\n",
+      "smoke_sha256": "9939257cc713a347e6af6765fcd8358fa0351101eccab3f31d6fdce5f2487a3d",
+      "bench_stdout": "n=2000000 sum=149523950\n",
+      "bench_sha256": "14ad5531e50baf0db31f24b6386c824c52992c6dd3f808229b3eee97c76f75d3"
+    },
+    "fusion_range_squares": {
+      "domain": "cross-fn-fusion-range",
+      "description": "Cross-function source-free range generator -> consumer (sum_all(gen_squares(n))) exercising zero-RAM cross_fn_fuse deforestation vs. modular C baseline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 20000,
+      "bench_n": 2000000,
+      "smoke_stdout": "n=20000 sum=6803051130\n",
+      "smoke_sha256": "806e24bed880b61996a09c16ad3c9ec9a0f55c95effd6e5e639b03519229dbcb",
+      "bench_stdout": "n=2000000 sum=693862293301\n",
+      "bench_sha256": "c4b3fe16252458976b4d561790c31bfcb5d3a10038b26e7cb45674be52e8ffdd"
+    },
+    "fusion_horizontal_fanout": {
+      "domain": "cross-fn-fusion-horizontal",
+      "description": "Cross-function horizontal multi-consumer fan-out (p = produce(xs); sum_all(p) + max_all(p)) exercising zero-RAM cross_fn_fuse deforestation vs. modular C baseline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 20000,
+      "bench_n": 2000000,
+      "smoke_stdout": "n=20000 total=5086825\n",
+      "smoke_sha256": "3438f8aeeeded7fcbd6f471faff7f24854da1d5314e76cf1e745d5bd2f3231ab",
+      "bench_stdout": "n=2000000 total=509993497\n",
+      "bench_sha256": "427a5c5ffd5ee7bccde77fe417e6e9f38a76422ad82acd9f0aca4d209dadd7e0"
     },
     "ml_llama_q4_gemv": {
       "domain": "ml-quantized-llm",

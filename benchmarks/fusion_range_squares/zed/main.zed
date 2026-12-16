@@ -1,0 +1,86 @@
+//! `fusion_range_squares` — Cross-function source-free range generator -> consumer
+//! (`sum_all(gen_squares(n))`) exercising zero-RAM `cross_fn_fuse` deforestation
+//! (`benchmarks/fusion_range_squares/zed/main.zed`).
+
+local MIN_N = 8;
+
+local MAX_N = 20000000;
+
+local DEFAULT_N = 2000000;
+
+local SQ_MOD = 1021;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Parses a leading non-negative CLI size (`0..=20_000_000`) from [s], returning [fallback] if empty.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=20000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b is int[48..=57] {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// Source-free range generator producing `n` bounded squares `(i mod 1021)^2`.
+gen_squares(n: int) -> [int] = loop i {
+  initial out: [int] = [];
+  while i < n;
+  r = i mod SQ_MOD;
+  out' = out.push(r * r);
+  out'
+};
+
+/// Consumer folding the sum of all elements in [zs].
+sum_all(zs: [int]) -> int = loop i {
+  initial acc = 0;
+  while i < zs.len;
+  acc' = acc + (zs[i] else #outOfBounds -> 0);
+  acc'
+};
+
+/// Composes the range generator and consumer without manual loop fusion.
+pipeline_range(n: int) -> int = sum_all(gen_squares(n));
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`) exercising zero-RAM range fusion.
+bench_fusion_range_squares(n: int) -> int = pipeline_range(n);
+
+/// Runs `fusion_range_squares` for [raw_n] (clamped to `8..=20_000_000`) and formats stdout.
+run_bench(raw_n: int[0..=20000000]) -> Utf8String {
+  n: int[8..=20000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
+  total = pipeline_range(n);
+  safe_total = max(total, 0);
+  "n=" ++ fmt_nonneg(n) ++ " sum=" ++ fmt_nonneg(safe_total) ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `2000000`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "2000000";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  out = run_bench(n);
+  m.stdout <- out;
+}
