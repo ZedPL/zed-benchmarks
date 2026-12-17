@@ -1,0 +1,113 @@
+//! Pure-Zed CLI entrypoint: compares a BEFORE-UMP JSON and AFTER-UMP JSON (with C11 baselines) and emits a
+//! publication-grade Markdown comparison table plus two fail-closed `libzed.charting` v2 SVGs. Usage:
+//! `ump_compare <before.json> <after.json> <out_dir>`
+
+import charting.style.{AuditedSvg, fmt_pct, fmt_ratio};
+
+import charting.ump_compare_charts.{render_ump_heap_elision_svg, render_ump_speedup_svg};
+
+import charting.ump_compare_model.{UmpCompareReport, compare_ump_json, render_compare_markdown};
+
+import runner.host_io.{ensure_dir, path_exists, read_text_or, write_text};
+
+/// Positional argument index for `<before.json>`.
+ARG_BEFORE = 1;
+
+/// Positional argument index for `<after.json>`.
+ARG_AFTER = 2;
+
+/// Positional argument index for `<out_dir>`.
+ARG_OUT_DIR = 3;
+
+/// Successful CLI exit code.
+EXIT_OK = 0;
+
+/// Fail-closed CLI exit code on invalid arguments, corrupt JSON, I/O error, or chart audit defect.
+EXIT_ERR = 1;
+
+/// POSIX standard output stream path used via `runner.host_io.write_text`.
+STDOUT_PATH = "/dev/stdout";
+
+/// Emits a status or diagnostic line to standard output via `runner.host_io`.
+local log_line(msg: Utf8String) -> bool = write_text(STDOUT_PATH, msg ++ "\n");
+
+/// Writes an audited SVG to `path` fail-closed and logs status.
+local emit_audited_svg(path: Utf8String, res: AuditedSvg) -> bool = match res {
+  #auditFailed(msg:) -> {
+    _ = log_line("ERROR: chart audit failed for " ++ path ++ ": " ++ msg);
+    false
+  },
+  svg -> {
+    ok = write_text(path, svg);
+    if ok {
+      _ = log_line("wrote " ++ path);
+    } else {
+      _ = log_line("ERROR: failed writing " ++ path);
+    };
+    ok
+  },
+};
+
+/// Writes Markdown table + both audited SVGs into `out_dir` and returns CLI exit status.
+local emit_report_outputs(out_dir: Utf8String, rep: UmpCompareReport) -> int {
+  dir_rc = ensure_dir(out_dir);
+  if dir_rc != EXIT_OK {
+    _ = log_line("ERROR: could not create output directory " ++ out_dir);
+    EXIT_ERR
+  } else {
+    md_path = out_dir ++ "/ump_compare_table.md";
+    spd_path = out_dir ++ "/ump_speedup_before_vs_after.svg";
+    hp_path = out_dir ++ "/ump_heap_elision_before_vs_after.svg";
+    md_ok = write_text(md_path, render_compare_markdown(rep));
+    if md_ok {
+      _ = log_line("wrote " ++ md_path);
+    } else {
+      _ = log_line("ERROR: failed writing " ++ md_path);
+    };
+    spd_ok = emit_audited_svg(spd_path, render_ump_speedup_svg(rep));
+    hp_ok = emit_audited_svg(hp_path, render_ump_heap_elision_svg(rep));
+    if md_ok && spd_ok && hp_ok {
+      _ = log_line(
+        "ump_compare complete: "
+          ++ show(rep.rows.len)
+          ++ " benchmarks, geomean speedup="
+          ++ fmt_ratio(rep.geomean_speedup_x)
+          ++ ", AFTER/C="
+          ++ fmt_ratio(rep.geomean_after_vs_c)
+          ++ ", heap reduction=-"
+          ++ fmt_pct(rep.total_heap_reduction_pct)
+          ++ " ("
+          ++ show(rep.zero_heap_count)
+          ++ " elided to 0 B)",
+      );
+      EXIT_OK
+    } else { EXIT_ERR }
+  }
+}
+
+/// Entrypoint: validates CLI arguments, parses BEFORE/AFTER JSON fail-closed, and writes outputs.
+main(m: MainArgs) -> int {
+  before_path = m.args[ARG_BEFORE] else #outOfBounds -> "";
+  after_path = m.args[ARG_AFTER] else #outOfBounds -> "";
+  out_dir = m.args[ARG_OUT_DIR] else #outOfBounds -> "";
+  if before_path.byte_len == 0 || after_path.byte_len == 0 || out_dir.byte_len == 0 {
+    _ = log_line("Usage: ump_compare <before.json> <after.json> <out_dir>");
+    EXIT_ERR
+  } else if !path_exists(before_path) {
+    _ = log_line("ERROR: BEFORE JSON not found: " ++ before_path);
+    EXIT_ERR
+  } else if !path_exists(after_path) {
+    _ = log_line("ERROR: AFTER JSON not found: " ++ after_path);
+    EXIT_ERR
+  } else {
+    before_src = read_text_or(before_path, "");
+    after_src = read_text_or(after_path, "");
+    match compare_ump_json(before_src, after_src) {
+      #compareError(msg:) -> {
+        _ = log_line("ERROR: " ++ msg);
+        EXIT_ERR
+      },
+      rep -> emit_report_outputs(out_dir, rep),
+    }
+  }
+}

@@ -1,0 +1,172 @@
+//! Hardware-PMU `1x -> 8x` scaling benchmarks and fail-closed `O(n^2)` + unexpected-allocation negative
+//! controls for the UMP BEFORE-vs-AFTER comparison model and charting pipeline (`PortCaps = []`).
+//!
+//! Run with: `ZED_BENCH_REQUIRE_PMU=1 taskset -c 0 zedc bench --require-pmu --dot-assign` on
+//! `scripts/charting/ump_compare_pmu.zed`, and
+//! `zedc test --no-cache --dot-assign scripts/charting/ump_compare_pmu.zed`.
+
+import libzed.charting.scale.{fmt_f64};
+
+import libzed.math.num.{int_to_f64};
+
+import libzed.sys.pmu.{ScalingInput, bench_eval_scaling, bench_verdict_passed};
+
+import charting.ump_compare_charts.{render_ump_heap_elision_svg, render_ump_speedup_svg};
+
+import charting.ump_compare_model.{
+  UmpBenchRow,
+  compare_ump_json,
+  compute_heap_reduction_pct,
+  render_compare_markdown,
+  summarize_rows,
+};
+
+import runner.str_util.{IDX_ZERO, str_join};
+
+/// Named PMU benchmark parameters avoiding bare magic literals.
+local UMP_PMU_K = {
+  #chartDiv -> 16,
+  #negSmall -> 1000,
+  #negLinear -> 8000,
+  #negQuad -> 64000,
+  #negUnexpectedBytes -> 64,
+  #elfBytes -> 240000,
+};
+
+/// Builds a synthetic `n`-benchmark JSON payload (`O(n)`).
+local build_n_rows_json(n: int, is_after: bool) -> Utf8String {
+  entries = loop i {
+    initial .acc: [Utf8String] = [];
+    while i < n;
+    k = "ump_bench_" ++ fmt_f64(int_to_f64(i), IDX_ZERO);
+    c_ms = 10.0 + int_to_f64(i mod 16);
+    z_ms = if is_after { c_ms * 1.02 } else { c_ms * 3.1 };
+    hp = if is_after && i mod 2 == IDX_ZERO { 0.0 } else if is_after { 4096.0 } else { 65536.0 };
+    entry = "\""
+      ++ k
+      ++ "\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":"
+      ++ fmt_f64(c_ms, 2)
+      ++ "}},\"zed\":{\"cold\":{\"median_ms\":"
+      ++ fmt_f64(z_ms, 2)
+      ++ "},\"heap_bytes\":"
+      ++ fmt_f64(hp, 0)
+      ++ ",\"stripped_binary_bytes\":240000,\"pmu\":{\"scaling_ratio_8x\":8.10}}}}";
+    acc' = acc.push(entry);
+  }.acc;
+  "{\"results\":{" ++ str_join(entries, ",") ++ "}}"
+}
+
+/// Builds `n` validated `UmpBenchRow` records directly for pure `O(n)` report summarization.
+local build_n_rows(n: int) -> [UmpBenchRow] = loop i {
+  initial .acc: [UmpBenchRow] = [];
+  while i < n;
+  c_ms = 10.0 + int_to_f64(i mod 16);
+  b_ms = c_ms * 3.0;
+  a_ms = c_ms * 1.02;
+  elided = i mod 2 == IDX_ZERO;
+  a_hp = if elided { 0.0 } else { 4096.0 };
+  row = UmpBenchRow(
+    key: "ump_row_" ++ fmt_f64(int_to_f64(i), IDX_ZERO),
+    before_ms: b_ms,
+    after_ms: a_ms,
+    c_ms:,
+    speedup_x: b_ms / a_ms,
+    before_vs_c: b_ms / c_ms,
+    after_vs_c: a_ms / c_ms,
+    before_heap_bytes: 65536.0,
+    after_heap_bytes: a_hp,
+    heap_reduction_pct: compute_heap_reduction_pct(65536.0, a_hp),
+    elided_zero_heap: elided,
+    pmu_ratio_8x: 8.1,
+    pmu_linear_ok: true,
+    stripped_elf_bytes: int_to_f64(UMP_PMU_K[#elfBytes]),
+    elf_under_1mb: true,
+  );
+  acc' = acc.push(row);
+}.acc;
+
+/// Scales JSON parse + BEFORE/AFTER comparison + Markdown table rendering linearly (`O(n)`).
+bench_alloc_ump_compare_and_markdown(n: int) -> int {
+  before_src = build_n_rows_json(n, false);
+  after_src = build_n_rows_json(n, true);
+  match compare_ump_json(before_src, after_src) {
+    #compareError(msg:) -> {
+      _ = msg;
+      -1
+    },
+    rep -> render_compare_markdown(rep).byte_len,
+  }
+}
+
+/// Scales `summarize_rows` + audited speedup & heap-elision SVG rendering linearly across `n` repetitions.
+bench_alloc_ump_audited_svgs(n: int) -> int {
+  reps = max(1, n / UMP_PMU_K[#chartDiv]);
+  rep = summarize_rows(build_n_rows(4));
+  loop i {
+    initial .acc = IDX_ZERO;
+    while i < reps;
+    l1 = match render_ump_speedup_svg(rep) {
+      #auditFailed(msg:) -> {
+        _ = msg;
+        0
+      },
+      s -> s.byte_len,
+    };
+    l2 = match render_ump_heap_elision_svg(rep) {
+      #auditFailed(msg:) -> {
+        _ = msg;
+        0
+      },
+      s -> s.byte_len,
+    };
+    acc' = acc + l1 + l2;
+  }.acc
+}
+
+/// Zero-allocation `O(1)` heap-reduction percentage calculation (`ExpectZero`, `<= 1.5x`).
+bench_o1_ump_heap_reduction_pct(n: int) -> int {
+  b = int_to_f64(10000 + n mod 4096);
+  a = int_to_f64(n mod 1000);
+  pct = compute_heap_reduction_pct(b, a);
+  if pct >= 0.0 && pct <= 100.0 { 1 } else { 0 }
+}
+
+/// Fail-closed negative control: `O(n^2)` 64x instruction explosion must be rejected by `bench_eval_scaling`.
+test_neg_quadratic_rejected() -> bool {
+  bad = ScalingInput(
+    small_work: UMP_PMU_K[#negSmall],
+    large_work: UMP_PMU_K[#negQuad],
+    small_bytes: UMP_PMU_K[#negSmall],
+    large_bytes: UMP_PMU_K[#negQuad],
+    live_after: IDX_ZERO,
+  );
+  good = ScalingInput(
+    small_work: UMP_PMU_K[#negSmall],
+    large_work: UMP_PMU_K[#negLinear],
+    small_bytes: UMP_PMU_K[#negSmall],
+    large_bytes: UMP_PMU_K[#negLinear],
+    live_after: IDX_ZERO,
+  );
+  !bench_verdict_passed(bench_eval_scaling(bad, #linear, #mustAllocate))
+    && bench_verdict_passed(bench_eval_scaling(good, #linear, #mustAllocate))
+}
+
+/// Fail-closed negative control: unexpected heap allocation in an `#expectZero` `O(1)` path must fail.
+test_neg_unexpected_alloc_rejected() -> bool {
+  bad = ScalingInput(
+    small_work: UMP_PMU_K[#negSmall],
+    large_work: UMP_PMU_K[#negSmall],
+    small_bytes: IDX_ZERO,
+    large_bytes: UMP_PMU_K[#negUnexpectedBytes],
+    live_after: IDX_ZERO,
+  );
+  good = ScalingInput(
+    small_work: UMP_PMU_K[#negSmall],
+    large_work: UMP_PMU_K[#negSmall],
+    small_bytes: IDX_ZERO,
+    large_bytes: IDX_ZERO,
+    live_after: IDX_ZERO,
+  );
+  !bench_verdict_passed(bench_eval_scaling(bad, #o1, #expectZero))
+    && bench_verdict_passed(bench_eval_scaling(good, #o1, #expectZero))
+}
