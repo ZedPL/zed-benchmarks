@@ -1,0 +1,235 @@
+//! `varint_protobuf_pipeline` — 4-stage protobuf-style varint pipeline (`Bytes -> [int] -> [Metric] -> int`).
+//!
+//! Stage 1 (`decode_varints`): variable-stride N-to-1 LEB128/7-bit varint decoder. Stage 2
+//! (`parse_pb_records`): field-tag structured record builder producing `[Metric]`. Stage 3 (`fold_sum`):
+//! `.where(m -> m.kind == target)` filter + `.fold` payload sum consumer. Written as separate composable
+//! stage functions with zero manual loop fusion.
+
+/// Default record count when no CLI argument is supplied.
+local DEFAULT_N = 4096;
+
+/// Minimum record count accepted after clamping.
+local MIN_N = 16;
+
+/// Upper bound on record count accepted from CLI.
+local MAX_N = 262144;
+
+/// Number of distinct protobuf field kinds (`1..=4`).
+local KIND_COUNT = 4;
+
+/// Target field kind summed by the consumer stage (`2`).
+local TARGET_KIND = 2;
+
+/// Protobuf tag shift (`kind << 3 | wire_type`).
+local TAG_SHIFT = 8;
+
+/// Deterministic value multiplier.
+local VAL_MUL = 197;
+
+/// Deterministic value additive offset.
+local VAL_ADD = 29;
+
+/// Value modulus (`0..=16383`, producing 1-byte and 2-byte LEB128 varints).
+local VAL_MOD = 16384;
+
+/// 7-bit LEB128 payload threshold (`128`).
+local VARINT_BASE = 128;
+
+/// 7-bit LEB128 payload mask (`0x7F`).
+local VARINT_MASK = 127;
+
+/// 7-bit LEB128 continuation bit (`0x80`).
+local VARINT_CONT = 128;
+
+/// Maximum bytes consumed per single varint to guarantee termination.
+local VARINT_MAX_BYTES = 8;
+
+/// Decimal radix (`10`).
+local DEC_BASE = 10;
+
+/// ASCII `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII `'9'`.
+local ASCII_NINE = 57;
+
+/// Structured protobuf-style metric record produced by Stage 2 (`parse_pb_records`).
+struct Metric { kind: int, wire_type: int, value: int }
+
+/// Pairwise balanced reduction concatenating a non-empty `[Bytes]` slice in `O(N log K)`.
+local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
+  if chunks.len == 0 { Bytes() } else {
+    cur = loop step {
+      initial acc = chunks;
+      while acc.len > 1;
+      n = acc.len;
+      next = loop i {
+        initial out: [Bytes] = [];
+        while i * 2 < n;
+        idx = i * 2;
+        left = acc[idx] else #outOfBounds -> Bytes();
+        merged = if idx + 1 < n {
+          right = acc[idx + 1] else #outOfBounds -> Bytes();
+          left.concat(right)
+        } else { left };
+        out' = out.push(merged);
+        out'
+      };
+      acc' = next;
+      acc'
+    };
+    cur[0] else #outOfBounds -> Bytes()
+  }
+}
+
+/// Encodes one `(tag, val)` record as variable-stride LEB128 `Bytes` (2 or 3 bytes).
+local encode_record_bytes(tag: int[0..=255], val: int[0..=16383]) -> Bytes {
+  if val < VARINT_BASE {
+    b1: int[0..=255] = val;
+    Bytes(tag, b1)
+  } else {
+    lo: int[0..=255] = bitOr(bitAnd(val, VARINT_MASK), VARINT_CONT);
+    hi: int[0..=255] = val div VARINT_BASE;
+    Bytes(tag, lo, hi)
+  }
+}
+
+/// Producer: builds [n] deterministic protobuf-style records encoded as LEB128 `Bytes`.
+local build_raw_protobuf(n: int) -> Bytes {
+  chunks = loop i {
+    initial out: [Bytes] = [];
+    while i < n;
+    kind = i mod KIND_COUNT + 1;
+    tag: int[0..=255] = kind * TAG_SHIFT;
+    val: int[0..=16383] = (i * VAL_MUL + VAL_ADD) mod VAL_MOD;
+    out' = out.push(encode_record_bytes(tag, val));
+    out'
+  };
+  concat_bytes_balanced(chunks)
+}
+
+/// Decodes one LEB128 varint starting at [pos], returning `(value, next_pos)`.
+local decode_one_varint(raw: Bytes, pos: int) -> (int, int) {
+  n = raw.len;
+  st = loop k {
+    initial .acc = 0;
+    initial .mult = 1;
+    initial .cur = pos;
+    initial .done = false;
+    while k < VARINT_MAX_BYTES && cur < n && !done;
+    b = raw[cur] else #outOfBounds -> 0;
+    acc' = acc + bitAnd(b, VARINT_MASK) * mult;
+    mult' = mult * VARINT_BASE;
+    cur' = cur + 1;
+    done' = b < VARINT_CONT;
+  };
+  (st.acc, st.cur)
+}
+
+/// Stage 1 (N-to-1 variable-stride): decodes LEB128 varints from `Bytes` into `[int]`.
+local decode_varints(raw: Bytes) -> [int] {
+  n = raw.len;
+  loop step {
+    initial pos = 0;
+    initial out: [int] = [];
+    while pos < n;
+    (val, next_pos) = decode_one_varint(raw, pos);
+    out' = out.push(val);
+    pos' = next_pos;
+    out'
+  }
+}
+
+/// Stage 2: parses paired `(tag, value)` varint integers into structured `[Metric]` records.
+local parse_pb_records(vals: [int]) -> [Metric] {
+  pairs = vals.len div 2;
+  loop i {
+    initial out: [Metric] = [];
+    while i < pairs;
+    tag = vals[i * 2] else #outOfBounds -> 0;
+    value = vals[i * 2 + 1] else #outOfBounds -> 0;
+    kind = tag div TAG_SHIFT;
+    wire_type = tag mod TAG_SHIFT;
+    out' = out.push(Metric(kind:, wire_type:, value:));
+    out'
+  }
+}
+
+/// Stage 3 (consumer): filters [records] by [target_kind] and folds `(matched_count, value_sum)`.
+local fold_sum(records: [Metric], target_kind: int) -> (int, int) {
+  matched = records.where(m -> m.kind == target_kind);
+  total = matched.fold(0, (acc, m) -> acc + m.value);
+  (matched.len, total)
+}
+
+/// Runs the full `Bytes -> [int] -> [Metric] -> int` protobuf pipeline for [n] records.
+local run_pipeline(n: int) -> (int, int, int) {
+  raw = build_raw_protobuf(n);
+  vals = decode_varints(raw);
+  records = parse_pb_records(vals);
+  (matched, total) = fold_sum(records, TARGET_KIND);
+  (records.len, matched, total)
+}
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else { fmt_uint(v) };
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=262144] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=262144] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`).
+bench_varint_protobuf_pipeline(n: int) -> int {
+  (_, _, total) = run_pipeline(n);
+  total
+}
+
+/// Runs `varint_protobuf_pipeline` for [raw_n] and formats the canonical single-line summary.
+run_bench(raw_n: int[0..=262144]) -> Utf8String {
+  n = if raw_n < MIN_N { MIN_N } else { raw_n };
+  (records, matched, total) = run_pipeline(n);
+  "n="
+    ++ fmt_int(n)
+    ++ " records="
+    ++ fmt_int(records)
+    ++ " matched="
+    ++ fmt_int(matched)
+    ++ " sum="
+    ++ fmt_int(total)
+    ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "4096";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  m.stdout <- run_bench(n);
+}

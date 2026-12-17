@@ -1,0 +1,23 @@
+//! Fail-closed `O(n^2)` PMU negative control for `benchmarks/ump_codecs_ext/`.
+//!
+//! Running `ZED_BENCH_REQUIRE_PMU=1 taskset -c 0 zedc bench --require-pmu --dot-assign --size 128` on this
+//! file MUST fail with ~64x instruction scaling (`> 10.5x` hard cap).
+
+/// Modulo constant to keep quadratic accumulator bounded.
+local MOD_VAL = 997;
+
+/// Deliberate `O(n^2)` kernel used as a fail-closed PMU regression negative control.
+bench_neg_quadratic(n: int) -> int {
+  loop i {
+    initial acc = 0;
+    while i < n;
+    inner = loop j {
+      initial s = 0;
+      while j < n;
+      s' = (s + i + j) mod MOD_VAL;
+      s'
+    };
+    acc' = (acc + inner) mod MOD_VAL;
+    acc'
+  }
+}

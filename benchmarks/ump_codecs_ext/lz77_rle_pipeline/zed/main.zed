@@ -1,0 +1,217 @@
+//! `lz77_rle_pipeline` — 4-stage RLE + delta decoder with early-exit consumer
+//! (`Bytes -> Bytes -> [int] -> Map -> (int, int, int)`).
+//!
+//! Stage 1 (`rle_expand`): 1-to-N run-length expander converting `(count, delta)` `Bytes` to expanded
+//! `Bytes`. Stage 2 (`delta_decode`): prefix-sum delta decoder producing `[int]`. Stage 3
+//! (`transform_deltas`): `.whereMap` dropping multiples of 4 via `#none` and scaling survivors. Stage 4
+//! (`summarize_stream`): early-exit `.find` + `.any` + `.fold` summary consumer. Written as separate
+//! composable stage functions with zero manual loop fusion.
+
+/// Default RLE pair count when no CLI argument is supplied.
+local DEFAULT_N = 4096;
+
+/// Minimum pair count accepted after clamping.
+local MIN_N = 16;
+
+/// Upper bound on pair count accepted from CLI.
+local MAX_N = 262144;
+
+/// Maximum run length minus one (`count in 1..=3`).
+local RUN_MOD = 3;
+
+/// Delta byte generator multiplier.
+local DELTA_MUL = 29;
+
+/// Delta byte generator additive offset.
+local DELTA_ADD = 5;
+
+/// Delta byte generator modulus (`delta in 1..=17`).
+local DELTA_MOD = 17;
+
+/// Prefix-sum wrap modulus (`0..=4095`).
+local DELTA_WRAP = 4096;
+
+/// `.whereMap` drop divisor (`drop multiples of 4`).
+local DROP_MOD = 4;
+
+/// `.whereMap` linear multiplier.
+local SCALE_MUL = 3;
+
+/// `.whereMap` additive offset.
+local SCALE_ADD = 7;
+
+/// Early-exit `.find` threshold (`> 9000`).
+local FIND_THRESH = 9000;
+
+/// Early-exit `.any` threshold (`> 11000`).
+local ANY_THRESH = 11000;
+
+/// Sentinel returned when `.find` yields `#none`.
+local NOT_FOUND = -1;
+
+/// Decimal radix (`10`).
+local DEC_BASE = 10;
+
+/// ASCII `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII `'9'`.
+local ASCII_NINE = 57;
+
+/// Pairwise balanced reduction concatenating a non-empty `[Bytes]` slice in `O(N log K)`.
+local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
+  if chunks.len == 0 { Bytes() } else {
+    cur = loop step {
+      initial acc = chunks;
+      while acc.len > 1;
+      n = acc.len;
+      next = loop i {
+        initial out: [Bytes] = [];
+        while i * 2 < n;
+        idx = i * 2;
+        left = acc[idx] else #outOfBounds -> Bytes();
+        merged = if idx + 1 < n {
+          right = acc[idx + 1] else #outOfBounds -> Bytes();
+          left.concat(right)
+        } else { left };
+        out' = out.push(merged);
+        out'
+      };
+      acc' = next;
+      acc'
+    };
+    cur[0] else #outOfBounds -> Bytes()
+  }
+}
+
+/// Producer: builds [n] deterministic `(count, delta)` RLE pairs encoded as `Bytes`.
+local build_rle_deltas(n: int) -> Bytes {
+  chunks = loop i {
+    initial out: [Bytes] = [];
+    while i < n;
+    cnt: int[0..=255] = i mod RUN_MOD + 1;
+    delta: int[0..=255] = (i * DELTA_MUL + DELTA_ADD) mod DELTA_MOD + 1;
+    out' = out.push(Bytes(cnt, delta));
+    out'
+  };
+  concat_bytes_balanced(chunks)
+}
+
+/// Expands one `(cnt, val)` RLE pair (`cnt in 1..=3`) into a small `Bytes` run.
+local expand_run(cnt: int, val: int[0..=255]) -> Bytes = if cnt <= 1 { Bytes(val) } else if cnt == 2 {
+  Bytes(val, val)
+} else { Bytes(val, val, val) };
+
+/// Stage 1 (1-to-N): expands `(count, delta)` RLE `Bytes` into raw delta `Bytes`.
+local rle_expand(raw: Bytes) -> Bytes {
+  pairs = raw.len div 2;
+  chunks = loop i {
+    initial out: [Bytes] = [];
+    while i < pairs;
+    cnt = raw[i * 2] else #outOfBounds -> 1;
+    val: int[0..=255] = raw[i * 2 + 1] else #outOfBounds -> 0;
+    out' = out.push(expand_run(cnt, val));
+    out'
+  };
+  concat_bytes_balanced(chunks)
+}
+
+/// Stage 2: prefix-sum delta decoder converting expanded delta `Bytes` into `[int]`.
+local delta_decode(expanded: Bytes) -> [int] {
+  n = expanded.len;
+  st = loop i {
+    initial .cur = 0;
+    initial .out: [int] = [];
+    while i < n;
+    b = expanded[i] else #outOfBounds -> 0;
+    nxt = (cur + b) mod DELTA_WRAP;
+    cur' = nxt;
+    out' = out.push(nxt);
+  };
+  st.out
+}
+
+/// Stage 3: transforms decoded deltas via `.whereMap`, dropping multiples of `4`.
+local transform_deltas(vals: [int]) -> [int] = vals.whereMap(
+  v -> if v mod DROP_MOD == 0 { #none } else { v * SCALE_MUL + SCALE_ADD },
+);
+
+/// Stage 4 (consumer): combines early-exit `.find`, `.any`, and `.fold` over [mapped].
+local summarize_stream(mapped: [int]) -> (int, int, int) {
+  wit = mapped.find(v -> v > FIND_THRESH) else #none -> NOT_FOUND;
+  flag = if mapped.any(v -> v > ANY_THRESH) { 1 } else { 0 };
+  total = mapped.fold(0, (acc, v) -> acc + v);
+  (flag, wit, total)
+}
+
+/// Executes all 4 RLE + delta pipeline stages for [n] pairs.
+local run_pipeline(n: int) -> (int, int, int) {
+  raw = build_rle_deltas(n);
+  expanded = rle_expand(raw);
+  deltas = delta_decode(expanded);
+  mapped = transform_deltas(deltas);
+  summarize_stream(mapped)
+}
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else { fmt_uint(v) };
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=262144] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=262144] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`).
+bench_lz77_rle_pipeline(n: int) -> int {
+  (flag, wit, total) = run_pipeline(n);
+  flag + wit + total
+}
+
+/// Runs `lz77_rle_pipeline` for [raw_n] and formats the canonical single-line summary.
+run_bench(raw_n: int[0..=262144]) -> Utf8String {
+  n = if raw_n < MIN_N { MIN_N } else { raw_n };
+  (flag, wit, total) = run_pipeline(n);
+  "n="
+    ++ fmt_int(n)
+    ++ " flag="
+    ++ fmt_int(flag)
+    ++ " wit="
+    ++ fmt_int(wit)
+    ++ " sum="
+    ++ fmt_int(total)
+    ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "4096";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  m.stdout <- run_bench(n);
+}
