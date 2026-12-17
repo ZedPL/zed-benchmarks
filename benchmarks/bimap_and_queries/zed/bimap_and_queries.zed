@@ -1,0 +1,229 @@
+//! `bimap_and_queries` — Total singleton-key bijective maps, collection quantifiers, and query combinators.
+//!
+//! Exercises total forward/inverse singleton-key maps, `.any`/`.all`/`.none`, `.where`, `.whereMap`,
+//! `for ... where match`, `.partition`, `.chunks(4)`, and `.windows(3)` with bit-for-bit parity against the
+//! idiomatic C11 reference implementation.
+
+local DEFAULT_N = 16384;
+
+local MIN_N = 16;
+
+local MAX_N = 1000000;
+
+local GEN_MUL = 37;
+
+local GEN_ADD = 13;
+
+local GEN_MOD = 1009;
+
+local TARGET_ANY = 199;
+
+local PART_THRESH = 500;
+
+local CHUNK_SIZE = 4;
+
+local WIN_SIZE = 3;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+type OpKind = #add | #sub | #mul | #div | #and | #or | #xor | #shl;
+
+type OpCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+type TaggedEvent = #ok(int) | #err(int) | #skip;
+
+local OP_TO_CODE = { #add -> 0, #sub -> 1, #mul -> 2, #div -> 3, #and -> 4, #or -> 5, #xor -> 6, #shl -> 7 };
+
+local CODE_TO_OP = { 0 -> #add, 1 -> #sub, 2 -> #mul, 3 -> #div, 4 -> #and, 5 -> #or, 6 -> #xor, 7 -> #shl };
+
+local CODE_WEIGHT = { 0 -> 10, 1 -> 25, 2 -> 40, 3 -> 60, 4 -> 85, 5 -> 110, 6 -> 150, 7 -> 200 };
+
+/// Picks a deterministic opcode from index [i].
+local pick_op(i: int) -> OpKind {
+  r = i mod 8;
+  if r == 0 { #add } else if r == 1 { #sub } else if r == 2 { #mul } else if r == 3 { #div } else if r == 4 {
+    #and
+  } else if r == 5 { #or } else if r == 6 { #xor } else { #shl }
+}
+
+/// Runs [n] total forward/inverse bijective map round-trips with zero heap allocation.
+local run_bimap_lookups(n: int) -> int {
+  fwd = OP_TO_CODE;
+  inv = CODE_TO_OP;
+  wts = CODE_WEIGHT;
+  loop i {
+    initial .acc = 0;
+    while i < n;
+    op = pick_op(i);
+    c: OpCode = fwd[op];
+    back = inv[c];
+    c2: OpCode = fwd[back];
+    w = wts[c2];
+    acc' = acc + (c2 + 1) * w;
+  }.acc
+}
+
+/// Generates the deterministic positive integer sequence of length [n].
+local make_seq(n: int) -> [int] = loop i {
+  initial out: [int] = [];
+  while i < n;
+  out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
+  out'
+};
+
+/// Builds tagged events from [xs] for `for ... where match` extraction.
+local make_events(xs: [int]) -> [TaggedEvent] = loop i {
+  initial out: [TaggedEvent] = [];
+  while i < xs.len;
+  v = xs[i] else #outOfBounds -> 0;
+  r = v mod 3;
+  ev: TaggedEvent = if r == 0 { #ok(v) } else if r == 1 { #err(v mod 200) } else { #skip };
+  out' = out.push(ev);
+  out'
+};
+
+/// Counts chunks of size `4` whose element sum is even.
+local count_even_chunks(xs: [int]) -> int {
+  chs = xs.chunks(CHUNK_SIZE);
+  loop i {
+    initial .acc = 0;
+    while i < chs.len;
+    ch: [int] = chs[i] else #outOfBounds -> [];
+    csum = loop j {
+      initial .s = 0;
+      while j < ch.len;
+      s' = s + (ch[j] else #outOfBounds -> 0);
+    }.s;
+    acc' = if csum mod 2 == 0 { acc + 1 } else { acc };
+  }.acc
+}
+
+/// Counts strictly ascending 3-element windows (`w[0] < w[1] && w[1] < w[2]`).
+local count_mono_windows(xs: [int]) -> int {
+  wins = xs.windows(WIN_SIZE);
+  loop i {
+    initial .acc = 0;
+    while i < wins.len;
+    w: [int] = wins[i] else #outOfBounds -> [];
+    a = w[0] else #outOfBounds -> 0;
+    b = w[1] else #outOfBounds -> 0;
+    c = w[2] else #outOfBounds -> 0;
+    acc' = if a < b && b < c { acc + 1 } else { acc };
+  }.acc
+}
+
+/// Runs all bimap and query combinator stages over [n] elements.
+local run_bench(n: int) -> (int, int, int, int, int, int, int, int, int) {
+  bimap_sum = run_bimap_lookups(n);
+  xs = make_seq(n);
+  has_any = xs.any(x -> x == TARGET_ANY);
+  all_pos = xs.all(x -> x > 0);
+  no_neg = xs.none(x -> x < 0);
+  quant_mask = if has_any { 1 } else { 0 } + if all_pos { 2 } else { 0 } + if no_neg { 4 } else { 0 };
+
+  filtered = xs.where(x -> x mod 3 != 0);
+  mapped = filtered.whereMap(x -> if x mod 5 == 0 { #none } else { x * 3 + 7 });
+  query_sum = mapped.fold(0, (a, b) -> a + b);
+
+  events = make_events(xs);
+  matched = for e in events where match e { #ok(v) where v > 200 -> v * 2 + 1, #err(c) where c < 100 -> c
+    + 5 };
+  match_sum = matched.fold(0, (a, b) -> a + b);
+
+  (hi, lo) = xs.partition(x -> x >= PART_THRESH);
+  part_hi = hi.len;
+  part_lo = lo.len;
+  even_chunks = count_even_chunks(xs);
+  mono_wins = count_mono_windows(xs);
+  checksum = bimap_sum
+    + quant_mask * 1000003
+    + query_sum
+    + match_sum
+    + part_hi * 31
+    + part_lo * 17
+    + even_chunks * 13
+    + mono_wins * 7;
+  (bimap_sum, quant_mask, query_sum, match_sum, part_hi, part_lo, even_chunks, mono_wins, checksum)
+}
+
+/// Maps decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in canonical base-10 ASCII.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats any signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(-v) } else { fmt_nonneg(v) };
+
+/// Parses a non-negative integer from [s], clamped to `[MIN_N, MAX_N]`.
+local parse_n(s: Utf8String) -> int {
+  len = s.byte_len;
+  if len <= 0 { DEFAULT_N } else {
+    parsed = loop i {
+      initial .acc = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next > MAX_N { MAX_N } else { next };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if !parsed.saw { DEFAULT_N } else if parsed.acc < MIN_N { MIN_N } else { parsed.acc }
+  }
+}
+
+/// Deterministic unit tests on small, edge, and medium inputs (`N = 16, 64, 1000`).
+local run_tests() -> Utf8String {
+  (_, q16, _, _, hi16, lo16, _, _, c16) = run_bench(16);
+  (_, q64, _, _, hi64, lo64, _, _, c64) = run_bench(64);
+  (_, q1k, _, _, hi1k, lo1k, _, _, c1k) = run_bench(1000);
+  ok = q16 == 7 && hi16 + lo16 == 16 && q64 == 7 && hi64 + lo64 == 64 && q1k == 7 && hi1k + lo1k == 1000;
+  if ok {
+    "TEST_PASS n16=" ++ fmt_int(c16) ++ " n64=" ++ fmt_int(c64) ++ " n1000=" ++ fmt_int(c1k) ++ "\n"
+  } else { "TEST_FAIL\n" }
+}
+
+/// CLI entry point: `bimap_and_queries_zed [--test | N]`.
+main(m: MainArgs) {
+  arg1 = m.args[1] else #outOfBounds -> "";
+  if arg1 == "--test" {
+    m.stdout <- run_tests();
+  } else {
+    n = parse_n(arg1);
+    (bs, qm, qs, ms, hi, lo, ch, mw, cs) = run_bench(n);
+    m.stdout <- "n="
+      ++ fmt_int(n)
+      ++ " bimap="
+      ++ fmt_int(bs)
+      ++ " quant="
+      ++ fmt_int(qm)
+      ++ " query="
+      ++ fmt_int(qs)
+      ++ " match="
+      ++ fmt_int(ms)
+      ++ " part="
+      ++ fmt_int(hi)
+      ++ ":"
+      ++ fmt_int(lo)
+      ++ " chunks="
+      ++ fmt_int(ch)
+      ++ " wins="
+      ++ fmt_int(mw)
+      ++ " checksum="
+      ++ fmt_int(cs)
+      ++ "\n";
+  };
+}

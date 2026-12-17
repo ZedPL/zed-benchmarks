@@ -1,0 +1,292 @@
+//! Graph & Dynamic Programming Suite — Idiomatic Zed implementation. Four O(N) kernels with bit-for-bit
+//! parity against C11 (-O3 -march=native):
+//! 1. DAG longest-path & path-count DP
+//! 2. K=4 Bellman-Ford sparse relaxation
+//! 3. Weighted interval scheduling DP
+//! 4. W=8 banded edit-distance DP (rolling 17-entry rows)
+
+local MOD_P = 1000000007;
+
+local BF_ROUNDS = 4;
+
+local BAND_W = 8;
+
+local BAND_LEN = 17;
+
+local INF_DIST = 1000000000;
+
+local DEFAULT_N = 8192;
+
+local MIN_N = 8;
+
+local MAX_N = 1000000;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+/// Deterministic positive edge weight for node [u] and edge class [kind].
+local edge_weight(u: int, kind: int) -> int = 1 + (u * 31 + kind * 17 + 7) mod 19;
+
+/// Allocates an [int] array of length [n] filled with [fill_val].
+local make_filled(n: int, fill_val: int) -> [int] = loop {
+  initial i = 0;
+  initial arr: [int] = [];
+  while i < n;
+  arr' = arr.push(fill_val);
+  i' = i + 1;
+  arr'
+};
+
+/// Relaxes one DAG edge `(u -> v)` with weight `w`, updating `(best, ways)`.
+local relax_dag_edge(best: [int], ways: [int], v: int, cand: int, wu: int, n: int) -> ([int], [int]) = if v
+  < n {
+  bv = best[v] else #outOfBounds -> 0;
+  if cand > bv {
+    (best.set(v, cand) else #outOfBounds -> best, ways.set(v, wu) else #outOfBounds -> ways)
+  } else if cand == bv {
+    wv = ways[v] else #outOfBounds -> 0;
+    nw = (wv + wu) mod MOD_P;
+    (best, ways.set(v, nw) else #outOfBounds -> ways)
+  } else { (best, ways) }
+} else { (best, ways) };
+
+/// Kernel 1: DAG longest-path weight and path count modulo `MOD_P`.
+local run_dag_dp(n: int) -> (int, int) {
+  best0 = make_filled(n, 0);
+  ways0 = make_filled(n, 0).set(0, 1) else #outOfBounds -> make_filled(n, 0);
+  res = loop {
+    initial .u = 0;
+    initial .best = best0;
+    initial .ways = ways0;
+    while u < n;
+    bu = best[u] else #outOfBounds -> 0;
+    wu = ways[u] else #outOfBounds -> 0;
+    (b1, w1) = relax_dag_edge(best, ways, u + 1, bu + edge_weight(u, 0), wu, n);
+    (b2, w2) = relax_dag_edge(b1, w1, u + 2, bu + edge_weight(u, 1), wu, n);
+    (b3, w3) = relax_dag_edge(b2, w2, u + 5, bu + edge_weight(u, 2), wu, n);
+    best' = b3;
+    ways' = w3;
+    u' = u + 1;
+  };
+  final_best = res.best[n - 1] else #outOfBounds -> 0;
+  final_ways = res.ways[n - 1] else #outOfBounds -> 0;
+  (final_best, final_ways)
+}
+
+/// Relaxes one Bellman-Ford edge `(-> v)` if `cand < dist[v]`.
+local relax_bf_edge(dist: [int], v: int, cand: int) -> [int] {
+  dv = dist[v] else #outOfBounds -> INF_DIST;
+  if cand < dv { dist.set(v, cand) else #outOfBounds -> dist } else { dist }
+}
+
+/// Kernel 2: `BF_ROUNDS` rounds of Bellman-Ford relaxation over `~3N` sparse edges.
+local run_bellman_ford(n: int) -> int {
+  dist0 = make_filled(n, INF_DIST).set(0, 0) else #outOfBounds -> make_filled(n, INF_DIST);
+  final_dist = loop {
+    initial r = 0;
+    initial dist = dist0;
+    while r < BF_ROUNDS;
+    dist' = loop {
+      initial u = 0;
+      initial d = dist;
+      while u < n;
+      du = d[u] else #outOfBounds -> INF_DIST;
+      d1 = if du < INF_DIST && u + 1 < n { relax_bf_edge(d, u + 1, du + edge_weight(u, 0)) } else { d };
+      d2 = if du < INF_DIST && u + 3 < n { relax_bf_edge(d1, u + 3, du + edge_weight(u, 1) + 2) } else { d1 };
+      d3 = if du < INF_DIST && u >= 2 { relax_bf_edge(d2, u - 2, du + edge_weight(u, 2) + 4) } else { d2 };
+      d' = d3;
+      u' = u + 1;
+      d'
+    };
+    r' = r + 1;
+    dist'
+  };
+  loop {
+    initial i = 0;
+    initial acc = 0;
+    while i < n;
+    di = final_dist[i] else #outOfBounds -> 0;
+    acc' = (acc + di) mod MOD_P;
+    i' = i + 1;
+    acc'
+  }
+}
+
+/// Finds the latest compatible predecessor `j < i` within bounded duration window.
+local find_pred(i: int, start_i: int) -> int = loop {
+  initial j = i - 1;
+  initial found = -1;
+  while j >= 0 && j >= i - 8 && found == -1;
+  found' = if (j + 1) * 3 <= start_i { j } else { -1 };
+  j' = j - 1;
+  found'
+};
+
+/// Kernel 3: Weighted interval scheduling DP over `n` sorted intervals.
+local run_weighted_intervals(n: int) -> int {
+  dp = loop {
+    initial i = 0;
+    initial arr: [int] = [0];
+    while i < n;
+    end_i = (i + 1) * 3;
+    dur_i = 3 + (i * 11 + 5) mod 15;
+    start_i = if end_i > dur_i { end_i - dur_i } else { 0 };
+    w_i = 10 + (i * 37 + 13) mod 97;
+    pred = find_pred(i, start_i);
+    prev_val = arr[pred + 1] else #outOfBounds -> 0;
+    skip = arr[i] else #outOfBounds -> 0;
+    take = w_i + prev_val;
+    best = if take > skip { take } else { skip };
+    arr' = arr.push(best);
+    i' = i + 1;
+    arr'
+  };
+  dp[n] else #outOfBounds -> 0
+}
+
+/// Computes one row of the W=8 banded edit-distance table from [prev].
+local banded_row(prev: [int], i: int, n: int) -> [int] {
+  a = (i * 13 + 7) mod 8;
+  loop {
+    initial k = 0;
+    initial curr: [int] = [];
+    while k < BAND_LEN;
+    j = i + k - BAND_W;
+    val = if j < 0 || j > n { INF_DIST } else if j == 0 { i } else {
+      b = (j * 17 + 3) mod 8;
+      cost = if a == b { 0 } else { 1 };
+      sub = (prev[k] else #outOfBounds -> INF_DIST) + cost;
+      del = if k + 1 < BAND_LEN { (prev[k + 1] else #outOfBounds -> INF_DIST) + 1 } else { INF_DIST };
+      ins = if k > 0 { (curr[k - 1] else #outOfBounds -> INF_DIST) + 1 } else { INF_DIST };
+      min(min(sub, del), ins)
+    };
+    curr' = curr.push(val);
+    k' = k + 1;
+    curr'
+  }
+}
+
+/// Kernel 4: Banded edit distance with half-band `W=8` and rolling rows.
+local run_banded_edit(n: int) -> int {
+  init_prev = loop {
+    initial k = 0;
+    initial row: [int] = [];
+    while k < BAND_LEN;
+    j = k - BAND_W;
+    v = if j >= 0 && j <= n { j } else { INF_DIST };
+    row' = row.push(v);
+    k' = k + 1;
+    row'
+  };
+  final_row = loop {
+    initial i = 1;
+    initial prev = init_prev;
+    while i <= n;
+    prev' = banded_row(prev, i, n);
+    i' = i + 1;
+    prev'
+  };
+  final_row[BAND_W] else #outOfBounds -> INF_DIST
+}
+
+/// Runs all 4 kernels and returns the combined parity record.
+local run_suite(n: int) -> (int, int, int, int, int, int) {
+  (dag_best, dag_ways) = run_dag_dp(n);
+  bf_sum = run_bellman_ford(n);
+  iv_best = run_weighted_intervals(n);
+  edit_dist = run_banded_edit(n);
+  checksum = (dag_best * 3 + dag_ways * 5 + bf_sum * 7 + iv_best * 11 + edit_dist * 13) mod MOD_P;
+  (dag_best, dag_ways, bf_sum, iv_best, edit_dist, checksum)
+}
+
+/// Formats a single decimal digit `0..9`.
+local digit_str(d: int) -> Utf8String = match d {
+  0 -> "0",
+  1 -> "1",
+  2 -> "2",
+  3 -> "3",
+  4 -> "4",
+  5 -> "5",
+  6 -> "6",
+  7 -> "7",
+  8 -> "8",
+  _ -> "9",
+};
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_nonneg(v: int) -> Utf8String = if v == 0 { "0" } else {
+  loop {
+    initial rem = v;
+    initial out = "";
+    while rem > 0;
+    out' = digit_str(rem mod DEC_BASE) ++ out;
+    rem' = rem div DEC_BASE;
+    out'
+  }
+};
+
+/// Formats any signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(-v) } else { fmt_nonneg(v) };
+
+/// Parses a non-negative integer from [s], clamped to `[MIN_N, MAX_N]`.
+local parse_n(s: Utf8String) -> int {
+  len = s.byte_len;
+  if len <= 0 { DEFAULT_N } else {
+    parsed = loop i {
+      initial .acc = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next > MAX_N { MAX_N } else { next };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if !parsed.saw { DEFAULT_N } else if parsed.acc < MIN_N { MIN_N } else { parsed.acc }
+  }
+}
+
+/// Deterministic unit tests across small, medium, and large inputs.
+local run_tests() -> Utf8String {
+  (db16, _, _, _, _, c16) = run_suite(16);
+  (_, _, _, iv64, _, c64) = run_suite(64);
+  (_, _, _, _, ed256, c256) = run_suite(256);
+  if db16 <= 0 || iv64 <= 0 || ed256 < 0 { "TEST_FAIL\n" } else {
+    "TEST_PASS c16=" ++ fmt_int(c16) ++ " c64=" ++ fmt_int(c64) ++ " c256=" ++ fmt_int(c256) ++ "\n"
+  }
+}
+
+/// CLI entry point: `graph_and_dp_suite_zed [--test | N]`.
+main(m: MainArgs) {
+  arg1 = m.args[1] else #outOfBounds -> "";
+  if arg1 == "--test" {
+    m.stdout <- run_tests();
+  } else {
+    n = parse_n(arg1);
+    (dag_best, dag_ways, bf_sum, iv_best, edit_dist, checksum) = run_suite(n);
+    m.stdout <- "n="
+      ++ fmt_int(n)
+      ++ " dag="
+      ++ fmt_int(dag_best)
+      ++ ":"
+      ++ fmt_int(dag_ways)
+      ++ " bf="
+      ++ fmt_int(bf_sum)
+      ++ " iv="
+      ++ fmt_int(iv_best)
+      ++ " edit="
+      ++ fmt_int(edit_dist)
+      ++ " checksum="
+      ++ fmt_int(checksum)
+      ++ "\n";
+  };
+}

@@ -1,0 +1,103 @@
+//! Fail-closed negative controls for `graph_and_dp_suite`. Proves the Core-0 PMU scaling harness rejects
+//! quadratic O(N^2) blowups (`quad`) and per-step O(N) heap copy traps (`alloc`).
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+/// Deliberately quadratic O(N^2) all-pairs DP scan (`~64x` on 1x -> 8x).
+local run_quad(n: int) -> int = loop {
+  initial i = 0;
+  initial acc = 0;
+  while i < n;
+  inner = loop {
+    initial j = 0;
+    initial s = 0;
+    while j < n;
+    s' = s + (i * 19 + j * 13) mod 29;
+    j' = j + 1;
+    s'
+  };
+  acc' = acc + inner;
+  i' = i + 1;
+  acc'
+};
+
+/// Deliberately O(N^2) per-step array rebuild simulating non-unique DP state (`~64x` on 1x -> 8x).
+local run_alloc(n: int) -> int = loop {
+  initial step = 0;
+  initial acc = 0;
+  while step < n;
+  snap = loop {
+    initial k = 0;
+    initial buf: [int] = [];
+    while k < n;
+    buf' = buf.push((step + k) mod 31);
+    k' = k + 1;
+    buf'
+  };
+  v = snap[step] else #outOfBounds -> 0;
+  acc' = acc + v;
+  step' = step + 1;
+  acc'
+};
+
+/// Formats a single decimal digit `0..9`.
+local digit_str(d: int) -> Utf8String = match d {
+  0 -> "0",
+  1 -> "1",
+  2 -> "2",
+  3 -> "3",
+  4 -> "4",
+  5 -> "5",
+  6 -> "6",
+  7 -> "7",
+  8 -> "8",
+  _ -> "9",
+};
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_nonneg(v: int) -> Utf8String = if v == 0 { "0" } else {
+  loop {
+    initial rem = v;
+    initial out = "";
+    while rem > 0;
+    out' = digit_str(rem mod DEC_BASE) ++ out;
+    rem' = rem div DEC_BASE;
+    out'
+  }
+};
+
+/// Parses a non-negative integer from [s], defaulting to `128`.
+local parse_n(s: Utf8String) -> int {
+  len = s.byte_len;
+  if len <= 0 { 128 } else {
+    parsed = loop i {
+      initial .acc = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          acc' = acc * DEC_BASE + (b - ASCII_ZERO);
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if !parsed.saw || parsed.acc < 8 { 128 } else { parsed.acc }
+  }
+}
+
+/// Entrypoint: `neg_controls quad|alloc <N>`.
+main(m: MainArgs) {
+  mode = m.args[1] else #outOfBounds -> "quad";
+  arg2 = m.args[2] else #outOfBounds -> "128";
+  n = parse_n(arg2);
+  out = if mode == "alloc" { run_alloc(n) } else { run_quad(n) };
+  m.stdout <- "neg mode=" ++ mode ++ " n=" ++ fmt_nonneg(n) ++ " out=" ++ fmt_nonneg(out) ++ "\n";
+}
