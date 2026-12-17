@@ -128,21 +128,19 @@ local quat_norm(q: Quat) -> Quat {
 }
 
 /// Executes the unboxed `f64` quaternion pose-stepping loop (`0` heap allocations per pose).
-local run_poses_loop(
-  n: int,
-  dqw: f64,
-  dqx: f64,
-  dqy: f64,
-  dqz: f64,
-  t0w: f64,
-  t0x: f64,
-  t0y: f64,
-  t0z: f64,
-  t1w: f64,
-  t1x: f64,
-  t1y: f64,
-  t1z: f64,
-) -> PoseSums {
+local run_poses_loop(n: int, dq: Quat, qt0: Quat, qt1: Quat) -> PoseSums {
+  dqw = dq.w;
+  dqx = dq.x;
+  dqy = dq.y;
+  dqz = dq.z;
+  t0w = qt0.w;
+  t0x = qt0.x;
+  t0y = qt0.y;
+  t0z = qt0.z;
+  t1w = qt1.w;
+  t1x = qt1.x;
+  t1y = qt1.y;
+  t1z = qt1.z;
   fin = loop i {
     initial .qw = 1.0;
     initial .qx = 0.0;
@@ -155,7 +153,6 @@ local run_poses_loop(
     initial .sy = 0.0;
     initial .sz = 0.0;
     while i < n;
-    // 1. Compose q = quat_norm(quat_mul(q, dq))
     rw = qw * dqw - qx * dqx - qy * dqy - qz * dqz;
     rx = qw * dqx + qx * dqw + qy * dqz - qz * dqy;
     ry = qw * dqy - qx * dqz + qy * dqw + qz * dqx;
@@ -165,15 +162,13 @@ local run_poses_loop(
     q1x = rx * inv1;
     q1y = ry * inv1;
     q1z = rz * inv1;
-    // 2. Rotate v1 = quat_mul(quat_mul(q1, (0, vx, vy, vz)), conj(q1))
-    aw = q1w * 0.0 - q1x * vx - q1y * vy - q1z * vz;
-    ax = q1w * vx + q1x * 0.0 + q1y * vz - q1z * vy;
-    ay = q1w * vy - q1x * vz + q1y * 0.0 + q1z * vx;
-    az = q1w * vz + q1x * vy - q1y * vx + q1z * 0.0;
+    aw = -q1x * vx - q1y * vy - q1z * vz;
+    ax = q1w * vx + q1y * vz - q1z * vy;
+    ay = q1w * vy - q1x * vz + q1z * vx;
+    az = q1w * vz + q1x * vy - q1y * vx;
     v1x = aw * -q1x + ax * q1w + ay * -q1z - az * -q1y;
     v1y = aw * -q1y - ax * -q1z + ay * q1w + az * -q1x;
     v1z = aw * -q1z + ax * -q1y - ay * -q1x + az * q1w;
-    // 3. Shortest-arc NLERP qb = quat_nlerp(q1, target, 0.125)
     is_even = bitAnd(i, 1) == 0;
     tw = if is_even { t0w } else { t1w };
     tx = if is_even { t0x } else { t1x };
@@ -190,7 +185,6 @@ local run_poses_loop(
     qbx = bx * inv2;
     qby = by * inv2;
     qbz = bz * inv2;
-    // 4. Rotate v2 = quat_mul(quat_mul(qb, (0, v1x, v1y, v1z)), conj(qb))
     cw = qbw * 0.0 - qbx * v1x - qby * v1y - qbz * v1z;
     cx = qbw * v1x + qbx * 0.0 + qby * v1z - qbz * v1y;
     cy = qbw * v1y - qbx * v1z + qby * 0.0 + qbz * v1x;
@@ -217,7 +211,7 @@ local run_poses(n: int) -> PoseSums {
   dq = quat_norm(Quat(w: DQ_W, x: DQ_X, y: DQ_Y, z: DQ_Z));
   qt0 = quat_norm(Quat(w: QT0_W, x: QT0_XYZ, y: QT0_XYZ, z: QT0_XYZ));
   qt1 = quat_norm(Quat(w: QT1_W, x: -QT1_XYZ, y: QT1_XYZ, z: -QT1_XYZ));
-  run_poses_loop(n, dq.w, dq.x, dq.y, dq.z, qt0.w, qt0.x, qt0.y, qt0.z, qt1.w, qt1.x, qt1.y, qt1.z)
+  run_poses_loop(n, dq, qt0, qt1)
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) stepping [n] quaternion poses.

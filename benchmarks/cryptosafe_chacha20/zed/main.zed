@@ -127,178 +127,131 @@ local fold_word(chk: int[0..=72057594037927935], w: int) -> int[0..=720575940379
   MASK56,
 );
 
+/// Constant-time 32-bit left rotation by [shl_n] (`shr_n == 32 - shl_n`).
+@cryptosafe
+local rotl32(v: int, shl_n: int[0..=31], shr_n: int[0..=31]) -> int = bitAnd(
+  bitOr(shl(v, shl_n), shr(v, shr_n)),
+  MASK32,
+);
+
+/// Constant-time ChaCha20 quarter-round over four 32-bit words `(a, b, c, d)`.
+@cryptosafe
+local chacha_qr(a: int, b: int, c: int, d: int) -> (int, int, int, int) {
+  a1 = bitAnd(a + b, MASK32);
+  d1 = rotl32(bitXor(d, a1), ROT16, SHR16);
+  c1 = bitAnd(c + d1, MASK32);
+  b1 = rotl32(bitXor(b, c1), ROT12, SHR20);
+  a2 = bitAnd(a1 + b1, MASK32);
+  d2 = rotl32(bitXor(d1, a2), ROT8, SHR24);
+  c2 = bitAnd(c1 + d2, MASK32);
+  b2 = rotl32(bitXor(b1, c2), ROT7, SHR25);
+  (a2, b2, c2, d2)
+}
+
+/// Folds the 16 ChaCha20 output words of one block into the 56-bit running checksum.
+@cryptosafe
+local fold_block(
+  chk: int[0..=72057594037927935],
+  ctr: int,
+  w0: int,
+  w1: int,
+  x2: int,
+  x3: int,
+  x4: int,
+  x5: int,
+  x6: int,
+  x7: int,
+  x8: int,
+  x9: int,
+  x10: int,
+  x11: int,
+  x12: int,
+  x13: int,
+  x14: int,
+  x15: int,
+) -> int[0..=72057594037927935] {
+  k0 = fold_word(chk, w0);
+  k1 = fold_word(k0, w1);
+  k2 = fold_word(k1, x2 + C2);
+  k3 = fold_word(k2, x3 + C3);
+  k4 = fold_word(k3, x4 + K0);
+  k5 = fold_word(k4, x5 + K1);
+  k6 = fold_word(k5, x6 + K2);
+  k7 = fold_word(k6, x7 + K3);
+  k8 = fold_word(k7, x8 + K4);
+  k9 = fold_word(k8, x9 + K5);
+  k10 = fold_word(k9, x10 + K6);
+  k11 = fold_word(k10, x11 + K7);
+  k12 = fold_word(k11, x12 + ctr);
+  k13 = fold_word(k12, x13 + N0);
+  k14 = fold_word(k13, x14 + N1);
+  fold_word(k14, x15 + N2)
+}
+
+/// Executes all 20 RFC 8439 ChaCha20 rounds for block counter [ctr] and folds the 16 output words.
+@cryptosafe
+local chacha_20rounds(chk: int[0..=72057594037927935], ctr: int) -> BlockFold {
+  st = loop r {
+    initial .x0 = C0;
+    initial .x1 = C1;
+    initial .x2 = C2;
+    initial .x3 = C3;
+    initial .x4 = K0;
+    initial .x5 = K1;
+    initial .x6 = K2;
+    initial .x7 = K3;
+    initial .x8 = K4;
+    initial .x9 = K5;
+    initial .x10 = K6;
+    initial .x11 = K7;
+    initial .x12 = ctr;
+    initial .x13 = N0;
+    initial .x14 = N1;
+    initial .x15 = N2;
+    while r < DOUBLE_ROUNDS;
+    (a0, b0, c0, d0) = chacha_qr(x0, x4, x8, x12);
+    (a1, b1, c1, d1) = chacha_qr(x1, x5, x9, x13);
+    (a2, b2, c2, d2) = chacha_qr(x2, x6, x10, x14);
+    (a3, b3, c3, d3) = chacha_qr(x3, x7, x11, x15);
+    (x0', x5', x10', x15') = chacha_qr(a0, b1, c2, d3);
+    (x1', x6', x11', x12') = chacha_qr(a1, b2, c3, d0);
+    (x2', x7', x8', x13') = chacha_qr(a2, b3, c0, d1);
+    (x3', x4', x9', x14') = chacha_qr(a3, b0, c1, d2);
+  };
+  bw0 = bitAnd(st.x0 + C0, MASK32);
+  bw1 = bitAnd(st.x1 + C1, MASK32);
+  nxt_chk = fold_block(
+    chk,
+    ctr,
+    bw0,
+    bw1,
+    st.x2,
+    st.x3,
+    st.x4,
+    st.x5,
+    st.x6,
+    st.x7,
+    st.x8,
+    st.x9,
+    st.x10,
+    st.x11,
+    st.x12,
+    st.x13,
+    st.x14,
+    st.x15,
+  );
+  BlockFold(chk: nxt_chk, w0: bw0, w1: bw1)
+}
+
 /// Constant-time RFC 8439 §2.3 20-round ChaCha20 block stream over [n] blocks with zero heap allocations per
 /// block.
 @cryptosafe
 local run_blocks(n: int) -> BlockFold {
-  fin = loop blk {
-    initial .chk: int[0..=72057594037927935] = 0;
-    initial .w0: int[0..=4294967295] = 0;
-    initial .w1: int[0..=4294967295] = 0;
+  loop blk {
+    initial .acc = BlockFold(chk: 0, w0: 0, w1: 0);
     while blk < n;
-    ctr = bitAnd(blk + 1, MASK32);
-    st = loop r {
-      initial .x0 = C0;
-      initial .x1 = C1;
-      initial .x2 = C2;
-      initial .x3 = C3;
-      initial .x4 = K0;
-      initial .x5 = K1;
-      initial .x6 = K2;
-      initial .x7 = K3;
-      initial .x8 = K4;
-      initial .x9 = K5;
-      initial .x10 = K6;
-      initial .x11 = K7;
-      initial .x12 = ctr;
-      initial .x13 = N0;
-      initial .x14 = N1;
-      initial .x15 = N2;
-      while r < DOUBLE_ROUNDS;
-      // Column 0: (0, 4, 8, 12)
-      a0 = bitAnd(x0 + x4, MASK32);
-      t0 = bitXor(x12, a0);
-      d0 = bitAnd(bitOr(shl(t0, ROT16), shr(t0, SHR16)), MASK32);
-      c0 = bitAnd(x8 + d0, MASK32);
-      u0 = bitXor(x4, c0);
-      b0 = bitAnd(bitOr(shl(u0, ROT12), shr(u0, SHR20)), MASK32);
-      a0b = bitAnd(a0 + b0, MASK32);
-      v0 = bitXor(d0, a0b);
-      d0b = bitAnd(bitOr(shl(v0, ROT8), shr(v0, SHR24)), MASK32);
-      c0b = bitAnd(c0 + d0b, MASK32);
-      w0t = bitXor(b0, c0b);
-      b0b = bitAnd(bitOr(shl(w0t, ROT7), shr(w0t, SHR25)), MASK32);
-      // Column 1: (1, 5, 9, 13)
-      a1 = bitAnd(x1 + x5, MASK32);
-      t1 = bitXor(x13, a1);
-      d1 = bitAnd(bitOr(shl(t1, ROT16), shr(t1, SHR16)), MASK32);
-      c1 = bitAnd(x9 + d1, MASK32);
-      u1 = bitXor(x5, c1);
-      b1 = bitAnd(bitOr(shl(u1, ROT12), shr(u1, SHR20)), MASK32);
-      a1b = bitAnd(a1 + b1, MASK32);
-      v1 = bitXor(d1, a1b);
-      d1b = bitAnd(bitOr(shl(v1, ROT8), shr(v1, SHR24)), MASK32);
-      c1b = bitAnd(c1 + d1b, MASK32);
-      w1t = bitXor(b1, c1b);
-      b1b = bitAnd(bitOr(shl(w1t, ROT7), shr(w1t, SHR25)), MASK32);
-      // Column 2: (2, 6, 10, 14)
-      a2 = bitAnd(x2 + x6, MASK32);
-      t2 = bitXor(x14, a2);
-      d2 = bitAnd(bitOr(shl(t2, ROT16), shr(t2, SHR16)), MASK32);
-      c2 = bitAnd(x10 + d2, MASK32);
-      u2 = bitXor(x6, c2);
-      b2 = bitAnd(bitOr(shl(u2, ROT12), shr(u2, SHR20)), MASK32);
-      a2b = bitAnd(a2 + b2, MASK32);
-      v2 = bitXor(d2, a2b);
-      d2b = bitAnd(bitOr(shl(v2, ROT8), shr(v2, SHR24)), MASK32);
-      c2b = bitAnd(c2 + d2b, MASK32);
-      w2t = bitXor(b2, c2b);
-      b2b = bitAnd(bitOr(shl(w2t, ROT7), shr(w2t, SHR25)), MASK32);
-      // Column 3: (3, 7, 11, 15)
-      a3 = bitAnd(x3 + x7, MASK32);
-      t3 = bitXor(x15, a3);
-      d3 = bitAnd(bitOr(shl(t3, ROT16), shr(t3, SHR16)), MASK32);
-      c3 = bitAnd(x11 + d3, MASK32);
-      u3 = bitXor(x7, c3);
-      b3 = bitAnd(bitOr(shl(u3, ROT12), shr(u3, SHR20)), MASK32);
-      a3b = bitAnd(a3 + b3, MASK32);
-      v3 = bitXor(d3, a3b);
-      d3b = bitAnd(bitOr(shl(v3, ROT8), shr(v3, SHR24)), MASK32);
-      c3b = bitAnd(c3 + d3b, MASK32);
-      w3t = bitXor(b3, c3b);
-      b3b = bitAnd(bitOr(shl(w3t, ROT7), shr(w3t, SHR25)), MASK32);
-      // Diagonal 0: (0, 5, 10, 15)
-      e0 = bitAnd(a0b + b1b, MASK32);
-      p0 = bitXor(d3b, e0);
-      h0 = bitAnd(bitOr(shl(p0, ROT16), shr(p0, SHR16)), MASK32);
-      g0 = bitAnd(c2b + h0, MASK32);
-      q0 = bitXor(b1b, g0);
-      f0 = bitAnd(bitOr(shl(q0, ROT12), shr(q0, SHR20)), MASK32);
-      e0b = bitAnd(e0 + f0, MASK32);
-      r0 = bitXor(h0, e0b);
-      h0b = bitAnd(bitOr(shl(r0, ROT8), shr(r0, SHR24)), MASK32);
-      g0b = bitAnd(g0 + h0b, MASK32);
-      s0 = bitXor(f0, g0b);
-      f0b = bitAnd(bitOr(shl(s0, ROT7), shr(s0, SHR25)), MASK32);
-      // Diagonal 1: (1, 6, 11, 12)
-      e1 = bitAnd(a1b + b2b, MASK32);
-      p1 = bitXor(d0b, e1);
-      h1 = bitAnd(bitOr(shl(p1, ROT16), shr(p1, SHR16)), MASK32);
-      g1 = bitAnd(c3b + h1, MASK32);
-      q1 = bitXor(b2b, g1);
-      f1 = bitAnd(bitOr(shl(q1, ROT12), shr(q1, SHR20)), MASK32);
-      e1b = bitAnd(e1 + f1, MASK32);
-      r1 = bitXor(h1, e1b);
-      h1b = bitAnd(bitOr(shl(r1, ROT8), shr(r1, SHR24)), MASK32);
-      g1b = bitAnd(g1 + h1b, MASK32);
-      s1 = bitXor(f1, g1b);
-      f1b = bitAnd(bitOr(shl(s1, ROT7), shr(s1, SHR25)), MASK32);
-      // Diagonal 2: (2, 7, 8, 13)
-      e2 = bitAnd(a2b + b3b, MASK32);
-      p2 = bitXor(d1b, e2);
-      h2 = bitAnd(bitOr(shl(p2, ROT16), shr(p2, SHR16)), MASK32);
-      g2 = bitAnd(c0b + h2, MASK32);
-      q2 = bitXor(b3b, g2);
-      f2 = bitAnd(bitOr(shl(q2, ROT12), shr(q2, SHR20)), MASK32);
-      e2b = bitAnd(e2 + f2, MASK32);
-      r2 = bitXor(h2, e2b);
-      h2b = bitAnd(bitOr(shl(r2, ROT8), shr(r2, SHR24)), MASK32);
-      g2b = bitAnd(g2 + h2b, MASK32);
-      s2 = bitXor(f2, g2b);
-      f2b = bitAnd(bitOr(shl(s2, ROT7), shr(s2, SHR25)), MASK32);
-      // Diagonal 3: (3, 4, 9, 14)
-      e3 = bitAnd(a3b + b0b, MASK32);
-      p3 = bitXor(d2b, e3);
-      h3 = bitAnd(bitOr(shl(p3, ROT16), shr(p3, SHR16)), MASK32);
-      g3 = bitAnd(c1b + h3, MASK32);
-      q3 = bitXor(b0b, g3);
-      f3 = bitAnd(bitOr(shl(q3, ROT12), shr(q3, SHR20)), MASK32);
-      e3b = bitAnd(e3 + f3, MASK32);
-      r3 = bitXor(h3, e3b);
-      h3b = bitAnd(bitOr(shl(r3, ROT8), shr(r3, SHR24)), MASK32);
-      g3b = bitAnd(g3 + h3b, MASK32);
-      s3 = bitXor(f3, g3b);
-      f3b = bitAnd(bitOr(shl(s3, ROT7), shr(s3, SHR25)), MASK32);
-      x0' = e0b;
-      x1' = e1b;
-      x2' = e2b;
-      x3' = e3b;
-      x4' = f3b;
-      x5' = f0b;
-      x6' = f1b;
-      x7' = f2b;
-      x8' = g2b;
-      x9' = g3b;
-      x10' = g0b;
-      x11' = g1b;
-      x12' = h1b;
-      x13' = h2b;
-      x14' = h3b;
-      x15' = h0b;
-    };
-    bw0 = bitAnd(st.x0 + C0, MASK32);
-    bw1 = bitAnd(st.x1 + C1, MASK32);
-    k0 = fold_word(chk, bw0);
-    k1 = fold_word(k0, bw1);
-    k2 = fold_word(k1, st.x2 + C2);
-    k3 = fold_word(k2, st.x3 + C3);
-    k4 = fold_word(k3, st.x4 + K0);
-    k5 = fold_word(k4, st.x5 + K1);
-    k6 = fold_word(k5, st.x6 + K2);
-    k7 = fold_word(k6, st.x7 + K3);
-    k8 = fold_word(k7, st.x8 + K4);
-    k9 = fold_word(k8, st.x9 + K5);
-    k10 = fold_word(k9, st.x10 + K6);
-    k11 = fold_word(k10, st.x11 + K7);
-    k12 = fold_word(k11, st.x12 + ctr);
-    k13 = fold_word(k12, st.x13 + N0);
-    k14 = fold_word(k13, st.x14 + N1);
-    k15 = fold_word(k14, st.x15 + N2);
-    chk' = k15;
-    w0' = bw0;
-    w1' = bw1;
-  };
-  BlockFold(chk: fin.chk, w0: fin.w0, w1: fin.w1)
+    acc' = chacha_20rounds(acc.chk, bitAnd(blk + 1, MASK32));
+  }.acc
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) mixing [n] ChaCha20 blocks.

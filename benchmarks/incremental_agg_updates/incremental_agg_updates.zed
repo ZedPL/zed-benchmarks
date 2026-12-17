@@ -164,16 +164,6 @@ local init_ewmas(i: SlotCnt, acc: [EwmaVal]) -> [EwmaVal] = if i >= TABLE_SIZE {
   init_ewmas(i + 1, acc.push(0))
 };
 
-/// Allocates an empty [AggTable] of [TABLE_SIZE] slots.
-local init_table() -> AggTable {
-  .keys = init_keys(0, []);
-  .counts = init_counts(0, []);
-  .sums = init_sums(0, []);
-  .mins = init_metrics(0, []);
-  .maxs = init_metrics(0, []);
-  .ewmas = init_ewmas(0, []);
-}
-
 /// Linearly probes [keys] from [slot] for [key] or the first empty slot (`0`).
 local probe_slot(keys: [GroupKey], slot: SlotIdx, key: GroupKey) -> SlotIdx {
   cur = keys[slot] else #outOfBounds -> 0;
@@ -183,102 +173,74 @@ local probe_slot(keys: [GroupKey], slot: SlotIdx, key: GroupKey) -> SlotIdx {
   }
 }
 
-/// Applies one incremental `ADD` or `ADJUST` event to [tbl], returning `(slot, updated_tbl)`.
-local apply_event(tbl: AggTable, key: GroupKey, val: MetricVal, is_adjust: bool) -> (SlotIdx, AggTable) {
-  start = bitAnd(key * HASH_MUL, TABLE_MASK);
-  slot = probe_slot(tbl.keys, start, key);
-  cur_key = tbl.keys[slot] else #outOfBounds -> 0;
-  delta = val - VAL_OFFSET;
-  if cur_key == 0 {
-    k1 = tbl.keys.set(slot, key) else #outOfBounds -> [];
-    c1 = tbl.counts.set(slot, 1) else #outOfBounds -> [];
-    s1 = tbl.sums.set(slot, delta) else #outOfBounds -> [];
-    mn1 = tbl.mins.set(slot, val) else #outOfBounds -> [];
-    mx1 = tbl.maxs.set(slot, val) else #outOfBounds -> [];
-    ew1 = tbl.ewmas.set(slot, val * EWMA_SCALE) else #outOfBounds -> [];
-    (
-      slot,
-      {
-        .keys = k1;
-        .counts = c1;
-        .sums = s1;
-        .mins = mn1;
-        .maxs = mx1;
-        .ewmas = ew1;
-      },
-    )
-  } else {
-    if is_adjust {
+/// Runs [n_events] streaming `ADD`/`ADJUST` events with unbundled `RC == 1` arrays for in-place updates.
+local run_stream(n_events: EventCnt) -> (AggTable, U31) {
+  fin = loop idx {
+    initial .lcg: U31 = LCG_SEED;
+    initial .checksum: U31 = 0;
+    initial .keys = init_keys(0, []);
+    initial .counts = init_counts(0, []);
+    initial .sums = init_sums(0, []);
+    initial .mins = init_metrics(0, []);
+    initial .maxs = init_metrics(0, []);
+    initial .ewmas = init_ewmas(0, []);
+    while idx < n_events;
+    s1 = next_lcg(lcg);
+    s2 = next_lcg(s1);
+    is_hot = bitAnd(s1, HOT_SELECT_MASK) != 0;
+    key_raw = s1 div KEY_SHIFT_DIV;
+    key = if is_hot { 1 + bitAnd(key_raw, HOT_KEY_MASK) } else { 1 + bitAnd(key_raw, FULL_KEY_MASK) };
+    val = bitAnd(s2 div VAL_SHIFT_DIV, VAL_MASK);
+    is_adjust = bitAnd(s2, OP_MASK) >= ADJUST_THRESH;
+    slot = probe_slot(keys, bitAnd(key * HASH_MUL, TABLE_MASK), key);
+    cur_key = keys[slot] else #outOfBounds -> 0;
+    delta = val - VAL_OFFSET;
+    (k_v, c_v, s_v, mn_v, mx_v, ew_v) = if cur_key == 0 {
+      (key, 1, delta, val, val, val * EWMA_SCALE)
+    } else if is_adjust {
       adj = val div ADJ_DIV - ADJ_OFFSET;
-      old_sum = tbl.sums[slot] else #outOfBounds -> 0;
-      old_ew = tbl.ewmas[slot] else #outOfBounds -> 0;
-      new_ew = (old_ew * EWMA_ADJ_KEEP + val * EWMA_SCALE) div EWMA_ADJ_DIV;
-      s1 = tbl.sums.set(slot, clamp_sum(old_sum + adj)) else #outOfBounds -> [];
-      ew1 = tbl.ewmas.set(slot, new_ew) else #outOfBounds -> [];
-      (
-        slot,
-        {
-          .keys = tbl.keys;
-          .counts = tbl.counts;
-          .sums = s1;
-          .mins = tbl.mins;
-          .maxs = tbl.maxs;
-          .ewmas = ew1;
-        },
-      )
+      oc = counts[slot] else #outOfBounds -> 0;
+      os = sums[slot] else #outOfBounds -> 0;
+      omn = mins[slot] else #outOfBounds -> 0;
+      omx = maxs[slot] else #outOfBounds -> 0;
+      oew = ewmas[slot] else #outOfBounds -> 0;
+      (cur_key, oc, clamp_sum(os + adj), omn, omx, (oew * EWMA_ADJ_KEEP + val * EWMA_SCALE) div EWMA_ADJ_DIV)
     } else {
-      old_cnt = tbl.counts[slot] else #outOfBounds -> 0;
-      old_sum = tbl.sums[slot] else #outOfBounds -> 0;
-      old_min = tbl.mins[slot] else #outOfBounds -> 0;
-      old_max = tbl.maxs[slot] else #outOfBounds -> 0;
-      old_ew = tbl.ewmas[slot] else #outOfBounds -> 0;
-      new_min = if val < old_min { val } else { old_min };
-      new_max = if val > old_max { val } else { old_max };
-      new_ew = (old_ew * EWMA_ADD_KEEP + val * EWMA_SCALE) div EWMA_ADD_DIV;
-      c1 = tbl.counts.set(slot, min(old_cnt + 1, MAX_EVENTS)) else #outOfBounds -> [];
-      s1 = tbl.sums.set(slot, clamp_sum(old_sum + delta)) else #outOfBounds -> [];
-      mn1 = tbl.mins.set(slot, new_min) else #outOfBounds -> [];
-      mx1 = tbl.maxs.set(slot, new_max) else #outOfBounds -> [];
-      ew1 = tbl.ewmas.set(slot, new_ew) else #outOfBounds -> [];
+      oc = counts[slot] else #outOfBounds -> 0;
+      os = sums[slot] else #outOfBounds -> 0;
+      omn = mins[slot] else #outOfBounds -> 0;
+      omx = maxs[slot] else #outOfBounds -> 0;
+      oew = ewmas[slot] else #outOfBounds -> 0;
       (
-        slot,
-        {
-          .keys = tbl.keys;
-          .counts = c1;
-          .sums = s1;
-          .mins = mn1;
-          .maxs = mx1;
-          .ewmas = ew1;
-        },
+        cur_key,
+        min(oc + 1, MAX_EVENTS),
+        clamp_sum(os + delta),
+        if val < omn { val } else { omn },
+        if val > omx { val } else { omx },
+        (oew * EWMA_ADD_KEEP + val * EWMA_SCALE) div EWMA_ADD_DIV,
       )
-    }
-  }
+    };
+    keys' = if cur_key == 0 { keys.set(slot, k_v) else #outOfBounds -> [] } else { keys };
+    counts' = if cur_key != 0 && is_adjust { counts } else { counts.set(slot, c_v) else #outOfBounds -> [] };
+    sums' = sums.set(slot, s_v) else #outOfBounds -> [];
+    mins' = if cur_key != 0 && is_adjust { mins } else { mins.set(slot, mn_v) else #outOfBounds -> [] };
+    maxs' = if cur_key != 0 && is_adjust { maxs } else { maxs.set(slot, mx_v) else #outOfBounds -> [] };
+    ewmas' = ewmas.set(slot, ew_v) else #outOfBounds -> [];
+    checksum' = if bitAnd(idx, SNAP_MASK) == SNAP_MASK {
+      fold_group(checksum, k_v, c_v, s_v, mn_v, mx_v, ew_v)
+    } else { checksum };
+    lcg' = s2;
+  };
+  tbl: AggTable = {
+    .keys = fin.keys;
+    .counts = fin.counts;
+    .sums = fin.sums;
+    .mins = fin.mins;
+    .maxs = fin.maxs;
+    .ewmas = fin.ewmas;
+  };
+  (tbl, fin.checksum)
 }
-
-/// Tail-recursively processes streaming events `idx..n_events` against [tbl].
-local stream_loop(idx: EventCnt, n_events: EventCnt, lcg: U31, tbl: AggTable, checksum: U31) -> (
-  AggTable,
-  U31,
-) = if idx >= n_events { (tbl, checksum) } else {
-  s1 = next_lcg(lcg);
-  s2 = next_lcg(s1);
-  is_hot = bitAnd(s1, HOT_SELECT_MASK) != 0;
-  key_raw = s1 div KEY_SHIFT_DIV;
-  key = if is_hot { 1 + bitAnd(key_raw, HOT_KEY_MASK) } else { 1 + bitAnd(key_raw, FULL_KEY_MASK) };
-  val = bitAnd(s2 div VAL_SHIFT_DIV, VAL_MASK);
-  is_adjust = bitAnd(s2, OP_MASK) >= ADJUST_THRESH;
-  (slot, next_tbl) = apply_event(tbl, key, val, is_adjust);
-  next_ck = if bitAnd(idx, SNAP_MASK) == SNAP_MASK {
-    k = next_tbl.keys[slot] else #outOfBounds -> 0;
-    c = next_tbl.counts[slot] else #outOfBounds -> 0;
-    sm = next_tbl.sums[slot] else #outOfBounds -> 0;
-    mn = next_tbl.mins[slot] else #outOfBounds -> 0;
-    mx = next_tbl.maxs[slot] else #outOfBounds -> 0;
-    ew = next_tbl.ewmas[slot] else #outOfBounds -> 0;
-    fold_group(checksum, k, c, sm, mn, mx, ew)
-  } else { checksum };
-  stream_loop(idx + 1, n_events, s2, next_tbl, next_ck)
-};
 
 /// Scans all [TABLE_SIZE] hash-table slots to produce the final [BenchSummary].
 local reduce_table(
@@ -357,8 +319,7 @@ local parse_event_cnt(s: Utf8String, fallback: EventCnt) -> EventCnt {
 
 /// Runs the complete `incremental_agg_updates` benchmark for [n_events] events and formats stdout.
 run_bench(n_events: EventCnt) -> Utf8String {
-  tbl0 = init_table();
-  (tbl1, snap_ck) = stream_loop(0, n_events, LCG_SEED, tbl0, 0);
+  (tbl1, snap_ck) = run_stream(n_events);
   s = reduce_table(0, tbl1, 0, 0, 0, snap_ck);
   "events="
     ++ fmt_signed(n_events)
