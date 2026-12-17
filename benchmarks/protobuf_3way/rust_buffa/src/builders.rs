@@ -35,9 +35,7 @@ impl StaticData {
             };
             deltas.push(d);
         }
-        let samples = (0..512u32)
-            .map(|i| ((i * 131 + 17) % 65521) + 1)
-            .collect();
+        let samples = (0..512u32).map(|i| ((i * 131 + 17) % 65521) + 1).collect();
         let metrics = (0..32i64).map(|i| (i + 1) * 37).collect();
         let map_keys = (0..12).map(map_key).collect();
         Self {
@@ -49,6 +47,12 @@ impl StaticData {
             samples,
             metrics,
         }
+    }
+}
+
+impl Default for StaticData {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

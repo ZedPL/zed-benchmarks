@@ -2,8 +2,8 @@
 //!
 //! Emits `benchmarks/protobuf_3way/charts/protobuf_3way.svg` visualizing log-scale Retired Instructions/op
 //! for Serialize & Deserialize across Google C++ (`StockHeap`
-//! + `StockArena`), Wolaz Protobuf (`warm`/`lazy`), Rust `buffa` (`owned` + `view`), and Zed Wave P6 across
-//!   all 5 Proto3 workloads.
+//! + `StockArena`), Wolaz Protobuf (`warm`/`lazy`), Rust `buffa` (`owned` + `view`), and Zed (`90b7d4a71`)
+//!   across all 5 Proto3 workloads.
 
 import wire.{int_to_str};
 
@@ -105,7 +105,7 @@ local svg_group(
     ++ svg_row_lbl(y0 + 60, "Wolaz C++")
     ++ svg_row_lbl(y0 + 78, "Buffa Owned")
     ++ svg_row_lbl(y0 + 96, "Buffa View")
-    ++ svg_row_lbl(y0 + 114, "Zed Wave P6");
+    ++ svg_row_lbl(y0 + 114, "Zed AOT (0 B)");
   s_bars = svg_bar(190, y0 + 24, gh_s, "#0072B2", int_to_str(gh_s))
     ++ svg_bar(190, y0 + 42, ga_s, "#56B4E9", int_to_str(ga_s))
     ++ svg_bar(190, y0 + 60, wz_s, "#E69F00", int_to_str(wz_s))
@@ -135,7 +135,7 @@ main(m: MainArgs) -> int {
     ++ svg_legend(305, "#E69F00", "Wolaz C++ (0 B)")
     ++ svg_legend(475, "#CC79A7", "Buffa Owned (Rust)")
     ++ svg_legend(665, "#009E73", "Buffa View (Rust)")
-    ++ svg_legend(845, "#D55E00", "Zed Wave P6 (0 B)");
+    ++ svg_legend(845, "#D55E00", "Zed AOT (0 B)");
   g1 = svg_group(
     72,
     "1. telemetry_flat (129 B)",
@@ -143,14 +143,14 @@ main(m: MainArgs) -> int {
     2181,
     619,
     1216,
-    880,
-    9610,
+    879,
+    7860,
     3229,
     3454,
     3126,
-    2635,
+    2626,
     2134,
-    76093,
+    32738,
   );
   g2 = svg_group(
     210,
@@ -158,15 +158,15 @@ main(m: MainArgs) -> int {
     82088,
     80903,
     25900,
-    52572,
-    33576,
-    175110,
+    50394,
+    33577,
+    152250,
     43699,
     42515,
     98265,
-    32473,
-    35652,
-    98020,
+    32448,
+    35403,
+    83061,
   );
   g3 = svg_group(
     348,
@@ -174,15 +174,15 @@ main(m: MainArgs) -> int {
     28185,
     19150,
     3785,
-    12387,
-    5639,
-    34244,
+    12298,
+    5638,
+    35761,
     32387,
     23360,
     16196,
-    18748,
-    17234,
-    225786,
+    18771,
+    17500,
+    37752,
   );
   g4 = svg_group(
     486,
@@ -192,13 +192,13 @@ main(m: MainArgs) -> int {
     2043,
     4149,
     2464,
-    30975,
+    31129,
     9337,
     8300,
     6472,
-    5709,
-    3780,
-    21999,
+    5675,
+    3778,
+    8200,
   );
   g5 = svg_group(
     624,
@@ -206,15 +206,15 @@ main(m: MainArgs) -> int {
     29235,
     26967,
     1997,
-    15677,
-    1975,
-    42824,
+    15676,
+    1974,
+    43762,
     25061,
     22689,
     14311,
-    16723,
-    10654,
-    122261,
+    16250,
+    10657,
+    33071,
   );
   m.stdout <- head ++ g1 ++ g2 ++ g3 ++ g4 ++ g5 ++ "</svg>\n";
   0

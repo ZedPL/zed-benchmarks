@@ -1,47 +1,102 @@
-use crate::harness::{CHK_MOD, chk_hash_bytes, chk_mix, chk_mix_double, chk_mix_u64};
+use crate::harness::{chk_hash_bytes, chk_mix, chk_mix_double, chk_mix_u64, CHK_MOD};
 use crate::pb3way::__buffa::oneof as owned_oneof;
 use crate::pb3way::__buffa::view::oneof as view_oneof;
 use crate::pb3way::{
     DeepNestedTree, DeepNestedTreeLazyView, DeepNestedTreeView, MapAndStrings,
     MapAndStringsLazyView, MapAndStringsView, PackedVarints, PackedVarintsLazyView,
-    PackedVarintsView, TelemetryFlat, TelemetryFlatLazyView, TelemetryFlatView,
-    TreeNodeL2LazyView, TreeNodeL3LazyView, TreeNodeL4LazyView, TreeNodeL5LazyView,
-    WideSelectiveRoute, WideSelectiveRouteLazyView, WideSelectiveRouteView,
+    PackedVarintsView, TelemetryFlat, TelemetryFlatLazyView, TelemetryFlatView, TreeNodeL2LazyView,
+    TreeNodeL3LazyView, TreeNodeL4LazyView, TreeNodeL5LazyView, WideSelectiveRoute,
+    WideSelectiveRouteLazyView, WideSelectiveRouteView,
 };
 
 // ---- Owned / View / Lazy Checksums ----
 
 pub fn chk_telemetry_owned(m: &TelemetryFlat) -> i64 {
     chk_telemetry_fields(
-        m.timestamp_ns, m.seq_id, m.vehicle_id, m.lat_microdeg, m.lon_microdeg, m.alt_mm,
-        m.status_flags, m.crc_seed, m.sensor_mask, m.speed_mps, m.heading_deg, m.accel_x,
-        m.accel_y, m.gnss_fix, m.emergency_brake, m.frame_id.as_bytes(), m.firmware_ver.as_bytes(),
+        m.timestamp_ns,
+        m.seq_id,
+        m.vehicle_id,
+        m.lat_microdeg,
+        m.lon_microdeg,
+        m.alt_mm,
+        m.status_flags,
+        m.crc_seed,
+        m.sensor_mask,
+        m.speed_mps,
+        m.heading_deg,
+        m.accel_x,
+        m.accel_y,
+        m.gnss_fix,
+        m.emergency_brake,
+        m.frame_id.as_bytes(),
+        m.firmware_ver.as_bytes(),
     )
 }
 
 pub fn chk_telemetry_view(m: &TelemetryFlatView<'_>) -> i64 {
     chk_telemetry_fields(
-        m.timestamp_ns, m.seq_id, m.vehicle_id, m.lat_microdeg, m.lon_microdeg, m.alt_mm,
-        m.status_flags, m.crc_seed, m.sensor_mask, m.speed_mps, m.heading_deg, m.accel_x,
-        m.accel_y, m.gnss_fix, m.emergency_brake, m.frame_id.as_bytes(), m.firmware_ver.as_bytes(),
+        m.timestamp_ns,
+        m.seq_id,
+        m.vehicle_id,
+        m.lat_microdeg,
+        m.lon_microdeg,
+        m.alt_mm,
+        m.status_flags,
+        m.crc_seed,
+        m.sensor_mask,
+        m.speed_mps,
+        m.heading_deg,
+        m.accel_x,
+        m.accel_y,
+        m.gnss_fix,
+        m.emergency_brake,
+        m.frame_id.as_bytes(),
+        m.firmware_ver.as_bytes(),
     )
 }
 
 pub fn chk_telemetry_lazy(m: &TelemetryFlatLazyView<'_>) -> i64 {
     chk_telemetry_fields(
-        m.timestamp_ns, m.seq_id, m.vehicle_id, m.lat_microdeg, m.lon_microdeg, m.alt_mm,
-        m.status_flags, m.crc_seed, m.sensor_mask, m.speed_mps, m.heading_deg, m.accel_x,
-        m.accel_y, m.gnss_fix, m.emergency_brake, m.frame_id.as_bytes(), m.firmware_ver.as_bytes(),
+        m.timestamp_ns,
+        m.seq_id,
+        m.vehicle_id,
+        m.lat_microdeg,
+        m.lon_microdeg,
+        m.alt_mm,
+        m.status_flags,
+        m.crc_seed,
+        m.sensor_mask,
+        m.speed_mps,
+        m.heading_deg,
+        m.accel_x,
+        m.accel_y,
+        m.gnss_fix,
+        m.emergency_brake,
+        m.frame_id.as_bytes(),
+        m.firmware_ver.as_bytes(),
     )
 }
 
 #[allow(clippy::too_many_arguments)]
 #[inline]
 fn chk_telemetry_fields(
-    timestamp_ns: u64, seq_id: i64, vehicle_id: u32, lat: i64, lon: i64, alt: i64,
-    status_flags: u32, crc_seed: u32, sensor_mask: u64, speed_mps: f64, heading_deg: f64,
-    accel_x: f64, accel_y: f64, gnss_fix: bool, emergency_brake: bool,
-    frame_id: &[u8], firmware_ver: &[u8],
+    timestamp_ns: u64,
+    seq_id: i64,
+    vehicle_id: u32,
+    lat: i64,
+    lon: i64,
+    alt: i64,
+    status_flags: u32,
+    crc_seed: u32,
+    sensor_mask: u64,
+    speed_mps: f64,
+    heading_deg: f64,
+    accel_x: f64,
+    accel_y: f64,
+    gnss_fix: bool,
+    emergency_brake: bool,
+    frame_id: &[u8],
+    firmware_ver: &[u8],
 ) -> i64 {
     let mut h = 0;
     h = chk_mix_u64(h, timestamp_ns);
@@ -126,17 +181,31 @@ pub fn chk_map_owned(m: &MapAndStrings) -> i64 {
 }
 
 pub fn chk_map_view(m: &MapAndStringsView<'_>) -> i64 {
-    chk_map_borrowed(m.doc_id, m.counters.iter(), m.title, m.summary, &m.tags, m.raw_blob)
+    chk_map_borrowed(
+        m.doc_id,
+        m.counters.iter(),
+        m.title,
+        m.summary,
+        &m.tags,
+        m.raw_blob,
+    )
 }
 
 pub fn chk_map_lazy(m: &MapAndStringsLazyView<'_>) -> i64 {
-    chk_map_borrowed(m.doc_id, m.counters.iter(), m.title, m.summary, &m.tags, m.raw_blob)
+    chk_map_borrowed(
+        m.doc_id,
+        m.counters.iter(),
+        m.title,
+        m.summary,
+        &m.tags,
+        m.raw_blob,
+    )
 }
 
 #[inline]
-fn chk_map_borrowed<'a>(
+fn chk_map_borrowed(
     doc_id: u64,
-    counters: std::slice::Iter<'_, (&'a str, i64)>,
+    counters: std::slice::Iter<'_, (&str, i64)>,
     title: &str,
     summary: &str,
     tags: &[&str],
@@ -279,7 +348,9 @@ pub fn chk_tree_lazy(m: &DeepNestedTreeLazyView<'_>) -> i64 {
         }
     }
     for l2_res in m.branches.iter() {
-        let l2: TreeNodeL2LazyView<'_> = l2_res.expect("lazy l2 decode");
+        let Ok(l2): Result<TreeNodeL2LazyView<'_>, _> = l2_res else {
+            return -1;
+        };
         h = chk_mix(h, l2.id as i64);
         if let Some(ref meta) = l2.meta {
             match meta {
@@ -290,7 +361,9 @@ pub fn chk_tree_lazy(m: &DeepNestedTreeLazyView<'_>) -> i64 {
             }
         }
         for l3_res in l2.children.iter() {
-            let l3: TreeNodeL3LazyView<'_> = l3_res.expect("lazy l3 decode");
+            let Ok(l3): Result<TreeNodeL3LazyView<'_>, _> = l3_res else {
+                return -1;
+            };
             h = chk_mix(h, l3.id as i64);
             if let Some(ref meta) = l3.meta {
                 match meta {
@@ -299,7 +372,9 @@ pub fn chk_tree_lazy(m: &DeepNestedTreeLazyView<'_>) -> i64 {
                 }
             }
             for l4_res in l3.children.iter() {
-                let l4: TreeNodeL4LazyView<'_> = l4_res.expect("lazy l4 decode");
+                let Ok(l4): Result<TreeNodeL4LazyView<'_>, _> = l4_res else {
+                    return -1;
+                };
                 h = chk_mix(h, l4.id as i64);
                 if let Some(ref meta) = l4.meta {
                     match meta {
@@ -308,7 +383,9 @@ pub fn chk_tree_lazy(m: &DeepNestedTreeLazyView<'_>) -> i64 {
                     }
                 }
                 for l5_res in l4.children.iter() {
-                    let l5: TreeNodeL5LazyView<'_> = l5_res.expect("lazy l5 decode");
+                    let Ok(l5): Result<TreeNodeL5LazyView<'_>, _> = l5_res else {
+                        return -1;
+                    };
                     h = chk_mix(h, l5.id as i64);
                     h = chk_mix(h, l5.weight);
                     if let Some(ref p) = l5.payload {

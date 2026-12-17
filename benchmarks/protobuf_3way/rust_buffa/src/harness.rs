@@ -1,181 +1,22 @@
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::env;
+use std::fmt::Display;
 use std::fs;
 use std::hint::black_box;
 use std::path::Path;
 use std::process;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 use buffa::{LazyMessageView, Message, MessageView, SizeCache, ViewEncode};
 
 use crate::builders::StaticData;
-
-// ---- Exact global heap allocation counter ----
-
-struct CountingAlloc;
-
-static TRACK_ALLOCS: AtomicBool = AtomicBool::new(false);
-static ALLOC_COUNT: AtomicU64 = AtomicU64::new(0);
-static ALLOC_BYTES: AtomicU64 = AtomicU64::new(0);
-
-#[global_allocator]
-static GLOBAL: CountingAlloc = CountingAlloc;
-
-unsafe impl GlobalAlloc for CountingAlloc {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if TRACK_ALLOCS.load(Ordering::Relaxed) {
-            ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
-            ALLOC_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
-        }
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(ptr, layout) }
-    }
-
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        if TRACK_ALLOCS.load(Ordering::Relaxed) {
-            ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
-            ALLOC_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
-        }
-        unsafe { System.alloc_zeroed(layout) }
-    }
-
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        if TRACK_ALLOCS.load(Ordering::Relaxed) {
-            ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
-            ALLOC_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
-        }
-        unsafe { System.realloc(ptr, layout, new_size) }
-    }
-}
-
-pub fn alloc_reset_and_start() {
-    ALLOC_COUNT.store(0, Ordering::Relaxed);
-    ALLOC_BYTES.store(0, Ordering::Relaxed);
-    TRACK_ALLOCS.store(true, Ordering::Release);
-}
-
-pub fn alloc_stop() -> (u64, u64) {
-    TRACK_ALLOCS.store(false, Ordering::Release);
-    (
-        ALLOC_COUNT.load(Ordering::Relaxed),
-        ALLOC_BYTES.load(Ordering::Relaxed),
-    )
-}
-
-// ---- Linux Hardware PMU retired-instruction counter ----
-
-#[repr(C)]
-struct PerfEventAttr {
-    type_: u32,
-    size: u32,
-    config: u64,
-    sample_period_or_freq: u64,
-    sample_type: u64,
-    read_format: u64,
-    flags: u64,
-    wakeup_events_or_watermark: u32,
-    bp_type: u32,
-    config1: u64,
-    config2: u64,
-    branch_sample_type: u64,
-    sample_regs_user: u64,
-    sample_stack_user: u32,
-    clockid: i32,
-    sample_regs_intr: u64,
-    aux_watermark: u32,
-    sample_max_stack: u16,
-    reserved_2: u16,
-    aux_sample_size: u32,
-    reserved_3: u32,
-    sig_data: u64,
-    config3: u64,
-}
-
-const PERF_TYPE_HARDWARE: u32 = 0;
-const PERF_COUNT_HW_INSTRUCTIONS: u64 = 1;
-const PERF_FLAG_DISABLED: u64 = 1 << 0;
-const PERF_FLAG_EXCLUDE_KERNEL: u64 = 1 << 5;
-const PERF_FLAG_EXCLUDE_HV: u64 = 1 << 6;
-const PERF_EVENT_IOC_ENABLE: libc::c_ulong = 0x2400;
-const PERF_EVENT_IOC_DISABLE: libc::c_ulong = 0x2401;
-const PERF_EVENT_IOC_RESET: libc::c_ulong = 0x2403;
-
-pub struct PmuCounter {
-    fd: libc::c_int,
-}
-
-impl PmuCounter {
-    pub fn new() -> Self {
-        let mut pe: PerfEventAttr = unsafe { std::mem::zeroed() };
-        pe.type_ = PERF_TYPE_HARDWARE;
-        pe.size = std::mem::size_of::<PerfEventAttr>() as u32;
-        pe.config = PERF_COUNT_HW_INSTRUCTIONS;
-        pe.flags = PERF_FLAG_DISABLED | PERF_FLAG_EXCLUDE_KERNEL | PERF_FLAG_EXCLUDE_HV;
-        let fd = unsafe {
-            libc::syscall(
-                libc::SYS_perf_event_open,
-                &pe as *const PerfEventAttr,
-                0 as libc::pid_t,
-                -1 as libc::c_int,
-                -1 as libc::c_int,
-                0 as libc::c_ulong,
-            ) as libc::c_int
-        };
-        let req = env::var("ZED_BENCH_REQUIRE_PMU").unwrap_or_default();
-        if fd < 0 && req == "1" {
-            eprintln!("FATAL: perf_event_open failed with ZED_BENCH_REQUIRE_PMU=1");
-            process::exit(2);
-        }
-        Self { fd }
-    }
-
-    pub fn start(&self) {
-        if self.fd >= 0 {
-            unsafe {
-                libc::ioctl(self.fd, PERF_EVENT_IOC_RESET, 0);
-                libc::ioctl(self.fd, PERF_EVENT_IOC_ENABLE, 0);
-            }
-        }
-    }
-
-    pub fn stop(&self) -> u64 {
-        let mut count: u64 = 0;
-        if self.fd >= 0 {
-            unsafe {
-                libc::ioctl(self.fd, PERF_EVENT_IOC_DISABLE, 0);
-                let n = libc::read(
-                    self.fd,
-                    &mut count as *mut u64 as *mut libc::c_void,
-                    std::mem::size_of::<u64>(),
-                );
-                if n != std::mem::size_of::<u64>() as isize {
-                    count = 0;
-                }
-            }
-        }
-        count
-    }
-}
-
-impl Drop for PmuCounter {
-    fn drop(&mut self) {
-        if self.fd >= 0 {
-            unsafe {
-                libc::close(self.fd);
-            }
-        }
-    }
-}
+pub use crate::pmu::{alloc_reset_and_start, alloc_stop, PmuCounter};
 
 // ---- Shared 31-bit Mersenne prime checksums ----
 
+/// Mersenne prime modulus `2^31 - 1` shared across all 4 benchmark implementations.
 pub const CHK_MOD: i64 = 2_147_483_647;
 const CHK_MUL: i64 = 16_777_619;
 
+/// Mixes a signed 64-bit integer into the running 31-bit Mersenne checksum.
 #[inline]
 pub fn chk_mix(acc: i64, val: i64) -> i64 {
     let mut v = val % CHK_MOD;
@@ -185,6 +26,7 @@ pub fn chk_mix(acc: i64, val: i64) -> i64 {
     (acc * CHK_MUL + v + 31) % CHK_MOD
 }
 
+/// Mixes an unsigned 64-bit integer (low 32 bits then high 32 bits) into the checksum.
 #[inline]
 pub fn chk_mix_u64(acc: i64, val: u64) -> i64 {
     let lo = (val & 0xFFFF_FFFF) as i64;
@@ -192,11 +34,13 @@ pub fn chk_mix_u64(acc: i64, val: u64) -> i64 {
     chk_mix(chk_mix(acc, lo), hi)
 }
 
+/// Mixes an IEEE-754 `f64` bit pattern into the checksum.
 #[inline]
 pub fn chk_mix_double(acc: i64, val: f64) -> i64 {
     chk_mix_u64(acc, val.to_bits())
 }
 
+/// Computes the shared deterministic byte-slice hash modulo `2^31 - 1`.
 #[inline]
 pub fn chk_hash_bytes(data: &[u8]) -> i64 {
     let mut h: i64 = 2_166_136_261 % CHK_MOD;
@@ -206,18 +50,32 @@ pub fn chk_hash_bytes(data: &[u8]) -> i64 {
     h
 }
 
+/// Generates a deterministic `n`-byte payload using `(i * mul + add) & 0xFF`.
 pub fn make_blob(n: usize, mul: u32, add: u32) -> Vec<u8> {
     (0..n)
         .map(|i| (((i as u32).wrapping_mul(mul).wrapping_add(add)) & 0xFF) as u8)
         .collect()
 }
 
+/// Formats a zero-padded two-digit map key (`k00`, `k01`, ...).
 pub fn map_key(i: usize) -> String {
     format!("k{i:02}")
 }
 
+fn decode_or_exit<T, E: Display>(res: Result<T, E>, label: &str) -> T {
+    match res {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("FATAL: {label}: {e}");
+            process::exit(1);
+        }
+    }
+}
+
 // ---- Row formatting, benchmarking, and wire dump/verify ----
 
+/// Prints one tab-separated benchmark result row in the suite's canonical format.
+#[allow(clippy::too_many_arguments)]
 pub fn print_row(
     impl_name: &str,
     workload: &str,
@@ -237,6 +95,129 @@ pub fn print_row(
     );
 }
 
+fn bench_owned_serialize<M: Message>(
+    name: &str,
+    wlen: usize,
+    expected_chk: i64,
+    build_owned: fn() -> M,
+    out_buf: &mut Vec<u8>,
+    iters: usize,
+    pmu: &PmuCounter,
+) {
+    let mut sink: u64 = 0;
+    for _ in 0..64 {
+        out_buf.clear();
+        build_owned().encode(&mut *out_buf);
+        sink = sink.wrapping_add(out_buf[0] as u64);
+    }
+    alloc_reset_and_start();
+    pmu.start();
+    let t0 = Instant::now();
+    for _ in 0..iters {
+        out_buf.clear();
+        let msg = build_owned();
+        black_box(&msg).encode(&mut *out_buf);
+        sink = sink.wrapping_add(black_box(out_buf[0]) as u64);
+    }
+    let elapsed_ns = t0.elapsed().as_nanos() as f64;
+    let insns = pmu.stop();
+    let (allocs, bytes) = alloc_stop();
+    black_box(sink);
+    print_row(
+        "buffa_owned",
+        name,
+        "serialize",
+        wlen,
+        expected_chk,
+        elapsed_ns / iters as f64,
+        insns as f64 / iters as f64,
+        allocs as f64 / iters as f64,
+        bytes as f64 / iters as f64,
+    );
+}
+
+fn bench_view_serialize<'a, V: ViewEncode<'a>>(
+    name: &str,
+    wlen: usize,
+    expected_chk: i64,
+    view: &V,
+    out_buf: &mut Vec<u8>,
+    iters: usize,
+    pmu: &PmuCounter,
+) {
+    let mut cache = SizeCache::new();
+    let mut sink: u64 = 0;
+    for _ in 0..64 {
+        out_buf.clear();
+        view.encode_with_cache(&mut cache, &mut *out_buf);
+        sink = sink.wrapping_add(out_buf[0] as u64);
+    }
+    alloc_reset_and_start();
+    pmu.start();
+    let t0 = Instant::now();
+    for _ in 0..iters {
+        out_buf.clear();
+        black_box(view).encode_with_cache(&mut cache, &mut *out_buf);
+        sink = sink.wrapping_add(black_box(out_buf[0]) as u64);
+    }
+    let elapsed_ns = t0.elapsed().as_nanos() as f64;
+    let insns = pmu.stop();
+    let (allocs, bytes) = alloc_stop();
+    black_box(sink);
+    print_row(
+        "buffa_view",
+        name,
+        "serialize",
+        wlen,
+        expected_chk,
+        elapsed_ns / iters as f64,
+        insns as f64 / iters as f64,
+        allocs as f64 / iters as f64,
+        bytes as f64 / iters as f64,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn bench_decode_loop<'a, T, E: Display>(
+    impl_name: &str,
+    name: &str,
+    wire_slice: &'a [u8],
+    expected_chk: i64,
+    decode: fn(&'a [u8]) -> Result<T, E>,
+    chk: fn(&T) -> i64,
+    iters: usize,
+    pmu: &PmuCounter,
+) {
+    let mut last_chk = 0;
+    for _ in 0..64 {
+        let msg = decode_or_exit(decode(black_box(wire_slice)), impl_name);
+        last_chk = chk(&msg);
+    }
+    assert_eq!(last_chk, expected_chk, "{impl_name} mismatch on {name}");
+    alloc_reset_and_start();
+    pmu.start();
+    let t0 = Instant::now();
+    for _ in 0..iters {
+        let msg = decode_or_exit(decode(black_box(wire_slice)), impl_name);
+        last_chk = black_box(chk(&msg));
+    }
+    let elapsed_ns = t0.elapsed().as_nanos() as f64;
+    let insns = pmu.stop();
+    let (allocs, bytes) = alloc_stop();
+    print_row(
+        impl_name,
+        name,
+        "deserialize",
+        wire_slice.len(),
+        last_chk,
+        elapsed_ns / iters as f64,
+        insns as f64 / iters as f64,
+        allocs as f64 / iters as f64,
+        bytes as f64 / iters as f64,
+    );
+}
+
+/// Runs all 5 Buffa benchmark modes (`owned`/`view` serialize + `owned`/`view`/`lazy` decode).
 #[allow(clippy::too_many_arguments)]
 pub fn bench_workload<'a, M, V, L>(
     name: &str,
@@ -261,171 +242,56 @@ pub fn bench_workload<'a, M, V, L>(
     let wire_slice: &'a [u8] = Box::leak(wire.into_boxed_slice());
     let mut out_buf = Vec::with_capacity(16384);
 
-    // 1. buffa_owned serialize (fresh M -> encode)
-    {
-        let mut sink: u64 = 0;
-        for _ in 0..64 {
-            out_buf.clear();
-            let msg = build_owned();
-            msg.encode(&mut out_buf);
-            sink = sink.wrapping_add(out_buf[0] as u64);
-        }
-        alloc_reset_and_start();
-        pmu.start();
-        let t0 = Instant::now();
-        for _ in 0..iters {
-            out_buf.clear();
-            let msg = build_owned();
-            black_box(&msg).encode(&mut out_buf);
-            sink = sink.wrapping_add(black_box(out_buf[0]) as u64);
-        }
-        let elapsed_ns = t0.elapsed().as_nanos() as f64;
-        let insns = pmu.stop();
-        let (allocs, bytes) = alloc_stop();
-        black_box(sink);
-        print_row(
-            "buffa_owned",
-            name,
-            "serialize",
-            wlen,
-            expected_chk,
-            elapsed_ns / iters as f64,
-            insns as f64 / iters as f64,
-            allocs as f64 / iters as f64,
-            bytes as f64 / iters as f64,
-        );
-    }
+    bench_owned_serialize(
+        name,
+        wlen,
+        expected_chk,
+        build_owned,
+        &mut out_buf,
+        iters,
+        pmu,
+    );
+    bench_decode_loop(
+        "buffa_owned",
+        name,
+        wire_slice,
+        expected_chk,
+        M::decode_from_slice,
+        chk_owned,
+        iters,
+        pmu,
+    );
 
-    // 2. buffa_owned deserialize (decode_from_slice + checksum)
-    {
-        let mut last_chk = 0;
-        for _ in 0..64 {
-            let msg = M::decode_from_slice(black_box(wire_slice)).expect("owned decode");
-            last_chk = chk_owned(&msg);
-        }
-        assert_eq!(last_chk, expected_chk, "buffa_owned mismatch on {name}");
-        alloc_reset_and_start();
-        pmu.start();
-        let t0 = Instant::now();
-        for _ in 0..iters {
-            let msg = M::decode_from_slice(black_box(wire_slice)).expect("owned decode");
-            last_chk = black_box(chk_owned(&msg));
-        }
-        let elapsed_ns = t0.elapsed().as_nanos() as f64;
-        let insns = pmu.stop();
-        let (allocs, bytes) = alloc_stop();
-        print_row(
-            "buffa_owned",
-            name,
-            "deserialize",
-            wlen,
-            last_chk,
-            elapsed_ns / iters as f64,
-            insns as f64 / iters as f64,
-            allocs as f64 / iters as f64,
-            bytes as f64 / iters as f64,
-        );
-    }
-
-    // 3. buffa_view serialize (borrowed view from StaticData -> encode_with_cache)
-    {
-        let view = build_view(sd);
-        assert_eq!(chk_view(&view), expected_chk, "buffa_view mismatch on {name}");
-        let mut cache = SizeCache::new();
-        let mut sink: u64 = 0;
-        for _ in 0..64 {
-            out_buf.clear();
-            view.encode_with_cache(&mut cache, &mut out_buf);
-            sink = sink.wrapping_add(out_buf[0] as u64);
-        }
-        alloc_reset_and_start();
-        pmu.start();
-        let t0 = Instant::now();
-        for _ in 0..iters {
-            out_buf.clear();
-            black_box(&view).encode_with_cache(&mut cache, &mut out_buf);
-            sink = sink.wrapping_add(black_box(out_buf[0]) as u64);
-        }
-        let elapsed_ns = t0.elapsed().as_nanos() as f64;
-        let insns = pmu.stop();
-        let (allocs, bytes) = alloc_stop();
-        black_box(sink);
-        print_row(
-            "buffa_view",
-            name,
-            "serialize",
-            wlen,
-            expected_chk,
-            elapsed_ns / iters as f64,
-            insns as f64 / iters as f64,
-            allocs as f64 / iters as f64,
-            bytes as f64 / iters as f64,
-        );
-    }
-
-    // 4. buffa_view deserialize (decode_view + checksum)
-    {
-        let mut last_chk = 0;
-        for _ in 0..64 {
-            let v = V::decode_view(black_box(wire_slice)).expect("view decode");
-            last_chk = chk_view(&v);
-        }
-        assert_eq!(last_chk, expected_chk, "buffa_view dec mismatch on {name}");
-        alloc_reset_and_start();
-        pmu.start();
-        let t0 = Instant::now();
-        for _ in 0..iters {
-            let v = V::decode_view(black_box(wire_slice)).expect("view decode");
-            last_chk = black_box(chk_view(&v));
-        }
-        let elapsed_ns = t0.elapsed().as_nanos() as f64;
-        let insns = pmu.stop();
-        let (allocs, bytes) = alloc_stop();
-        print_row(
-            "buffa_view",
-            name,
-            "deserialize",
-            wlen,
-            last_chk,
-            elapsed_ns / iters as f64,
-            insns as f64 / iters as f64,
-            allocs as f64 / iters as f64,
-            bytes as f64 / iters as f64,
-        );
-    }
-
-    // 5. buffa_lazy deserialize (decode_lazy + lazy traversal checksum)
-    {
-        let mut last_chk = 0;
-        for _ in 0..64 {
-            let lv = L::decode_lazy(black_box(wire_slice)).expect("lazy decode");
-            last_chk = chk_lazy(&lv);
-        }
-        assert_eq!(last_chk, expected_chk, "buffa_lazy dec mismatch on {name}");
-        alloc_reset_and_start();
-        pmu.start();
-        let t0 = Instant::now();
-        for _ in 0..iters {
-            let lv = L::decode_lazy(black_box(wire_slice)).expect("lazy decode");
-            last_chk = black_box(chk_lazy(&lv));
-        }
-        let elapsed_ns = t0.elapsed().as_nanos() as f64;
-        let insns = pmu.stop();
-        let (allocs, bytes) = alloc_stop();
-        print_row(
-            "buffa_lazy",
-            name,
-            "deserialize",
-            wlen,
-            last_chk,
-            elapsed_ns / iters as f64,
-            insns as f64 / iters as f64,
-            allocs as f64 / iters as f64,
-            bytes as f64 / iters as f64,
-        );
-    }
+    let view = build_view(sd);
+    assert_eq!(
+        chk_view(&view),
+        expected_chk,
+        "buffa_view mismatch on {name}"
+    );
+    bench_view_serialize(name, wlen, expected_chk, &view, &mut out_buf, iters, pmu);
+    bench_decode_loop(
+        "buffa_view",
+        name,
+        wire_slice,
+        expected_chk,
+        V::decode_view,
+        chk_view,
+        iters,
+        pmu,
+    );
+    bench_decode_loop(
+        "buffa_lazy",
+        name,
+        wire_slice,
+        expected_chk,
+        L::decode_lazy,
+        chk_lazy,
+        iters,
+        pmu,
+    );
 }
 
+/// Encodes one workload fixture and writes `<dir>/<name>.bin` for cross-implementation interop.
 pub fn dump_one<M: Message>(
     dir: &Path,
     name: &str,
@@ -445,6 +311,7 @@ pub fn dump_one<M: Message>(
     true
 }
 
+/// Verifies a raw wire slice against `owned`, `view`, and `lazy` decoders and expected checksum.
 pub fn verify_slice<'a, M, V, L>(
     name: &str,
     raw: &'a [u8],
@@ -459,26 +326,27 @@ where
     L: LazyMessageView<'a>,
 {
     let expected = chk_owned(&build_owned());
-    let got_owned = match M::decode_from_slice(raw) {
-        Ok(m) => chk_owned(&m),
-        Err(e) => {
-            eprintln!("ERROR: buffa owned decode failed for {name}: {e}");
-            return false;
+    fn try_chk<'a, T, E: Display>(
+        mode: &str,
+        name: &str,
+        raw: &'a [u8],
+        dec: fn(&'a [u8]) -> Result<T, E>,
+        chk: fn(&T) -> i64,
+    ) -> Option<i64> {
+        match dec(raw) {
+            Ok(v) => Some(chk(&v)),
+            Err(e) => {
+                eprintln!("ERROR: buffa {mode} decode failed for {name}: {e}");
+                None
+            }
         }
-    };
-    let got_view = match V::decode_view(raw) {
-        Ok(v) => chk_view(&v),
-        Err(e) => {
-            eprintln!("ERROR: buffa view decode failed for {name}: {e}");
-            return false;
-        }
-    };
-    let got_lazy = match L::decode_lazy(raw) {
-        Ok(lv) => chk_lazy(&lv),
-        Err(e) => {
-            eprintln!("ERROR: buffa lazy decode failed for {name}: {e}");
-            return false;
-        }
+    }
+    let (Some(got_owned), Some(got_view), Some(got_lazy)) = (
+        try_chk("owned", name, raw, M::decode_from_slice, chk_owned),
+        try_chk("view", name, raw, V::decode_view, chk_view),
+        try_chk("lazy", name, raw, L::decode_lazy, chk_lazy),
+    ) else {
+        return false;
     };
     let ok = got_owned == expected && got_view == expected && got_lazy == expected;
     println!(
