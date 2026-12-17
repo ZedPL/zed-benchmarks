@@ -1,0 +1,156 @@
+//! `grammar_binary_protocol_codec` — Fixed-Width 14-Byte `struct ... grammar` Telemetry Codec.
+//!
+//! Exercises `#64` register-packed `<= 14 B` `SmallBytes` grammar serialization & parsing
+//! (`TelemetryHeader.serializeBytes` / `TelemetryHeader.parseBytes`) in a zero-heap roundtrip loop over `N`
+//! deterministic telemetry frames, validating magic bytes, checking truncated-packet `#syntaxError`
+//! rejection, and folding a 31-bit rolling checksum for exact bit-for-bit C11 `-O3` parity.
+
+/// Fixed 14-byte wire header (`2 + 4 + 8 = 14 B`, register-packed `SmallBytes` fast path).
+struct TelemetryHeader grammar {
+  magic: u16 with endian(#big)
+  seq: u32 with endian(#little)
+  timestamp: u64 with endian(#big)
+}
+
+local type FrameCnt = int[0..=2000000];
+
+local type U31 = int[0..=2147483647];
+
+local type HashVal = int[0..=1000000006];
+
+/// Expected protocol magic (`"ZL"` = `0x5A4C`).
+local PROTO_MAGIC = 0x5A4C;
+
+/// Fault-injected invalid magic (`0xDEAD`) on every 31st frame.
+local BAD_MAGIC = 0xDEAD;
+
+/// Fault injection cadence.
+local FAULT_MOD = 31;
+
+/// Fault injection remainder.
+local FAULT_REM = 30;
+
+/// Default frame count (`8x` scale).
+local DEFAULT_N: FrameCnt = 65536;
+
+/// Self-test frame count (`--test`).
+local TEST_N: FrameCnt = 256;
+
+/// Upper bound on frame count accepted from CLI.
+local MAX_N: FrameCnt = 2000000;
+
+/// 31-bit LCG multiplier.
+local LCG_MUL = 1103515245;
+
+/// 31-bit LCG increment.
+local LCG_INC = 12345;
+
+/// 31-bit mask (`2^31 - 1`).
+local U31_MASK: U31 = 0x7FFF_FFFF;
+
+/// Rolling checksum modulus (prime).
+local HASH_MOD = 1000000007;
+
+/// Rolling checksum multiplier.
+local HASH_MUL = 31;
+
+/// Initial LCG seed.
+local INIT_SEED: U31 = 123456789;
+
+/// Base timestamp offset.
+local BASE_TS = 1000000;
+
+/// Decimal radix (`10`).
+local DEC_BASE = 10;
+
+/// ASCII `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII `'9'`.
+local ASCII_NINE = 57;
+
+/// Maps decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_uint(s: Utf8String, fallback: FrameCnt) -> FrameCnt {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: FrameCnt = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next > MAX_N { MAX_N } else { next };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// Verifies that a truncated 3-byte buffer triggers `#syntaxError` (`1` = rejected as expected).
+local check_truncated_reject() -> int[0..=1] {
+  short = Bytes(0x5A, 0x4C, 0x01);
+  f = TelemetryHeader.parseBytes(short)
+    else #syntaxError(_) -> TelemetryHeader(magic: 0, seq: 99, timestamp: 0);
+  if f.magic == 0 && f.seq == 99 { 1 } else { 0 }
+}
+
+/// Runs `n` deterministic 14-byte grammar encode/decode/validate/checksum roundtrips.
+local run_roundtrip(n: FrameCnt) -> (int[0..], int[0..], HashVal) {
+  res = loop i {
+    initial .state: U31 = INIT_SEED;
+    initial .valid: int[0..] = 0;
+    initial .bad: int[0..] = 0;
+    initial .hash: HashVal = 0;
+    while i < n;
+    next_state: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
+    magic = if i mod FAULT_MOD == FAULT_REM { BAD_MAGIC } else { PROTO_MAGIC };
+    seq = i * 7 + 3;
+    ts = BASE_TS + i * 125 + next_state mod 64;
+    wire = TelemetryHeader(magic:, seq:, timestamp: ts).serializeBytes;
+    hdr = TelemetryHeader.parseBytes(wire)
+      else #syntaxError(_) -> TelemetryHeader(magic: 0, seq: 0, timestamp: 0);
+    is_ok = hdr.magic == PROTO_MAGIC;
+    valid' = if is_ok { valid + 1 } else { valid };
+    bad' = if is_ok { bad } else { bad + 1 };
+    mix = if is_ok { (hdr.seq + hdr.timestamp mod 10007 + 17) mod HASH_MOD } else {
+      (hdr.magic + i + 1) mod HASH_MOD
+    };
+    hash' = (hash * HASH_MUL + mix) mod HASH_MOD;
+    state' = next_state;
+  };
+  (res.valid, res.bad, res.hash)
+}
+
+/// CLI entry point: `grammar_codec_zed [--test | N]`.
+main(m: MainArgs) {
+  arg1 = m.args[1] else #outOfBounds -> "65536";
+  n = if arg1 == "--test" { TEST_N } else { parse_uint(arg1, DEFAULT_N) };
+  trunc_err = check_truncated_reject();
+  (valid, bad, hash) = run_roundtrip(n);
+  m.stdout <- "frames="
+    ++ fmt_nonneg(n)
+    ++ " valid="
+    ++ fmt_nonneg(valid)
+    ++ " bad="
+    ++ fmt_nonneg(bad)
+    ++ " trunc_err="
+    ++ fmt_nonneg(trunc_err)
+    ++ " hash="
+    ++ fmt_nonneg(hash)
+    ++ "\n";
+}

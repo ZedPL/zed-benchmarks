@@ -1,0 +1,156 @@
+//! `parallel_shortcircuit_predicates` — Quantifiers, Fused Filters & `&&&`/`|||` Short-Circuit Suite.
+//!
+//! Exercises `.any`, `.all`, `.none`, `.find`, `.where`, `.whereMap`, and parallel temporal short-circuit
+//! booleans (`&&&` / `|||`) across two modes:
+//! - `scan <N>`: full-scan & fused predicate pipeline over `N` elements (`1x -> 8x` linear scaling).
+//! - `early <N>`: early-hit short-circuit via `&&&` / `|||` + early witness (`O(1)` scaling `<= 1.5x`).
+
+local DEFAULT_N = 65536;
+
+local TEST_N = 256;
+
+local MAX_N = 2000000;
+
+local GEN_MUL = 37;
+
+local GEN_ADD = 13;
+
+local GEN_MOD = 1009;
+
+local TARGET_EARLY = 199;
+
+local TARGET_MISS = 999999;
+
+local FIND_THRESH = 950;
+
+local WHERE_MOD = 5;
+
+local HASH_MOD = 1000000007;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+local PREFIX_LEN = 32;
+
+/// Maps decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_uint(s: Utf8String, fallback: int) -> int {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next > MAX_N { MAX_N } else { next };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// Deterministic positive sequence of length [n] (`values in 1..=1009`).
+local make_seq(n: int) -> [int] = loop i {
+  initial out: [int] = [];
+  while i < n;
+  out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
+  out'
+};
+
+/// Heavy O(N) predicate that short-circuiting `&&&` / `|||` must skip when a sibling decides early.
+local heavy_scan(n: int) -> bool {
+  tot = loop i {
+    initial .acc = 0;
+    while i < n;
+    acc' = (acc + (i * 17 + 3) mod 97) mod HASH_MOD;
+  }.acc;
+  tot >= 0
+}
+
+/// Full-scan mode: `.any` (early + miss), `.all`, `.none`, `.find`, `.where`, `.whereMap`, `&&&`/`|||`.
+local run_scan(n: int) -> (int, int, int, int) {
+  xs = make_seq(n);
+  has_early = xs.any(x -> x == TARGET_EARLY);
+  has_miss = xs.any(x -> x == TARGET_MISS);
+  all_pos = xs.all(x -> x > 0);
+  none_neg = xs.none(x -> x < 0);
+  wit = xs.find(x -> x > FIND_THRESH) else #none -> 0;
+  kept = xs.where(x -> x mod WHERE_MOD == 0);
+  mapped = xs.whereMap(x -> if x mod 7 == 0 then x * 3 + 1 else #none);
+  kept_sum = kept.fold(0, (acc, x) -> (acc + x) mod HASH_MOD);
+  mapped_sum = mapped.fold(0, (acc, x) -> (acc + x) mod HASH_MOD);
+  par_hits = loop i {
+    initial .cnt = 0;
+    while i < xs.len;
+    v = xs[i] else #outOfBounds -> 0;
+    hit = v mod 3 == 0 &&& v mod 5 == 0 ||| v mod 11 == 0 &&& v > 400;
+    cnt' = if hit { cnt + 1 } else { cnt };
+  }.cnt;
+  flags = if has_early { 1 } else { 0 }
+    + if has_miss { 2 } else { 0 }
+    + if all_pos { 4 } else { 0 }
+    + if none_neg { 8 } else { 0 };
+  hash = (kept_sum * 31 + mapped_sum + wit * 17 + par_hits) mod HASH_MOD;
+  (flags, wit, kept.len + mapped.len, hash)
+}
+
+/// Early-hit O(1) short-circuit mode: `&&&`/`|||` elide `heavy_scan(n)` + early `.any`/`.find`.
+local run_early(n: int) -> (int, int, int, int) {
+  prefix = make_seq(PREFIX_LEN);
+  c1 = false &&& heavy_scan(n);
+  c2 = true ||| heavy_scan(n);
+  has_early = prefix.any(x -> x == TARGET_EARLY);
+  wit = prefix.find(x -> x > FIND_THRESH) else #none -> 0;
+  flags = if c1 { 1 } else { 0 } + if c2 { 2 } else { 0 } + if has_early { 4 } else { 0 };
+  hash = (flags * 1009 + wit * 31 + PREFIX_LEN) mod HASH_MOD;
+  (flags, wit, PREFIX_LEN, hash)
+}
+
+/// CLI entry point: `predicates_zed [--test | scan N | early N | N]`.
+main(m: MainArgs) {
+  arg1 = m.args[1] else #outOfBounds -> "scan";
+  arg2 = m.args[2] else #outOfBounds -> "65536";
+  is_test = arg1 == "--test";
+  is_early = arg1 == "early";
+  n = if is_test { TEST_N } else if arg1 == "scan" || is_early { parse_uint(arg2, DEFAULT_N) } else {
+    parse_uint(arg1, DEFAULT_N)
+  };
+  (flags, wit, count, hash) = if is_early { run_early(n) } else { run_scan(n) };
+  mode_str = if is_early { "early" } else { "scan" };
+  safe_n: int[0..] = if n < 0 { 0 } else { n };
+  safe_f: int[0..] = if flags < 0 { 0 } else { flags };
+  safe_w: int[0..] = if wit < 0 { 0 } else { wit };
+  safe_c: int[0..] = if count < 0 { 0 } else { count };
+  safe_h: int[0..] = if hash < 0 { 0 } else { hash };
+  m.stdout <- "mode="
+    ++ mode_str
+    ++ " n="
+    ++ fmt_nonneg(safe_n)
+    ++ " flags="
+    ++ fmt_nonneg(safe_f)
+    ++ " wit="
+    ++ fmt_nonneg(safe_w)
+    ++ " count="
+    ++ fmt_nonneg(safe_c)
+    ++ " hash="
+    ++ fmt_nonneg(safe_h)
+    ++ "\n";
+}

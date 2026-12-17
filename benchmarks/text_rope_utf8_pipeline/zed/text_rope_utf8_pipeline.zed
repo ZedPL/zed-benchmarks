@@ -1,0 +1,138 @@
+//! `text_rope_utf8_pipeline` — Multi-Stage UTF-8 Rope Trim/Filter/Split/Word-Count/Join/Slice Pipeline.
+//!
+//! Generates `N` deterministic UTF-8 text records mixing ASCII words, digits, and multi-byte UTF-8 tokens
+//! (`café`, `naïve`, `αβγδ`, `—`), then executes a 5-stage pipeline per record:
+//! 1. `.trim` whitespace stripping
+//! 2. `.split(" ")` tokenization
+//! 3. `.where(w -> w.len >= 3)` filtering & word counting
+//! 4. `.slice(0, 4)` UTF-8 codepoint prefix slicing
+//! 5. Rope concatenation (`++`) joining with `"-"` and 31-bit polynomial byte-digest folding.
+
+local DEFAULT_N = 8192;
+
+local TEST_N = 64;
+
+local MAX_N = 500000;
+
+local MIN_WORD_CP = 3;
+
+local SLICE_CP = 4;
+
+local HASH_MOD = 1000000007;
+
+local HASH_MUL = 31;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+/// Maps decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_uint(s: Utf8String, fallback: int) -> int {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next > MAX_N { MAX_N } else { next };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// Selects a deterministic UTF-8 token (ASCII + 2-byte Latin/Greek + 3-byte punctuation) for index [k].
+local pick_token(k: int) -> Utf8String = match k mod 8 {
+  0 -> "café",
+  1 -> "naïve",
+  2 -> "αβγδ",
+  3 -> "ok",
+  4 -> "stream",
+  5 -> "—",
+  6 -> "delta42",
+  _ -> "zedpl",
+};
+
+/// Synthesizes deterministic whitespace-padded UTF-8 record [i].
+local make_record(i: int) -> Utf8String {
+  t0 = pick_token(i);
+  t1 = pick_token(i * 3 + 1);
+  t2 = pick_token(i * 5 + 2);
+  t3 = pick_token(i * 7 + 3);
+  "  " ++ t0 ++ " " ++ t1 ++ " " ++ t2 ++ " " ++ t3 ++ "  "
+}
+
+/// Folds a 31-bit polynomial checksum over all UTF-8 bytes of [s].
+local hash_bytes(seed: int, s: Utf8String) -> int {
+  blen = s.byte_len;
+  loop i {
+    initial .h = seed;
+    while i < blen;
+    b = s.byte_at(i) else #outOfBounds -> 0;
+    h' = (h * HASH_MUL + b + 1) mod HASH_MOD;
+  }.h
+}
+
+/// Runs the 5-stage UTF-8 text pipeline over [n] generated records.
+local run_pipeline(n: int) -> (int, int, int) {
+  res = loop i {
+    initial .words = 0;
+    initial .bytes = 0;
+    initial .hash = 0;
+    while i < n;
+    trimmed = make_record(i).trim;
+    tokens = trimmed.split(" ");
+    kept = tokens.where(w -> w.len >= MIN_WORD_CP);
+    joined = kept.fold(
+      "",
+      (acc, w) -> {
+        end_cp = if w.len < SLICE_CP { w.len } else { SLICE_CP };
+        sl = w.slice(0, end_cp);
+        if acc == "" { sl } else { acc ++ "-" ++ sl }
+      },
+    );
+    words' = words + kept.len;
+    bytes' = bytes + joined.byte_len;
+    hash' = hash_bytes(hash, joined);
+  };
+  (res.words, res.bytes, res.hash)
+}
+
+/// CLI entry point: `text_rope_zed [--test | N]`.
+main(m: MainArgs) {
+  arg1 = m.args[1] else #outOfBounds -> "8192";
+  n = if arg1 == "--test" { TEST_N } else { parse_uint(arg1, DEFAULT_N) };
+  (words, bytes, hash) = run_pipeline(n);
+  safe_n: int[0..] = if n < 0 { 0 } else { n };
+  safe_w: int[0..] = if words < 0 { 0 } else { words };
+  safe_b: int[0..] = if bytes < 0 { 0 } else { bytes };
+  safe_h: int[0..] = if hash < 0 { 0 } else { hash };
+  m.stdout <- "records="
+    ++ fmt_nonneg(safe_n)
+    ++ " words="
+    ++ fmt_nonneg(safe_w)
+    ++ " bytes="
+    ++ fmt_nonneg(safe_b)
+    ++ " hash="
+    ++ fmt_nonneg(safe_h)
+    ++ "\n";
+}

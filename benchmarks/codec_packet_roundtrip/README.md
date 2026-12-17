@@ -62,3 +62,11 @@ Measured via Linux `perf_event_open` (`PERF_COUNT_HW_INSTRUCTIONS`, median of 3 
 | Zed (`zedc --strip --opt release`) | 323,656 B | 1,386.1 ms / 3,822,039,691 / 444 KiB | 10,725.5 ms / 30,575,072,219 / 444 KiB | `7.9997x` |
 
 \*Stack-only C buffers stay below the kernel `wait4` `ru_maxrss` accounting floor; Zed peak RSS remains flat at 444 KiB across the 8x workload increase, confirming `O(1)` working memory via Perceus `RC == 1` buffer reuse.
+
+### Post-Wave `#64` Refresh (`zedc 83cb0a68a039`, Core-0 PMU, `N = 50,000`)
+
+Re-measured pinned on Core-0 (`ZED_BENCH_REQUIRE_PMU=1 ZED_RT_ASSERT_UNIQUE=1`):
+- **Stripped Zed ELF:** `273,904 B` (`-15.4%` vs `323,656 B` baseline, `< 1 MB`)
+- **Retired Instructions (`N = 50,000`):** `3,754,108,762` (`-1.8%` vs `3,822,039,691`, `3.18` IPC)
+- **Peak RSS:** `296 KiB` (`-33.3%` vs `444 KiB`)
+- **Output Parity:** `frames=50000 valid=45541 invalid=4459 bytes=2049282 checksum=588066741` (bit-for-bit identical to C11 `-O3`)

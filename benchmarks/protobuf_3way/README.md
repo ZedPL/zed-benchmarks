@@ -110,3 +110,20 @@ ZEDC=/path/to/zedc benchmarks/protobuf_3way/build_and_run.sh
 ZED_BENCH_REQUIRE_PMU=1 taskset -c 0 "$ZEDC" bench --require-pmu --dot-assign \
   benchmarks/protobuf_3way/zed/pmu_scaling.zed
 ```
+
+## Post-Wave `#64` Hotness Leaf-Inlining Refresh (`zedc 83cb0a68a039`, Core-0 PMU)
+
+Re-measured with `ZED_BENCH_REQUIRE_PMU=1 ZED_RT_ASSERT_UNIQUE=1 taskset -c 0` (`bench_zed` stripped ELF `478,696 B < 1 MB`, `0.00 B/op` heap across all 10/10 ops, `5.01` IPC):
+
+| Workload | Op | Wave P6 Insns/op | Post-`#64` Insns/op | Speedup | Post-`#64` Throughput |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| `telemetry_flat` | serialize | `9,610` | `7,860` | **`1.22x`** | `64.47 MB/s` |
+| `telemetry_flat` | deserialize | `76,093` | `32,738` | **`2.32x`** | `11.98 MB/s` |
+| `packed_varints` | serialize | `175,110` | `152,250` | **`1.15x`** | `78.79 MB/s` |
+| `packed_varints` | deserialize | `98,020` | `83,061` | **`1.18x`** | `148.20 MB/s` (`1.18x` faster than Wolaz) |
+| `deep_nested_tree` | serialize | `34,244` | `35,761` | `0.96x` | `37.71 MB/s` |
+| `deep_nested_tree` | deserialize | `225,786` | `37,752` | **`5.98x`** | `45.06 MB/s` |
+| `wide_selective_route` | serialize | `30,975` | `31,129` | `1.00x` | `43.76 MB/s` |
+| `wide_selective_route` | deserialize | `21,999` | `8,200` | **`2.68x`** | `194.47 MB/s` (beats Google Heap & Arena) |
+| `map_and_strings` | serialize | `42,824` | `43,762` | `0.98x` | `32.31 MB/s` |
+| `map_and_strings` | deserialize | `122,261` | `33,071` | **`3.70x`** | `51.00 MB/s` |
