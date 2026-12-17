@@ -53,6 +53,25 @@ All four canonical [`bddicken/languages`](https://github.com/bddicken/languages)
 | `bddicken_loops` | Nested integer loops | `17` | `40` | `10,000 × 10,000` nested loop (`a[i] += j % u; a[i] += r; return a[r]`, `201,027` at `u = 40`) |
 | `bddicken_levenshtein` | All-pairs Wagner–Fischer | `25` | `72` | Unordered all-pairs `O(min(m, n))` Levenshtein distance over the 72-word `levenshtein-words.txt` corpus (`554,324`) |
 
+### Refreshed Core-0 Hardware-PMU Shootout (11 Core & `bddicken_*` Workloads — Zed AOT vs. GCC C11 `-O3`)
+
+Interleaved Core-0 hardware-PMU measurements (`ZED_BENCH_REQUIRE_PMU=1 ZED_RT_ASSERT_UNIQUE=1`, `gcc -O3 -march=native -flto -ffp-contract=off -std=c11` vs. `zedc build --dot-assign --strip --no-dwarf --opt release`) with 11/11 4-way bit-identical SHA-256 parity (`JIT --opt off == AOT --opt off == AOT --opt release == C11 -O3`) and `< 1 MB` stripped standalone ELFs (`0` RPATHs, `0` compiler symbols):
+
+| Benchmark | `bench_n` | C11 `-O3` (ms) | Zed AOT (ms) | Wall Ratio (Zed/C) | Cycle Ratio (Zed/C) | Stripped ELF | Parity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `bddicken_loops` | `40` | `192.43` | `1.18` | **`0.006x`** | **`0.001x`** | `191.8 KB` | 4-way SHA-256 |
+| `bddicken_fibonacci` | `37` | `74.47` | `1.05` | **`0.014x`** | **`0.002x`** | `181.2 KB` | 4-way SHA-256 |
+| `bddicken_hello_world` | `1` | `0.90` | `0.25` | **`0.282x`** | **`0.005x`** | `0.5 KB` | 4-way SHA-256 |
+| `spectral_norm` | `2,000` | `250.72` | `146.12` | **`0.583x`** | **`0.713x`** | `223.4 KB` | 4-way SHA-256 |
+| `mandelbrot` | `4,000` | `1,107.37` | `681.54` | **`0.615x`** | **`0.625x`** | `200.4 KB` | 4-way SHA-256 |
+| `graph_dijkstra` | `100,000` | `22.36` | `14.64` | **`0.655x`** | **`0.514x`** | `232.5 KB` | 4-way SHA-256 |
+| `fannkuch_redux` | `11` | `2,878.24` | `2,165.27` | **`0.752x`** | **`0.740x`** | `225.5 KB` | 4-way SHA-256 |
+| `json_escape_scan` | `1,000,000` | `771.70` | `613.70` | **`0.795x`** | **`0.805x`** | `219.8 KB` | 4-way SHA-256 |
+| `bddicken_levenshtein` | `72` | `62.29` | `55.82` | **`0.896x`** | **`0.907x`** | `242.7 KB` | 4-way SHA-256 |
+| `nbody` | `5,000,000` | `438.61` | `404.42` | **`0.922x`** | **`0.891x`** | `275.9 KB` | 4-way SHA-256 |
+| `word_freq_hash` | `500,000` | `24.11` | `38.99` | `1.617x` | `1.607x` | `223.6 KB` | 4-way SHA-256 |
+| **Geomean (11 workloads)** | — | — | — | **`0.327x`** | **`0.159x`** | **all `< 280 KB`** | **11/11 PASS** |
+
 ## Lightweight Pure-Zed ML Benchmarks (3 Workloads — Zed vs. GCC `-O3` C)
 
 Following Zed's compiler-pushdown architecture (thin declarative library kernels, heavy lowering/vectorization in `zedc`), three standalone ML benchmarks mirror `zed/lib/ml/{llama,torch,jax}` against GCC `-O3 -march=native -flto` C references with bit-identical SHA-256 stdout parity:
