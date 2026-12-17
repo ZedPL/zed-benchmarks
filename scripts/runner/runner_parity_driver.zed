@@ -2,27 +2,16 @@
 // (`PortCaps = []`, `live_objects() == 0`).
 
 import runner.cli_parse.{cli_bool, cli_parse, cli_pos, cli_str};
-
 import runner.elf_parse.{ELF64_EHDR_SIZE, audit_elf64_bytes};
-
 import runner.json_emit.{j_f64, j_int, jf, json_stringify};
-
 import runner.json_parse.{JsonVal, j_arr, j_obj, j_str, json_parse};
-
 import runner.parsers.{parse_kv_f64, parse_perf_csv, parse_time_v_rss_kb};
-
 import runner.report_arena.{render_arena_report};
-
 import runner.report_bench.{render_bench_report};
-
 import runner.report_scaling.{render_multicore_csv, render_scaling_report};
-
 import runner.sha256.{fnv1a64_str, sha256_str_hex};
-
 import runner.stats.{compute_stats, geomean_f64, sort_f64};
-
 import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, sanitize_tag};
-
 import runner.verify_core.{build_synthetic_bench_json};
 
 /// Builds a deterministic 64-byte valid ELF64 header with zero phdrs/shdrs for parity testing.

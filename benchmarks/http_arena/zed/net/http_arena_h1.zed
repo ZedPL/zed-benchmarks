@@ -2,11 +2,8 @@
 //! parameterized routing, static ETag/304, gzip) decoupled from H2/H3/gRPC/WS modules (`PortCaps = []`).
 
 import net.http1.{http1_find_header, http1_parse_pipeline, http1_request_body, http1_serialize_response};
-
 import net.http_arena_core.{ArenaDb, arena_handle_headers, arena_resp};
-
 import net.http_arena_endpoints.{arena_dispatch_http};
-
 import net.http_types.{
   ByteSpan,
   HttpHeaderSpan,
@@ -16,7 +13,6 @@ import net.http_types.{
   http_span_eq_str,
   http_str_bytes,
 };
-
 import net.router.{Router, StaticEntry, router_method_id};
 
 /// Serializes an HTTP/1.1 plain-text error response with [status] and [msg].
