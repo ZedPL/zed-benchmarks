@@ -1,12 +1,13 @@
-//! Pure-Zed SVG chart generator for the 3-Way Protobuf Benchmark Suite.
+//! Pure-Zed SVG chart generator for the 4-Way Protobuf Benchmark Suite.
 //!
 //! Emits `benchmarks/protobuf_3way/charts/protobuf_3way.svg` visualizing log-scale Retired Instructions/op
 //! for Serialize & Deserialize across Google C++ (`StockHeap`
-//! + `StockArena`), Wolaz Protobuf (`warm`), and Zed across all 5 Proto3 workloads.
+//! + `StockArena`), Wolaz Protobuf (`warm`/`lazy`), Rust `buffa` (`owned` + `view`), and Zed Wave P6 across
+//!   all 5 Proto3 workloads.
 
 import wire.{int_to_str};
 
-/// Maps a positive instruction count to bar width in `[8, max_w]` using log2 scaling.
+/// Maps a positive instruction count to bar width in `[12, max_w]` using log2 scaling.
 local log_bar_w(insns: int, max_w: int) -> int {
   lg = loop step {
     initial cur = max(insns, 1);
@@ -16,43 +17,52 @@ local log_bar_w(insns: int, max_w: int) -> int {
     bits' = bits + 1;
     bits'
   };
-  scaled = (lg - 8) * max_w / 15;
-  max(min(scaled, max_w), 8)
+  scaled = (lg - 8) * max_w / 11;
+  max(min(scaled, max_w), 12)
 }
 
-/// Renders one horizontal bar + value label.
+/// Renders one horizontal bar + 12px monospace value label.
 local svg_bar(x: int, y: int, insns: int, color: Utf8String, label: Utf8String) -> Utf8String {
-  w = log_bar_w(insns, 360);
-  tx = x + w + 6;
-  ty = y + 11;
+  w = log_bar_w(insns, 340);
+  tx = x + w + 8;
+  ty = y + 12;
   "<rect x=\""
     ++ int_to_str(x)
     ++ "\" y=\""
     ++ int_to_str(y)
     ++ "\" width=\""
     ++ int_to_str(w)
-    ++ "\" height=\"13\" rx=\"2\" fill=\""
+    ++ "\" height=\"14\" rx=\"2\" fill=\""
     ++ color
     ++ "\"/>\n"
     ++ "<text x=\""
     ++ int_to_str(tx)
     ++ "\" y=\""
     ++ int_to_str(ty)
-    ++ "\" font-family=\"monospace\" font-size=\"10\" fill=\"#222\">"
+    ++ "\" font-family=\"monospace\" font-size=\"12\" fill=\"#222\">"
     ++ label
     ++ "</text>\n"
 }
 
-/// Renders one legend swatch + label at `(x, 572)`.
+/// Renders one 12px row label on the left margin.
+local svg_row_lbl(y: int, text: Utf8String) -> Utf8String {
+  "<text x=\"24\" y=\""
+    ++ int_to_str(y + 12)
+    ++ "\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#444\">"
+    ++ text
+    ++ "</text>\n"
+}
+
+/// Renders one legend swatch + 12px label at `(x, 782)`.
 local svg_legend(x: int, color: Utf8String, label: Utf8String) -> Utf8String {
   "<rect x=\""
     ++ int_to_str(x)
-    ++ "\" y=\"572\" width=\"12\" height=\"12\" fill=\""
+    ++ "\" y=\"782\" width=\"14\" height=\"14\" rx=\"2\" fill=\""
     ++ color
     ++ "\"/>"
     ++ "<text x=\""
-    ++ int_to_str(x + 18)
-    ++ "\" y=\"582\" font-family=\"sans-serif\" font-size=\"11\">"
+    ++ int_to_str(x + 20)
+    ++ "\" y=\"794\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#111\">"
     ++ label
     ++ "</text>\n"
 }
@@ -72,55 +82,140 @@ local svg_heading(x: int, y: int, sz: int, fill: Utf8String, text: Utf8String) -
     ++ "</text>\n"
 }
 
-/// Renders one workload group (4 bars for Serialize + 4 bars for Deserialize).
+/// Renders one workload group (6 Okabe-Ito bars for Serialize + 6 for Deserialize).
 local svg_group(
   y0: int,
   title: Utf8String,
   gh_s: int,
   ga_s: int,
   wz_s: int,
+  bo_s: int,
+  bv_s: int,
   zd_s: int,
   gh_d: int,
   ga_d: int,
   wz_d: int,
+  bo_d: int,
+  bv_d: int,
   zd_d: int,
 ) -> Utf8String {
-  hdr = svg_heading(16, y0 + 14, 12, "#111", title);
-  s1 = svg_bar(160, y0 + 22, gh_s, "#4285F4", int_to_str(gh_s));
-  s2 = svg_bar(160, y0 + 38, ga_s, "#0F9D58", int_to_str(ga_s));
-  s3 = svg_bar(160, y0 + 54, wz_s, "#F4B400", int_to_str(wz_s));
-  s4 = svg_bar(160, y0 + 70, zd_s, "#DB4437", int_to_str(zd_s));
-  d1 = svg_bar(620, y0 + 22, gh_d, "#4285F4", int_to_str(gh_d));
-  d2 = svg_bar(620, y0 + 38, ga_d, "#0F9D58", int_to_str(ga_d));
-  d3 = svg_bar(620, y0 + 54, wz_d, "#F4B400", int_to_str(wz_d));
-  d4 = svg_bar(620, y0 + 70, zd_d, "#DB4437", int_to_str(zd_d));
-  lbl = "<text x=\"16\" y=\""
-    ++ int_to_str(y0 + 33)
-    ++ "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#555\">Google Heap / Arena</text>\n"
-    ++ "<text x=\"16\" y=\""
-    ++ int_to_str(y0 + 64)
-    ++ "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#555\">Wolaz / Zed</text>\n";
-  hdr ++ lbl ++ s1 ++ s2 ++ s3 ++ s4 ++ d1 ++ d2 ++ d3 ++ d4
+  hdr = svg_heading(16, y0 + 16, 13, "#111", title);
+  lbls = svg_row_lbl(y0 + 24, "Google Heap")
+    ++ svg_row_lbl(y0 + 42, "Google Arena")
+    ++ svg_row_lbl(y0 + 60, "Wolaz C++")
+    ++ svg_row_lbl(y0 + 78, "Buffa Owned")
+    ++ svg_row_lbl(y0 + 96, "Buffa View")
+    ++ svg_row_lbl(y0 + 114, "Zed Wave P6");
+  s_bars = svg_bar(190, y0 + 24, gh_s, "#0072B2", int_to_str(gh_s))
+    ++ svg_bar(190, y0 + 42, ga_s, "#56B4E9", int_to_str(ga_s))
+    ++ svg_bar(190, y0 + 60, wz_s, "#E69F00", int_to_str(wz_s))
+    ++ svg_bar(190, y0 + 78, bo_s, "#CC79A7", int_to_str(bo_s))
+    ++ svg_bar(190, y0 + 96, bv_s, "#009E73", int_to_str(bv_s))
+    ++ svg_bar(190, y0 + 114, zd_s, "#D55E00", int_to_str(zd_s));
+  d_bars = svg_bar(700, y0 + 24, gh_d, "#0072B2", int_to_str(gh_d))
+    ++ svg_bar(700, y0 + 42, ga_d, "#56B4E9", int_to_str(ga_d))
+    ++ svg_bar(700, y0 + 60, wz_d, "#E69F00", int_to_str(wz_d))
+    ++ svg_bar(700, y0 + 78, bo_d, "#CC79A7", int_to_str(bo_d))
+    ++ svg_bar(700, y0 + 96, bv_d, "#009E73", int_to_str(bv_d))
+    ++ svg_bar(700, y0 + 114, zd_d, "#D55E00", int_to_str(zd_d));
+  hdr ++ lbls ++ s_bars ++ d_bars
 }
 
-/// Emits the complete SVG document to stdout.
+/// Emits the complete 4-way SVG document to stdout.
 main(m: MainArgs) -> int {
-  title = "3-Way Protobuf Core-0 Hardware-PMU Benchmark (Retired Instructions/op, log scale)";
-  head = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1080\" height=\"600\""
-    ++ " viewBox=\"0 0 1080 600\">\n"
-    ++ "<rect width=\"1080\" height=\"600\" fill=\"#ffffff\"/>\n"
-    ++ svg_heading(16, 28, 16, "#111", title)
-    ++ svg_heading(160, 52, 12, "#333", "Serialize (insns/op)")
-    ++ svg_heading(620, 52, 12, "#333", "Deserialize (insns/op)")
-    ++ svg_legend(16, "#4285F4", "Google StockHeap")
-    ++ svg_legend(165, "#0F9D58", "Google StockArena")
-    ++ svg_legend(320, "#F4B400", "Wolaz (0 B heap)")
-    ++ svg_legend(460, "#DB4437", "Zed (Wave P6 unboxed)");
-  g1 = svg_group(64, "1. telemetry_flat (129 B)", 1959, 2181, 619, 9610, 3229, 3454, 3126, 76093);
-  g2 = svg_group(162, "2. packed_varints (2509 B)", 82088, 80903, 25900, 175110, 43699, 42515, 98265, 98020);
-  g3 = svg_group(260, "3. deep_nested_tree (394 B)", 28185, 19150, 3785, 34244, 32387, 23360, 16196, 225786);
-  g4 = svg_group(358, "4. wide_selective_route (420 B)", 11091, 10044, 2043, 30975, 9337, 8300, 6472, 21999);
-  g5 = svg_group(456, "5. map_and_strings (404 B)", 29240, 26965, 1997, 42824, 25061, 22688, 14311, 122261);
+  title = "4-Way Protobuf Core-0 Hardware-PMU Shootout (Retired Instructions/op, log2 scale)";
+  head = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1240\" height=\"820\""
+    ++ " viewBox=\"0 0 1240 820\">\n"
+    ++ "<rect width=\"1240\" height=\"820\" fill=\"#ffffff\"/>\n"
+    ++ svg_heading(16, 30, 17, "#111", title)
+    ++ svg_heading(190, 56, 13, "#333", "Serialize (insns/op)")
+    ++ svg_heading(700, 56, 13, "#333", "Deserialize (insns/op)")
+    ++ svg_legend(16, "#0072B2", "Google Heap")
+    ++ svg_legend(155, "#56B4E9", "Google Arena")
+    ++ svg_legend(305, "#E69F00", "Wolaz C++ (0 B)")
+    ++ svg_legend(475, "#CC79A7", "Buffa Owned (Rust)")
+    ++ svg_legend(665, "#009E73", "Buffa View (Rust)")
+    ++ svg_legend(845, "#D55E00", "Zed Wave P6 (0 B)");
+  g1 = svg_group(
+    72,
+    "1. telemetry_flat (129 B)",
+    1959,
+    2181,
+    619,
+    1216,
+    880,
+    9610,
+    3229,
+    3454,
+    3126,
+    2635,
+    2134,
+    76093,
+  );
+  g2 = svg_group(
+    210,
+    "2. packed_varints (2509 B)",
+    82088,
+    80903,
+    25900,
+    52572,
+    33576,
+    175110,
+    43699,
+    42515,
+    98265,
+    32473,
+    35652,
+    98020,
+  );
+  g3 = svg_group(
+    348,
+    "3. deep_nested_tree (394 B)",
+    28185,
+    19150,
+    3785,
+    12387,
+    5639,
+    34244,
+    32387,
+    23360,
+    16196,
+    18748,
+    17234,
+    225786,
+  );
+  g4 = svg_group(
+    486,
+    "4. wide_selective_route (420 B)",
+    11091,
+    10044,
+    2043,
+    4149,
+    2464,
+    30975,
+    9337,
+    8300,
+    6472,
+    5709,
+    3780,
+    21999,
+  );
+  g5 = svg_group(
+    624,
+    "5. map_and_strings (404 B)",
+    29235,
+    26967,
+    1997,
+    15677,
+    1975,
+    42824,
+    25061,
+    22689,
+    14311,
+    16723,
+    10654,
+    122261,
+  );
   m.stdout <- head ++ g1 ++ g2 ++ g3 ++ g4 ++ g5 ++ "</svg>\n";
   0
 }
