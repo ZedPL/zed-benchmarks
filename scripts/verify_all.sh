@@ -84,6 +84,12 @@ ALL_BENCHMARKS=(
     ump_unique_cow_poly
     ump_interproc_sroa_records
     ump_region_arena_wave
+    ump_map_pipeline_m2c
+    ump_closure_ho_stream
+    ump_record_tree_reuse
+    ump_utf8_bytes_pipeline
+    ump_quant_shortcircuit
+    ump_record_sroa_pipeline
 )
 INCLUDE_HTTP_ARENA=0
 if [[ -n "$BENCH_FILTER" ]]; then
@@ -220,6 +226,18 @@ get_n() {
         ump_interproc_sroa_records:bench) echo 100000 ;;
         ump_region_arena_wave:smoke) echo 2048 ;;
         ump_region_arena_wave:bench) echo 16384 ;;
+        ump_map_pipeline_m2c:smoke) echo 2048 ;;
+        ump_map_pipeline_m2c:bench) echo 16384 ;;
+        ump_closure_ho_stream:smoke) echo 2048 ;;
+        ump_closure_ho_stream:bench) echo 16384 ;;
+        ump_record_tree_reuse:smoke) echo 2048 ;;
+        ump_record_tree_reuse:bench) echo 16384 ;;
+        ump_utf8_bytes_pipeline:smoke) echo 2048 ;;
+        ump_utf8_bytes_pipeline:bench) echo 16384 ;;
+        ump_quant_shortcircuit:smoke) echo 2048 ;;
+        ump_quant_shortcircuit:bench) echo 16384 ;;
+        ump_record_sroa_pipeline:smoke) echo 12500 ;;
+        ump_record_sroa_pipeline:bench) echo 100000 ;;
         *)
             echo "Unknown benchmark/mode: ${bench}:${mode}" >&2
             exit 2

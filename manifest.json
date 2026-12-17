@@ -504,6 +504,90 @@
       "smoke_sha256": "135840dc2e9e8cb292f9adcd55ad42c36b937e53474ec160ceb2396427cfd666",
       "bench_stdout": "n=16384 waves=16384 digest=221862823\n",
       "bench_sha256": "b86c0da4c0dea3833d9bff1bfc384fb9be5d9f8c15ec744fa1010a2f2fff592f"
+    },
+    "ump_map_pipeline_m2c": {
+      "domain": "ump-law-m2c-map-pipeline",
+      "description": "Unified Memory Plan Law M2c: Map(int, int) producer -> .where filter -> value transform -> order-independent fold vs. modular C11 hash table pipeline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 count=1234 sum=1313573 xor=223647\n",
+      "smoke_sha256": "70db616d5f0ee8924c214dee9992d24e622708f3025651a90773f44ad0d6d222",
+      "bench_stdout": "n=16384 count=9900 sum=10548921 xor=902602\n",
+      "bench_sha256": "d2298cb989403ac1d8dbb3717c4a88dfcb0ea2bf930e671e5a79897ec8b5c00d"
+    },
+    "ump_closure_ho_stream": {
+      "domain": "ump-frame-callable-closures",
+      "description": "Unified Memory Plan FrameCallable: non-escaping higher-order capturing closures (filter, map, fold) over integer stream vs. C11 function-pointer + heap-env baseline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 sum=2595060 xor=504\n",
+      "smoke_sha256": "74aad36740afb9bbb689f665f2d814cb30121ed5aaf2b2849b9cf4ab46d1f878",
+      "bench_stdout": "n=16384 sum=20764690 xor=25630\n",
+      "bench_sha256": "e3e4ad06bab83012e7dd069dbae019d18ba6dcd71575d7e4e8b045eacf10a936"
+    },
+    "ump_record_tree_reuse": {
+      "domain": "ump-perceus-tree-reuse",
+      "description": "Unified Memory Plan Perceus TryReuse + DismantleTake: functional binary tree rebuild over unique (rc==1) nodes vs. naive C11 malloc/free tree rebuild",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 nodes=31 sum=21049744\n",
+      "smoke_sha256": "f7025d269e748a8bfe7b75aa6b3bae93500ff8e9123c06de27d59999ee60d878",
+      "bench_stdout": "n=16384 nodes=31 sum=15906503\n",
+      "bench_sha256": "ada44767c820159c9f297433c4889ea082f00b14b5b0de1de5be4d710111b360"
+    },
+    "ump_utf8_bytes_pipeline": {
+      "domain": "ump-bytes-pipeline-fnv1a",
+      "description": "Unified Memory Plan Bytes/ASCII pipeline: slice trim -> .where delimiter filter -> ASCII uppercase -> 32-bit FNV-1a checksum vs. modular C11 buffer pipeline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 kept=1415 chk=c9051e55\n",
+      "smoke_sha256": "25be9ac49799ba547245f6da1aad44d37aa1f291a19e20f17e9fd83086d020a2",
+      "bench_stdout": "n=16384 kept=11318 chk=6de15b16\n",
+      "bench_sha256": "3b7e094f1ac7dcf1dd40d01725d54b3a7a0d1eb4a5a1db906131c2ff59dea67d"
+    },
+    "ump_quant_shortcircuit": {
+      "domain": "ump-wave-q1-q2-q3-quantifiers",
+      "description": "Unified Memory Plan Wave Q1/Q2/Q3 quantifiers and witness search: .any/.all/.none/.find/.count/.partition/.windows over deterministic signal vs. modular C11 baseline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 flags=7 wit=902 evens=1024 hi=1033 lo=1015 mono=1896\n",
+      "smoke_sha256": "9f9bf6031f30c7fcb924d5924024837c40ee9b1b1251916e2d721d43177dec3f",
+      "bench_stdout": "n=16384 flags=7 wit=902 evens=8184 hi=8277 lo=8107 mono=15182\n",
+      "bench_sha256": "dcc52cdf0067a35b171d997ad4f6e848172d5f7fb6278cdd6e6eb66b21ac4eb2"
+    },
+    "ump_record_sroa_pipeline": {
+      "domain": "ump-3a-1b-record-sroa-pipeline",
+      "description": "Unified Memory Plan UMP-3A + UMP-1B: multi-stage RecordMake -> helper -> RecordWith -> helper -> scalar projection pipeline vs. C11 heap-allocated struct baseline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 12500,
+      "bench_n": 100000,
+      "smoke_stdout": "n=12500 digest=11381972\n",
+      "smoke_sha256": "04d78dc2d993bf27e761de1409a6dd08520b63704caeac1a2a77d7cdf17a82f3",
+      "bench_stdout": "n=100000 digest=91102334\n",
+      "bench_sha256": "27bc6ec99cc5daa2058c9f42ec48346029898552ceb559cc2be56a4ac7cfc605"
     }
   }
 }
