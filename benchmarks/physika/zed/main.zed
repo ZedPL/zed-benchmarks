@@ -1,12 +1,14 @@
 //! Idiomatic pure-Zed rigid-body physics benchmark (`benchmarks/physika/zed/main.zed`).
 //!
 //! Apples-to-apples port of `voyager-so/physika` standalone scenes (`pile`, `dominoes`, `rain`, `glued`)
-//! featuring end-to-end SoA unboxed arrays with Perceus `rc == 1` arena reuse, O(N) Morton spatial-hash
-//! broadphase, analytic narrowphase with continuous swept thin-plate anti-tunneling, PGS/TGS-Soft solver,
-//! zero-sag glued-cluster fracture, deterministic `><` parallel metrics, and fail-closed negative controls
-//! (`neg_quad`, `neg_alloc`).
+//! featuring end-to-end SoA unboxed arrays with Perceus `rc == 1` (`own`) arena reuse, O(N) spatial-hash
+//! Fat-AABB Verlet broadphase, analytic narrowphase with continuous swept thin-plate anti-tunneling,
+//! PGS/TGS-Soft solver with convergence early-exit, zero-sag glued-cluster fracture, deterministic `><`
+//! parallel metrics, and fail-closed negative controls (`neg_quad`, `neg_alloc`).
 
-import broadphase.{broadphase_step, make_broadphase};
+import broadphase.{FAT_MARGIN, broadphase_step, clear_broadphase_pairs, make_broadphase};
+
+import glue.{solve_glue_and_fracture};
 
 import gpu_kernel.{gpu_integrate_body};
 
@@ -18,7 +20,7 @@ import parallel.{compute_metrics_parallel};
 
 import scenes.{SceneInit, make_dominoes_scene, make_glued_scene, make_pile_scene, make_rain_scene};
 
-import solver.{integrate_bodies, solve_contacts, solve_glue_and_fracture};
+import solver.{integrate_bodies, solve_contacts};
 
 import state.{
   GlueLinks,
@@ -51,7 +53,9 @@ local DEFAULT_GLUED_SIDE = 8;
 
 local DEFAULT_GLUED_FRAMES = 48;
 
-local CONTACT_MULT = 12;
+local CONTACT_MULT = 16;
+
+local MAX_BP_AGE = 8;
 
 /// Final simulation snapshot and invariant counters for one scene run.
 struct SimSummary {
@@ -64,10 +68,10 @@ struct SimSummary {
   min_z: f64,
 }
 
-/// Executes [frames] * `10` substeps of the SoA rigid-body pipeline with preallocated arenas.
+/// Executes [frames] * `10` substeps of the SoA rigid-body pipeline with Verlet Fat-AABB pair caching.
 local run_sim(init: SceneInit, frames: int) -> SimSummary {
   total_steps = frames * SUBSTEPS_PER_FRAME;
-  bp0 = make_broadphase(init.world.n, init.cell_size);
+  bp0 = make_broadphase(init.world, init.cell_size);
   ca_cap = init.world.n * CONTACT_MULT;
   ca0 = make_contact_arena(if ca_cap < 64 { 64 } else { ca_cap });
   fin = loop step {
@@ -76,21 +80,33 @@ local run_sim(init: SceneInit, frames: int) -> SimSummary {
     initial .bp = bp0;
     initial .ca = ca0;
     initial .ctot = 0;
+    initial .bp_disp = FAT_MARGIN;
+    initial .bp_age = MAX_BP_AGE;
+    initial .prev_skip = false;
+    initial .force_bp = true;
     while step < total_steps;
-    w1 = integrate_bodies(w, SUBSTEP_DT);
-    w2 = resolve_planes_and_swept_plate(w1);
-    // Intact glued cluster before floor impact falls as one rigid unit (0 internal contacts)
+    ir = integrate_bodies(w, SUBSTEP_DT);
+    w2 = resolve_planes_and_swept_plate(ir.world);
     skip_bp = g.count > 0 && !g.impacted && g.broken_count == 0;
-    bp1 = broadphase_step(w2, bp, skip_bp);
+    next_disp = bp_disp + ir.max_disp;
+    need_bp = !skip_bp && (force_bp || prev_skip || next_disp >= FAT_MARGIN || bp_age >= MAX_BP_AGE);
+    bp1 = if skip_bp { clear_broadphase_pairs(bp) } else if need_bp { broadphase_step(w2, bp, false) } else {
+      bp
+    };
     ca1 = narrowphase_step(w2, bp1, ca);
-    w3 = solve_contacts(w2, ca1, SOLVER_ITERS);
-    gr = solve_glue_and_fracture(w3, g);
-    w4 = if ca1.count > 0 || gr.glue.impacted { resolve_planes_and_swept_plate(gr.world) } else { gr.world };
+    nc = ca1.count;
+    cr = solve_contacts(w2, ca1, SOLVER_ITERS);
+    gr = solve_glue_and_fracture(cr.world, g);
+    w4 = if nc > 0 || gr.glue.impacted { resolve_planes_and_swept_plate(gr.world) } else { gr.world };
     w' = w4;
     g' = gr.glue;
     bp' = bp1;
-    ca' = ca1;
-    ctot' = ctot + ca1.count;
+    ca' = cr.ca;
+    ctot' = ctot + nc;
+    bp_disp' = if skip_bp || need_bp { 0.0 } else { next_disp };
+    bp_age' = if skip_bp || need_bp { 1 } else { bp_age + 1 };
+    prev_skip' = skip_bp;
+    force_bp' = gr.glue.broken_count != g.broken_count;
   };
   met = compute_metrics_parallel(fin.w);
   SimSummary(
@@ -171,8 +187,8 @@ local run_neg_alloc(n: int) -> Utf8String {
   "scene=neg_alloc n=" ++ fmt_int(n) ++ " sum=" ++ fmt_f64_6(fin.acc) ++ "\n"
 }
 
-/// Runs the named scene (or `"all"` / negative controls) and returns canonical stdout output.
-run_cli(scene_name: Utf8String, arg_n: int, arg_f: int) -> Utf8String {
+/// Dispatches one named scene through a single dynamic `run_sim` call (avoids duplicate PE clones).
+local run_one(scene_name: Utf8String, arg_n: int, arg_f: int) -> Utf8String {
   if scene_name == "pile" {
     n = if arg_n > 0 { arg_n } else { DEFAULT_PILE_N };
     f = if arg_f > 0 { arg_f } else { DEFAULT_PILE_FRAMES };
@@ -192,21 +208,23 @@ run_cli(scene_name: Utf8String, arg_n: int, arg_f: int) -> Utf8String {
   } else if scene_name == "neg_quad" {
     n = if arg_n > 0 { arg_n } else { 256 };
     run_neg_quad(n)
-  } else if scene_name == "neg_alloc" {
+  } else {
     n = if arg_n > 0 { arg_n } else { 256 };
     run_neg_alloc(n)
-  } else {
-    s1 = format_summary("pile", run_sim(make_pile_scene(DEFAULT_PILE_N), DEFAULT_PILE_FRAMES));
-    s2 = format_summary(
-      "dominoes",
-      run_sim(make_dominoes_scene(DEFAULT_DOMINOES_N), DEFAULT_DOMINOES_FRAMES),
-    );
-    s3 = format_summary("rain", run_sim(make_rain_scene(DEFAULT_RAIN_N), DEFAULT_RAIN_FRAMES));
-    s4 = format_summary("glued", run_sim(make_glued_scene(DEFAULT_GLUED_SIDE), DEFAULT_GLUED_FRAMES));
+  }
+}
+
+/// Runs the named scene (or `"all"` / negative controls) and returns canonical stdout output.
+run_cli(scene_name: Utf8String, arg_n: int, arg_f: int) -> Utf8String {
+  if scene_name == "all" {
+    s1 = run_one("pile", arg_n, arg_f);
+    s2 = run_one("dominoes", arg_n, arg_f);
+    s3 = run_one("rain", arg_n, arg_f);
+    s4 = run_one("glued", arg_n, arg_f);
     gpu_val = gpu_integrate_body(1.25, 0.0, 1.0, 0.0, 0.0, 0.0, 0.25, 0.05, 400);
     s5 = "gpu_cpu_fallback_parity=" ++ fmt_f64_6(gpu_val) ++ "\n";
     s1 ++ s2 ++ s3 ++ s4 ++ s5
-  }
+  } else { run_one(scene_name, arg_n, arg_f) }
 }
 
 /// CLI entry point: `physika_zed [pile|dominoes|rain|glued|all|neg_quad|neg_alloc] [N] [frames]`.

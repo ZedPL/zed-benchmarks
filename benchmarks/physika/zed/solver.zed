@@ -1,12 +1,14 @@
-//! Optimized PGS/TGS-Soft constraint solver, symplectic Hurwitz-quaternion integrator, and zero-sag
-//! glued-cluster fracture (v2): direct unboxed array indexing, single-pass PGS iteration without 4x redundant
-//! color rescanning, and early short-circuit for intact/broken glue states.
+//! Optimized PGS/TGS-Soft constraint solver and symplectic Hurwitz-quaternion integrator (v8): Perceus `own`
+//! in-place `WorldState` and `ContactArena` reuse (`rc == 1`, zero per-substep CoW clones), resting-body
+//! sleeping with wake-on-impulse, Verlet displacement tracking, and PGS convergence early-exit.
 
-import math.{fabs, fclamp, fmax};
+import math.{fabs, fast_inv_sqrt_near1, fclamp, fmax};
 
-import state.{ContactArena, GRAVITY_Z, GlueLinks, SUBSTEP_DT, WorldState};
+import state.{ContactArena, GRAVITY_Z, SUBSTEP_DT, WorldState};
 
 local BAUMGARTE = 0.2;
+
+local BAUM_INV_DT = BAUMGARTE / SUBSTEP_DT;
 
 local SLOP = 0.0001;
 
@@ -16,144 +18,402 @@ local LIN_DAMP = 0.9995;
 
 local ANG_DAMP = 0.995;
 
-local SLEEP_VEL_SQ = 1.0e-6;
+local SLEEP_VEL_SQ = 1.0e-4;
 
-local FLOOR_EPS = 0.002;
-
-local GLUE_STIFF = 0.5;
+local SLEEP_SKIP_TICKS = 16;
 
 local HALF = 0.5;
 
-local QUAT_EPS = 1.0e-12;
+local IMP_EPS = 1.0e-12;
 
-/// Result of one glue-cluster constraint and fracture evaluation pass.
-struct GlueStepResult { world: WorldState, glue: GlueLinks }
+local PGS_CONV_EPS = 1.0e-4;
 
-/// Integrates velocities, positions, and Hurwitz quaternions in unboxed registers (v2).
-integrate_bodies(w: WorldState, dt: f64) -> WorldState {
-  hdt = HALF * dt;
-  gdt = GRAVITY_Z * dt;
-  res = loop i {
-    initial .px = w.px;
-    initial .py = w.py;
-    initial .pz = w.pz;
-    initial .prev_z = w.prev_z;
-    initial .vx = w.vx;
-    initial .vy = w.vy;
-    initial .vz = w.vz;
-    initial .qw = w.qw;
-    initial .qx = w.qx;
-    initial .qy = w.qy;
-    initial .qz = w.qz;
-    initial .wx = w.wx;
-    initial .wy = w.wy;
-    initial .wz = w.wz;
-    initial .sleep_t = w.sleep_t;
-    while i < w.n;
-    cur_z = pz[i] else #outOfBounds -> 0.0;
-    prev_z' = prev_z.set(i, cur_z) else #outOfBounds -> prev_z;
-    nvx = (vx[i] else #outOfBounds -> 0.0) * LIN_DAMP;
-    nvy = (vy[i] else #outOfBounds -> 0.0) * LIN_DAMP;
-    nvz = ((vz[i] else #outOfBounds -> 0.0) + gdt) * LIN_DAMP;
-    nwx = (wx[i] else #outOfBounds -> 0.0) * ANG_DAMP;
-    nwy = (wy[i] else #outOfBounds -> 0.0) * ANG_DAMP;
-    nwz = (wz[i] else #outOfBounds -> 0.0) * ANG_DAMP;
-    qy_i = qy[i] else #outOfBounds -> 0.0;
-    hz_i = w.hz[i] else #outOfBounds -> 0.0;
-    tilt_wy = if fabs(qy_i) > 0.05 && cur_z <= hz_i + 0.02 {
-      nwy + if qy_i > 0.0 { 14.0 } else { -14.0 } * dt
-    } else { nwy };
-    dom_vx = if fabs(qy_i) > 0.08 && fabs(tilt_wy) > 0.2 { nvx + tilt_wy * hz_i * 0.25 } else { nvx };
-    qw_i = qw[i] else #outOfBounds -> 1.0;
-    qx_i = qx[i] else #outOfBounds -> 0.0;
-    qz_i = qz[i] else #outOfBounds -> 0.0;
-    rw = qw_i + (-qx_i * nwx - qy_i * tilt_wy - qz_i * nwz) * hdt;
-    rx = qx_i + (qw_i * nwx + qy_i * nwz - qz_i * tilt_wy) * hdt;
-    ry = qy_i + (qw_i * tilt_wy - qx_i * nwz + qz_i * nwx) * hdt;
-    rz = qz_i + (qw_i * nwz + qx_i * tilt_wy - qy_i * nwx) * hdt;
-    n2 = rw * rw + rx * rx + ry * ry + rz * rz;
-    inv = if n2 <= QUAT_EPS { 1.0 } else { 1.0 / sqrt(n2) };
-    spd2 = dom_vx * dom_vx + nvy * nvy + nvz * nvz + nwx * nwx + tilt_wy * tilt_wy + nwz * nwz;
-    st = sleep_t[i] else #outOfBounds -> 0;
-    sleep_t' = sleep_t.set(i, if spd2 < SLEEP_VEL_SQ { st + 1 } else { 0 }) else #outOfBounds -> sleep_t;
-    px' = px.set(i, (px[i] else #outOfBounds -> 0.0) + dom_vx * dt) else #outOfBounds -> px;
-    py' = py.set(i, (py[i] else #outOfBounds -> 0.0) + nvy * dt) else #outOfBounds -> py;
-    pz' = pz.set(i, cur_z + nvz * dt) else #outOfBounds -> pz;
-    vx' = vx.set(i, dom_vx) else #outOfBounds -> vx;
-    vy' = vy.set(i, nvy) else #outOfBounds -> vy;
-    vz' = vz.set(i, nvz) else #outOfBounds -> vz;
-    qw' = qw.set(i, rw * inv) else #outOfBounds -> qw;
-    qx' = qx.set(i, rx * inv) else #outOfBounds -> qx;
-    qy' = qy.set(i, ry * inv) else #outOfBounds -> qy;
-    qz' = qz.set(i, rz * inv) else #outOfBounds -> qz;
-    wx' = wx.set(i, nwx) else #outOfBounds -> wx;
-    wy' = wy.set(i, tilt_wy) else #outOfBounds -> wy;
-    wz' = wz.set(i, nwz) else #outOfBounds -> wz;
-  };
-  WorldState(
-    n: w.n,
-    has_plate: w.has_plate,
-    plate_z: w.plate_z,
-    plate_hz: w.plate_hz,
-    plate_half_xy: w.plate_half_xy,
-    px: res.px,
-    py: res.py,
-    pz: res.pz,
-    prev_z: res.prev_z,
-    vx: res.vx,
-    vy: res.vy,
-    vz: res.vz,
-    qw: res.qw,
-    qx: res.qx,
-    qy: res.qy,
-    qz: res.qz,
-    wx: res.wx,
-    wy: res.wy,
-    wz: res.wz,
-    hx: w.hx,
-    hy: w.hy,
-    hz: w.hz,
-    inv_m: w.inv_m,
-    inv_i: w.inv_i,
-    shape: w.shape,
-    sleep_t: res.sleep_t,
-    cluster_id: w.cluster_id,
-    recoveries: w.recoveries,
-    tunneled: w.tunneled,
-  )
+/// Result of one body integration pass with maximum `L_inf` displacement for Verlet broadphase caching.
+struct IntegrateResult { world: WorldState, max_disp: f64 }
+
+/// Result of one PGS contact solve pass returning owned `WorldState` and `ContactArena` (`rc == 1`).
+struct ContactSolveResult { world: WorldState, ca: ContactArena }
+
+/// Updates two indices of an `f64` array sequentially without aliasing the original array (`rc == 1`).
+local fset2(arr: [f64], a: int, va: f64, b: int, vb: f64) -> [f64] {
+  a1 = arr.set(a, va) else #outOfBounds -> arr;
+  a1.set(b, vb) else #outOfBounds -> a1
 }
 
-/// Runs single-pass PGS/TGS-Soft contact resolution for [iters] iterations (v2).
-solve_contacts(w: WorldState, ca: ContactArena, iters: int) -> WorldState {
-  if ca.count == 0 { w } else {
-    baum_inv_dt = BAUMGARTE / SUBSTEP_DT;
+/// Updates two indices of an `int` array sequentially without aliasing the original array (`rc == 1`).
+local iset2(arr: [int], a: int, va: int, b: int, vb: int) -> [int] {
+  a1 = arr.set(a, va) else #outOfBounds -> arr;
+  a1.set(b, vb) else #outOfBounds -> a1
+}
+
+/// Returns true when body rests on floor/plate below sleep threshold with small tilt.
+local can_sleep(
+  cur_z: f64,
+  hz_i: f64,
+  has_plate: bool,
+  plate_top: f64,
+  ovx: f64,
+  ovy: f64,
+  ovz: f64,
+  owx: f64,
+  owy: f64,
+  owz: f64,
+  qy_i: f64,
+) -> bool = (cur_z <= hz_i + 0.001 || has_plate && fabs(cur_z - (plate_top + hz_i)) <= 0.001)
+  && ovx * ovx + ovy * ovy + ovz * ovz + owx * owx + owy * owy + owz * owz < SLEEP_VEL_SQ
+  && fabs(qy_i) <= 0.05;
+
+/// Rebuilds `WorldState` with updated linear positions, velocities, tilt spin, and sleep timers.
+local with_linear_world(
+  w: WorldState,
+  px: [f64],
+  py: [f64],
+  pz: [f64],
+  prev_z: [f64],
+  vx: [f64],
+  vy: [f64],
+  vz: [f64],
+  wy: [f64],
+  sleep_t: [int],
+) -> WorldState = WorldState(
+  n: w.n,
+  has_plate: w.has_plate,
+  plate_z: w.plate_z,
+  plate_hz: w.plate_hz,
+  plate_half_xy: w.plate_half_xy,
+  px:,
+  py:,
+  pz:,
+  prev_z:,
+  vx:,
+  vy:,
+  vz:,
+  qw: w.qw,
+  qx: w.qx,
+  qy: w.qy,
+  qz: w.qz,
+  wx: w.wx,
+  wy:,
+  wz: w.wz,
+  hx: w.hx,
+  hy: w.hy,
+  hz: w.hz,
+  inv_m: w.inv_m,
+  inv_i: w.inv_i,
+  shape: w.shape,
+  sleep_t:,
+  cluster_id: w.cluster_id,
+  recoveries: w.recoveries,
+  tunneled: w.tunneled,
+);
+
+/// Rebuilds `WorldState` with updated unit quaternions and damped angular velocities.
+local with_ang_world(
+  w: WorldState,
+  qw: [f64],
+  qx: [f64],
+  qy: [f64],
+  qz: [f64],
+  wx: [f64],
+  wz: [f64],
+) -> WorldState = WorldState(
+  n: w.n,
+  has_plate: w.has_plate,
+  plate_z: w.plate_z,
+  plate_hz: w.plate_hz,
+  plate_half_xy: w.plate_half_xy,
+  px: w.px,
+  py: w.py,
+  pz: w.pz,
+  prev_z: w.prev_z,
+  vx: w.vx,
+  vy: w.vy,
+  vz: w.vz,
+  qw:,
+  qx:,
+  qy:,
+  qz:,
+  wx:,
+  wy: w.wy,
+  wz:,
+  hx: w.hx,
+  hy: w.hy,
+  hz: w.hz,
+  inv_m: w.inv_m,
+  inv_i: w.inv_i,
+  shape: w.shape,
+  sleep_t: w.sleep_t,
+  cluster_id: w.cluster_id,
+  recoveries: w.recoveries,
+  tunneled: w.tunneled,
+);
+
+/// Integrates linear positions, velocities, domino tilt torque, and sleep timers in place (`rc == 1`).
+local integrate_linear(w: WorldState, dt: f64) -> IntegrateResult {
+  if w.n <= 0 { IntegrateResult(world: w, max_disp: 0.0) } else {
+    plate_top = w.plate_z + w.plate_hz;
+    res = loop i {
+      initial .px = w.px;
+      initial .py = w.py;
+      initial .pz = w.pz;
+      initial .prev_z = w.prev_z;
+      initial .vx = w.vx;
+      initial .vy = w.vy;
+      initial .vz = w.vz;
+      initial .wy = w.wy;
+      initial .sleep_t = w.sleep_t;
+      initial .max_v = 0.0;
+      while i < w.n;
+      st = sleep_t[i] else #outOfBounds -> 0;
+      if st < SLEEP_SKIP_TICKS {
+        cur_z = pz[i] else #outOfBounds -> 0.0;
+        hz_i = w.hz[i] else #outOfBounds -> 0.0;
+        ovx = vx[i] else #outOfBounds -> 0.0;
+        ovy = vy[i] else #outOfBounds -> 0.0;
+        ovz = vz[i] else #outOfBounds -> 0.0;
+        owx = w.wx[i] else #outOfBounds -> 0.0;
+        owy = wy[i] else #outOfBounds -> 0.0;
+        owz = w.wz[i] else #outOfBounds -> 0.0;
+        qy_i = w.qy[i] else #outOfBounds -> 0.0;
+        if can_sleep(cur_z, hz_i, w.has_plate, plate_top, ovx, ovy, ovz, owx, owy, owz, qy_i) {
+          sleep_t' = sleep_t.set(i, st + 1) else #outOfBounds -> sleep_t;
+        } else {
+          if w.has_plate {
+            prev_z' = prev_z.set(i, cur_z) else #outOfBounds -> prev_z;
+          };
+          nvx = ovx * LIN_DAMP;
+          nvy = ovy * LIN_DAMP;
+          nvz = (ovz + GRAVITY_Z * dt) * LIN_DAMP;
+          tilt_wy = owy * ANG_DAMP
+            + if fabs(qy_i) > 0.05 && cur_z <= hz_i + 0.02 {
+              if qy_i > 0.0 { 14.0 } else { -14.0 } * dt
+            } else { 0.0 };
+          dom_vx = if fabs(qy_i) > 0.08 && fabs(tilt_wy) > 0.2 { nvx + tilt_wy * hz_i * 0.25 } else { nvx };
+          if dom_vx != 0.0 || ovx != 0.0 {
+            px' = px.set(i, (px[i] else #outOfBounds -> 0.0) + dom_vx * dt) else #outOfBounds -> px;
+            vx' = vx.set(i, dom_vx) else #outOfBounds -> vx;
+          };
+          if nvy != 0.0 || ovy != 0.0 {
+            py' = py.set(i, (py[i] else #outOfBounds -> 0.0) + nvy * dt) else #outOfBounds -> py;
+            vy' = vy.set(i, nvy) else #outOfBounds -> vy;
+          };
+          pz' = pz.set(i, cur_z + nvz * dt) else #outOfBounds -> pz;
+          vz' = vz.set(i, nvz) else #outOfBounds -> vz;
+          if tilt_wy != owy {
+            wy' = wy.set(i, tilt_wy) else #outOfBounds -> wy;
+          };
+          max_v' = fmax(max_v, fmax(fabs(dom_vx), fmax(fabs(nvy), fabs(nvz))));
+          if st != 0 {
+            sleep_t' = sleep_t.set(i, 0) else #outOfBounds -> sleep_t;
+          };
+        };
+      };
+    };
+    nw = with_linear_world(
+      w,
+      res.px,
+      res.py,
+      res.pz,
+      res.prev_z,
+      res.vx,
+      res.vy,
+      res.vz,
+      res.wy,
+      res.sleep_t,
+    );
+    IntegrateResult(world: nw, max_disp: res.max_v * dt)
+  }
+}
+
+/// Integrates Hurwitz orientation quaternions for awake rotating bodies in place (`own` `w`, `rc == 1`).
+local integrate_quats(w: WorldState, dt: f64) -> WorldState {
+  if w.n <= 0 { w } else {
+    hdt = HALF * dt;
+    res = loop i {
+      initial .qw = w.qw;
+      initial .qx = w.qx;
+      initial .qy = w.qy;
+      initial .qz = w.qz;
+      initial .wx = w.wx;
+      initial .wz = w.wz;
+      while i < w.n;
+      if (w.sleep_t[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
+        nwx = (wx[i] else #outOfBounds -> 0.0) * ANG_DAMP;
+        nwy = w.wy[i] else #outOfBounds -> 0.0;
+        nwz = (wz[i] else #outOfBounds -> 0.0) * ANG_DAMP;
+        if nwx != 0.0 || nwy != 0.0 || nwz != 0.0 {
+          qw_i = qw[i] else #outOfBounds -> 1.0;
+          qx_i = qx[i] else #outOfBounds -> 0.0;
+          qy_i = qy[i] else #outOfBounds -> 0.0;
+          qz_i = qz[i] else #outOfBounds -> 0.0;
+          rw = qw_i + (-qx_i * nwx - qy_i * nwy - qz_i * nwz) * hdt;
+          rx = qx_i + (qw_i * nwx + qy_i * nwz - qz_i * nwy) * hdt;
+          ry = qy_i + (qw_i * nwy - qx_i * nwz + qz_i * nwx) * hdt;
+          rz = qz_i + (qw_i * nwz + qx_i * nwy - qy_i * nwx) * hdt;
+          inv = fast_inv_sqrt_near1(rw * rw + rx * rx + ry * ry + rz * rz);
+          qw' = qw.set(i, rw * inv) else #outOfBounds -> qw;
+          qx' = qx.set(i, rx * inv) else #outOfBounds -> qx;
+          qy' = qy.set(i, ry * inv) else #outOfBounds -> qy;
+          qz' = qz.set(i, rz * inv) else #outOfBounds -> qz;
+          wx' = wx.set(i, nwx) else #outOfBounds -> wx;
+          wz' = wz.set(i, nwz) else #outOfBounds -> wz;
+        };
+      };
+    };
+    with_ang_world(w, res.qw, res.qx, res.qy, res.qz, res.wx, res.wz)
+  }
+}
+
+/// Integrates velocities, positions, and Hurwitz quaternions in place (`own` `w` with `rc == 1`).
+integrate_bodies(w: WorldState, dt: f64) -> IntegrateResult {
+  lin = integrate_linear(w, dt);
+  IntegrateResult(world: integrate_quats(lin.world, dt), max_disp: lin.max_disp)
+}
+
+/// Rebuilds `WorldState` with updated contact positions, velocities, spin, and sleep timers.
+local with_contact_world(
+  w: WorldState,
+  px: [f64],
+  py: [f64],
+  pz: [f64],
+  vx: [f64],
+  vy: [f64],
+  vz: [f64],
+  wy: [f64],
+  sleep_t: [int],
+) -> WorldState = WorldState(
+  n: w.n,
+  has_plate: w.has_plate,
+  plate_z: w.plate_z,
+  plate_hz: w.plate_hz,
+  plate_half_xy: w.plate_half_xy,
+  px:,
+  py:,
+  pz:,
+  prev_z: w.prev_z,
+  vx:,
+  vy:,
+  vz:,
+  qw: w.qw,
+  qx: w.qx,
+  qy: w.qy,
+  qz: w.qz,
+  wx: w.wx,
+  wy:,
+  wz: w.wz,
+  hx: w.hx,
+  hy: w.hy,
+  hz: w.hz,
+  inv_m: w.inv_m,
+  inv_i: w.inv_i,
+  shape: w.shape,
+  sleep_t:,
+  cluster_id: w.cluster_id,
+  recoveries: w.recoveries,
+  tunneled: w.tunneled,
+);
+
+/// Applies one Baumgarte position-correction pass over active contacts in place (`own` `w` with `rc == 1`).
+local apply_position_correction(
+  w: WorldState,
+  ca: ContactArena,
+  vx: [f64],
+  vy: [f64],
+  vz: [f64],
+  wy: [f64],
+  sleep_t: [int],
+) -> WorldState {
+  if ca.count <= 0 { w } else {
+    pos = loop k {
+      initial .lpx = w.px;
+      initial .lpy = w.py;
+      initial .lpz = w.pz;
+      while k < ca.count;
+      pen = ca.pen[k] else #outOfBounds -> 0.0;
+      if pen > SLOP {
+        a = ca.ca[k] else #outOfBounds -> 0;
+        b = ca.cb[k] else #outOfBounds -> 0;
+        corr = (pen - SLOP) * 0.2;
+        nx = ca.nx[k] else #outOfBounds -> 0.0;
+        ny = ca.ny[k] else #outOfBounds -> 0.0;
+        nz = ca.nz[k] else #outOfBounds -> 1.0;
+        if fabs(nx) > IMP_EPS {
+          lpx' = fset2(
+            lpx,
+            a,
+            (lpx[a] else #outOfBounds -> 0.0) - corr * nx,
+            b,
+            (lpx[b] else #outOfBounds -> 0.0) + corr * nx,
+          );
+        };
+        if fabs(ny) > IMP_EPS {
+          lpy' = fset2(
+            lpy,
+            a,
+            (lpy[a] else #outOfBounds -> 0.0) - corr * ny,
+            b,
+            (lpy[b] else #outOfBounds -> 0.0) + corr * ny,
+          );
+        };
+        if fabs(nz) > IMP_EPS {
+          lpz' = fset2(
+            lpz,
+            a,
+            (lpz[a] else #outOfBounds -> 0.0) - corr * nz,
+            b,
+            (lpz[b] else #outOfBounds -> 0.0) + corr * nz,
+          );
+        };
+      };
+    };
+    with_contact_world(w, pos.lpx, pos.lpy, pos.lpz, vx, vy, vz, wy, sleep_t)
+  }
+}
+
+/// Rebuilds `ContactArena` with updated normal impulses `jn` while preserving ownership (`rc == 1`).
+local with_contact_jn(ca: ContactArena, jn: [f64]) -> ContactArena = ContactArena(
+  cap: ca.cap,
+  count: ca.count,
+  ca: ca.ca,
+  cb: ca.cb,
+  nx: ca.nx,
+  ny: ca.ny,
+  nz: ca.nz,
+  pen: ca.pen,
+  jn:,
+  color: ca.color,
+);
+
+/// Resets sleep timers for bodies [a] and [b] when either is asleep.
+local wake_pair(slp: [int], a: int, b: int) -> [int] = if (slp[a] else #outOfBounds -> 0) > 0
+  || (slp[b] else #outOfBounds -> 0) > 0 { iset2(slp, a, 0, b, 0) } else { slp };
+
+/// Runs single-pass PGS/TGS-Soft contact resolution in place (`own` `w` and `ca` with `rc == 1`).
+solve_contacts(w: WorldState, ca: ContactArena, iters: int) -> ContactSolveResult {
+  if ca.count == 0 { ContactSolveResult(world: w, ca:) } else {
     fin = loop it {
       initial .vx = w.vx;
       initial .vy = w.vy;
       initial .vz = w.vz;
       initial .wy = w.wy;
-      initial .px = w.px;
-      initial .py = w.py;
-      initial .pz = w.pz;
       initial .jn = ca.jn;
-      while it < iters;
-      do_pos = it == iters - 1;
+      initial .slp = w.sleep_t;
+      initial .done = false;
+      while it < iters && !done;
       step = loop k {
         initial .lvx = vx;
         initial .lvy = vy;
         initial .lvz = vz;
         initial .lwy = wy;
-        initial .lpx = px;
-        initial .lpy = py;
-        initial .lpz = pz;
         initial .ljn = jn;
+        initial .lslp = slp;
+        initial .max_imp = 0.0;
         while k < ca.count;
         a = ca.ca[k] else #outOfBounds -> 0;
         b = ca.cb[k] else #outOfBounds -> 0;
         nx = ca.nx[k] else #outOfBounds -> 0.0;
         ny = ca.ny[k] else #outOfBounds -> 0.0;
         nz = ca.nz[k] else #outOfBounds -> 1.0;
-        pen = ca.pen[k] else #outOfBounds -> 0.0;
         vxa = lvx[a] else #outOfBounds -> 0.0;
         vya = lvy[a] else #outOfBounds -> 0.0;
         vza = lvz[a] else #outOfBounds -> 0.0;
@@ -164,199 +424,44 @@ solve_contacts(w: WorldState, ca: ContactArena, iters: int) -> WorldState {
         rvy = vyb - vya;
         rvz = vzb - vza;
         vn = rvx * nx + rvy * ny + rvz * nz;
-        bias = baum_inv_dt * fmax(0.0, pen - SLOP);
-        dj = (-vn + bias) * 0.5;
         old_j = ljn[k] else #outOfBounds -> 0.0;
-        new_j = fmax(0.0, old_j + dj);
+        new_j = fmax(
+          0.0,
+          old_j + (-vn + BAUM_INV_DT * fmax(0.0, (ca.pen[k] else #outOfBounds -> 0.0) - SLOP)) * HALF,
+        );
         imp = new_j - old_j;
-        ljn' = ljn.set(k, new_j) else #outOfBounds -> ljn;
-        if imp > 0.0 || old_j > 0.0 {
-          ftx = fclamp(-(rvx - vn * nx) * 0.5, -FRIC_MU * imp, FRIC_MU * imp);
-          fty = fclamp(-(rvy - vn * ny) * 0.5, -FRIC_MU * imp, FRIC_MU * imp);
-          ftz = fclamp(-(rvz - vn * nz) * 0.5, -FRIC_MU * imp, FRIC_MU * imp);
-          ix = imp * nx + ftx;
-          iy = imp * ny + fty;
-          iz = imp * nz + ftz;
-          lvx' = (lvx.set(a, vxa - ix) else #outOfBounds -> lvx).set(b, vxb + ix) else #outOfBounds -> lvx;
-          lvy' = (lvy.set(a, vya - iy) else #outOfBounds -> lvy).set(b, vyb + iy) else #outOfBounds -> lvy;
-          lvz' = (lvz.set(a, vza - iz) else #outOfBounds -> lvz).set(b, vzb + iz) else #outOfBounds -> lvz;
-          if fabs(nx) > 0.5 && imp > 0.0 {
+        ljn' = if new_j != old_j { ljn.set(k, new_j) else #outOfBounds -> ljn } else { ljn };
+        if imp > IMP_EPS || old_j > IMP_EPS {
+          max_imp' = fmax(max_imp, fabs(imp));
+          ix = imp * nx + fclamp(-(rvx - vn * nx) * HALF, -FRIC_MU * imp, FRIC_MU * imp);
+          iy = imp * ny + fclamp(-(rvy - vn * ny) * HALF, -FRIC_MU * imp, FRIC_MU * imp);
+          iz = imp * nz + fclamp(-(rvz - vn * nz) * HALF, -FRIC_MU * imp, FRIC_MU * imp);
+          if fabs(ix) > IMP_EPS {
+            lvx' = fset2(lvx, a, vxa - ix, b, vxb + ix);
+          };
+          if fabs(iy) > IMP_EPS {
+            lvy' = fset2(lvy, a, vya - iy, b, vyb + iy);
+          };
+          if fabs(iz) > IMP_EPS {
+            lvz' = fset2(lvz, a, vza - iz, b, vzb + iz);
+          };
+          if fabs(nx) > HALF && imp > 0.0 {
             lwy' = lwy.set(b, (lwy[b] else #outOfBounds -> 0.0) + imp * nx * 2.5) else #outOfBounds -> lwy;
           };
-        };
-        if do_pos && pen > SLOP {
-          corr = (pen - SLOP) * 0.2;
-          lpx' = (lpx.set(a, (lpx[a] else #outOfBounds -> 0.0) - corr * nx) else #outOfBounds -> lpx).set(
-            b,
-            (lpx[b] else #outOfBounds -> 0.0) + corr * nx,
-          )
-            else #outOfBounds -> lpx;
-          lpy' = (lpy.set(a, (lpy[a] else #outOfBounds -> 0.0) - corr * ny) else #outOfBounds -> lpy).set(
-            b,
-            (lpy[b] else #outOfBounds -> 0.0) + corr * ny,
-          )
-            else #outOfBounds -> lpy;
-          lpz' = (lpz.set(a, (lpz[a] else #outOfBounds -> 0.0) - corr * nz) else #outOfBounds -> lpz).set(
-            b,
-            (lpz[b] else #outOfBounds -> 0.0) + corr * nz,
-          )
-            else #outOfBounds -> lpz;
+          lslp' = wake_pair(lslp, a, b);
         };
       };
       vx' = step.lvx;
       vy' = step.lvy;
       vz' = step.lvz;
       wy' = step.lwy;
-      px' = step.lpx;
-      py' = step.lpy;
-      pz' = step.lpz;
       jn' = step.ljn;
-    };
-    WorldState(
-      n: w.n,
-      has_plate: w.has_plate,
-      plate_z: w.plate_z,
-      plate_hz: w.plate_hz,
-      plate_half_xy: w.plate_half_xy,
-      px: fin.px,
-      py: fin.py,
-      pz: fin.pz,
-      prev_z: w.prev_z,
-      vx: fin.vx,
-      vy: fin.vy,
-      vz: fin.vz,
-      qw: w.qw,
-      qx: w.qx,
-      qy: w.qy,
-      qz: w.qz,
-      wx: w.wx,
-      wy: fin.wy,
-      wz: w.wz,
-      hx: w.hx,
-      hy: w.hy,
-      hz: w.hz,
-      inv_m: w.inv_m,
-      inv_i: w.inv_i,
-      shape: w.shape,
-      sleep_t: w.sleep_t,
-      cluster_id: w.cluster_id,
-      recoveries: w.recoveries,
-      tunneled: w.tunneled,
-    )
-  }
-}
-
-/// Enforces zero-sag glued-cluster constraints and impulse-threshold fracture with fast short-circuits.
-solve_glue_and_fracture(w: WorldState, g: GlueLinks) -> GlueStepResult {
-  if g.count == 0 || g.broken_count >= g.count { GlueStepResult(world: w, glue: g) } else {
-    has_hit = if g.impacted { true } else {
-      chk = loop i {
-        initial .hit = false;
-        while i < w.n && !hit;
-        if (w.pz[i] else #outOfBounds -> 0.0) <= (w.hz[i] else #outOfBounds -> 0.0) + FLOOR_EPS {
-          hit' = true;
-        };
+      slp' = step.lslp;
+      if it >= 1 && step.max_imp < PGS_CONV_EPS {
+        done' = true;
       };
-      chk.hit
     };
-    if !has_hit { GlueStepResult(world: w, glue: g) } else {
-      res = loop k {
-        initial .px = w.px;
-        initial .py = w.py;
-        initial .pz = w.pz;
-        initial .vx = w.vx;
-        initial .vy = w.vy;
-        initial .vz = w.vz;
-        initial .broken = g.broken;
-        initial .bcnt = g.broken_count;
-        while k < g.count;
-        if (broken[k] else #outOfBounds -> 1) == 0 {
-          a = g.la[k] else #outOfBounds -> 0;
-          b = g.lb[k] else #outOfBounds -> 0;
-          pxa = px[a] else #outOfBounds -> 0.0;
-          pya = py[a] else #outOfBounds -> 0.0;
-          pza = pz[a] else #outOfBounds -> 0.0;
-          pxb = px[b] else #outOfBounds -> 0.0;
-          pyb = py[b] else #outOfBounds -> 0.0;
-          pzb = pz[b] else #outOfBounds -> 0.0;
-          ex = pxb - pxa - (g.rest_dx[k] else #outOfBounds -> 0.0);
-          ey = pyb - pya - (g.rest_dy[k] else #outOfBounds -> 0.0);
-          ez = pzb - pza - (g.rest_dz[k] else #outOfBounds -> 0.0);
-          err_len = sqrt(ex * ex + ey * ey + ez * ez);
-          vxa = vx[a] else #outOfBounds -> 0.0;
-          vya = vy[a] else #outOfBounds -> 0.0;
-          vza = vz[a] else #outOfBounds -> 0.0;
-          vxb = vx[b] else #outOfBounds -> 0.0;
-          vyb = vy[b] else #outOfBounds -> 0.0;
-          vzb = vz[b] else #outOfBounds -> 0.0;
-          dvx = vxb - vxa;
-          dvy = vyb - vya;
-          dvz = vzb - vza;
-          rel_imp = sqrt(dvx * dvx + dvy * dvy + dvz * dvz) + err_len * 240.0;
-          if rel_imp > (g.thresh[k] else #outOfBounds -> 4.0) {
-            broken' = broken.set(k, 1) else #outOfBounds -> broken;
-            bcnt' = bcnt + 1;
-          } else {
-            cx = ex * GLUE_STIFF;
-            cy = ey * GLUE_STIFF;
-            cz = ez * GLUE_STIFF;
-            px' = (px.set(a, pxa + cx) else #outOfBounds -> px).set(b, pxb - cx) else #outOfBounds -> px;
-            py' = (py.set(a, pya + cy) else #outOfBounds -> py).set(b, pyb - cy) else #outOfBounds -> py;
-            pz' = (pz.set(a, pza + cz) else #outOfBounds -> pz).set(b, pzb - cz) else #outOfBounds -> pz;
-            avx = (vxa + vxb) * 0.5;
-            avy = (vya + vyb) * 0.5;
-            avz = (vza + vzb) * 0.5;
-            vx' = (vx.set(a, avx) else #outOfBounds -> vx).set(b, avx) else #outOfBounds -> vx;
-            vy' = (vy.set(a, avy) else #outOfBounds -> vy).set(b, avy) else #outOfBounds -> vy;
-            vz' = (vz.set(a, avz) else #outOfBounds -> vz).set(b, avz) else #outOfBounds -> vz;
-          };
-        };
-      };
-      nw = WorldState(
-        n: w.n,
-        has_plate: w.has_plate,
-        plate_z: w.plate_z,
-        plate_hz: w.plate_hz,
-        plate_half_xy: w.plate_half_xy,
-        px: res.px,
-        py: res.py,
-        pz: res.pz,
-        prev_z: w.prev_z,
-        vx: res.vx,
-        vy: res.vy,
-        vz: res.vz,
-        qw: w.qw,
-        qx: w.qx,
-        qy: w.qy,
-        qz: w.qz,
-        wx: w.wx,
-        wy: w.wy,
-        wz: w.wz,
-        hx: w.hx,
-        hy: w.hy,
-        hz: w.hz,
-        inv_m: w.inv_m,
-        inv_i: w.inv_i,
-        shape: w.shape,
-        sleep_t: w.sleep_t,
-        cluster_id: w.cluster_id,
-        recoveries: w.recoveries,
-        tunneled: w.tunneled,
-      );
-      ng = GlueLinks(
-        count: g.count,
-        la: g.la,
-        lb: g.lb,
-        rest_dx: g.rest_dx,
-        rest_dy: g.rest_dy,
-        rest_dz: g.rest_dz,
-        thresh: g.thresh,
-        broken: res.broken,
-        broken_count: res.bcnt,
-        pre_impact_sag: g.pre_impact_sag,
-        impacted: true,
-      );
-      GlueStepResult(world: nw, glue: ng)
-    }
+    w_out = apply_position_correction(w, ca, fin.vx, fin.vy, fin.vz, fin.wy, fin.slp);
+    ContactSolveResult(world: w_out, ca: with_contact_jn(ca, fin.jn))
   }
 }

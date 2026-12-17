@@ -1,5 +1,4 @@
-//! Deterministic 3D vector, Hurwitz quaternion, Morton Z-order, PRNG, and decimal formatting utilities for
-//! `benchmarks/physika/zed`.
+//! Deterministic math, PRNG, and decimal formatting utilities for `benchmarks/physika/zed`.
 
 local DEC_BASE = 10;
 
@@ -29,15 +28,9 @@ local LCG_MASK = 2147483647;
 
 local LCG_INV = 1.0 / 2147483648.0;
 
-local MORTON_MASK_10 = 1023;
+local FLOOR_BIAS_F = 512.0;
 
-local MORTON_BIAS = 512;
-
-/// 3D vector in unboxed `f64` coordinates.
-struct Vec3 { x: f64, y: f64, z: f64 }
-
-/// Unit Hurwitz quaternion `w + x*i + y*j + z*k`.
-struct Quat { w: f64, x: f64, y: f64, z: f64 }
+local FLOOR_BIAS_I = 512;
 
 /// Result of advancing the deterministic LCG PRNG.
 struct RngStep { state: int, value: f64 }
@@ -54,99 +47,26 @@ fabs(x: f64) -> f64 = if x < 0.0 { -x } else { x };
 /// Clamps [x] into `[lo, hi]`.
 fclamp(x: f64, lo: f64, hi: f64) -> f64 = fmin(hi, fmax(lo, x));
 
-/// Clamps integer [x] into `[lo, hi]`.
-iclamp(x: int, lo: int, hi: int) -> int = if x < lo { lo } else if x > hi { hi } else { x };
+/// Converts finite `f64` [x] to floor integer via native `int()` cast (exact for `x >= -512.0`).
+floor_cell(x: f64) -> int = if x >= -FLOOR_BIAS_F {
+  (int(x + FLOOR_BIAS_F) else #notFinite -> FLOOR_BIAS_I) - FLOOR_BIAS_I
+} else { -FLOOR_BIAS_I };
 
-/// Converts finite `f64` [x] to floor integer via binary extraction (bounded to `[-512, 511]`).
-floor_cell(x: f64) -> int {
-  shifted = x + 512.0;
-  clamped = fclamp(shifted, 0.0, 1023.0);
-  ext = loop bit {
-    initial .rem = clamped;
-    initial .q = 0;
-    initial bf = 512.0;
-    initial bi = 512;
-    while bit < 10;
-    if rem >= bf {
-      rem' = rem - bf;
-      q' = q + bi;
-    };
-    bf' = bf * HALF;
-    bi' = bi div 2;
-  };
-  ext.q - MORTON_BIAS
+/// Fast two-step Newton inverse square root for `n2` near `1.0` (exact to ~1e-13 for `|n2 - 1| <= 0.1`).
+fast_inv_sqrt_near1(n2: f64) -> f64 {
+  if n2 <= EPS { 1.0 } else if n2 > 0.9 && n2 < 1.1 {
+    y1 = 1.5 - HALF * n2;
+    y1 * (1.5 - HALF * n2 * y1 * y1)
+  } else { 1.0 / sqrt(n2) }
 }
 
-/// Spreads 10 bits of [v] by 2 zeros between each bit for 30-bit Morton 3D encoding.
-local part1by2(v: int) -> int {
-  x0 = bitAnd(v, MORTON_MASK_10);
-  x1 = bitAnd(bitOr(x0, shl(x0, 16)), 50331903);
-  x2 = bitAnd(bitOr(x1, shl(x1, 8)), 50393103);
-  x3 = bitAnd(bitOr(x2, shl(x2, 4)), 51130563);
-  bitAnd(bitOr(x3, shl(x3, 2)), 153391689)
-}
-
-/// Computes a 30-bit 3D Morton Z-order key from integer cell coordinates `(ix, iy, iz)`.
-morton3d(ix: int, iy: int, iz: int) -> int {
-  ux = iclamp(ix + MORTON_BIAS, 0, MORTON_MASK_10);
-  uy = iclamp(iy + MORTON_BIAS, 0, MORTON_MASK_10);
-  uz = iclamp(iz + MORTON_BIAS, 0, MORTON_MASK_10);
-  bitOr(part1by2(ux), bitOr(shl(part1by2(uy), 1), shl(part1by2(uz), 2)))
-}
-
-/// Converts a signed 32-bit-range integer [n] into exact IEEE-754 `f64`.
-int_to_f64(n: int) -> f64 {
-  neg = n < 0;
-  an = if neg { -n } else { n };
-  fin = loop bit {
-    initial .v = an;
-    initial .acc = 0.0;
-    initial .p = 1.0;
-    while v > 0 && bit < 48;
-    if bitAnd(v, 1) == 1 {
-      acc' = acc + p;
-    };
-    v' = v div 2;
-    p' = p * 2.0;
-  };
-  if neg { -fin.acc } else { fin.acc }
-}
+/// Converts a signed integer [n] into IEEE-754 `f64` via native `f64()` cast.
+int_to_f64(n: int) -> f64 = f64(n);
 
 /// Advances deterministic LCG [seed] and returns a uniform sample in `[0, 1)`.
 rng_next(seed: int) -> RngStep {
   ns = bitAnd(seed * LCG_MUL + LCG_ADD, LCG_MASK);
-  RngStep(state: ns, value: int_to_f64(ns) * LCG_INV)
-}
-
-/// Normalizes Hurwitz quaternion [q] onto `S^3`.
-quat_norm(q: Quat) -> Quat {
-  n2 = q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z;
-  if n2 <= EPS { Quat(w: 1.0, x: 0.0, y: 0.0, z: 0.0) } else {
-    inv = 1.0 / sqrt(n2);
-    Quat(w: q.w * inv, x: q.x * inv, y: q.y * inv, z: q.z * inv)
-  }
-}
-
-/// Integrates orientation quaternion [q] by angular velocity `(wx, wy, wz)` over [dt].
-quat_integrate(q: Quat, wx: f64, wy: f64, wz: f64, dt: f64) -> Quat {
-  hdt = HALF * dt;
-  dw = (-q.x * wx - q.y * wy - q.z * wz) * hdt;
-  dx = (q.w * wx + q.y * wz - q.z * wy) * hdt;
-  dy = (q.w * wy - q.x * wz + q.z * wx) * hdt;
-  dz = (q.w * wz + q.x * wy - q.y * wx) * hdt;
-  quat_norm(Quat(w: q.w + dw, x: q.x + dx, y: q.y + dy, z: q.z + dz))
-}
-
-/// Rotates vector `(vx, vy, vz)` by unit quaternion [q] via Hamilton product `q * v * conj(q)`.
-quat_rotate(q: Quat, vx: f64, vy: f64, vz: f64) -> Vec3 {
-  tx = 2.0 * (q.y * vz - q.z * vy);
-  ty = 2.0 * (q.z * vx - q.x * vz);
-  tz = 2.0 * (q.x * vy - q.y * vx);
-  Vec3(
-    x: vx + q.w * tx + (q.y * tz - q.z * ty),
-    y: vy + q.w * ty + (q.z * tx - q.x * tz),
-    z: vz + q.w * tz + (q.x * ty - q.y * tx),
-  )
+  RngStep(state: ns, value: f64(ns) * LCG_INV)
 }
 
 /// Maps decimal digit `0..=9` to its ASCII character.

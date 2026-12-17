@@ -4,7 +4,7 @@
 
 import math.{int_to_f64, rng_next};
 
-import state.{GlueLinks, SHAPE_BOX, SHAPE_SPHERE, WorldState, empty_glue, fget, make_f64_arr, make_int_arr};
+import state.{GlueLinks, SHAPE_BOX, SHAPE_SPHERE, WorldState, empty_glue, make_f64_arr, make_int_arr};
 
 /// Bundle of initial world state and glue constraints for a benchmark scene.
 struct SceneInit { world: WorldState, glue: GlueLinks, cell_size: f64 }
@@ -47,7 +47,7 @@ make_pile_scene(n: int) -> SceneInit {
     px: res.px,
     py: res.py,
     pz: res.pz,
-    prev_z: res.pz,
+    prev_z: make_f64_arr(n, 0.0),
     vx: make_f64_arr(n, 0.0),
     vy: make_f64_arr(n, 0.0),
     vz: make_f64_arr(n, 0.0),
@@ -100,7 +100,7 @@ make_dominoes_scene(n: int) -> SceneInit {
     px: res.px,
     py: res.py,
     pz: res.pz,
-    prev_z: res.pz,
+    prev_z: make_f64_arr(n, 0.0),
     vx: make_f64_arr(n, 0.0),
     vy: make_f64_arr(n, 0.0),
     vz: make_f64_arr(n, 0.0),
@@ -150,7 +150,7 @@ make_rain_scene(n: int) -> SceneInit {
     px: res.px,
     py: res.py,
     pz: res.pz,
-    prev_z: res.pz,
+    prev_z: make_f64_arr(n, 0.0),
     vx: make_f64_arr(n, 0.0),
     vy: make_f64_arr(n, 0.0),
     vz: make_f64_arr(n, 0.0),
@@ -175,14 +175,11 @@ make_rain_scene(n: int) -> SceneInit {
   SceneInit(world: w, glue: empty_glue(), cell_size: 0.08)
 }
 
-/// Builds the `glued` scene: `side x side x side` bonded cube grid with breakable `FIXED` links.
-make_glued_scene(side: int) -> SceneInit {
+/// Builds the 6-neighbor breakable `FIXED` glue link topology for a `side^3` cube grid.
+local build_glued_links(side: int) -> GlueLinks {
   n = side * side * side;
   s2 = side * side;
   res = loop i {
-    initial .px: [f64] = [];
-    initial .py: [f64] = [];
-    initial .pz: [f64] = [];
     initial .la: [int] = [];
     initial .lb: [int] = [];
     initial .rdx: [f64] = [];
@@ -195,10 +192,6 @@ make_glued_scene(side: int) -> SceneInit {
     gx = i mod side else #divByZero -> 0;
     gy = (i div side else #divByZero -> 0) mod side else #divByZero -> 0;
     gz = i div s2 else #divByZero -> 0;
-    px' = px.push(int_to_f64(gx) * 0.1);
-    py' = py.push(int_to_f64(gy) * 0.1);
-    pz' = pz.push(0.25 + int_to_f64(gz) * 0.1);
-    // Add X, Y, Z neighbor FIXED breakable links (threshold = 4.0)
     a1 = if gx > 0 { la.push(i - 1) } else { la };
     b1 = if gx > 0 { lb.push(i) } else { lb };
     dx1 = if gx > 0 { rdx.push(0.1) } else { rdx };
@@ -224,16 +217,47 @@ make_glued_scene(side: int) -> SceneInit {
     brk' = if gz > 0 { k2.push(0) } else { k2 };
     lcnt' = if gz > 0 { c2 + 1 } else { c2 };
   };
+  GlueLinks(
+    count: res.lcnt,
+    la: res.la,
+    lb: res.lb,
+    rest_dx: res.rdx,
+    rest_dy: res.rdy,
+    rest_dz: res.rdz,
+    thresh: res.th,
+    broken: res.brk,
+    broken_count: 0,
+    pre_impact_sag: 0.0,
+    impacted: false,
+  )
+}
+
+/// Builds the `glued` scene: `side x side x side` bonded cube grid with breakable `FIXED` links.
+make_glued_scene(side: int) -> SceneInit {
+  n = side * side * side;
+  s2 = side * side;
+  pos = loop i {
+    initial .px: [f64] = [];
+    initial .py: [f64] = [];
+    initial .pz: [f64] = [];
+    while i < n;
+    gx = i mod side else #divByZero -> 0;
+    gy = (i div side else #divByZero -> 0) mod side else #divByZero -> 0;
+    gz = i div s2 else #divByZero -> 0;
+    px' = px.push(int_to_f64(gx) * 0.1);
+    py' = py.push(int_to_f64(gy) * 0.1);
+    pz' = pz.push(0.25 + int_to_f64(gz) * 0.1);
+  };
   w = WorldState(
     n:,
     has_plate: false,
     plate_z: 0.0,
     plate_hz: 0.0,
     plate_half_xy: 0.0,
-    px: res.px,
-    py: res.py,
-    pz: res.pz,
-    prev_z: res.pz,
+    px: pos.px,
+    py: pos.py,
+    pz: pos.pz,
+    prev_z: make_f64_arr(n, 0.0),
     vx: make_f64_arr(n, 0.0),
     vy: make_f64_arr(n, 0.0),
     vz: make_f64_arr(n, 0.0),
@@ -251,22 +275,9 @@ make_glued_scene(side: int) -> SceneInit {
     inv_i: make_f64_arr(n, 6.0),
     shape: make_int_arr(n, SHAPE_BOX),
     sleep_t: make_int_arr(n, 0),
-    cluster_id: make_int_arr(n, 0),
+    cluster_id: make_int_arr(n, 1),
     recoveries: 0,
     tunneled: 0,
   );
-  g = GlueLinks(
-    count: res.lcnt,
-    la: res.la,
-    lb: res.lb,
-    rest_dx: res.rdx,
-    rest_dy: res.rdy,
-    rest_dz: res.rdz,
-    thresh: res.th,
-    broken: res.brk,
-    broken_count: 0,
-    pre_impact_sag: 0.0,
-    impacted: false,
-  );
-  SceneInit(world: w, glue: g, cell_size: 0.12)
+  SceneInit(world: w, glue: build_glued_links(side), cell_size: 0.12)
 }

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 0 960 520">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
 <style>
   .bg { fill: #0f172a; }
   .card { fill: #1e293b; rx: 10; }
@@ -8,47 +8,51 @@
   .val { fill: #cbd5e1; font: 400 11px monospace; }
   .b-stock { fill: #38bdf8; }
   .b-nat { fill: #22c55e; }
-  .b-zv1 { fill: #f59e0b; }
-  .b-zv3 { fill: #a855f7; }
+  .b-zv3 { fill: #f59e0b; }
+  .b-zr2 { fill: #a855f7; }
 </style>
-<rect class="bg" width="960" height="520"/>
-<text class="title" x="28" y="36">voyager-so/physika vs. Pure-Zed Rigid-Body Shootout (Xeon 8481C, Core-0 PMU)</text>
-<text class="sub" x="28" y="56">4 standalone scenes (pile, dominoes, rain, glued) | 734 KB stripped Zed ELF vs 4.3 MB Physika | 2.7x-6.6x lower Peak RSS</text>
-<rect class="card" x="24" y="74" width="448" height="420" rx="10"/>
-<text class="lbl" x="42" y="100">Panel A: Optimization Pass (PMU Instructions, Billions) &amp; Footprint</text>
-<text class="sub" x="42" y="118">rain (512, 60f): Zed v1 43.33B -&gt; v3 29.98B (-30.8%) | Physika nat 1.28B</text>
-<rect class="b-nat" x="42" y="128" width="12" height="14"/><text class="val" x="60" y="139">Physika native: 1.28B inst (4.9 MB RSS)</text>
-<rect class="b-zv1" x="42" y="148" width="260" height="14"/><text class="val" x="308" y="159">Zed v1: 43.33B</text>
-<rect class="b-zv3" x="42" y="168" width="180" height="14"/><text class="val" x="228" y="179">Zed v3: 29.98B (-30.8%, 1.88 MB RSS)</text>
-<text class="sub" x="42" y="208">pile (512, 40f): Zed v1 56.92B -&gt; v3 48.03B (-15.6%) | Physika nat 1.01B</text>
-<rect class="b-nat" x="42" y="218" width="10" height="14"/><text class="val" x="58" y="229">Physika native: 1.01B inst (5.0 MB RSS)</text>
-<rect class="b-zv1" x="42" y="238" width="300" height="14"/><text class="val" x="348" y="249">Zed v1: 56.92B</text>
-<rect class="b-zv3" x="42" y="258" width="253" height="14"/><text class="val" x="301" y="269">Zed v3: 48.03B (-15.6%, 1.88 MB RSS)</text>
-<text class="sub" x="42" y="298">dominoes (400, 60f): Zed v2 81.22B -&gt; v3 61.67B (-24.1%) | Physika nat 2.13B</text>
-<rect class="b-nat" x="42" y="308" width="14" height="14"/><text class="val" x="62" y="319">Physika native: 2.13B inst (5.0 MB RSS)</text>
-<rect class="b-zv1" x="42" y="328" width="320" height="14"/><text class="val" x="368" y="339">Zed v2: 81.22B</text>
-<rect class="b-zv3" x="42" y="348" width="243" height="14"/><text class="val" x="291" y="359">Zed v3: 61.67B (-24.1%, 1.82 MB RSS)</text>
-<text class="sub" x="42" y="388">Footprint Comparison (Stripped Binary &amp; Glued-512 Peak RSS)</text>
-<rect class="b-stock" x="42" y="400" width="320" height="14"/><text class="val" x="368" y="411">Physika: 4.3 MB ELF</text>
-<rect class="b-zv3" x="42" y="420" width="54" height="14"/><text class="val" x="102" y="431">Zed AOT: 734 KB ELF (6.0x smaller)</text>
-<rect class="b-stock" x="42" y="446" width="320" height="14"/><text class="val" x="368" y="457">Physika glued: 16.0 MB</text>
-<rect class="b-zv3" x="42" y="466" width="49" height="14"/><text class="val" x="97" y="477">Zed glued: 2.43 MB RSS (6.6x lower)</text>
-<rect class="card" x="488" y="74" width="448" height="420" rx="10"/>
+<rect class="bg" width="960" height="540"/>
+<text class="title" x="28" y="36">voyager-so/physika vs. Pure-Zed Rigid-Body Shootout — Round 2 (Core-0 PMU)</text>
+<text class="sub" x="28" y="56">4 scenes (pile, dominoes, rain, glued) | -72.5% total insns vs Round 1 (3.64x) | 931 KB ELF vs 4.3 MB | 2.5x-6.4x lower RSS</text>
+<rect class="card" x="24" y="74" width="448" height="442" rx="10"/>
+<text class="lbl" x="42" y="100">Panel A: Round 1 (v3) vs Round 2 (PMU Instructions, Billions)</text>
+<text class="sub" x="42" y="118">rain (512, 60f): v3 29.98B -&gt; R2 9.26B (-69.1%, 3.24x) | Physika 1.28B</text>
+<rect class="b-nat" x="42" y="128" width="11" height="13"/><text class="val" x="59" y="138">Physika nat: 1.28B (4.9 MB RSS)</text>
+<rect class="b-zv3" x="42" y="146" width="240" height="13"/><text class="val" x="288" y="156">Zed v3: 29.98B</text>
+<rect class="b-zr2" x="42" y="164" width="74" height="13"/><text class="val" x="122" y="174">Zed R2: 9.26B (7.25x nat, 1.76 MB)</text>
+<text class="sub" x="42" y="198">pile (512, 40f): v3 48.03B -&gt; R2 19.24B (-60.0%, 2.50x) | Physika 1.01B</text>
+<rect class="b-nat" x="42" y="208" width="8" height="13"/><text class="val" x="56" y="218">Physika nat: 1.01B (5.0 MB RSS)</text>
+<rect class="b-zv3" x="42" y="226" width="280" height="13"/><text class="val" x="328" y="236">Zed v3: 48.03B</text>
+<rect class="b-zr2" x="42" y="244" width="112" height="13"/><text class="val" x="160" y="254">Zed R2: 19.24B (19.1x nat, 2.02 MB)</text>
+<text class="sub" x="42" y="278">dominoes (400, 60f): v3 61.67B -&gt; R2 31.69B (-48.6%, 1.95x) | Nat 2.13B</text>
+<rect class="b-nat" x="42" y="288" width="11" height="13"/><text class="val" x="59" y="298">Physika nat: 2.13B (5.0 MB RSS)</text>
+<rect class="b-zv3" x="42" y="306" width="290" height="13"/><text class="val" x="338" y="316">Zed v3: 61.67B</text>
+<rect class="b-zr2" x="42" y="324" width="149" height="13"/><text class="val" x="197" y="334">Zed R2: 31.69B (14.9x nat, 1.96 MB)</text>
+<text class="sub" x="42" y="358">glued (512, 48f): v3 328.90B -&gt; R2 68.55B (-79.2%, 4.80x) | Nat 9.35B</text>
+<rect class="b-nat" x="42" y="368" width="10" height="13"/><text class="val" x="58" y="378">Physika nat: 9.35B (15.6 MB, 206 brk)</text>
+<rect class="b-zv3" x="42" y="386" width="310" height="13"/><text class="val" x="358" y="396">Zed v3: 328.9B</text>
+<rect class="b-zr2" x="42" y="404" width="65" height="13"/><text class="val" x="113" y="414">Zed R2: 68.55B (7.33x nat, 188 brk)</text>
+<text class="sub" x="42" y="440">Footprint (Stripped ELF &amp; Glued-512 Peak RSS)</text>
+<rect class="b-stock" x="42" y="452" width="280" height="13"/><text class="val" x="328" y="462">Physika: 4.30 MB ELF</text>
+<rect class="b-zr2" x="42" y="470" width="59" height="13"/><text class="val" x="107" y="480">Zed R2: 931 KB ELF (4.72x smaller)</text>
+<rect class="b-zr2" x="42" y="490" width="44" height="13"/><text class="val" x="92" y="500">Zed glued RSS: 2.45 MB (6.4x lower)</text>
+<rect class="card" x="488" y="74" width="448" height="442" rx="10"/>
 <text class="lbl" x="506" y="100">Panel B: Multicore Scaling (pile 512, 2 vCPUs) &amp; 1x-&gt;8x Gates</text>
 <text class="sub" x="506" y="118">Physika Stock Wall Time (ms) &amp; IPC Collapse (1t -&gt; 8t = 2.72x SLOWER)</text>
 <rect class="b-stock" x="506" y="130" width="118" height="15"/><text class="val" x="630" y="142">1t: 173.7 ms (IPC 2.21)</text>
 <rect class="b-stock" x="506" y="152" width="149" height="15"/><text class="val" x="661" y="164">2t: 220.4 ms (IPC 2.18)</text>
 <rect class="b-stock" x="506" y="174" width="188" height="15"/><text class="val" x="700" y="186">4t: 277.5 ms (IPC 2.16)</text>
-<rect class="b-zv1" x="506" y="196" width="320" height="15"/><text class="val" x="832" y="208">8t: 472.1 ms (IPC 0.73)</text>
-<text class="sub" x="506" y="238">Pure-Zed IPC &amp; Bit-Identical Determinism (1t == 2t == 4t == 8t)</text>
-<rect class="b-zv3" x="506" y="250" width="300" height="15"/><text class="val" x="812" y="262">1t: IPC 4.01 (cs=1227686139)</text>
-<rect class="b-zv3" x="506" y="272" width="301" height="15"/><text class="val" x="813" y="284">2t: IPC 4.02 (cs=1227686139)</text>
-<rect class="b-zv3" x="506" y="294" width="301" height="15"/><text class="val" x="813" y="306">4t: IPC 4.02 (cs=1227686139)</text>
-<rect class="b-zv3" x="506" y="316" width="299" height="15"/><text class="val" x="811" y="328">8t: IPC 3.99 (cs=1227686139)</text>
+<rect class="b-zv3" x="506" y="196" width="320" height="15"/><text class="val" x="832" y="208">8t: 472.1 ms (IPC 0.73)</text>
+<text class="sub" x="506" y="238">Pure-Zed R2 IPC &amp; Bit-Identical Determinism (1t == 2t == 4t == 8t)</text>
+<rect class="b-zr2" x="506" y="250" width="286" height="15"/><text class="val" x="798" y="262">1t: IPC 3.82 (cs=1227704584)</text>
+<rect class="b-zr2" x="506" y="272" width="286" height="15"/><text class="val" x="798" y="284">2t: IPC 3.82 (cs=1227704584)</text>
+<rect class="b-zr2" x="506" y="294" width="286" height="15"/><text class="val" x="798" y="306">4t: IPC 3.82 (cs=1227704584)</text>
+<rect class="b-zr2" x="506" y="316" width="286" height="15"/><text class="val" x="798" y="328">8t: IPC 3.82 (cs=1227704584)</text>
 <text class="sub" x="506" y="358">1x -&gt; 8x PMU Scaling &amp; Fail-Closed Negative Controls (cap 10.5x)</text>
-<rect class="b-nat" x="506" y="370" width="92" height="14"/><text class="val" x="604" y="381">rain 128-&gt;1024: 9.22x PASS (0 tunneled)</text>
-<rect class="b-nat" x="506" y="390" width="93" height="14"/><text class="val" x="605" y="401">dominoes 100-&gt;800: 9.27x PASS</text>
-<rect class="b-zv1" x="506" y="414" width="285" height="14"/><text class="val" x="797" y="425">neg_quad: 56.92x REJECTED</text>
-<rect class="b-zv1" x="506" y="434" width="297" height="14"/><text class="val" x="809" y="445">neg_alloc: 59.47x REJECTED</text>
-<text class="sub" x="506" y="476">GPU target: SPIR-V/CUDA codegen verified; host has no GPU/glslc/nvcc</text>
+<rect class="b-nat" x="506" y="370" width="85" height="14"/><text class="val" x="597" y="381">rain 128-&gt;1024: 8.51x PASS (0 tunneled)</text>
+<rect class="b-nat" x="506" y="390" width="83" height="14"/><text class="val" x="595" y="401">dominoes 100-&gt;800: 8.33x PASS</text>
+<rect class="b-zv3" x="506" y="414" width="285" height="14"/><text class="val" x="797" y="425">neg_quad: 56.96x REJECTED</text>
+<rect class="b-zv3" x="506" y="434" width="210" height="14"/><text class="val" x="722" y="445">neg_alloc: 41.57x REJECTED</text>
+<text class="sub" x="506" y="478">GPU kernel: CPU fallback parity 0.051185 | 4-way JIT == AOT == SC</text>
+<text class="sub" x="506" y="498">Perceus own (rc==1) verified across full step pipeline (ZED_RT_ASSERT_UNIQUE=1)</text>
 </svg>

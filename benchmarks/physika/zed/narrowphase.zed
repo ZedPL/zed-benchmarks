@@ -1,5 +1,6 @@
-//! Optimized analytic narrowphase (v2): direct unboxed array indexing for sphere-sphere, sphere-box, box-box
-//! SAT, floor plane, and continuous swept thin-plate anti-tunneling (`rain`).
+//! Optimized analytic narrowphase (v5): Perceus `own` in-place `ContactArena` and `WorldState` reuse
+//! (`rc == 1`, zero per-substep CoW clones), fast-reject AABB culling, inline box-box SAT, resting-contact
+//! velocity threshold, and split floor/plate handlers.
 
 import broadphase.{BroadphaseArena};
 
@@ -13,9 +14,13 @@ local COLOR_MASK = 3;
 
 local RESTITUTION = 0.15;
 
+local REST_VEL_THRESH = 0.15;
+
 local FLOOR_FRIC = 0.85;
 
-/// Result of testing a single candidate pair `(a, b)` for analytic contact.
+local SLEEP_SKIP_TICKS = 16;
+
+/// Result of testing a single candidate pair for analytic contact.
 struct PairHit { hit: bool, nx: f64, ny: f64, nz: f64, pen: f64 }
 
 /// Analytic sphere-sphere narrowphase test.
@@ -57,23 +62,65 @@ local test_sphere_box(
   }
 }
 
-/// Analytic box-box SAT narrowphase test along face normals (minimum penetration axis).
-local test_box_box(dx: f64, dy: f64, dz: f64, shx: f64, shy: f64, shz: f64) -> PairHit {
-  ox = shx - fabs(dx);
-  oy = shy - fabs(dy);
-  oz = shz - fabs(dz);
-  if ox <= 0.0 || oy <= 0.0 || oz <= 0.0 {
-    PairHit(hit: false, nx: 0.0, ny: 0.0, nz: 1.0, pen: 0.0)
-  } else if ox <= oy && ox <= oz {
-    PairHit(hit: true, nx: if dx < 0.0 { -1.0 } else { 1.0 }, ny: 0.0, nz: 0.0, pen: ox)
-  } else if oy <= oz {
-    PairHit(hit: true, nx: 0.0, ny: if dy < 0.0 { -1.0 } else { 1.0 }, nz: 0.0, pen: oy)
-  } else { PairHit(hit: true, nx: 0.0, ny: 0.0, nz: if dz < 0.0 { -1.0 } else { 1.0 }, pen: oz) }
+/// Dispatches analytic shape contact evaluation for an AABB-overlapping pair `(a, b)`.
+local eval_overlap_pair(
+  w: WorldState,
+  a: int,
+  b: int,
+  dx: f64,
+  dy: f64,
+  dz: f64,
+  ox: f64,
+  oy: f64,
+  oz: f64,
+) -> PairHit {
+  sa = w.shape[a] else #outOfBounds -> 0;
+  sb = w.shape[b] else #outOfBounds -> 0;
+  if sa != SHAPE_SPHERE && sb != SHAPE_SPHERE {
+    if ox <= oy && ox <= oz {
+      PairHit(hit: true, nx: if dx < 0.0 { -1.0 } else { 1.0 }, ny: 0.0, nz: 0.0, pen: ox)
+    } else if oy <= oz {
+      PairHit(hit: true, nx: 0.0, ny: if dy < 0.0 { -1.0 } else { 1.0 }, nz: 0.0, pen: oy)
+    } else { PairHit(hit: true, nx: 0.0, ny: 0.0, nz: if dz < 0.0 { -1.0 } else { 1.0 }, pen: oz) }
+  } else {
+    hxa = w.hx[a] else #outOfBounds -> 0.0;
+    hxb = w.hx[b] else #outOfBounds -> 0.0;
+    if sa == SHAPE_SPHERE && sb == SHAPE_SPHERE { test_sphere_sphere(dx, dy, dz, hxa + hxb) } else if sa
+      == SHAPE_SPHERE {
+      test_sphere_box(
+        w.px[a] else #outOfBounds -> 0.0,
+        w.py[a] else #outOfBounds -> 0.0,
+        w.pz[a] else #outOfBounds -> 0.0,
+        hxa,
+        w.px[b] else #outOfBounds -> 0.0,
+        w.py[b] else #outOfBounds -> 0.0,
+        w.pz[b] else #outOfBounds -> 0.0,
+        hxb,
+        w.hy[b] else #outOfBounds -> 0.0,
+        w.hz[b] else #outOfBounds -> 0.0,
+        -1.0,
+      )
+    } else {
+      test_sphere_box(
+        w.px[b] else #outOfBounds -> 0.0,
+        w.py[b] else #outOfBounds -> 0.0,
+        w.pz[b] else #outOfBounds -> 0.0,
+        hxb,
+        w.px[a] else #outOfBounds -> 0.0,
+        w.py[a] else #outOfBounds -> 0.0,
+        w.pz[a] else #outOfBounds -> 0.0,
+        hxa,
+        w.hy[a] else #outOfBounds -> 0.0,
+        w.hz[a] else #outOfBounds -> 0.0,
+        1.0,
+      )
+    }
+  }
 }
 
-/// Runs analytic narrowphase over broadphase pairs, populating [ca_in] in place with 4-color tags.
+/// Runs analytic narrowphase over Fat-AABB candidate pairs in place (`own` `ca_in` with `rc == 1`).
 narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> ContactArena {
-  if bp.pair_count == 0 {
+  if bp.pair_count == 0 && ca_in.count == 0 { ca_in } else if bp.pair_count == 0 {
     ContactArena(
       cap: ca_in.cap,
       count: 0,
@@ -100,37 +147,29 @@ narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> Con
       while k < bp.pair_count && cnt < ca_in.cap;
       a = bp.pa[k] else #outOfBounds -> 0;
       b = bp.pb[k] else #outOfBounds -> 0;
-      pxa = w.px[a] else #outOfBounds -> 0.0;
-      pya = w.py[a] else #outOfBounds -> 0.0;
-      pza = w.pz[a] else #outOfBounds -> 0.0;
-      pxb = w.px[b] else #outOfBounds -> 0.0;
-      pyb = w.py[b] else #outOfBounds -> 0.0;
-      pzb = w.pz[b] else #outOfBounds -> 0.0;
-      hxa = w.hx[a] else #outOfBounds -> 0.0;
-      hya = w.hy[a] else #outOfBounds -> 0.0;
-      hza = w.hz[a] else #outOfBounds -> 0.0;
-      hxb = w.hx[b] else #outOfBounds -> 0.0;
-      hyb = w.hy[b] else #outOfBounds -> 0.0;
-      hzb = w.hz[b] else #outOfBounds -> 0.0;
-      sa = w.shape[a] else #outOfBounds -> 0;
-      sb = w.shape[b] else #outOfBounds -> 0;
-      h = if sa == SHAPE_SPHERE && sb == SHAPE_SPHERE {
-        test_sphere_sphere(pxb - pxa, pyb - pya, pzb - pza, hxa + hxb)
-      } else if sa == SHAPE_SPHERE {
-        test_sphere_box(pxa, pya, pza, hxa, pxb, pyb, pzb, hxb, hyb, hzb, -1.0)
-      } else if sb == SHAPE_SPHERE {
-        test_sphere_box(pxb, pyb, pzb, hxb, pxa, pya, pza, hxa, hya, hza, 1.0)
-      } else { test_box_box(pxb - pxa, pyb - pya, pzb - pza, hxa + hxb, hya + hyb, hza + hzb) };
-      if h.hit {
-        ca' = ca.set(cnt, a) else #outOfBounds -> ca;
-        cb' = cb.set(cnt, b) else #outOfBounds -> cb;
-        nx' = nx.set(cnt, h.nx) else #outOfBounds -> nx;
-        ny' = ny.set(cnt, h.ny) else #outOfBounds -> ny;
-        nz' = nz.set(cnt, h.nz) else #outOfBounds -> nz;
-        pen' = pen.set(cnt, h.pen) else #outOfBounds -> pen;
-        jn' = jn.set(cnt, 0.0) else #outOfBounds -> jn;
-        color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> color;
-        cnt' = cnt + 1;
+      dx = (w.px[b] else #outOfBounds -> 0.0) - (w.px[a] else #outOfBounds -> 0.0);
+      ox = (w.hx[a] else #outOfBounds -> 0.0) + (w.hx[b] else #outOfBounds -> 0.0) - fabs(dx);
+      if ox > 0.0 {
+        dy = (w.py[b] else #outOfBounds -> 0.0) - (w.py[a] else #outOfBounds -> 0.0);
+        oy = (w.hy[a] else #outOfBounds -> 0.0) + (w.hy[b] else #outOfBounds -> 0.0) - fabs(dy);
+        if oy > 0.0 {
+          dz = (w.pz[b] else #outOfBounds -> 0.0) - (w.pz[a] else #outOfBounds -> 0.0);
+          oz = (w.hz[a] else #outOfBounds -> 0.0) + (w.hz[b] else #outOfBounds -> 0.0) - fabs(dz);
+          if oz > 0.0 {
+            h = eval_overlap_pair(w, a, b, dx, dy, dz, ox, oy, oz);
+            if h.hit {
+              ca' = ca.set(cnt, a) else #outOfBounds -> ca;
+              cb' = cb.set(cnt, b) else #outOfBounds -> cb;
+              nx' = nx.set(cnt, h.nx) else #outOfBounds -> nx;
+              ny' = ny.set(cnt, h.ny) else #outOfBounds -> ny;
+              nz' = nz.set(cnt, h.nz) else #outOfBounds -> nz;
+              pen' = pen.set(cnt, h.pen) else #outOfBounds -> pen;
+              jn' = jn.set(cnt, 0.0) else #outOfBounds -> jn;
+              color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> color;
+              cnt' = cnt + 1;
+            };
+          };
+        };
       };
     };
     ContactArena(
@@ -148,84 +187,127 @@ narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> Con
   }
 }
 
-/// Resolves floor (`z = 0.0`) and continuous swept thin-plate (`rain` anti-tunneling) contacts.
-resolve_planes_and_swept_plate(w: WorldState) -> WorldState {
-  plate_top = w.plate_z + w.plate_hz;
-  plate_bot = w.plate_z - w.plate_hz;
-  res = loop i {
-    initial .pz = w.pz;
-    initial .vx = w.vx;
-    initial .vy = w.vy;
-    initial .vz = w.vz;
-    initial .rec = w.recoveries;
-    initial .tun = w.tunneled;
-    while i < w.n;
-    cur_z = pz[i] else #outOfBounds -> 0.0;
-    hz_i = w.hz[i] else #outOfBounds -> 0.0;
-    if w.has_plate {
-      old_z = w.prev_z[i] else #outOfBounds -> 0.0;
-      pxi = w.px[i] else #outOfBounds -> 0.0;
-      pyi = w.py[i] else #outOfBounds -> 0.0;
-      x_ok = fabs(pxi) <= w.plate_half_xy + (w.hx[i] else #outOfBounds -> 0.0);
-      y_ok = fabs(pyi) <= w.plate_half_xy + (w.hy[i] else #outOfBounds -> 0.0);
-      if x_ok && y_ok && old_z - hz_i >= plate_bot && cur_z - hz_i < plate_top {
-        cur_vz = vz[i] else #outOfBounds -> 0.0;
-        pz' = pz.set(i, plate_top + hz_i) else #outOfBounds -> pz;
-        vz' = vz.set(i, if cur_vz < 0.0 { -cur_vz * RESTITUTION } else { cur_vz }) else #outOfBounds -> vz;
-        vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vx;
-        vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vy;
-        if cur_z + hz_i < plate_bot {
-          rec' = rec + 1;
-        };
-      } else {
-        if fabs(pxi) <= w.plate_half_xy && fabs(pyi) <= w.plate_half_xy && cur_z + hz_i < plate_bot {
-          tun' = tun + 1;
-        };
+/// Computes post-bounce vertical velocity with resting-contact threshold (suppresses micro-jitter).
+local bounce_vz(cur_vz: f64) -> f64 = if cur_vz < -REST_VEL_THRESH { -cur_vz * RESTITUTION } else if cur_vz
+  < 0.0 { 0.0 } else { cur_vz };
+
+/// Rebuilds `WorldState` with updated vertical position, velocities, and plate counters.
+local with_plane_state(
+  w: WorldState,
+  pz: [f64],
+  vx: [f64],
+  vy: [f64],
+  vz: [f64],
+  rec: int,
+  tun: int,
+) -> WorldState = WorldState(
+  n: w.n,
+  has_plate: w.has_plate,
+  plate_z: w.plate_z,
+  plate_hz: w.plate_hz,
+  plate_half_xy: w.plate_half_xy,
+  px: w.px,
+  py: w.py,
+  pz:,
+  prev_z: w.prev_z,
+  vx:,
+  vy:,
+  vz:,
+  qw: w.qw,
+  qx: w.qx,
+  qy: w.qy,
+  qz: w.qz,
+  wx: w.wx,
+  wy: w.wy,
+  wz: w.wz,
+  hx: w.hx,
+  hy: w.hy,
+  hz: w.hz,
+  inv_m: w.inv_m,
+  inv_i: w.inv_i,
+  shape: w.shape,
+  sleep_t: w.sleep_t,
+  cluster_id: w.cluster_id,
+  recoveries: rec,
+  tunneled: tun,
+);
+
+/// Fast floor-only (`z = 0.0`) contact resolver in place (`own` `w` with `rc == 1`).
+local resolve_floor_only(w: WorldState) -> WorldState {
+  if w.n <= 0 { w } else {
+    res = loop i {
+      initial .pz = w.pz;
+      initial .vx = w.vx;
+      initial .vy = w.vy;
+      initial .vz = w.vz;
+      while i < w.n;
+      if (w.sleep_t[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
+        cur_z = pz[i] else #outOfBounds -> 0.0;
+        hz_i = w.hz[i] else #outOfBounds -> 0.0;
         if cur_z < hz_i {
           cur_vz = vz[i] else #outOfBounds -> 0.0;
           pz' = pz.set(i, hz_i) else #outOfBounds -> pz;
-          vz' = vz.set(i, if cur_vz < 0.0 { -cur_vz * RESTITUTION } else { cur_vz }) else #outOfBounds -> vz;
+          vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> vz;
           vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vx;
           vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vy;
         };
       };
-    } else if cur_z < hz_i {
-      cur_vz = vz[i] else #outOfBounds -> 0.0;
-      pz' = pz.set(i, hz_i) else #outOfBounds -> pz;
-      vz' = vz.set(i, if cur_vz < 0.0 { -cur_vz * RESTITUTION } else { cur_vz }) else #outOfBounds -> vz;
-      vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vx;
-      vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vy;
     };
-  };
-  WorldState(
-    n: w.n,
-    has_plate: w.has_plate,
-    plate_z: w.plate_z,
-    plate_hz: w.plate_hz,
-    plate_half_xy: w.plate_half_xy,
-    px: w.px,
-    py: w.py,
-    pz: res.pz,
-    prev_z: w.prev_z,
-    vx: res.vx,
-    vy: res.vy,
-    vz: res.vz,
-    qw: w.qw,
-    qx: w.qx,
-    qy: w.qy,
-    qz: w.qz,
-    wx: w.wx,
-    wy: w.wy,
-    wz: w.wz,
-    hx: w.hx,
-    hy: w.hy,
-    hz: w.hz,
-    inv_m: w.inv_m,
-    inv_i: w.inv_i,
-    shape: w.shape,
-    sleep_t: w.sleep_t,
-    cluster_id: w.cluster_id,
-    recoveries: res.rec,
-    tunneled: res.tun,
-  )
+    with_plane_state(w, res.pz, res.vx, res.vy, res.vz, w.recoveries, w.tunneled)
+  }
 }
+
+/// Swept thin-plate (`rain` anti-tunneling) and floor (`z = 0.0`) contact resolver in place (`own` `w`).
+local resolve_with_plate(w: WorldState) -> WorldState {
+  if w.n <= 0 { w } else {
+    plate_top = w.plate_z + w.plate_hz;
+    plate_bot = w.plate_z - w.plate_hz;
+    res = loop i {
+      initial .pz = w.pz;
+      initial .vx = w.vx;
+      initial .vy = w.vy;
+      initial .vz = w.vz;
+      initial .rec = w.recoveries;
+      initial .tun = w.tunneled;
+      while i < w.n;
+      if (w.sleep_t[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
+        cur_z = pz[i] else #outOfBounds -> 0.0;
+        hz_i = w.hz[i] else #outOfBounds -> 0.0;
+        if cur_z - hz_i < plate_top {
+          old_z = w.prev_z[i] else #outOfBounds -> 0.0;
+          pxi = w.px[i] else #outOfBounds -> 0.0;
+          pyi = w.py[i] else #outOfBounds -> 0.0;
+          x_ok = fabs(pxi) <= w.plate_half_xy + (w.hx[i] else #outOfBounds -> 0.0);
+          y_ok = fabs(pyi) <= w.plate_half_xy + (w.hy[i] else #outOfBounds -> 0.0);
+          if x_ok && y_ok && old_z - hz_i >= plate_bot {
+            cur_vz = vz[i] else #outOfBounds -> 0.0;
+            pz' = pz.set(i, plate_top + hz_i) else #outOfBounds -> pz;
+            vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> vz;
+            vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vx;
+            vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vy;
+            if cur_z + hz_i < plate_bot {
+              rec' = rec + 1;
+            };
+          } else {
+            if fabs(pxi) <= w.plate_half_xy && fabs(pyi) <= w.plate_half_xy && cur_z + hz_i < plate_bot {
+              tun' = tun + 1;
+            };
+            if cur_z < hz_i {
+              cur_vz = vz[i] else #outOfBounds -> 0.0;
+              pz' = pz.set(i, hz_i) else #outOfBounds -> pz;
+              vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> vz;
+              vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vx;
+              vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vy;
+            };
+          };
+        };
+      };
+    };
+    with_plane_state(w, res.pz, res.vx, res.vy, res.vz, res.rec, res.tun)
+  }
+}
+
+/// Resolves floor (`z = 0.0`) and continuous swept thin-plate (`rain` anti-tunneling) contacts.
+resolve_planes_and_swept_plate(w: WorldState) -> WorldState = if w.has_plate { resolve_with_plate(w) } else {
+  resolve_floor_only(w)
+};
