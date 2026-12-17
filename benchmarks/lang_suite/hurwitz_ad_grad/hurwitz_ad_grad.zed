@@ -1,0 +1,95 @@
+//! Hurwitz quaternion (`quat4`) rotation + built-in reverse-mode AD `grad` physics step (`hurwitz_ad_grad`).
+//!
+//! Runs `N` gradient-descent physics steps using Zed's built-in reverse-mode `grad` over a coupled quartic
+//! potential alongside Hurwitz quaternion Hamilton products (`alg_mul`, `conj`, `normSq`), emitting an exact
+//! quantized integer digest matching the C11 baseline.
+
+local DEFAULT_N = 8192;
+
+local LR = 0.01;
+
+local QUANT_SCALE = 1000000.0;
+
+local DIGEST_MOD = 1000000007;
+
+local MANTISSA_BITS = 53;
+
+local energy(x: f64, y: f64) -> f64 {
+  dx = x * x - 1.0;
+  dy = y - 0.5 * x * x;
+  0.25 * dx * dx + 0.5 * dy * dy + 0.1 * x * y
+}
+
+local energy_grad(x: f64, y: f64) -> (f64, f64) = grad(energy, x, y);
+
+local trunc_i(x: f64) -> int {
+  neg = x < 0.0;
+  mag = if neg { 0.0 - x } else { x };
+  top = loop step {
+    initial .p = 1.0;
+    initial .k = 0;
+    initial .b = 1;
+    while step < MANTISSA_BITS && p * 2.0 <= mag;
+    p' = p * 2.0;
+    k' = k + 1;
+    b' = b * 2;
+  };
+  res = loop step {
+    initial .rem = mag;
+    initial .p = top.p;
+    initial .acc = 0;
+    initial .bit = top.b;
+    while step <= top.k;
+    take = rem >= p;
+    rem' = if take { rem - p } else { rem };
+    acc' = if take { acc + bit } else { acc };
+    p' = p * 0.5;
+    bit' = bit div 2;
+  }.acc;
+  if neg { 0 - res } else { res }
+}
+
+local quantize(v: f64) -> int {
+  scaled = v * QUANT_SCALE;
+  q = if scaled >= 0.0 { trunc_i(scaled + 0.5) } else { trunc_i(scaled - 0.5) };
+  r = q mod DIGEST_MOD;
+  if r < 0 { r + DIGEST_MOD } else { r }
+}
+
+bench_hurwitz_ad_grad(n: int) -> int {
+  dq = quat4(0.9998, 0.011, -0.013, 0.010);
+  res = loop i {
+    initial .px = 0.8;
+    initial .py = -0.4;
+    initial .q = quat4(1.0, 0.0, 0.0, 0.0);
+    initial .sx = 0.0;
+    initial .sy = 0.0;
+    while i < n;
+    g = energy_grad(px, py);
+    gx = g[0];
+    gy = g[1];
+    npx: f64 = px - LR * gx;
+    npy: f64 = py - LR * gy;
+    q_next = alg_mul(q, dq);
+    n2 = normSq(q_next);
+    inv_n = 1.0 / sqrt(n2);
+    q_unit = quat4(
+      re(q_next) * inv_n,
+      (im(q_next)[0] else #outOfBounds -> 0.0) * inv_n,
+      (im(q_next)[1] else #outOfBounds -> 0.0) * inv_n,
+      (im(q_next)[2] else #outOfBounds -> 0.0) * inv_n,
+    );
+    pv = quat4(0.0, npx, npy, 0.25);
+    rot = alg_mul(alg_mul(q_unit, pv), conj(q_unit));
+    rx = im(rot)[0] else #outOfBounds -> 0.0;
+    ry = im(rot)[1] else #outOfBounds -> 0.0;
+    px' = npx;
+    py' = npy;
+    q' = q_unit;
+    sx' = sx + rx;
+    sy' = sy + ry;
+  };
+  quantize(res.sx + res.sy + res.px + res.py)
+}
+
+main() -> int = bench_hurwitz_ad_grad(DEFAULT_N);

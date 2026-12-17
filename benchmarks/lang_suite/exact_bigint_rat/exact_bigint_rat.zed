@@ -1,0 +1,52 @@
+//! Exact `BigInt` + `rat` continued-fraction & 2x2 rational matrix arithmetic (`exact_bigint_rat`).
+//!
+//! Computes exact continued-fraction convergents `p_k / q_k` (exceeding 128-bit integers) and exact 2x2
+//! matrix products using Zed's built-in arbitrary-precision `int` alongside exact `rat` arithmetic, folding
+//! each batch into a canonical modulo-`1000000007` digest.
+
+local DEFAULT_N = 1024;
+
+local CF_STEPS = 40;
+
+local DIGEST_MOD = 1000000007;
+
+struct Mat2 { a: int, b: int, c: int, d: int }
+
+local mat2_mul(x: Mat2, y: Mat2) -> Mat2 = Mat2(
+  a: x.a * y.a + x.b * y.c,
+  b: x.a * y.b + x.b * y.d,
+  c: x.c * y.a + x.d * y.c,
+  d: x.c * y.b + x.d * y.d,
+);
+
+local cf_convergent_digest(seed: int) -> int {
+  res = loop k {
+    initial .m = Mat2(a: 1, b: 0, c: 0, d: 1);
+    while k < CF_STEPS;
+    ak = 1 + (k + seed) mod 7;
+    step = Mat2(a: ak, b: 1, c: 1, d: 0);
+    m' = mat2_mul(m, step);
+  };
+  p = res.m.a;
+  q = res.m.c;
+  prod = p * p + q * q;
+  (p mod DIGEST_MOD + q mod DIGEST_MOD * 3 + prod mod DIGEST_MOD * 7) mod DIGEST_MOD
+}
+
+local rat_step_bonus(seed: int) -> int {
+  r2 = (1r + 1r / 2r + 1r / 3r) * (3r / 4r) + 1r / 5r else #divByZero -> 0r;
+  if r2 > 1r && seed mod 2 == 0 { 19 } else { 11 }
+}
+
+bench_exact_bigint_rat(n: int) -> int {
+  res = loop i {
+    initial .acc = 0;
+    while i < n;
+    d = cf_convergent_digest(i);
+    b = rat_step_bonus(i);
+    acc' = (acc * 31 + d + b) mod DIGEST_MOD;
+  };
+  res.acc
+}
+
+main() -> int = bench_exact_bigint_rat(DEFAULT_N);

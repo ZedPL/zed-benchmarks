@@ -1,0 +1,118 @@
+//! Algebraic Data Types + exhaustive pattern matching: symbolic AST simplify & evaluate (`adt_expr_eval`).
+//!
+//! Synthesizes a deterministic `N`-node acyclic expression arena with tagged sum-type atoms (`#const`,
+//! `#var`, `#neg`, `#add`, `#sub`, `#mul`, `#div`, `#ifGt`) and a total singleton-key opcode weight map,
+//! applies algebraic simplification rules, and evaluates bottom-up with single-`else` `#divByZero` handling.
+
+local type ExprTag = #const | #var | #neg | #add | #sub | #mul | #div | #ifGt;
+
+local type ExprNode = { tag: ExprTag, a: int, b: int, c: int };
+
+local OP_WEIGHT = {
+  #const -> 1,
+  #var -> 2,
+  #neg -> 3,
+  #add -> 5,
+  #sub -> 7,
+  #mul -> 11,
+  #div -> 13,
+  #ifGt -> 17,
+};
+
+local DEFAULT_N = 4096;
+
+local SEED_LEAVES = 4;
+
+local LCG_MUL = 1103515245;
+
+local LCG_INC = 12345;
+
+local LCG_MASK = 2147483647;
+
+local ARENA_SEED = 135792468;
+
+local VAL_MOD = 1000003;
+
+local FNV_OFFSET = 2166136261;
+
+local U32_MASK = 4294967295;
+
+local lcg_next(s: int) -> int = (s * LCG_MUL + LCG_INC) mod (LCG_MASK + 1);
+
+local wrap_val(v: int) -> int {
+  r = v mod VAL_MOD;
+  if r < 0 { r + VAL_MOD } else { r }
+}
+
+local tag_from_idx(k: int) -> ExprTag = match k mod 8 {
+  0 -> #const,
+  1 -> #var,
+  2 -> #neg,
+  3 -> #add,
+  4 -> #sub,
+  5 -> #mul,
+  6 -> #div,
+  _ -> #ifGt,
+};
+
+local build_arena(n: int) -> [ExprNode] {
+  res = loop i {
+    initial .nodes: [ExprNode] = [];
+    initial s = ARENA_SEED;
+    while i < n;
+    s1 = lcg_next(s);
+    s2 = lcg_next(s1);
+    s3 = lcg_next(s2);
+    s4 = lcg_next(s3);
+    node = if i < SEED_LEAVES { { tag: #const, a: s1 mod 41 - 20, b: 0, c: 0 } } else {
+      t = tag_from_idx(s1);
+      a = match t { #const -> s2 mod 41 - 20, #var -> s2 mod 4, _ -> s2 mod i };
+      b = s3 mod i;
+      c = s4 mod i;
+      { tag: t, a: a, b: b, c: c }
+    };
+    nodes' = nodes.push(node);
+    s' = s4;
+  };
+  res.nodes
+}
+
+local simplify_node(nd: ExprNode, vals: [int], env: [int]) -> int {
+  va = vals[nd.a] else #outOfBounds -> 0;
+  vb = vals[nd.b] else #outOfBounds -> 0;
+  vc = vals[nd.c] else #outOfBounds -> 0;
+  raw = match nd.tag {
+    #const -> nd.a,
+    #var -> env[nd.a] else #outOfBounds -> 0,
+    #neg -> if va == 0 { 0 } else { 0 - va },
+    #add -> if vb == 0 { va } else if va == 0 { vb } else { va + vb },
+    #sub -> if nd.a == nd.b { 0 } else if vb == 0 { va } else { va - vb },
+    #mul -> if va == 0 || vb == 0 { 0 } else if vb == 1 { va } else if va == 1 { vb } else { va * vb },
+    #div -> if va == 0 { 0 } else if vb == 1 { va } else { va div vb else #divByZero -> va },
+    #ifGt -> if va > vb { vc } else { vb },
+  };
+  wrap_val(raw + OP_WEIGHT[nd.tag])
+}
+
+local eval_arena(nodes: [ExprNode], pass: int) -> int {
+  env = [pass + 3, pass * 2 - 5, pass + 11, 7 - pass];
+  res = loop i {
+    initial .vals: [int] = [];
+    initial .h = FNV_OFFSET;
+    while i < nodes.len();
+    nd = nodes[i] else #outOfBounds -> ({ tag: #const, a: 0, b: 0, c: 0 });
+    v = simplify_node(nd, vals, env);
+    vals' = vals.push(v);
+    h' = (h * 31 + v mod 256) mod (U32_MASK + 1);
+  };
+  res.h
+}
+
+bench_adt_expr_eval(n: int) -> int {
+  nodes = build_arena(n);
+  h0 = eval_arena(nodes, 0);
+  h1 = eval_arena(nodes, 1);
+  (h0 * 131 + h1) mod (U32_MASK + 1)
+}
+
+main() -> int = bench_adt_expr_eval(DEFAULT_N);
