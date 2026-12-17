@@ -4,6 +4,8 @@ import libzed.charting.scale.{pow10_f64};
 
 import libzed.math.num.{int_to_f64};
 
+import runner.str_util.{str_byte_slice, str_matches_at};
+
 /// Tag union identifying the kind of a parsed JSON value node.
 type JsonKind = #jNull | #jBool | #jNum | #jStr | #jArr | #jObj;
 
@@ -86,7 +88,7 @@ local parse_string(src: Utf8String, pos: int) -> (int, Utf8String) | #invalidJso
       while !done && p < src.byte_len;
       b = json_byte(src, p);
       if b == 34 {
-        acc' = acc ++ src.slice(seg, p);
+        acc' = acc ++ str_byte_slice(src, seg, p);
         p' = p + 1;
         done' = true;
       } else if b == 92 {
@@ -95,7 +97,7 @@ local parse_string(src: Utf8String, pos: int) -> (int, Utf8String) | #invalidJso
           "\n"
         } else if nb == 114 { "\r" } else if nb == 116 { "\t" } else { "?" };
         step = if nb == 117 { 6 } else { 2 };
-        acc' = acc ++ src.slice(seg, p) ++ esc;
+        acc' = acc ++ str_byte_slice(src, seg, p) ++ esc;
         p' = p + step;
         seg' = p + step;
       } else {
@@ -237,11 +239,11 @@ local step_value(src: Utf8String, st: ParseState) -> ParseState {
       #invalidJson -> st with { err = 1 },
       res -> push_leaf(st, parent, #jStr, res[1], 0.0, res[0]),
     }
-  } else if b == 116 && src.slice(st.pos, st.pos + 4) == "true" {
+  } else if b == 116 && str_matches_at(src, st.pos, "true") {
     push_leaf(st, parent, #jBool, "", 1.0, st.pos + 4)
-  } else if b == 102 && src.slice(st.pos, st.pos + 5) == "false" {
+  } else if b == 102 && str_matches_at(src, st.pos, "false") {
     push_leaf(st, parent, #jBool, "", 0.0, st.pos + 5)
-  } else if b == 110 && src.slice(st.pos, st.pos + 4) == "null" {
+  } else if b == 110 && str_matches_at(src, st.pos, "null") {
     push_leaf(st, parent, #jNull, "", 0.0, st.pos + 4)
   } else {
     match parse_number(src, st.pos) {

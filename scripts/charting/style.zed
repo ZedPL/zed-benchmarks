@@ -70,16 +70,18 @@ COLORS = {
   #pillBg -> "#FFFFFF",
   #c -> "#475569",
   #rust -> "#D97706",
-  #zig -> "#0D9488",
+  #cpp -> "#0D9488",
+  #zig -> "#0891B2",
   #go -> "#6366F1",
   #java -> "#C2415C",
-  #node -> "#15803D",
+  #julia -> "#15803D",
+  #node -> "#059669",
   #python -> "#8B5CF6",
   #ideal -> "#64748B",
 };
 
 /// Canonical language order for core benchmark charts.
-LANG_ORDER = ["zed", "c", "rust", "zig", "go", "java", "node", "python"];
+LANG_ORDER = ["zed", "c", "cpp", "rust", "go", "java", "julia", "python"];
 
 /// Categorical OKLCH colorblind-safe palette for multi-benchmark scaling curves.
 SERIES_PALETTE = [
@@ -123,26 +125,28 @@ bench_theme() -> Theme {
 /// Returns the display color for a language key.
 lang_color(lk: Utf8String) -> Utf8String = if lk == "zed" { COLORS[#zed] } else if lk == "c" {
   COLORS[#c]
-} else if lk == "rust" { COLORS[#rust] } else if lk == "zig" { COLORS[#zig] } else if lk == "go" {
-  COLORS[#go]
-} else if lk == "java" { COLORS[#java] } else if lk == "node" { COLORS[#node] } else if lk == "python" {
-  COLORS[#python]
-} else { COLORS[#sub] };
+} else if lk == "cpp" { COLORS[#cpp] } else if lk == "rust" { COLORS[#rust] } else if lk == "zig" {
+  COLORS[#zig]
+} else if lk == "go" { COLORS[#go] } else if lk == "java" { COLORS[#java] } else if lk == "julia" {
+  COLORS[#julia]
+} else if lk == "node" { COLORS[#node] } else if lk == "python" { COLORS[#python] } else { COLORS[#sub] };
 
 /// Returns the human-readable display label for a language key.
 lang_display(lk: Utf8String) -> Utf8String = if lk == "zed" { "Zed (AOT)" } else if lk == "c" {
   "C (GCC -O3)"
-} else if lk == "rust" { "Rust (-O3)" } else if lk == "zig" { "Zig (Fast)" } else if lk == "go" {
-  "Go"
-} else if lk == "java" { "Java (JVM)" } else if lk == "node" { "Node.js (V8)" } else if lk == "python" {
-  "Python 3"
-} else { lk };
+} else if lk == "cpp" { "C++ (-O3)" } else if lk == "rust" { "Rust (-O3)" } else if lk == "zig" {
+  "Zig (Fast)"
+} else if lk == "go" { "Go" } else if lk == "java" { "Java (JVM)" } else if lk == "julia" {
+  "Julia (JIT)"
+} else if lk == "node" { "Node.js (V8)" } else if lk == "python" { "Python 3" } else { lk };
 
 /// Returns a compact display label for narrow 3-panel detail charts.
 lang_short(lk: Utf8String) -> Utf8String = if lk == "zed" { "Zed" } else if lk == "c" { "C (-O3)" } else if lk
-  == "rust" { "Rust" } else if lk == "zig" { "Zig" } else if lk == "go" { "Go" } else if lk == "java" {
-  "Java"
-} else if lk == "node" { "Node.js" } else if lk == "python" { "Python" } else { lk };
+  == "cpp" { "C++" } else if lk == "rust" { "Rust" } else if lk == "zig" { "Zig" } else if lk == "go" {
+  "Go"
+} else if lk == "java" { "Java" } else if lk == "julia" { "Julia" } else if lk == "node" {
+  "Node.js"
+} else if lk == "python" { "Python" } else { lk };
 
 /// Returns series color at `idx` modulo `SERIES_PALETTE.len`.
 series_color(idx: int) -> Utf8String = palette_color(SERIES_PALETTE, idx);

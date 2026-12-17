@@ -13,7 +13,7 @@ import charting.http_protocols.{render_http_protocols_svg};
 
 import charting.http_throughput.{render_http_latency_pmu_svg, render_http_throughput_svg};
 
-import charting.json.{JsonDoc, parse_json};
+import charting.json.{JsonDoc, json_f64, json_get, json_str, parse_json};
 
 import charting.ml_charts.{
   empty_ml_bench,
@@ -202,4 +202,67 @@ test_neg_non_uniform_legend_fails_closed() -> bool {
     [COLORS[#zed], COLORS[#c], COLORS[#rust]],
   );
   !audit_legend_uniformity([80.0, 120.0, 80.0]) && is_audit_rejected(render_audited_svg(s1, false)) && uniform
+}
+
+/// Verifies C++ and Julia (all 8 real benchmark languages) render cleanly in core charts.
+test_core_charts_include_cpp_and_julia() -> bool {
+  fx = "{\"results\":{\"nbody\":{\"domain\":\"numeric\",\"n\":5000,\"languages\":{"
+    ++ "\"zed\":{\"cold\":{\"median_ms\":12.5},\"peak_rss_kib\":2048,\"stripped_binary_bytes\":620000,"
+    ++ "\"pmu\":{\"instructions\":1200000}},"
+    ++ "\"c\":{\"cold\":{\"median_ms\":10.0},\"peak_rss_kib\":2100,\"stripped_binary_bytes\":16000,"
+    ++ "\"pmu\":{\"instructions\":1000000}},"
+    ++ "\"cpp\":{\"cold\":{\"median_ms\":10.2},\"peak_rss_kib\":2200,\"stripped_binary_bytes\":18000,"
+    ++ "\"pmu\":{\"instructions\":1020000}},"
+    ++ "\"rust\":{\"cold\":{\"median_ms\":10.8},\"peak_rss_kib\":2300,\"stripped_binary_bytes\":410000,"
+    ++ "\"pmu\":{\"instructions\":1050000}},"
+    ++ "\"go\":{\"cold\":{\"median_ms\":16.0},\"peak_rss_kib\":4800,\"stripped_binary_bytes\":1800000,"
+    ++ "\"pmu\":{\"instructions\":1800000}},"
+    ++ "\"java\":{\"cold\":{\"median_ms\":45.0},\"peak_rss_kib\":32000,\"pmu\":{\"instructions\":4200000}},"
+    ++ "\"julia\":{\"cold\":{\"median_ms\":85.0},\"peak_rss_kib\":96000,\"pmu\":{\"instructions\":8100000}},"
+    ++ "\"python\":{\"cold\":{\"median_ms\":240.0},\"peak_rss_kib\":12000,"
+    ++ "\"pmu\":{\"instructions\":21000000}}"
+    ++ "}}}}";
+  doc = must_json(fx);
+  ov = render_overview_vs_c_svg(doc);
+  gm = render_geomean_summary_svg(doc);
+  bs = render_binary_size_svg(doc);
+  dt = render_bench_detail_svg(doc, "nbody");
+  ov_ok = match ov {
+    #auditFailed(msg:) -> {
+      _ = msg;
+      false
+    },
+    s -> has_substr(s, "C++") && has_substr(s, "Julia"),
+  };
+  gm_ok = match gm {
+    #auditFailed(msg:) -> {
+      _ = msg;
+      false
+    },
+    s -> has_substr(s, "C++") && has_substr(s, "Julia"),
+  };
+  bs_ok = match bs {
+    #auditFailed(msg:) -> {
+      _ = msg;
+      false
+    },
+    s -> has_substr(s, "C++"),
+  };
+  dt_ok = match dt {
+    #auditFailed(msg:) -> {
+      _ = msg;
+      false
+    },
+    s -> has_substr(s, "C++") && has_substr(s, "Julia"),
+  };
+  ov_ok && gm_ok && bs_ok && dt_ok
+}
+
+/// Verifies `charting.json.parse_json` handles multi-byte UTF-8 strings without slice corruption.
+test_charting_json_utf8_multibyte_safe() -> bool {
+  doc = must_json("{\"dash\":\"—\",\"city\":\"café\",\"ok\":true,\"v\":3.5}");
+  json_str(doc, json_get(doc, doc.root, "dash"), "") == "—"
+    && json_str(doc, json_get(doc, doc.root, "city"), "") == "café"
+    && json_f64(doc, json_get(doc, doc.root, "v"), 0.0) > 3.4
+    && json_f64(doc, json_get(doc, doc.root, "v"), 0.0) < 3.6
 }

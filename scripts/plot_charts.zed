@@ -1,6 +1,6 @@
-//! Pure-Zed CLI entrypoint replacing `scripts/plot_charts.py`. Reads `results/bench_full.json` and
-//! `results/scaling_1to16.json`, enforces fail-closed `audit_scene`, and emits all 12 core SVGs into
-//! `charts/`. Only this thin CLI holds `port(Files), stdio`.
+//! Pure-Zed CLI entrypoint Reads `results/bench_full.json` and `results/scaling_1to16.json`, enforces
+//! fail-closed `audit_scene`, and emits all 12 core SVGs into `charts/`. Only this thin CLI holds
+//! `port(Files), stdio`.
 
 import charting.core_detail.{render_bench_detail_svg, render_scaling_1to16_svg};
 
@@ -29,7 +29,7 @@ CORE_BENCH_KEYS = [
 /// Resolves the repository root passed as CLI argument (or `.` when omitted).
 local resolve_root(m: MainArgs) -> Utf8String {
   a1 = m.args[1] else #outOfBounds -> "";
-  if a1.byte_len > 0 { a1 } else { m.args[0] else #outOfBounds -> "." }
+  if a1.byte_len > 0 && a1 != "--" { a1 } else { "." }
 }
 
 /// Writes an audited SVG string to `path` fail-closed and logs status on `m.stdout`.
@@ -65,7 +65,7 @@ local emit_core_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
 }
 
 /// Entrypoint: parses `results/bench_full.json` & `results/scaling_1to16.json` and writes 12 audited SVGs.
-main(m: MainArgs) {
+main(m: MainArgs) -> int {
   root = resolve_root(m);
   bench_src = read_text_or(root ++ "/results/bench_full.json", "");
   written = match parse_json(bench_src) {
@@ -93,6 +93,8 @@ main(m: MainArgs) {
       0
     },
   };
-  m.stdout <- "plot_charts complete\n";
-  _ = written + s_ok;
+  expected = CORE_BENCH_KEYS.len + 4;
+  total = written + s_ok;
+  m.stdout <- "plot_charts complete (" ++ show(total) ++ "/" ++ show(expected) ++ ")\n";
+  if total == expected { 0 } else { 1 }
 }

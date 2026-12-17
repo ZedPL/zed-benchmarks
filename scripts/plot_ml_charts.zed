@@ -1,6 +1,6 @@
-//! Pure-Zed CLI entrypoint replacing `scripts/plot_ml_charts.py`. Reads `results/ml_benchmarks.json`,
-//! enforces fail-closed `audit_scene`, and emits 3 per-benchmark SVGs in `charts/` and 2 summary SVGs in
-//! `docs/charts/`. Only this thin CLI holds `port(Files), stdio`.
+//! Pure-Zed CLI entrypoint Reads `results/ml_benchmarks.json`, enforces fail-closed `audit_scene`, and emits
+//! 3 per-benchmark SVGs in `charts/` and 2 summary SVGs in `docs/charts/`. Only this thin CLI holds
+//! `port(Files), stdio`.
 
 import charting.json.{JsonDoc, parse_json};
 
@@ -19,7 +19,7 @@ import runner.host_io.{read_text_or, write_text};
 /// Resolves the repository root passed as CLI argument (or `.` when omitted).
 local resolve_root(m: MainArgs) -> Utf8String {
   a1 = m.args[1] else #outOfBounds -> "";
-  if a1.byte_len > 0 { a1 } else { m.args[0] else #outOfBounds -> "." }
+  if a1.byte_len > 0 && a1 != "--" { a1 } else { "." }
 }
 
 /// Writes an audited SVG string to `path` fail-closed and logs status on `m.stdout`.
@@ -57,19 +57,23 @@ local emit_all_ml_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
 }
 
 /// Entrypoint: parses `results/ml_benchmarks.json` and emits all 5 audited ML SVG charts.
-main(m: MainArgs) {
+main(m: MainArgs) -> int {
   root = resolve_root(m);
   src = read_text_or(root ++ "/results/ml_benchmarks.json", "");
   match parse_json(src) {
     #invalidJson -> {
       m.stdout <- "ERROR: invalid JSON in results/ml_benchmarks.json\n";
+      1
     },
     #nestingTooDeep -> {
       m.stdout <- "ERROR: nesting too deep in results/ml_benchmarks.json\n";
+      1
     },
     doc -> {
-      _ = emit_all_ml_svgs(m, root, doc);
+      n_b = extract_ml_benches(doc).len;
+      wrote = emit_all_ml_svgs(m, root, doc);
       m.stdout <- "plot_ml_charts complete\n";
+      if wrote == n_b + 2 { 0 } else { 1 }
     },
-  };
+  }
 }

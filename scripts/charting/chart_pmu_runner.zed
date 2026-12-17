@@ -1,0 +1,164 @@
+//! Core-0 hardware-PMU `1x -> 8x` scaling runner + fail-closed negative controls for `scripts/charting/`
+//! (`ZED_BENCH_REQUIRE_PMU=1`).
+
+import charting.pmu_bench.{
+  bench_alloc_audit_uniformity,
+  bench_o1_verdict_and_clamp,
+  eval_linear_verdict,
+  quadratic_negative_control,
+  render_linear_bars_svg,
+};
+
+import runner.str_util.{IDX_ZERO, fmt_fixed};
+
+/// Scale factor (`8x`) between small and large PMU probes.
+SCALE_8X = 8;
+
+/// Preferred `1x -> 8x` linear ceiling (`9.0x`, encoded as `90 / 10`).
+PREF_NUM = 90;
+
+/// Ratio denominator (`10`) for fixed-point ceiling comparisons.
+RATIO_DEN = 10;
+
+/// Decimal places printed for PMU scaling ratios.
+DEC_RATIO = 2;
+
+/// Small probe size for linear SVG rendering and scene audit (`n = 64`).
+N_SVG_SMALL = 64;
+
+/// Small probe size for legend uniformity audit (`n = 512`).
+N_LEG_SMALL = 512;
+
+/// Small probe size for quadratic CPU negative control (`n = 64`).
+N_QUAD_CPU_SMALL = 64;
+
+/// Small probe size for quadratic allocation negative control (`n = 64`).
+N_QUAD_ALLOC_SMALL = 64;
+
+/// Deliberate `O(n^2)` heap-allocating nested array push negative control.
+local quad_alloc_neg(n: int) -> int = loop i {
+  initial .tot = IDX_ZERO;
+  while i < n;
+  row = loop j {
+    initial .xs: [int] = [];
+    while j < n;
+    xs' = xs.push(i + j);
+  }.xs;
+  tot' = tot + row.len;
+}.tot;
+
+/// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `render_linear_bars_svg(n)`.
+local pmu_render_bars(n: int) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    svg = render_linear_bars_svg(n);
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if svg.byte_len > IDX_ZERO { cnt } else { -1 }
+  }
+}
+
+/// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `bench_o1_verdict_and_clamp(n)` over `n` iterations.
+local pmu_clamp_loop(n: int) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    tot = loop i {
+      initial .acc = IDX_ZERO;
+      while i < n;
+      acc' = acc + bench_o1_verdict_and_clamp(i);
+    }.acc;
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if tot == n { cnt } else { -1 }
+  }
+}
+
+/// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `bench_alloc_audit_uniformity(n)`.
+local pmu_legend_uniform(n: int) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    r = bench_alloc_audit_uniformity(n);
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if r == n { cnt } else { -1 }
+  }
+}
+
+/// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `quadratic_negative_control(n)`.
+local pmu_neg_quad_cpu(n: int) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    r = quadratic_negative_control(n);
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if r >= IDX_ZERO { cnt } else { -1 }
+  }
+}
+
+/// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `quad_alloc_neg(n)`.
+local pmu_neg_quad_alloc(n: int) -> int {
+  fd = pmu_open() else _ -> -1;
+  if fd < IDX_ZERO { -1 } else {
+    _ = pmu_start(fd) else _ -> ();
+    r = quad_alloc_neg(n);
+    cnt = pmu_stop_read(fd) else _ -> -1;
+    _ = pmu_close(fd) else _ -> ();
+    if r > IDX_ZERO { cnt } else { -1 }
+  }
+}
+
+/// Formats one PMU scaling gate row as a single log line.
+local fmt_gate(name: Utf8String, w1: int, w8: int, expect_linear: bool) -> Utf8String {
+  ratio = if w1 > IDX_ZERO { f64(w8) / f64(w1) } else { 999.0 };
+  is_lin = eval_linear_verdict(w1, w8);
+  pref = w1 > IDX_ZERO && w8 * RATIO_DEN <= w1 * PREF_NUM;
+  ok = if expect_linear { is_lin } else { w1 > IDX_ZERO && !is_lin };
+  st = if ok { "PASS" } else { "FAIL" };
+  name
+    ++ " 1x="
+    ++ show(w1)
+    ++ " 8x="
+    ++ show(w8)
+    ++ " ratio="
+    ++ fmt_fixed(ratio, DEC_RATIO)
+    ++ "x pref="
+    ++ if pref { "true" } else { "false" }
+    ++ " status="
+    ++ st
+    ++ "\n"
+}
+
+/// Returns `true` iff a PMU scaling gate satisfies its linear or negative-control verdict.
+local gate_ok(w1: int, w8: int, expect_linear: bool) -> bool {
+  is_lin = eval_linear_verdict(w1, w8);
+  if expect_linear { is_lin } else { w1 > IDX_ZERO && !is_lin }
+}
+
+/// Entrypoint: runs 3 positive `O(n)` charting PMU gates + 2 fail-closed quadratic negative controls.
+main(m: MainArgs) -> int {
+  r0_1 = pmu_render_bars(N_SVG_SMALL);
+  r0_8 = pmu_render_bars(N_SVG_SMALL * SCALE_8X);
+  r1_1 = pmu_clamp_loop(N_LEG_SMALL);
+  r1_8 = pmu_clamp_loop(N_LEG_SMALL * SCALE_8X);
+  r2_1 = pmu_legend_uniform(N_LEG_SMALL);
+  r2_8 = pmu_legend_uniform(N_LEG_SMALL * SCALE_8X);
+  r3_1 = pmu_neg_quad_cpu(N_QUAD_CPU_SMALL);
+  r3_8 = pmu_neg_quad_cpu(N_QUAD_CPU_SMALL * SCALE_8X);
+  r4_1 = pmu_neg_quad_alloc(N_QUAD_ALLOC_SMALL);
+  r4_8 = pmu_neg_quad_alloc(N_QUAD_ALLOC_SMALL * SCALE_8X);
+  m.stdout <- fmt_gate("PMU_CHART_RENDER_BARS_O_N", r0_1, r0_8, true)
+    ++ fmt_gate("PMU_CHART_VERDICT_CLAMP_O_N", r1_1, r1_8, true)
+    ++ fmt_gate("PMU_CHART_LEGEND_UNIFORM_O_N", r2_1, r2_8, true)
+    ++ fmt_gate("PMU_CHART_NEG_QUAD_CPU", r3_1, r3_8, false)
+    ++ fmt_gate("PMU_CHART_NEG_QUAD_ALLOC", r4_1, r4_8, false);
+  ok = gate_ok(r0_1, r0_8, true)
+    && gate_ok(r1_1, r1_8, true)
+    && gate_ok(r2_1, r2_8, true)
+    && gate_ok(r3_1, r3_8, false)
+    && gate_ok(r4_1, r4_8, false);
+  if ok { 0 } else { 1 }
+}

@@ -154,8 +154,8 @@ local overview_panel(
 /// Renders `charts/overview_vs_c.svg`: full cross-language slowdown vs C (-O3) across all benchmarks.
 render_overview_vs_c_svg(doc: JsonDoc) -> AuditedSvg {
   bnodes = json_children(doc, json_get(doc, doc.root, "results"));
-  native = active_langs(doc, bnodes, ["zed", "c", "rust", "zig"]);
-  managed = active_langs(doc, bnodes, ["zed", "go", "java", "node", "python"]);
+  native = active_langs(doc, bnodes, ["zed", "c", "cpp", "rust"]);
+  managed = active_langs(doc, bnodes, ["zed", "go", "java", "julia", "python"]);
   all_l = active_langs(doc, bnodes, LANG_ORDER);
   w = 1360.0;
   title = "Cross-Language Benchmark Overview — Cold Runtime Slowdown vs C (-O3)";
@@ -187,7 +187,7 @@ render_overview_vs_c_svg(doc: JsonDoc) -> AuditedSvg {
     p1_y,
     pw,
     ph,
-    "Native Systems Languages (Zed vs C, Rust, Zig)",
+    "Native Systems Languages (Zed vs C, C++, Rust)",
     5.0,
   );
   p2 = overview_panel(
@@ -198,7 +198,7 @@ render_overview_vs_c_svg(doc: JsonDoc) -> AuditedSvg {
     p2_y,
     pw,
     ph,
-    "Zed vs Managed & Scripting Runtimes (Go, Java, Node, Python)",
+    "Zed vs Managed & Scripting Runtimes (Go, Java, Julia, Python)",
     200.0,
   );
   s3 = push_layer(s2, "native", p1);
