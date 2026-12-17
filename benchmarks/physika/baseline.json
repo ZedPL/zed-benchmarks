@@ -1,0 +1,64 @@
+{
+  "benchmark": "physika",
+  "reference_repo": "https://github.com/voyager-so/physika",
+  "hardware": {
+    "cpu": "Intel(R) Xeon(R) Platinum 8481C (Sapphire Rapids)",
+    "online_vcpus": 2,
+    "isa": ["sse4_1", "sse4_2", "avx", "avx2", "fma", "avx512f"],
+    "gpu": "none (headless Linux VM; no /dev/dri, glslc, or nvcc)",
+    "pmu_required": true
+  },
+  "binaries": {
+    "physika_stock_bytes": 4507568,
+    "physika_native_bytes": 4511448,
+    "zed_aot_stripped_bytes": 750944,
+    "zed_aot_single_core_bytes": 750944
+  },
+  "core0_pmu_scenes": {
+    "pile_512_40f": {
+      "physika_stock": {"sim_ms": 171.01, "wall_ms": 206.99, "instructions": 1120185965, "cycles": 507234211, "ipc": 2.2084, "peak_rss_kb": 4892},
+      "physika_native": {"sim_ms": 170.89, "wall_ms": 178.16, "instructions": 1005487603, "cycles": 498776257, "ipc": 2.0159, "peak_rss_kb": 5004},
+      "zed_v1_before": {"wall_ms": 4539.97, "instructions": 56917480242, "cycles": 14352118835, "ipc": 3.9658, "peak_rss_kb": 1864},
+      "zed_v3_after": {"wall_ms": 5518.58, "instructions": 48026244990, "cycles": 12068942329, "ipc": 3.9793, "peak_rss_kb": 1884, "inst_delta_pct": -15.6}
+    },
+    "dominoes_400_60f": {
+      "physika_stock": {"sim_ms": 381.29, "wall_ms": 399.95, "instructions": 2452747135, "cycles": 1130208580, "ipc": 2.1702, "peak_rss_kb": 4952},
+      "physika_native": {"sim_ms": 371.57, "wall_ms": 376.75, "instructions": 2127668309, "cycles": 1101293902, "ipc": 1.9320, "peak_rss_kb": 4992},
+      "zed_v2_before": {"wall_ms": 6661.33, "instructions": 81221414238, "cycles": 20275812469, "ipc": 4.0058, "peak_rss_kb": 1736},
+      "zed_v3_after": {"wall_ms": 7086.71, "instructions": 61673960943, "cycles": 15515958764, "ipc": 3.9749, "peak_rss_kb": 1820, "inst_delta_pct": -24.1}
+    },
+    "rain_512_60f": {
+      "physika_stock": {"sim_ms": 234.12, "wall_ms": 239.39, "instructions": 1482343341, "cycles": 684031370, "ipc": 2.1671, "peak_rss_kb": 4860, "surface_recoveries": 1},
+      "physika_native": {"sim_ms": 240.94, "wall_ms": 245.93, "instructions": 1276685675, "cycles": 713511046, "ipc": 1.7893, "peak_rss_kb": 4896, "surface_recoveries": 0},
+      "zed_v1_before": {"wall_ms": 3488.55, "instructions": 43331713436, "cycles": 10573148754, "ipc": 4.0983, "peak_rss_kb": 1864, "recoveries": 79, "tunneled": 0},
+      "zed_v3_after": {"wall_ms": 5860.79, "instructions": 29984481332, "cycles": 7508712650, "ipc": 3.9933, "peak_rss_kb": 1884, "recoveries": 79, "tunneled": 0, "inst_delta_pct": -30.8}
+    },
+    "glued_512_48f": {
+      "physika_stock": {"sim_ms": 1672.80, "wall_ms": 1683.60, "instructions": 11900052324, "cycles": 5026847129, "ipc": 2.3673, "peak_rss_kb": 15936, "broken": 208},
+      "physika_native": {"sim_ms": 1491.73, "wall_ms": 1502.25, "instructions": 9351074352, "cycles": 4391581790, "ipc": 2.1293, "peak_rss_kb": 15628, "broken": 206},
+      "zed_v1_before": {"wall_ms": 12893.34, "instructions": 156176746085, "cycles": 39456229298, "ipc": 3.9582, "peak_rss_kb": 2488, "broken": 1344, "pre_sag": 0.0},
+      "zed_v3_after": {"wall_ms": 72572.38, "instructions": 328903808346, "cycles": 83071151567, "ipc": 3.9593, "peak_rss_kb": 2432, "broken": 64, "pre_sag": 0.0}
+    }
+  },
+  "multicore_pile_512": {
+    "physika_stock_sim_ms": {"1t": 173.65, "2t": 220.42, "4t": 277.47, "8t": 472.08, "8t_vs_1t_ratio": 2.72},
+    "physika_native_sim_ms": {"1t": 169.05, "2t": 222.90, "4t": 277.66, "8t": 387.71, "8t_vs_1t_ratio": 2.29},
+    "zed_v3_ipc": {"1t": 4.0103, "2t": 4.0157, "4t": 4.0161, "8t": 3.9914, "bit_identical_checksum": 1227686139}
+  },
+  "scaling_1x_to_8x_pmu": {
+    "rain_128_to_1024": {"inst_1x": 7201765705, "inst_8x": 66419990116, "ratio": 9.22, "cap": 10.5, "pass": true},
+    "dominoes_100_to_800": {"inst_1x": 14567799179, "inst_8x": 135113873609, "ratio": 9.27, "cap": 10.5, "pass": true},
+    "pile_128_to_1024_layer2_transition": {"physika_stock_ratio": 14.77, "physika_native_ratio": 14.27, "zed_v3_ratio": 20.93},
+    "neg_quad_128_to_1024": {"inst_1x": 2051855, "inst_8x": 116789843, "ratio": 56.92, "rejected": true},
+    "neg_alloc_128_to_1024": {"inst_1x": 10594324, "inst_8x": 630054637, "ratio": 59.47, "rejected": true}
+  },
+  "invariants": {
+    "rain_zero_tunneling": true,
+    "glued_zero_pre_impact_sag": true,
+    "glued_clean_fracture": true,
+    "dominoes_chain_reaction": true,
+    "single_core_eq_multicore_bit_identical": true,
+    "jit_release_eq_aot_live_objects_zero": true,
+    "gpu_cpu_fallback_parity_val": "0.051185"
+  }
+}

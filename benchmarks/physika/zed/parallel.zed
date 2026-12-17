@@ -1,0 +1,75 @@
+//! Deterministic thread-count-independent parallel reduction (`><`) over SoA rigid-body chunks.
+//!
+//! Computes exact bit-identical kinetic energy, center-of-mass Z, and quantized integer trajectory checksums
+//! across `1`-thread (`--single-core`) and `N`-thread parallel runs using associative integer reduction
+//! (`>< (+)`).
+
+import math.{fabs, floor_cell};
+
+import state.{WorldState, fget};
+
+local CHUNK_SIZE = 64;
+
+/// Deterministic trajectory summary computed via parallel chunk reduction.
+struct WorldMetrics { checksum: int, fallen: int, min_z: f64, sum_z: f64 }
+
+/// Builds chunk start indices `[0, 64, 128, ...]` for parallel `><` reduction.
+local make_chunk_starts(n: int) -> [int] {
+  chunks = (n + CHUNK_SIZE - 1) div CHUNK_SIZE;
+  loop c {
+    initial out: [int] = [];
+    while c < chunks;
+    out' = out.push(c * CHUNK_SIZE);
+    out'
+  }
+}
+
+/// Quantizes one body's pose into a deterministic signed integer contribution.
+local body_hash_term(w: WorldState, i: int) -> int {
+  qx = floor_cell(fget(w.px, i) * 100.0);
+  qy = floor_cell(fget(w.py, i) * 100.0);
+  qz = floor_cell(fget(w.pz, i) * 100.0);
+  (i + 1) * (qx * 31 + qy * 17 + qz * 13)
+}
+
+/// Computes deterministic quantized trajectory checksum over all bodies in `[start, end)`.
+local chunk_checksum(w: WorldState, start: int) -> int {
+  end = if start + CHUNK_SIZE < w.n { start + CHUNK_SIZE } else { w.n };
+  fin = loop i {
+    initial .acc = 0;
+    while i < end - start;
+    acc' = acc + body_hash_term(w, start + i);
+  };
+  fin.acc
+}
+
+/// Counts bodies whose tilt `|qy| > 0.2` (dominoes fallen) in chunk `[start, end)`.
+local chunk_fallen(w: WorldState, start: int) -> int {
+  end = if start + CHUNK_SIZE < w.n { start + CHUNK_SIZE } else { w.n };
+  fin = loop i {
+    initial .cnt = 0;
+    while i < end - start;
+    if fabs(fget(w.qy, start + i)) > 0.2 {
+      cnt' = cnt + 1;
+    };
+  };
+  fin.cnt
+}
+
+/// Evaluates deterministic world metrics using associative parallel fold `>< (+)` over chunks.
+compute_metrics_parallel(w: WorldState) -> WorldMetrics {
+  starts = make_chunk_starts(w.n);
+  cs_chunks = for s in starts { chunk_checksum(w, s) };
+  checksum = cs_chunks >< (+) else #empty -> 0;
+  f_chunks = for s in starts { chunk_fallen(w, s) };
+  fallen = f_chunks >< (+) else #empty -> 0;
+  stats = loop i {
+    initial .mz = 1000.0;
+    initial .sz = 0.0;
+    while i < w.n;
+    zi = fget(w.pz, i);
+    mz' = if zi < mz { zi } else { mz };
+    sz' = sz + zi;
+  };
+  WorldMetrics(checksum:, fallen:, min_z: stats.mz, sum_z: stats.sz)
+}

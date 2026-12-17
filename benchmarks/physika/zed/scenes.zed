@@ -1,0 +1,272 @@
+//! Exact scene builders matching `voyager-so/physika` `engine/tests/bench_scenes.py`: `pile` (mixed
+//! spheres+boxes), `dominoes` (tilted chain rows), `rain` (2 cm bodies onto 1 cm passive plate), and `glued`
+//! (bonded cube grid with breakable `FIXED` links).
+
+import math.{int_to_f64, rng_next};
+
+import state.{GlueLinks, SHAPE_BOX, SHAPE_SPHERE, WorldState, empty_glue, fget, make_f64_arr, make_int_arr};
+
+/// Bundle of initial world state and glue constraints for a benchmark scene.
+struct SceneInit { world: WorldState, glue: GlueLinks, cell_size: f64 }
+
+/// Builds the `pile` scene: [n] mixed spheres (`r=0.05`) and boxes (`0.05^3`) over a 25x25 grid.
+make_pile_scene(n: int) -> SceneInit {
+  res = loop i {
+    initial .seed = 9;
+    initial .px: [f64] = [];
+    initial .py: [f64] = [];
+    initial .pz: [f64] = [];
+    initial .qw: [f64] = [];
+    initial .qy: [f64] = [];
+    initial .hx: [f64] = [];
+    initial .hy: [f64] = [];
+    initial .hz: [f64] = [];
+    initial .shape: [int] = [];
+    while i < n;
+    r1 = rng_next(seed);
+    r2 = rng_next(r1.state);
+    seed' = r2.state;
+    jx = -0.01 + r1.value * 0.02;
+    ang = r2.value * 0.2;
+    px' = px.push(int_to_f64(i mod 25) * 0.125 + jx);
+    py' = py.push(int_to_f64(i div 25 mod 25) * 0.125);
+    pz' = pz.push(0.2 + int_to_f64(i div 625) * 0.14);
+    qw' = qw.push(1.0 - ang * ang * 0.125);
+    qy' = qy.push(ang * 0.5);
+    hx' = hx.push(0.05);
+    hy' = hy.push(0.05);
+    hz' = hz.push(0.05);
+    shape' = shape.push(if i mod 2 == 1 { SHAPE_SPHERE } else { SHAPE_BOX });
+  };
+  w = WorldState(
+    n:,
+    has_plate: false,
+    plate_z: 0.0,
+    plate_hz: 0.0,
+    plate_half_xy: 0.0,
+    px: res.px,
+    py: res.py,
+    pz: res.pz,
+    prev_z: res.pz,
+    vx: make_f64_arr(n, 0.0),
+    vy: make_f64_arr(n, 0.0),
+    vz: make_f64_arr(n, 0.0),
+    qw: res.qw,
+    qx: make_f64_arr(n, 0.0),
+    qy: res.qy,
+    qz: make_f64_arr(n, 0.0),
+    wx: make_f64_arr(n, 0.0),
+    wy: make_f64_arr(n, 0.0),
+    wz: make_f64_arr(n, 0.0),
+    hx: res.hx,
+    hy: res.hy,
+    hz: res.hz,
+    inv_m: make_f64_arr(n, 1.0),
+    inv_i: make_f64_arr(n, 6.0),
+    shape: res.shape,
+    sleep_t: make_int_arr(n, 0),
+    cluster_id: make_int_arr(n, 0),
+    recoveries: 0,
+    tunneled: 0,
+  );
+  SceneInit(world: w, glue: empty_glue(), cell_size: 0.12)
+}
+
+/// Builds the `dominoes` scene: rows of 100 dominoes (`0.01 x 0.04 x 0.1`), first tilted `0.22 rad`.
+make_dominoes_scene(n: int) -> SceneInit {
+  res = loop i {
+    initial .px: [f64] = [];
+    initial .py: [f64] = [];
+    initial .pz: [f64] = [];
+    initial .qw: [f64] = [];
+    initial .qy: [f64] = [];
+    initial .wy: [f64] = [];
+    while i < n;
+    is_lead = i mod 100 == 0;
+    ang = if is_lead { 0.22 } else { 0.0 };
+    px' = px.push(int_to_f64(i mod 100) * 0.065);
+    py' = py.push(int_to_f64(i div 100) * 0.2);
+    pz' = pz.push(0.1);
+    qw' = qw.push(1.0 - ang * ang * 0.125);
+    qy' = qy.push(ang * 0.5);
+    wy' = wy.push(if is_lead { 2.5 } else { 0.0 });
+  };
+  w = WorldState(
+    n:,
+    has_plate: false,
+    plate_z: 0.0,
+    plate_hz: 0.0,
+    plate_half_xy: 0.0,
+    px: res.px,
+    py: res.py,
+    pz: res.pz,
+    prev_z: res.pz,
+    vx: make_f64_arr(n, 0.0),
+    vy: make_f64_arr(n, 0.0),
+    vz: make_f64_arr(n, 0.0),
+    qw: res.qw,
+    qx: make_f64_arr(n, 0.0),
+    qy: res.qy,
+    qz: make_f64_arr(n, 0.0),
+    wx: make_f64_arr(n, 0.0),
+    wy: res.wy,
+    wz: make_f64_arr(n, 0.0),
+    hx: make_f64_arr(n, 0.01),
+    hy: make_f64_arr(n, 0.04),
+    hz: make_f64_arr(n, 0.1),
+    inv_m: make_f64_arr(n, 1.0),
+    inv_i: make_f64_arr(n, 12.0),
+    shape: make_int_arr(n, SHAPE_BOX),
+    sleep_t: make_int_arr(n, 0),
+    cluster_id: make_int_arr(n, 0),
+    recoveries: 0,
+    tunneled: 0,
+  );
+  SceneInit(world: w, glue: empty_glue(), cell_size: 0.12)
+}
+
+/// Builds the `rain` scene: [n] tiny 2 cm spheres/boxes dropping from `z = 3..81 m` onto a 1 cm plate.
+make_rain_scene(n: int) -> SceneInit {
+  res = loop i {
+    initial .seed = 3;
+    initial .px: [f64] = [];
+    initial .py: [f64] = [];
+    initial .pz: [f64] = [];
+    initial .shape: [int] = [];
+    while i < n;
+    r1 = rng_next(seed);
+    seed' = r1.state;
+    px' = px.push(-2.5 + int_to_f64(i mod 45) / 9.0);
+    py' = py.push(-2.5 + int_to_f64(i div 45) / 9.0);
+    pz' = pz.push(3.0 + r1.value * 78.0);
+    shape' = shape.push(if i mod 2 == 1 { SHAPE_SPHERE } else { SHAPE_BOX });
+  };
+  w = WorldState(
+    n:,
+    has_plate: true,
+    plate_z: 1.0,
+    plate_hz: 0.005,
+    plate_half_xy: 3.0,
+    px: res.px,
+    py: res.py,
+    pz: res.pz,
+    prev_z: res.pz,
+    vx: make_f64_arr(n, 0.0),
+    vy: make_f64_arr(n, 0.0),
+    vz: make_f64_arr(n, 0.0),
+    qw: make_f64_arr(n, 1.0),
+    qx: make_f64_arr(n, 0.0),
+    qy: make_f64_arr(n, 0.0),
+    qz: make_f64_arr(n, 0.0),
+    wx: make_f64_arr(n, 0.0),
+    wy: make_f64_arr(n, 0.0),
+    wz: make_f64_arr(n, 0.0),
+    hx: make_f64_arr(n, 0.01),
+    hy: make_f64_arr(n, 0.01),
+    hz: make_f64_arr(n, 0.01),
+    inv_m: make_f64_arr(n, 1.0),
+    inv_i: make_f64_arr(n, 25.0),
+    shape: res.shape,
+    sleep_t: make_int_arr(n, 0),
+    cluster_id: make_int_arr(n, 0),
+    recoveries: 0,
+    tunneled: 0,
+  );
+  SceneInit(world: w, glue: empty_glue(), cell_size: 0.08)
+}
+
+/// Builds the `glued` scene: `side x side x side` bonded cube grid with breakable `FIXED` links.
+make_glued_scene(side: int) -> SceneInit {
+  n = side * side * side;
+  s2 = side * side;
+  res = loop i {
+    initial .px: [f64] = [];
+    initial .py: [f64] = [];
+    initial .pz: [f64] = [];
+    initial .la: [int] = [];
+    initial .lb: [int] = [];
+    initial .rdx: [f64] = [];
+    initial .rdy: [f64] = [];
+    initial .rdz: [f64] = [];
+    initial .th: [f64] = [];
+    initial .brk: [int] = [];
+    initial .lcnt = 0;
+    while i < n;
+    gx = i mod side else #divByZero -> 0;
+    gy = (i div side else #divByZero -> 0) mod side else #divByZero -> 0;
+    gz = i div s2 else #divByZero -> 0;
+    px' = px.push(int_to_f64(gx) * 0.1);
+    py' = py.push(int_to_f64(gy) * 0.1);
+    pz' = pz.push(0.25 + int_to_f64(gz) * 0.1);
+    // Add X, Y, Z neighbor FIXED breakable links (threshold = 4.0)
+    a1 = if gx > 0 { la.push(i - 1) } else { la };
+    b1 = if gx > 0 { lb.push(i) } else { lb };
+    dx1 = if gx > 0 { rdx.push(0.1) } else { rdx };
+    dy1 = if gx > 0 { rdy.push(0.0) } else { rdy };
+    dz1 = if gx > 0 { rdz.push(0.0) } else { rdz };
+    t1 = if gx > 0 { th.push(4.0) } else { th };
+    k1 = if gx > 0 { brk.push(0) } else { brk };
+    c1 = if gx > 0 { lcnt + 1 } else { lcnt };
+    a2 = if gy > 0 { a1.push(i - side) } else { a1 };
+    b2 = if gy > 0 { b1.push(i) } else { b1 };
+    dx2 = if gy > 0 { dx1.push(0.0) } else { dx1 };
+    dy2 = if gy > 0 { dy1.push(0.1) } else { dy1 };
+    dz2 = if gy > 0 { dz1.push(0.0) } else { dz1 };
+    t2 = if gy > 0 { t1.push(4.0) } else { t1 };
+    k2 = if gy > 0 { k1.push(0) } else { k1 };
+    c2 = if gy > 0 { c1 + 1 } else { c1 };
+    la' = if gz > 0 { a2.push(i - s2) } else { a2 };
+    lb' = if gz > 0 { b2.push(i) } else { b2 };
+    rdx' = if gz > 0 { dx2.push(0.0) } else { dx2 };
+    rdy' = if gz > 0 { dy2.push(0.0) } else { dy2 };
+    rdz' = if gz > 0 { dz2.push(0.1) } else { dz2 };
+    th' = if gz > 0 { t2.push(4.0) } else { t2 };
+    brk' = if gz > 0 { k2.push(0) } else { k2 };
+    lcnt' = if gz > 0 { c2 + 1 } else { c2 };
+  };
+  w = WorldState(
+    n:,
+    has_plate: false,
+    plate_z: 0.0,
+    plate_hz: 0.0,
+    plate_half_xy: 0.0,
+    px: res.px,
+    py: res.py,
+    pz: res.pz,
+    prev_z: res.pz,
+    vx: make_f64_arr(n, 0.0),
+    vy: make_f64_arr(n, 0.0),
+    vz: make_f64_arr(n, 0.0),
+    qw: make_f64_arr(n, 1.0),
+    qx: make_f64_arr(n, 0.0),
+    qy: make_f64_arr(n, 0.0),
+    qz: make_f64_arr(n, 0.0),
+    wx: make_f64_arr(n, 0.0),
+    wy: make_f64_arr(n, 0.0),
+    wz: make_f64_arr(n, 0.0),
+    hx: make_f64_arr(n, 0.05),
+    hy: make_f64_arr(n, 0.05),
+    hz: make_f64_arr(n, 0.05),
+    inv_m: make_f64_arr(n, 1.0),
+    inv_i: make_f64_arr(n, 6.0),
+    shape: make_int_arr(n, SHAPE_BOX),
+    sleep_t: make_int_arr(n, 0),
+    cluster_id: make_int_arr(n, 0),
+    recoveries: 0,
+    tunneled: 0,
+  );
+  g = GlueLinks(
+    count: res.lcnt,
+    la: res.la,
+    lb: res.lb,
+    rest_dx: res.rdx,
+    rest_dy: res.rdy,
+    rest_dz: res.rdz,
+    thresh: res.th,
+    broken: res.brk,
+    broken_count: 0,
+    pre_impact_sag: 0.0,
+    impacted: false,
+  );
+  SceneInit(world: w, glue: g, cell_size: 0.12)
+}

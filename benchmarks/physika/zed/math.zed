@@ -1,0 +1,223 @@
+//! Deterministic 3D vector, Hurwitz quaternion, Morton Z-order, PRNG, and decimal formatting utilities for
+//! `benchmarks/physika/zed`.
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+local SCALE_6 = 1000000.0;
+
+local FRAC_DIGITS_6 = 6;
+
+local BIT_LOOP_53 = 53;
+
+local BIT_F_52 = 4503599627370496.0;
+
+local BIT_I_52 = 4503599627370496;
+
+local HALF = 0.5;
+
+local EPS = 1.0e-12;
+
+local LCG_MUL = 6364136223846793005;
+
+local LCG_ADD = 1442695040888963407;
+
+local LCG_MASK = 2147483647;
+
+local LCG_INV = 1.0 / 2147483648.0;
+
+local MORTON_MASK_10 = 1023;
+
+local MORTON_BIAS = 512;
+
+/// 3D vector in unboxed `f64` coordinates.
+struct Vec3 { x: f64, y: f64, z: f64 }
+
+/// Unit Hurwitz quaternion `w + x*i + y*j + z*k`.
+struct Quat { w: f64, x: f64, y: f64, z: f64 }
+
+/// Result of advancing the deterministic LCG PRNG.
+struct RngStep { state: int, value: f64 }
+
+/// Returns the minimum of two `f64` values.
+fmin(a: f64, b: f64) -> f64 = if a < b { a } else { b };
+
+/// Returns the maximum of two `f64` values.
+fmax(a: f64, b: f64) -> f64 = if a > b { a } else { b };
+
+/// Returns the absolute value of [x].
+fabs(x: f64) -> f64 = if x < 0.0 { -x } else { x };
+
+/// Clamps [x] into `[lo, hi]`.
+fclamp(x: f64, lo: f64, hi: f64) -> f64 = fmin(hi, fmax(lo, x));
+
+/// Clamps integer [x] into `[lo, hi]`.
+iclamp(x: int, lo: int, hi: int) -> int = if x < lo { lo } else if x > hi { hi } else { x };
+
+/// Converts finite `f64` [x] to floor integer via binary extraction (bounded to `[-512, 511]`).
+floor_cell(x: f64) -> int {
+  shifted = x + 512.0;
+  clamped = fclamp(shifted, 0.0, 1023.0);
+  ext = loop bit {
+    initial .rem = clamped;
+    initial .q = 0;
+    initial bf = 512.0;
+    initial bi = 512;
+    while bit < 10;
+    if rem >= bf {
+      rem' = rem - bf;
+      q' = q + bi;
+    };
+    bf' = bf * HALF;
+    bi' = bi div 2;
+  };
+  ext.q - MORTON_BIAS
+}
+
+/// Spreads 10 bits of [v] by 2 zeros between each bit for 30-bit Morton 3D encoding.
+local part1by2(v: int) -> int {
+  x0 = bitAnd(v, MORTON_MASK_10);
+  x1 = bitAnd(bitOr(x0, shl(x0, 16)), 50331903);
+  x2 = bitAnd(bitOr(x1, shl(x1, 8)), 50393103);
+  x3 = bitAnd(bitOr(x2, shl(x2, 4)), 51130563);
+  bitAnd(bitOr(x3, shl(x3, 2)), 153391689)
+}
+
+/// Computes a 30-bit 3D Morton Z-order key from integer cell coordinates `(ix, iy, iz)`.
+morton3d(ix: int, iy: int, iz: int) -> int {
+  ux = iclamp(ix + MORTON_BIAS, 0, MORTON_MASK_10);
+  uy = iclamp(iy + MORTON_BIAS, 0, MORTON_MASK_10);
+  uz = iclamp(iz + MORTON_BIAS, 0, MORTON_MASK_10);
+  bitOr(part1by2(ux), bitOr(shl(part1by2(uy), 1), shl(part1by2(uz), 2)))
+}
+
+/// Converts a signed 32-bit-range integer [n] into exact IEEE-754 `f64`.
+int_to_f64(n: int) -> f64 {
+  neg = n < 0;
+  an = if neg { -n } else { n };
+  fin = loop bit {
+    initial .v = an;
+    initial .acc = 0.0;
+    initial .p = 1.0;
+    while v > 0 && bit < 48;
+    if bitAnd(v, 1) == 1 {
+      acc' = acc + p;
+    };
+    v' = v div 2;
+    p' = p * 2.0;
+  };
+  if neg { -fin.acc } else { fin.acc }
+}
+
+/// Advances deterministic LCG [seed] and returns a uniform sample in `[0, 1)`.
+rng_next(seed: int) -> RngStep {
+  ns = bitAnd(seed * LCG_MUL + LCG_ADD, LCG_MASK);
+  RngStep(state: ns, value: int_to_f64(ns) * LCG_INV)
+}
+
+/// Normalizes Hurwitz quaternion [q] onto `S^3`.
+quat_norm(q: Quat) -> Quat {
+  n2 = q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z;
+  if n2 <= EPS { Quat(w: 1.0, x: 0.0, y: 0.0, z: 0.0) } else {
+    inv = 1.0 / sqrt(n2);
+    Quat(w: q.w * inv, x: q.x * inv, y: q.y * inv, z: q.z * inv)
+  }
+}
+
+/// Integrates orientation quaternion [q] by angular velocity `(wx, wy, wz)` over [dt].
+quat_integrate(q: Quat, wx: f64, wy: f64, wz: f64, dt: f64) -> Quat {
+  hdt = HALF * dt;
+  dw = (-q.x * wx - q.y * wy - q.z * wz) * hdt;
+  dx = (q.w * wx + q.y * wz - q.z * wy) * hdt;
+  dy = (q.w * wy - q.x * wz + q.z * wx) * hdt;
+  dz = (q.w * wz + q.x * wy - q.y * wx) * hdt;
+  quat_norm(Quat(w: q.w + dw, x: q.x + dx, y: q.y + dy, z: q.z + dz))
+}
+
+/// Rotates vector `(vx, vy, vz)` by unit quaternion [q] via Hamilton product `q * v * conj(q)`.
+quat_rotate(q: Quat, vx: f64, vy: f64, vz: f64) -> Vec3 {
+  tx = 2.0 * (q.y * vz - q.z * vy);
+  ty = 2.0 * (q.z * vx - q.x * vz);
+  tz = 2.0 * (q.x * vy - q.y * vx);
+  Vec3(
+    x: vx + q.w * tx + (q.y * tz - q.z * ty),
+    y: vy + q.w * ty + (q.z * tx - q.x * tz),
+    z: vz + q.w * tz + (q.x * ty - q.y * tx),
+  )
+}
+
+/// Maps decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats non-negative integer [v] in base-10 ASCII.
+fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats signed integer [v] in base-10 ASCII.
+fmt_int(v: int) -> Utf8String = if v < 0 {
+  av: int[0..] = if -v < 0 { 0 } else { -v };
+  "-" ++ fmt_nonneg(av)
+} else {
+  av: int[0..] = if v < 0 { 0 } else { v };
+  fmt_nonneg(av)
+};
+
+/// Formats [frac] (`0..=999_999`) as [rem] zero-padded base-10 digits prepended to [acc].
+local fmt_pad6(frac: int[0..=999999], rem: int[0..=6], acc: Utf8String) -> Utf8String = if rem == 0 {
+  acc
+} else { fmt_pad6(frac div DEC_BASE, rem - 1, dec_digit(frac mod DEC_BASE) ++ acc) };
+
+/// Formats finite IEEE-754 `f64` [x] to 6 decimal places (`%.6f`, round-half-to-even).
+fmt_f64_6(x: f64) -> Utf8String {
+  neg = x < 0.0;
+  ax = if neg { -x } else { x };
+  scaled = ax * SCALE_6;
+  ext = loop bit {
+    initial .rem = scaled;
+    initial .q: int[0..] = 0;
+    initial bit_f = BIT_F_52;
+    initial bit_i: int[0..] = BIT_I_52;
+    while bit < BIT_LOOP_53;
+    if rem >= bit_f {
+      rem' = rem - bit_f;
+      q' = q + bit_i;
+    };
+    bit_f' = bit_f * HALF;
+    bit_i' = bit_i div 2;
+  };
+  q = ext.q;
+  rem = ext.rem;
+  rounded: int[0..] = if rem > HALF || rem == HALF && q mod 2 == 1 { q + 1 } else { q };
+  whole = rounded div 1000000;
+  frac = rounded mod 1000000;
+  prefix = if neg && rounded > 0 { "-" } else { "" };
+  prefix ++ fmt_nonneg(whole) ++ "." ++ fmt_pad6(frac, FRAC_DIGITS_6, "")
+}
+
+/// Parses a non-negative integer from [s] (clamped to `[0, max_v]`), returning [fallback] if empty.
+parse_uint(s: Utf8String, fallback: int, max_v: int) -> int {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next > max_v { max_v } else { next };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
