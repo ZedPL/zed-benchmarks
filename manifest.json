@@ -392,6 +392,118 @@
       "smoke_sha256": "5e59ca13e026cdd08df1c73a1da3ba09f573bc2ba836bd4a258be41bc981fa39",
       "bench_stdout": "554324\n",
       "bench_sha256": "c7170cd756ce3dda500fa88d8fc69c7fc3addcf1819c58b1cb11fe485a373569"
+    },
+    "ump_map_injective_fold": {
+      "domain": "ump-law-m1-injective-map-fold",
+      "description": "Unified Memory Plan Law M1: injective Map(int, int) producer (k = 3*i + 7) consumed by order-independent commutative/associative fold vs. modular C11 hash table",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 count=2048 sum=57468805 xor=131639\n",
+      "smoke_sha256": "fce1740905553504050fbbab1fe397cd55f06430b982c8815c3463c10c331c8a",
+      "bench_stdout": "n=16384 count=16384 sum=2926743336 xor=1461778\n",
+      "bench_sha256": "9f974bc01e8d523f060b25dcceb8acc4498199c6afa5be707c84b5c109d76c72"
+    },
+    "ump_map_point_query": {
+      "domain": "ump-law-m2a-point-query",
+      "description": "Unified Memory Plan Law M2a: duplicate-key config-update Map(int, int) producer (k = i mod 1024) consumed by 4 fixed point queries (hits + #notFound miss) vs. C11 hash table",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 q0=691000738 q1=581572948 q2=764419924 q3=-1 sum=2036993609\n",
+      "smoke_sha256": "bf50c13414100c85ab8e8ed14e5ea64ec9a687c52adc28c0a278686f86708c40",
+      "bench_stdout": "n=16384 q0=1217838498 q1=1437778260 q2=668518228 q3=-1 sum=3324134985\n",
+      "bench_sha256": "200a20575f47f8eb3c94dc076e2810cbadb5107da03a02c4830a1977225b1896"
+    },
+    "ump_map_homomorphic_hist": {
+      "domain": "ump-law-m2b-homomorphic-hist",
+      "description": "Unified Memory Plan Law M2b: bucketed histogram Map(int, int) producer accumulating weighted events consumed by total-weight sum vs. C11 hash table",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 buckets=256 total=100303\n",
+      "smoke_sha256": "e7b2dfd3adf54334af7bd4d8e18cb7c6ec039204f871942ba000f93e8b2afaf6",
+      "bench_stdout": "n=16384 buckets=256 total=802721\n",
+      "bench_sha256": "3c92c20b5774d6d9d507032163c23ef68c6e553497fd61df53afc80329373e42"
+    },
+    "ump_set_idempotent_reduce": {
+      "domain": "ump-law-m3-idempotent-set",
+      "description": "Unified Memory Plan Law M3: duplicate-inserting Set(int) tag producer consumed by idempotent max reduction and membership queries vs. C11 hash set",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 max=4095 hit=1 miss=0\n",
+      "smoke_sha256": "339c7b1ce1f1a86777930c04dda6237ff837f706c0aeaea964d538fbce8abf14",
+      "bench_stdout": "n=16384 max=4096 hit=1 miss=0\n",
+      "bench_sha256": "f1c687f88a0fe707b26dfd6fadac4fbdf65107964b5d65607ddc5de62632d3df"
+    },
+    "ump_sm_rle_early_exit": {
+      "domain": "ump-law-m4-sm-product",
+      "description": "Unified Memory Plan Law M4: multi-state RLE decoder producer piped into stateful 3-token marker consumer with early exit vs. modular C11 baseline",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 pos=2457 sum=49364\n",
+      "smoke_sha256": "116743506ae8e21078b44cdc54290888d4b3564ba156ec3ae42b81ef8674a0fb",
+      "bench_stdout": "n=16384 pos=19661 sum=393380\n",
+      "bench_sha256": "66d109a2e88a431b4532ef419d6769836ebec1c4d16fb8cb1982d4dd931a554c"
+    },
+    "ump_unique_cow_poly": {
+      "domain": "ump-1b-2-polyvariant-cow",
+      "description": "Unified Memory Plan UMP-1B + UMP-2: private mutate_buf helper called from both hot Unique (rc==1) loop and Shared (rc==2) aliased caller vs. C11 ref-counted CoW buffer",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 uniq_sum=1035093 shared_orig=36 shared_mut=195\n",
+      "smoke_sha256": "c12d203505edeb599dd9f38ac694aca7da912463b5d9b5b2bd02233042daf0cf",
+      "bench_stdout": "n=16384 uniq_sum=8232075 shared_orig=36 shared_mut=478\n",
+      "bench_sha256": "ef5ae9f333ecfcbae308e2a2d24253f7231ec676727dc6b0867713d3f07c12dd"
+    },
+    "ump_interproc_sroa_records": {
+      "domain": "ump-3a-interproc-sroa",
+      "description": "Unified Memory Plan UMP-3A: 4-field structural Body record passed/returned across private helper stages inside hot N-step integrator loop vs. C11 by-value struct",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 12500,
+      "bench_n": 100000,
+      "smoke_stdout": "n=12500 x=907222 y=137420 vx=971 vy=888\n",
+      "smoke_sha256": "0697fb086471a3d54a772f253595a27e97f24362cb5a2f3e460d7fa498d9b12d",
+      "bench_stdout": "n=100000 x=644418 y=449734 vx=951 vy=908\n",
+      "bench_sha256": "515f32b84761c3204a041d3b4cb8e28a2c2add8b1cfb0dd2c5a5a710b483065a"
+    },
+    "ump_region_arena_wave": {
+      "domain": "ump-3b-region-arena-wave",
+      "description": "Unified Memory Plan UMP-3B: request-wave loop allocating connected WaveNode/WaveHeader/payload clusters, reducing to scalar digest, and dropping per wave vs. C11 malloc/free",
+      "languages": [
+        "c",
+        "zed"
+      ],
+      "smoke_n": 2048,
+      "bench_n": 16384,
+      "smoke_stdout": "n=2048 waves=2048 digest=13041013\n",
+      "smoke_sha256": "135840dc2e9e8cb292f9adcd55ad42c36b937e53474ec160ceb2396427cfd666",
+      "bench_stdout": "n=16384 waves=16384 digest=221862823\n",
+      "bench_sha256": "b86c0da4c0dea3833d9bff1bfc384fb9be5d9f8c15ec744fa1010a2f2fff592f"
     }
   }
 }

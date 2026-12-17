@@ -1,0 +1,154 @@
+//! `ump_unique_cow_poly` — UMP-1B + UMP-2 (Static Perceus `rc == 1` Elision & Polyvariant Ownership
+//! Specialization).
+//!
+//! Private helper `mutate_buf(xs, step)` mutates elements via `ArraySet` and `ArrayPush`, called both inside
+//! a hot loop with freshly allocated `Unique` (`rc == 1`) arrays and from a separate caller passing a
+//! `Shared` (`rc == 2`) aliased array whose original contents must remain intact.
+
+/// Default step count when no CLI argument is supplied.
+local DEFAULT_N = 16384;
+
+/// Minimum step count accepted after clamping.
+local MIN_N = 16;
+
+/// Upper bound on step count accepted from CLI.
+local MAX_N = 1000000;
+
+/// Initial buffer length (`8` elements).
+local SEED_LEN = 8;
+
+/// Element update multiplier inside `mutate_buf`.
+local MUT_MUL = 5;
+
+/// Element update prime modulus (`997`).
+local MUT_MOD = 997;
+
+/// Appended element modulus (`251`).
+local PUSH_MOD = 251;
+
+/// Decimal radix (`10`).
+local DEC_BASE = 10;
+
+/// ASCII code for `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII code for `'9'`.
+local ASCII_NINE = 57;
+
+/// Builds a fresh 8-element seed buffer `[1, 2, ..., 8]`.
+local make_seed_buf() -> [int] = loop i {
+  initial out: [int] = [];
+  while i < SEED_LEN;
+  out' = out.push(i + 1);
+  out'
+};
+
+/// Private helper mutating [xs] via `ArraySet` and `ArrayPush`, called on both `Unique` and `Shared` inputs
+/// to exercise polyvariant ownership specialization.
+local mutate_buf(xs: [int], step: int) -> [int] {
+  len = xs.len;
+  if len <= 0 { xs.push(step mod PUSH_MOD) } else {
+    idx = step mod len;
+    prev = xs[idx] else #outOfBounds -> 0;
+    next_val = (prev * MUT_MUL + step + 1) mod MUT_MOD;
+    updated = xs.set(idx, next_val) else #outOfBounds -> xs;
+    updated.push((next_val + step) mod PUSH_MOD)
+  }
+}
+
+/// Sums all elements of [xs].
+local sum_buf(xs: [int]) -> int = loop i {
+  initial acc = 0;
+  while i < xs.len;
+  acc' = acc + (xs[i] else #outOfBounds -> 0);
+  acc'
+};
+
+/// Hot `Unique` (`rc == 1`) path threading a uniquely-owned buffer through [n] mutations.
+local run_unique_path(n: int) -> int {
+  final_buf = loop i {
+    initial buf = make_seed_buf();
+    while i < n;
+    buf' = mutate_buf(buf, i);
+    buf'
+  };
+  sum_buf(final_buf)
+}
+
+/// Separate `Shared` (`rc == 2`) path verifying persistent immutability of an aliased buffer.
+local run_shared_path(n: int) -> (int, int) {
+  base = make_seed_buf();
+  alias = base;
+  mutated = mutate_buf(base, n);
+  (sum_buf(alias), sum_buf(mutated))
+}
+
+/// Executes both the hot `Unique` path and the `Shared` aliased caller for [n] steps.
+local run_pipeline(n: int) -> (int, int, int) {
+  uniq_sum = run_unique_path(n);
+  (shared_orig, shared_mut) = run_shared_path(n);
+  (uniq_sum, shared_orig, shared_mut)
+}
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else { fmt_uint(v) };
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=1000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`) exercising polyvariant CoW elision.
+bench_ump_unique_cow_poly(n: int) -> int {
+  (uniq_sum, shared_orig, shared_mut) = run_pipeline(n);
+  uniq_sum + shared_orig + shared_mut
+}
+
+/// Runs `ump_unique_cow_poly` for [raw_n] and formats the canonical single-line summary.
+run_bench(raw_n: int[0..=1000000]) -> Utf8String {
+  n = if raw_n < MIN_N { MIN_N } else { raw_n };
+  (uniq_sum, shared_orig, shared_mut) = run_pipeline(n);
+  "n="
+    ++ fmt_int(n)
+    ++ " uniq_sum="
+    ++ fmt_int(uniq_sum)
+    ++ " shared_orig="
+    ++ fmt_int(shared_orig)
+    ++ " shared_mut="
+    ++ fmt_int(shared_mut)
+    ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "16384";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  m.stdout <- run_bench(n);
+}

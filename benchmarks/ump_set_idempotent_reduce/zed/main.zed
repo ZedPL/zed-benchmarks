@@ -1,0 +1,117 @@
+//! `ump_set_idempotent_reduce` — Law M3 (Idempotent Set Elision).
+//!
+//! Producer `build_tag_set(n)` inserts `n` integer tags with deliberate duplicates into a `Set(int)`, and
+//! consumer `max_and_has_target(s, q)` reduces with commutative, associative, idempotent `max` and checks
+//! membership for both a present target and a missing target.
+
+/// Default tag count when no CLI argument is supplied.
+local DEFAULT_N = 16384;
+
+/// Minimum tag count accepted after clamping.
+local MIN_N = 16;
+
+/// Upper bound on tag count accepted from CLI.
+local MAX_N = 1000000;
+
+/// Tag generator multiplier.
+local TAG_MUL = 73;
+
+/// Tag generator additive offset.
+local TAG_ADD = 19;
+
+/// Tag domain modulus (`tags in 1..=4096`, forcing duplicates for `n > 4096`).
+local TAG_MOD = 4096;
+
+/// Target tag guaranteed present (`i = 0 => (0 * 73 + 19) mod 4096 + 1 = 20`).
+local TARGET_HIT = 20;
+
+/// Target tag guaranteed absent (`9999 > 4096`).
+local TARGET_MISS = 9999;
+
+/// Decimal radix (`10`).
+local DEC_BASE = 10;
+
+/// ASCII code for `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII code for `'9'`.
+local ASCII_NINE = 57;
+
+/// Producer inserting [n] deterministic tags (with duplicates) into a `Set(int)`.
+local build_tag_set(n: int) -> Set(int) = loop i {
+  initial s: Set(int) = Set();
+  while i < n;
+  tag = (i * TAG_MUL + TAG_ADD) mod TAG_MOD + 1;
+  s' = s.insert(tag);
+  s'
+};
+
+/// Consumer computing `(max_tag, has_target)` via idempotent `max` reduction and `contains`.
+local max_and_has_target(s: Set(int), q: int) -> (int, int) {
+  mx = s.fold(0, (acc, x) -> if x > acc { x } else { acc });
+  has_q = if s.contains(q) { 1 } else { 0 };
+  (mx, has_q)
+}
+
+/// Executes the tag-set producer and idempotent reduction consumer for [n] tags.
+local run_pipeline(n: int) -> (int, int, int) {
+  s = build_tag_set(n);
+  (mx, hit) = max_and_has_target(s, TARGET_HIT);
+  (_, miss) = max_and_has_target(s, TARGET_MISS);
+  (mx, hit, miss)
+}
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else { fmt_uint(v) };
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=1000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`) exercising Law M3 idempotent set reduce.
+bench_ump_set_idempotent_reduce(n: int) -> int {
+  (mx, hit, miss) = run_pipeline(n);
+  mx + hit - miss
+}
+
+/// Runs `ump_set_idempotent_reduce` for [raw_n] and formats the canonical single-line summary.
+run_bench(raw_n: int[0..=1000000]) -> Utf8String {
+  n = if raw_n < MIN_N { MIN_N } else { raw_n };
+  (mx, hit, miss) = run_pipeline(n);
+  "n=" ++ fmt_int(n) ++ " max=" ++ fmt_int(mx) ++ " hit=" ++ fmt_int(hit) ++ " miss=" ++ fmt_int(miss) ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "16384";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  m.stdout <- run_bench(n);
+}

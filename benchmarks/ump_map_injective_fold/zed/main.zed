@@ -1,0 +1,141 @@
+//! `ump_map_injective_fold` — Law M1 (Injective Map Deforestation).
+//!
+//! Producer `build_score_map(n)` emits `n` pairwise-distinct keys (`k = 3 * i + 7`) with computed values, and
+//! separate consumer `fold_score_map(m)` computes an order-independent commutative and associative checksum
+//! (`sum`, `xor`) over all `(k, v)` entries.
+
+/// Default entry count when no CLI argument is supplied.
+local DEFAULT_N = 16384;
+
+/// Minimum entry count accepted after clamping.
+local MIN_N = 16;
+
+/// Upper bound on entry count accepted from CLI.
+local MAX_N = 1000000;
+
+/// Linear key stride ensuring pairwise-distinct keys (`3 * i + 7`).
+local KEY_STRIDE = 3;
+
+/// Constant key offset (`3 * i + 7`).
+local KEY_OFFSET = 7;
+
+/// Value generator multiplier.
+local VAL_MUL = 17;
+
+/// Value generator additive offset.
+local VAL_ADD = 13;
+
+/// Value generator prime modulus.
+local VAL_MOD = 1009;
+
+/// Key weight in the commutative additive checksum.
+local CHK_KEY_MUL = 7;
+
+/// Value weight in the commutative additive checksum.
+local CHK_VAL_MUL = 13;
+
+/// Key multiplier in the commutative XOR checksum.
+local XOR_KEY_MUL = 31;
+
+/// Decimal radix (`10`).
+local DEC_BASE = 10;
+
+/// ASCII code for `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII code for `'9'`.
+local ASCII_NINE = 57;
+
+/// Producer emitting [n] pairwise-distinct `(3 * i + 7, v)` entries into a `Map(int, int)`.
+local build_score_map(n: int) -> Map(int, int) = loop i {
+  initial m: Map(int, int) = {};
+  while i < n;
+  k = KEY_STRIDE * i + KEY_OFFSET;
+  v = (i * VAL_MUL + VAL_ADD) mod VAL_MOD + 1;
+  m' = m.set(k, v);
+  m'
+};
+
+/// Consumer computing an order-independent `(count, sum, xor)` checksum over all entries of [m].
+local fold_score_map(m: Map(int, int)) -> (int, int, int) {
+  ks = m.keys;
+  res = loop i {
+    initial .sum_kv = 0;
+    initial .xor_kv = 0;
+    while i < ks.len;
+    k = ks[i] else #outOfBounds -> 0;
+    v = m.get(k) else #notFound -> 0;
+    sum_kv' = sum_kv + k * CHK_KEY_MUL + v * CHK_VAL_MUL;
+    xor_kv' = bitXor(xor_kv, k * XOR_KEY_MUL + v);
+  };
+  (ks.len, res.sum_kv, res.xor_kv)
+}
+
+/// Executes the producer-to-consumer injective map fold pipeline for [n] entries.
+local run_pipeline(n: int) -> (int, int, int) {
+  m = build_score_map(n);
+  fold_score_map(m)
+}
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else { fmt_uint(v) };
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=1000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`) exercising Law M1 injective map fold.
+bench_ump_map_injective_fold(n: int) -> int {
+  (_, sum_kv, xor_kv) = run_pipeline(n);
+  bitXor(sum_kv, xor_kv)
+}
+
+/// Runs `ump_map_injective_fold` for [raw_n] and formats the canonical single-line summary.
+run_bench(raw_n: int[0..=1000000]) -> Utf8String {
+  n = if raw_n < MIN_N { MIN_N } else { raw_n };
+  (cnt, sum_kv, xor_kv) = run_pipeline(n);
+  "n="
+    ++ fmt_int(n)
+    ++ " count="
+    ++ fmt_int(cnt)
+    ++ " sum="
+    ++ fmt_int(sum_kv)
+    ++ " xor="
+    ++ fmt_int(xor_kv)
+    ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "16384";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  m.stdout <- run_bench(n);
+}

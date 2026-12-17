@@ -1,0 +1,170 @@
+//! `ump_sm_rle_early_exit` — Law M4 (Producer–Consumer State-Machine Product Co-Specialization).
+//!
+//! Multi-state producer `decode_rle(n)` decodes `n` deterministic run-length-encoded `(run, token)` pairs
+//! (with a 3-token marker `[42, 99, 7]` embedded around 60% of the stream) into a flat token sequence, piped
+//! into stateful consumer `find_marker_pos(tokens)` scanning for `[42, 99, 7]` with early exit.
+
+/// Default RLE pair count when no CLI argument is supplied.
+local DEFAULT_N = 16384;
+
+/// Minimum RLE pair count accepted after clamping.
+local MIN_N = 16;
+
+/// Upper bound on RLE pair count accepted from CLI.
+local MAX_N = 1000000;
+
+/// Numerator for marker placement (`3 / 5 = 60%` through the RLE stream).
+local MARKER_NUM = 3;
+
+/// Denominator for marker placement (`3 / 5 = 60%` through the RLE stream).
+local MARKER_DEN = 5;
+
+/// First marker token (`42`, outside background range `0..=40`).
+local MARKER_0 = 42;
+
+/// Second marker token (`99`, outside background range `0..=40`).
+local MARKER_1 = 99;
+
+/// Third marker token (`7`).
+local MARKER_2 = 7;
+
+/// Background token multiplier.
+local TOK_MUL = 19;
+
+/// Background token additive offset.
+local TOK_ADD = 5;
+
+/// Background token modulus (`0..=40`, disjoint from `MARKER_0` and `MARKER_1`).
+local TOK_MOD = 41;
+
+/// Maximum run length for background RLE pairs (`1..=3`).
+local RUN_MOD = 3;
+
+/// Consumer FSM initial state (`awaiting MARKER_0`).
+local STATE_IDLE = 0;
+
+/// Consumer FSM state after matching `MARKER_0`.
+local STATE_SAW_M0 = 1;
+
+/// Consumer FSM state after matching `MARKER_0, MARKER_1`.
+local STATE_SAW_M1 = 2;
+
+/// Sentinel position when marker is not found.
+local NOT_FOUND_POS = -1;
+
+/// Decimal radix (`10`).
+local DEC_BASE = 10;
+
+/// ASCII code for `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII code for `'9'`.
+local ASCII_NINE = 57;
+
+/// Multi-state producer decoding [n] RLE pairs into a flat token array with an embedded marker.
+local decode_rle(n: int) -> [int] {
+  m0 = n * MARKER_NUM div MARKER_DEN;
+  m1 = m0 + 1;
+  m2 = m0 + 2;
+  loop i {
+    initial out: [int] = [];
+    while i < n;
+    run_len = if i == m0 || i == m1 || i == m2 { 1 } else { i mod RUN_MOD + 1 };
+    tok = if i == m0 { MARKER_0 } else if i == m1 { MARKER_1 } else if i == m2 { MARKER_2 } else {
+      (i * TOK_MUL + TOK_ADD) mod TOK_MOD
+    };
+    out' = loop r {
+      initial acc = out;
+      while r < run_len;
+      acc' = acc.push(tok);
+      acc'
+    };
+    out'
+  }
+}
+
+/// Stateful consumer scanning [tokens] for `[MARKER_0, MARKER_1, MARKER_2]` with early exit.
+local find_marker_pos(tokens: [int]) -> (int, int) {
+  res = loop i {
+    initial .state = STATE_IDLE;
+    initial .found = false;
+    initial .pos = NOT_FOUND_POS;
+    initial .scanned_sum = 0;
+    while i < tokens.len && !found;
+    tok = tokens[i] else #outOfBounds -> 0;
+    scanned_sum' = scanned_sum + tok * (state + 1);
+    if state == STATE_SAW_M1 && tok == MARKER_2 {
+      found' = true;
+      pos' = i;
+      state' = STATE_IDLE;
+    } else if state == STATE_SAW_M0 && tok == MARKER_1 {
+      state' = STATE_SAW_M1;
+    } else if tok == MARKER_0 {
+      state' = STATE_SAW_M0;
+    } else {
+      state' = STATE_IDLE;
+    };
+  };
+  (res.pos, res.scanned_sum)
+}
+
+/// Executes the RLE decoder producer and early-exit marker consumer for [n] pairs.
+local run_pipeline(n: int) -> (int, int) {
+  tokens = decode_rle(n);
+  find_marker_pos(tokens)
+}
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else { fmt_uint(v) };
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=1000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// PMU benchmark entry point (`zedc bench --require-pmu`) exercising Law M4 RLE early exit.
+bench_ump_sm_rle_early_exit(n: int) -> int {
+  (pos, scanned_sum) = run_pipeline(n);
+  pos + scanned_sum
+}
+
+/// Runs `ump_sm_rle_early_exit` for [raw_n] and formats the canonical single-line summary.
+run_bench(raw_n: int[0..=1000000]) -> Utf8String {
+  n = if raw_n < MIN_N { MIN_N } else { raw_n };
+  (pos, scanned_sum) = run_pipeline(n);
+  "n=" ++ fmt_int(n) ++ " pos=" ++ fmt_int(pos) ++ " sum=" ++ fmt_int(scanned_sum) ++ "\n"
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "16384";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  m.stdout <- run_bench(n);
+}

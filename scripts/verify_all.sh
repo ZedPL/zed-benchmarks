@@ -76,6 +76,14 @@ ALL_BENCHMARKS=(
     bddicken_fibonacci
     bddicken_loops
     bddicken_levenshtein
+    ump_map_injective_fold
+    ump_map_point_query
+    ump_map_homomorphic_hist
+    ump_set_idempotent_reduce
+    ump_sm_rle_early_exit
+    ump_unique_cow_poly
+    ump_interproc_sroa_records
+    ump_region_arena_wave
 )
 INCLUDE_HTTP_ARENA=0
 if [[ -n "$BENCH_FILTER" ]]; then
@@ -196,6 +204,22 @@ get_n() {
         bddicken_loops:bench) echo 40 ;;
         bddicken_levenshtein:smoke) echo 25 ;;
         bddicken_levenshtein:bench) echo 72 ;;
+        ump_map_injective_fold:smoke) echo 2048 ;;
+        ump_map_injective_fold:bench) echo 16384 ;;
+        ump_map_point_query:smoke) echo 2048 ;;
+        ump_map_point_query:bench) echo 16384 ;;
+        ump_map_homomorphic_hist:smoke) echo 2048 ;;
+        ump_map_homomorphic_hist:bench) echo 16384 ;;
+        ump_set_idempotent_reduce:smoke) echo 2048 ;;
+        ump_set_idempotent_reduce:bench) echo 16384 ;;
+        ump_sm_rle_early_exit:smoke) echo 2048 ;;
+        ump_sm_rle_early_exit:bench) echo 16384 ;;
+        ump_unique_cow_poly:smoke) echo 2048 ;;
+        ump_unique_cow_poly:bench) echo 16384 ;;
+        ump_interproc_sroa_records:smoke) echo 12500 ;;
+        ump_interproc_sroa_records:bench) echo 100000 ;;
+        ump_region_arena_wave:smoke) echo 2048 ;;
+        ump_region_arena_wave:bench) echo 16384 ;;
         *)
             echo "Unknown benchmark/mode: ${bench}:${mode}" >&2
             exit 2
