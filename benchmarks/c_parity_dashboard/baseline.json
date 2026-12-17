@@ -1,0 +1,640 @@
+{
+  "schema": "zed-benchmarks.c_parity_dashboard.baseline.v2",
+  "zedc_version": "zedc 0.1.0",
+  "gcc_version": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0",
+  "c11_flags": "gcc -O3 -march=native -std=c11 -Wall -Wextra -lm",
+  "zed_flags": "zedc build --strip --no-dwarf --opt release",
+  "pinning": "Core-0 (sched_setaffinity CPU 0) + Linux perf_event_open hardware PMU (ZED_BENCH_REQUIRE_PMU=1)",
+  "core_benchmarks": [
+    {
+      "name": "fannkuch_redux",
+      "suite": "core",
+      "n": 10,
+      "canonical_output": "73196\nPfannkuchen(10) = 38",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 230536,
+      "c11_stripped_elf_bytes": 14504,
+      "c11": {
+        "wall_ms": 432.667,
+        "instructions": 1237146625,
+        "cycles": 796022570,
+        "ipc": 1.554,
+        "peak_rss_kb": 0,
+        "runs_wall_ms": [
+          451.604,
+          383.782,
+          510.029,
+          432.667,
+          290.453
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 200.776,
+        "instructions": 1202522518,
+        "cycles": 609862480,
+        "ipc": 1.972,
+        "peak_rss_kb": 284,
+        "runs_wall_ms": [
+          193.333,
+          188.99,
+          201.815,
+          200.776,
+          204.753
+        ]
+      },
+      "wall_ratio_zed_over_c11": 0.464,
+      "inst_ratio_zed_over_c11": 0.972,
+      "pmu_scaling_1x_to_8x": null
+    },
+    {
+      "name": "nbody",
+      "suite": "core",
+      "n": 500000,
+      "canonical_output": "-0.169075164\n-0.169096567",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 282392,
+      "c11_stripped_elf_bytes": 14496,
+      "c11": {
+        "wall_ms": 51.872,
+        "instructions": 206641752,
+        "cycles": 108791079,
+        "ipc": 1.899,
+        "peak_rss_kb": 0,
+        "runs_wall_ms": [
+          59.926,
+          51.872,
+          51.927,
+          48.957,
+          49.815
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 45.982,
+        "instructions": 326753116,
+        "cycles": 96504057,
+        "ipc": 3.386,
+        "peak_rss_kb": 316,
+        "runs_wall_ms": [
+          46.106,
+          29.204,
+          45.982,
+          29.103,
+          46.238
+        ]
+      },
+      "wall_ratio_zed_over_c11": 0.886,
+      "inst_ratio_zed_over_c11": 1.581,
+      "pmu_scaling_1x_to_8x": {
+        "n_1x": 100000,
+        "n_8x": 800000,
+        "inst_1x": 65553101,
+        "inst_8x": 522653080,
+        "ratio_1x_to_8x": 7.973,
+        "verdict": "preferred"
+      }
+    },
+    {
+      "name": "spectral_norm",
+      "suite": "core",
+      "n": 500,
+      "canonical_output": "1.274224116",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 228656,
+      "c11_stripped_elf_bytes": 14520,
+      "c11": {
+        "wall_ms": 29.523,
+        "instructions": 125366054,
+        "cycles": 40502025,
+        "ipc": 3.095,
+        "peak_rss_kb": 0,
+        "runs_wall_ms": [
+          38.594,
+          29.523,
+          13.138,
+          29.55,
+          12.293
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 10.305,
+        "instructions": 98459042,
+        "cycles": 29786613,
+        "ipc": 3.305,
+        "peak_rss_kb": 288,
+        "runs_wall_ms": [
+          9.468,
+          25.985,
+          10.305,
+          11.629,
+          9.26
+        ]
+      },
+      "wall_ratio_zed_over_c11": 0.349,
+      "inst_ratio_zed_over_c11": 0.785,
+      "pmu_scaling_1x_to_8x": null
+    },
+    {
+      "name": "binary_trees",
+      "suite": "core",
+      "n": 14,
+      "canonical_output": "stretch tree of depth 15\t check: 65535\n16384\t trees of depth 4\t check: 507904\n4096\t trees of depth 6\t check: 520192\n1024\t trees of depth 8\t check: 523264\n256\t trees of depth 10\t check: 524032\n64\t trees of depth 12\t check: 524224\n16\t trees of depth 14\t check: 524272\nlong lived tree of depth 14\t check: 32767",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 187072,
+      "c11_stripped_elf_bytes": 18608,
+      "c11": {
+        "wall_ms": 42.315,
+        "instructions": 682343270,
+        "cycles": 133363775,
+        "ipc": 5.116,
+        "peak_rss_kb": 2048,
+        "runs_wall_ms": [
+          69.835,
+          41.66,
+          42.315,
+          40.963,
+          42.327
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 82.839,
+        "instructions": 1258465969,
+        "cycles": 268820829,
+        "ipc": 4.681,
+        "peak_rss_kb": 1976,
+        "runs_wall_ms": [
+          82.058,
+          82.839,
+          82.432,
+          83.376,
+          83.364
+        ]
+      },
+      "wall_ratio_zed_over_c11": 1.958,
+      "inst_ratio_zed_over_c11": 1.844,
+      "pmu_scaling_1x_to_8x": null
+    },
+    {
+      "name": "mandelbrot",
+      "suite": "core",
+      "n": 800,
+      "canonical_output": "P4 800 800 bytes=80000 inside=254099 fnv64=dad1b1031d529c2c",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 205856,
+      "c11_stripped_elf_bytes": 14488,
+      "c11": {
+        "wall_ms": 80.971,
+        "instructions": 201711407,
+        "cycles": 135540535,
+        "ipc": 1.488,
+        "peak_rss_kb": 0,
+        "runs_wall_ms": [
+          88.241,
+          46.554,
+          84.992,
+          80.971,
+          80.066
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 63.138,
+        "instructions": 213500216,
+        "cycles": 86078175,
+        "ipc": 2.48,
+        "peak_rss_kb": 140,
+        "runs_wall_ms": [
+          63.138,
+          75.618,
+          57.038,
+          64.022,
+          52.012
+        ]
+      },
+      "wall_ratio_zed_over_c11": 0.78,
+      "inst_ratio_zed_over_c11": 1.058,
+      "pmu_scaling_1x_to_8x": null
+    },
+    {
+      "name": "word_freq_hash",
+      "suite": "core",
+      "n": 20000,
+      "canonical_output": "words=20000 unique=2321\n1:fugmdbfvi=352\n2:wjecmbfjv=343\n3:yctkvo=339\n4:bhkaurfs=338\n5:nkfqhbbtf=338\n6:kfoaigi=329\n7:qywoo=329\n8:enbq=328\n9:gtsozo=328\n10:vwcm=326",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 229080,
+      "c11_stripped_elf_bytes": 14544,
+      "c11": {
+        "wall_ms": 14.454,
+        "instructions": 9254911,
+        "cycles": 5366779,
+        "ipc": 1.724,
+        "peak_rss_kb": 896,
+        "runs_wall_ms": [
+          104.1,
+          14.454,
+          9.928,
+          10.279,
+          16.723
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 11.175,
+        "instructions": 20835704,
+        "cycles": 6634607,
+        "ipc": 3.14,
+        "peak_rss_kb": 652,
+        "runs_wall_ms": [
+          11.175,
+          11.039,
+          16.931,
+          9.979,
+          12.139
+        ]
+      },
+      "wall_ratio_zed_over_c11": 0.773,
+      "inst_ratio_zed_over_c11": 2.251,
+      "pmu_scaling_1x_to_8x": {
+        "n_1x": 5000,
+        "n_8x": 40000,
+        "inst_1x": 6614691,
+        "inst_8x": 37520451,
+        "ratio_1x_to_8x": 5.672,
+        "verdict": "preferred"
+      }
+    },
+    {
+      "name": "json_escape_scan",
+      "suite": "core",
+      "n": 20000,
+      "canonical_output": "records=20000 esc_needed=43082 esc_seqs=23546 tokens=140000 out_bytes=628745 val_sum=1012921444 chk=50deb388fc1890",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 223568,
+      "c11_stripped_elf_bytes": 14512,
+      "c11": {
+        "wall_ms": 16.411,
+        "instructions": 35524812,
+        "cycles": 20738395,
+        "ipc": 1.713,
+        "peak_rss_kb": 256,
+        "runs_wall_ms": [
+          69.065,
+          16.411,
+          15.972,
+          18.735,
+          15.903
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 16.343,
+        "instructions": 86310510,
+        "cycles": 22481242,
+        "ipc": 3.839,
+        "peak_rss_kb": 520,
+        "runs_wall_ms": [
+          16.343,
+          11.892,
+          16.381,
+          16.924,
+          15.527
+        ]
+      },
+      "wall_ratio_zed_over_c11": 0.996,
+      "inst_ratio_zed_over_c11": 2.43,
+      "pmu_scaling_1x_to_8x": {
+        "n_1x": 5000,
+        "n_8x": 40000,
+        "inst_1x": 33193752,
+        "inst_8x": 157081385,
+        "ratio_1x_to_8x": 4.732,
+        "verdict": "preferred"
+      }
+    },
+    {
+      "name": "graph_dijkstra",
+      "suite": "core",
+      "n": 2000,
+      "canonical_output": "vertices=2000 edges=8000 reachable=2000 max_dist=3879 sum_dist=3948340 chk=449fb542bdbcfc",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 242152,
+      "c11_stripped_elf_bytes": 14520,
+      "c11": {
+        "wall_ms": 5.335,
+        "instructions": 1130388,
+        "cycles": 1147046,
+        "ipc": 0.985,
+        "peak_rss_kb": 128,
+        "runs_wall_ms": [
+          64.07,
+          5.335,
+          3.99,
+          7.775,
+          3.057
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 3.052,
+        "instructions": 2055199,
+        "cycles": 1268008,
+        "ipc": 1.621,
+        "peak_rss_kb": 556,
+        "runs_wall_ms": [
+          3.005,
+          4.144,
+          1.932,
+          3.352,
+          3.052
+        ]
+      },
+      "wall_ratio_zed_over_c11": 0.572,
+      "inst_ratio_zed_over_c11": 1.818,
+      "pmu_scaling_1x_to_8x": {
+        "n_1x": 500,
+        "n_8x": 4000,
+        "inst_1x": 997221,
+        "inst_8x": 3430329,
+        "ratio_1x_to_8x": 3.44,
+        "verdict": "preferred"
+      }
+    }
+  ],
+  "lang_suite_benchmarks": [
+    {
+      "name": "adt_expr_eval",
+      "suite": "lang_suite",
+      "n": 4096,
+      "canonical_output": "1834075407",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 212192,
+      "c11_stripped_elf_bytes": 14504,
+      "c11": {
+        "wall_ms": 2.922,
+        "instructions": 677993,
+        "cycles": 583749,
+        "ipc": 1.161,
+        "peak_rss_kb": 256,
+        "runs_wall_ms": [
+          80.993,
+          7.45,
+          2.301,
+          2.922,
+          2.716
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 10.234,
+        "instructions": 15892294,
+        "cycles": 3497445,
+        "ipc": 4.544,
+        "peak_rss_kb": 776,
+        "runs_wall_ms": [
+          10.121,
+          10.234,
+          8.065,
+          12.294,
+          10.377
+        ]
+      },
+      "wall_ratio_zed_over_c11": 3.502,
+      "inst_ratio_zed_over_c11": 23.44,
+      "zedc_bench_rc": 0,
+      "pmu_scaling_ratio": 7.9,
+      "pmu_scaling_verdict": "preferred",
+      "zedc_bench_excerpt": "PASS bench_adt_expr_eval [O(n) pmu_instructions] 64->512: work 1086936 -> 8585307 (7.90x), bytes 11304 -> 87584 B (7.75x)\nbench result: 1 passed, 0 failed"
+    },
+    {
+      "name": "closure_pipeline",
+      "suite": "lang_suite",
+      "n": 16384,
+      "canonical_output": "299527",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 218272,
+      "c11_stripped_elf_bytes": 14504,
+      "c11": {
+        "wall_ms": 3.442,
+        "instructions": 2662947,
+        "cycles": 1345643,
+        "ipc": 1.979,
+        "peak_rss_kb": 256,
+        "runs_wall_ms": [
+          53.06,
+          6.568,
+          3.06,
+          2.992,
+          3.442
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 71.253,
+        "instructions": 356201370,
+        "cycles": 98746295,
+        "ipc": 3.607,
+        "peak_rss_kb": 3904,
+        "runs_wall_ms": [
+          100.308,
+          71.253,
+          65.887,
+          62.117,
+          82.301
+        ]
+      },
+      "wall_ratio_zed_over_c11": 20.701,
+      "inst_ratio_zed_over_c11": 133.762,
+      "zedc_bench_rc": 0,
+      "pmu_scaling_ratio": 8.61,
+      "pmu_scaling_verdict": "preferred",
+      "zedc_bench_excerpt": "PASS bench_closure_pipeline [O(n) pmu_instructions] 64->512: work 5298729 -> 45622128 (8.61x), bytes 37456 -> 292552 B (7.81x)\nbench result: 1 passed, 0 failed"
+    },
+    {
+      "name": "dbsp_graph_delta",
+      "suite": "lang_suite",
+      "n": 16384,
+      "canonical_output": "50173580",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 191968,
+      "c11_stripped_elf_bytes": 14488,
+      "c11": {
+        "wall_ms": 4.78,
+        "instructions": 958403,
+        "cycles": 592575,
+        "ipc": 1.617,
+        "peak_rss_kb": 0,
+        "runs_wall_ms": [
+          81.044,
+          3.878,
+          5.848,
+          4.78,
+          4.421
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 5.881,
+        "instructions": 8653425,
+        "cycles": 1896553,
+        "ipc": 4.563,
+        "peak_rss_kb": 184,
+        "runs_wall_ms": [
+          6.386,
+          5.881,
+          5.457,
+          7.265,
+          5.785
+        ]
+      },
+      "wall_ratio_zed_over_c11": 1.23,
+      "inst_ratio_zed_over_c11": 9.029,
+      "zedc_bench_rc": 0,
+      "pmu_scaling_ratio": 3.3,
+      "pmu_scaling_verdict": "preferred",
+      "zedc_bench_excerpt": "PASS bench_dbsp_graph_delta [O(n) pmu_instructions] 64->512: work 121430 -> 400444 (3.30x), bytes 2368 -> 2368 B (1.00x)\nbench result: 1 passed, 0 failed"
+    },
+    {
+      "name": "exact_bigint_rat",
+      "suite": "lang_suite",
+      "n": 1024,
+      "canonical_output": "534479510",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 176624,
+      "c11_stripped_elf_bytes": 18584,
+      "c11": {
+        "wall_ms": 15.558,
+        "instructions": 52116337,
+        "cycles": 21224109,
+        "ipc": 2.456,
+        "peak_rss_kb": 0,
+        "runs_wall_ms": [
+          62.273,
+          14.96,
+          14.792,
+          18.376,
+          15.558
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 63.806,
+        "instructions": 390756327,
+        "cycles": 98787213,
+        "ipc": 3.956,
+        "peak_rss_kb": 148,
+        "runs_wall_ms": [
+          65.125,
+          63.806,
+          62.65,
+          79.751,
+          61.742
+        ]
+      },
+      "wall_ratio_zed_over_c11": 4.101,
+      "inst_ratio_zed_over_c11": 7.498,
+      "zedc_bench_rc": 0,
+      "pmu_scaling_ratio": 8.0,
+      "pmu_scaling_verdict": "preferred",
+      "zedc_bench_excerpt": "PASS bench_exact_bigint_rat [O(n) pmu_instructions] 64->512: work 75721620 -> 605882326 (8.00x), bytes 804208 -> 6434160 B (8.00x)\nbench result: 1 passed, 0 failed"
+    },
+    {
+      "name": "grammar_log_parse",
+      "suite": "lang_suite",
+      "n": 4096,
+      "canonical_output": "443623",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 233696,
+      "c11_stripped_elf_bytes": 14488,
+      "c11": {
+        "wall_ms": 0.751,
+        "instructions": 322542,
+        "cycles": 378132,
+        "ipc": 0.853,
+        "peak_rss_kb": 0,
+        "runs_wall_ms": [
+          55.064,
+          0.792,
+          0.72,
+          0.751,
+          0.744
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 32.047,
+        "instructions": 153825088,
+        "cycles": 46094144,
+        "ipc": 3.337,
+        "peak_rss_kb": 280,
+        "runs_wall_ms": [
+          32.26,
+          32.047,
+          33.556,
+          31.013,
+          29.708
+        ]
+      },
+      "wall_ratio_zed_over_c11": 42.672,
+      "inst_ratio_zed_over_c11": 476.915,
+      "zedc_bench_rc": 0,
+      "pmu_scaling_ratio": 8.0,
+      "pmu_scaling_verdict": "preferred",
+      "zedc_bench_excerpt": "PASS bench_grammar_log_parse [O(n) pmu_instructions] 64->512: work 8873622 -> 70967299 (8.00x), bytes 69632 -> 557056 B (8.00x)\nbench result: 1 passed, 0 failed"
+    },
+    {
+      "name": "hurwitz_ad_grad",
+      "suite": "lang_suite",
+      "n": 8192,
+      "canonical_output": "650361650",
+      "parity_4way": true,
+      "zed_stripped_elf_bytes": 232864,
+      "c11_stripped_elf_bytes": 14496,
+      "c11": {
+        "wall_ms": 3.638,
+        "instructions": 1030021,
+        "cycles": 1078791,
+        "ipc": 0.955,
+        "peak_rss_kb": 0,
+        "runs_wall_ms": [
+          51.109,
+          30.978,
+          3.638,
+          3.165,
+          2.847
+        ]
+      },
+      "zed_aot": {
+        "wall_ms": 38.541,
+        "instructions": 247459658,
+        "cycles": 63262679,
+        "ipc": 3.912,
+        "peak_rss_kb": 284,
+        "runs_wall_ms": [
+          19.638,
+          41.239,
+          40.636,
+          38.541,
+          26.892
+        ]
+      },
+      "wall_ratio_zed_over_c11": 10.594,
+      "inst_ratio_zed_over_c11": 240.247,
+      "zedc_bench_rc": 0,
+      "pmu_scaling_ratio": 7.9,
+      "pmu_scaling_verdict": "preferred",
+      "zedc_bench_excerpt": "PASS bench_hurwitz_ad_grad [O(n) pmu_instructions] 64->512: work 2440690 -> 19282578 (7.90x), bytes 31616 -> 250240 B (7.91x)\nbench result: 1 passed, 0 failed"
+    }
+  ],
+  "negative_controls": [
+    {
+      "mode": "quad",
+      "n_1x": 500,
+      "n_8x": 4000,
+      "inst_1x": 30761161,
+      "inst_8x": 1952702593,
+      "ratio_1x_to_8x": 63.479,
+      "threshold": 10.5,
+      "rejected": true
+    },
+    {
+      "mode": "alloc",
+      "n_1x": 500,
+      "n_8x": 4000,
+      "inst_1x": 42119523,
+      "inst_8x": 2490766689,
+      "ratio_1x_to_8x": 59.136,
+      "threshold": 10.5,
+      "rejected": true
+    }
+  ]
+}

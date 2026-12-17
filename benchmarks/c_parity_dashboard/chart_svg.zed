@@ -1,0 +1,315 @@
+// Publication-grade pure-Zed SVG dashboard generator for the 14-workload Zed AOT vs. Naive C11 -O3 C-Parity
+// Shootout & Tiny-Binary Tracker.
+
+CANVAS_W: int = 1240;
+
+CANVAS_H: int = 980;
+
+LEFT_X: int = 40;
+
+LABEL_X: int = 230;
+
+BAR_X: int = 246;
+
+BAR_MAX_W: int = 440;
+
+ELF_BAR_X: int = 870;
+
+ELF_MAX_W: int = 270;
+
+ROW_H: int = 44;
+
+CORE_Y0: int = 166;
+
+LANG_Y0: int = 568;
+
+ELF_BUDGET_KB: int = 1024;
+
+MILLI_ONE: int = 1000;
+
+FONT_SANS: Utf8String = "system-ui,-apple-system,sans-serif";
+
+FONT_MONO: Utf8String = "ui-monospace,SFMono-Regular,Menlo,monospace";
+
+/// Converts a single decimal digit `0..=9` to its ASCII character.
+local digit_str(d: int) -> Utf8String = match d {
+  0 -> "0",
+  1 -> "1",
+  2 -> "2",
+  3 -> "3",
+  4 -> "4",
+  5 -> "5",
+  6 -> "6",
+  7 -> "7",
+  8 -> "8",
+  _ -> "9",
+};
+
+/// Formats a non-negative integer into decimal ASCII.
+local fmt_i_pos(n: int, acc: Utf8String) -> Utf8String = if n <= 0 { acc } else {
+  fmt_i_pos(n div 10, digit_str(n mod 10) ++ acc)
+};
+
+/// Formats any integer into decimal ASCII.
+local fmt_i(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_i_pos(-n, "") } else {
+  fmt_i_pos(n, "")
+};
+
+/// Formats a fixed-point milli-ratio (e.g. 464 -> "0.46x").
+local fmt_ratio_x(milli: int) -> Utf8String {
+  centi = (milli + 5) div 10;
+  whole = centi div 100;
+  frac = centi mod 100;
+  pad = if frac < 10 then "0" else "";
+  fmt_i(whole) ++ "." ++ pad ++ fmt_i(frac) ++ "x"
+}
+
+/// Formats milliseconds from micro-ms (thousandths of ms) with 1 decimal place.
+local fmt_ms1(micro_ms: int) -> Utf8String {
+  tenths = (micro_ms + 50) div 100;
+  whole = tenths div 10;
+  frac = tenths mod 10;
+  fmt_i(whole) ++ "." ++ fmt_i(frac) ++ "ms"
+}
+
+/// Emits an SVG `<rect>` element.
+local svg_rect(x: int, y: int, w: int, h: int, fill: Utf8String, rx: int, stroke: Utf8String) -> Utf8String {
+  st = if stroke == "" then "" else " stroke=\"" ++ stroke ++ "\"";
+  "<rect x=\""
+    ++ fmt_i(x)
+    ++ "\" y=\""
+    ++ fmt_i(y)
+    ++ "\" width=\""
+    ++ fmt_i(w)
+    ++ "\" height=\""
+    ++ fmt_i(h)
+    ++ "\" fill=\""
+    ++ fill
+    ++ "\" rx=\""
+    ++ fmt_i(rx)
+    ++ "\""
+    ++ st
+    ++ "/>\n"
+}
+
+/// Emits an SVG `<text>` element.
+local svg_text(
+  x: int,
+  y: int,
+  size: int,
+  weight: Utf8String,
+  fill: Utf8String,
+  font: Utf8String,
+  anchor: Utf8String,
+  body: Utf8String,
+) -> Utf8String {
+  anc = if anchor == "" then "" else " text-anchor=\"" ++ anchor ++ "\"";
+  "<text x=\""
+    ++ fmt_i(x)
+    ++ "\" y=\""
+    ++ fmt_i(y)
+    ++ "\""
+    ++ anc
+    ++ " font-family=\""
+    ++ font
+    ++ "\" font-size=\""
+    ++ fmt_i(size)
+    ++ "\" font-weight=\""
+    ++ weight
+    ++ "\" fill=\""
+    ++ fill
+    ++ "\">"
+    ++ body
+    ++ "</text>\n"
+}
+
+/// Piecewise-logarithmic pixel width for wall-time ratio (milli-units). Maps 0.25x..64.0x smoothly onto
+/// 0..BAR_MAX_W with 1.00x at 146px.
+local ratio_bar_w(milli: int) -> int {
+  band_w = 73;
+  if milli <= 250 { 12 } else if milli <= 500 { (milli - 250) * band_w div 250 } else if milli <= 1000 {
+    band_w + (milli - 500) * band_w div 500
+  } else if milli <= 2000 { band_w * 2 + (milli - 1000) * band_w div 1000 } else if milli <= 4000 {
+    band_w * 3 + (milli - 2000) * band_w div 2000
+  } else if milli <= 16000 { band_w * 4 + (milli - 4000) * band_w div 12000 } else if milli <= 64000 {
+    band_w * 5 + (milli - 16000) * band_w div 48000
+  } else { BAR_MAX_W }
+}
+
+/// Colorblind-safe Okabe-Ito bar fill by wall-time ratio (milli-units).
+local ratio_color(milli: int) -> Utf8String = if milli <= 1000 { "#0072B2" } else if milli <= 2000 {
+  "#009E73"
+} else if milli <= 10000 { "#E69F00" } else { "#D55E00" };
+
+/// Renders one benchmark row across Panel A (wall ratio) and Panel B (ELF size).
+local render_row(
+  y: int,
+  idx: int,
+  name: Utf8String,
+  wall_milli: int,
+  zed_ums: int,
+  c11_ums: int,
+  elf_kb: int,
+  pmu_tag: Utf8String,
+) -> Utf8String {
+  bg = if idx mod 2 == 0 then "#F8FAFC" else "#FFFFFF";
+  bw = ratio_bar_w(wall_milli);
+  col = ratio_color(wall_milli);
+  ew = elf_kb * ELF_MAX_W div ELF_BUDGET_KB;
+  ty = y + 26;
+  by = y + 10;
+  rt = fmt_ratio_x(wall_milli) ++ " (" ++ fmt_ms1(zed_ums) ++ " vs " ++ fmt_ms1(c11_ums) ++ ")";
+  et = fmt_i(elf_kb) ++ " KB" ++ pmu_tag;
+  svg_rect(LEFT_X, y, CANVAS_W - LEFT_X * 2, ROW_H, bg, 4, "")
+    ++ svg_text(LABEL_X, ty, 13, "600", "#0F172A", FONT_MONO, "end", name)
+    ++ svg_rect(BAR_X, by, bw, 22, col, 4, "")
+    ++ svg_text(BAR_X + bw + 8, ty, 12, "600", "#1E293B", FONT_SANS, "", rt)
+    ++ svg_rect(ELF_BAR_X, by, ew, 22, "#334155", 4, "")
+    ++ svg_text(ELF_BAR_X + ew + 8, ty, 12, "600", "#334155", FONT_SANS, "", et)
+}
+
+/// Renders one equal-width legend pill.
+local legend_pill(
+  x: int,
+  y: int,
+  w: int,
+  bg: Utf8String,
+  border: Utf8String,
+  swatch: Utf8String,
+  label: Utf8String,
+) -> Utf8String = svg_rect(x, y, w, 28, bg, 6, border)
+  ++ svg_rect(x + 10, y + 7, 14, 14, swatch, 3, "")
+  ++ svg_text(x + 32, y + 19, 12, "600", "#0F172A", FONT_SANS, "", label);
+
+/// Renders equal-width colorblind-safe legend swatches.
+local render_legend() -> Utf8String {
+  y = 92;
+  legend_pill(40, y, 210, "#EFF6FF", "#BFDBFE", "#0072B2", "&lt;= 1.00x (Beats C11)")
+    ++ legend_pill(262, y, 210, "#ECFDF5", "#A7F3D0", "#009E73", "1.01x - 2.00x (Near C11)")
+    ++ legend_pill(484, y, 210, "#FFFBEB", "#FDE68A", "#E69F00", "2.01x - 10.0x (Moderate)")
+    ++ legend_pill(706, y, 210, "#FEF2F2", "#FECACA", "#D55E00", "&gt; 10.0x (Compiler Target)")
+    ++ legend_pill(928, y, 272, "#F1F5F9", "#CBD5E1", "#334155", "Stripped ELF (&lt; 1,024 KB)")
+}
+
+/// Renders vertical reference guide lines for 1.0x parity and 1 MB ELF cap.
+local render_guides() -> Utf8String {
+  x_1x = BAR_X + ratio_bar_w(MILLI_ONE);
+  x_1mb = ELF_BAR_X + ELF_MAX_W;
+  y_top = 152;
+  y_bot = 842;
+  l1 = "<line x1=\""
+    ++ fmt_i(x_1x)
+    ++ "\" y1=\""
+    ++ fmt_i(y_top)
+    ++ "\" x2=\""
+    ++ fmt_i(x_1x)
+    ++ "\" y2=\""
+    ++ fmt_i(y_bot)
+    ++ "\" stroke=\"#0F172A\" stroke-width=\"1.5\" stroke-dasharray=\"5,4\" opacity=\"0.55\"/>\n";
+  l2 = "<line x1=\""
+    ++ fmt_i(x_1mb)
+    ++ "\" y1=\""
+    ++ fmt_i(y_top)
+    ++ "\" x2=\""
+    ++ fmt_i(x_1mb)
+    ++ "\" y2=\""
+    ++ fmt_i(y_bot)
+    ++ "\" stroke=\"#B91C1C\" stroke-width=\"1.5\" stroke-dasharray=\"5,4\" opacity=\"0.65\"/>\n";
+  t1 = svg_text(x_1x, y_bot + 18, 11, "700", "#0F172A", FONT_SANS, "middle", "1.00x C11 -O3 Parity");
+  t2 = svg_text(x_1mb, y_bot + 18, 11, "700", "#B91C1C", FONT_SANS, "end", "1,024 KB (&lt; 1 MB Cap)");
+  l1 ++ t1 ++ l2 ++ t2
+}
+
+/// Generates the full standalone SVG dashboard document.
+build_svg() -> Utf8String {
+  sub = "Core-0 Hardware-PMU 5-run median (ZED_BENCH_REQUIRE_PMU=1, ZED_RT_ASSERT_UNIQUE=1)"
+    ++ " | Zed AOT (--strip --no-dwarf --opt release) vs Naive C11 (gcc -O3 -march=native)";
+  hdr = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "
+    ++ fmt_i(CANVAS_W)
+    ++ " "
+    ++ fmt_i(CANVAS_H)
+    ++ "\" width=\""
+    ++ fmt_i(CANVAS_W)
+    ++ "\" height=\""
+    ++ fmt_i(CANVAS_H)
+    ++ "\">\n"
+    ++ svg_rect(0, 0, CANVAS_W, CANVAS_H, "#FFFFFF", 0, "")
+    ++ svg_text(
+      40,
+      44,
+      24,
+      "800",
+      "#0F172A",
+      FONT_SANS,
+      "",
+      "ZedPL C-Parity Shootout &amp; Tiny-Binary Tracker (14 Workloads)",
+    )
+    ++ svg_text(40, 70, 13, "400", "#475569", FONT_SANS, "", sub);
+  s1 = svg_text(
+    40,
+    148,
+    14,
+    "800",
+    "#0F172A",
+    FONT_SANS,
+    "",
+    "A. Core 8 C-Parity Benchmarks (7/8 &lt;= 1.00x Wall vs gcc -O3, All 8 &lt; 2.00x)",
+  )
+    ++ svg_text(
+      870,
+      148,
+      14,
+      "800",
+      "#0F172A",
+      FONT_SANS,
+      "",
+      "B. Stripped AOT ELF Size &amp; PMU 1x-&gt;8x",
+    );
+  c_rows = render_row(
+    CORE_Y0 + ROW_H * 0,
+    0,
+    "spectral_norm (N=500)",
+    349,
+    10305,
+    29523,
+    223,
+    " | 4-way PASS",
+  )
+    ++ render_row(CORE_Y0 + ROW_H * 1, 1, "fannkuch_redux (N=10)", 464, 200776, 432667, 225, " | 4-way PASS")
+    ++ render_row(CORE_Y0 + ROW_H * 2, 2, "graph_dijkstra (N=2k)", 572, 3052, 5335, 236, " | 3.44x PMU")
+    ++ render_row(CORE_Y0 + ROW_H * 3, 3, "word_freq_hash (N=20k)", 773, 11175, 14454, 223, " | 5.67x PMU")
+    ++ render_row(CORE_Y0 + ROW_H * 4, 4, "mandelbrot (N=800)", 780, 63138, 80971, 201, " | 4-way PASS")
+    ++ render_row(CORE_Y0 + ROW_H * 5, 5, "nbody (N=500k)", 886, 45982, 51872, 275, " | 7.97x PMU")
+    ++ render_row(CORE_Y0 + ROW_H * 6, 6, "json_escape_scan (20k)", 996, 16343, 16411, 218, " | 4.73x PMU")
+    ++ render_row(CORE_Y0 + ROW_H * 7, 7, "binary_trees (N=14)", 1958, 82839, 42315, 182, " | 4-way PASS");
+  s2 = svg_text(
+    40,
+    550,
+    14,
+    "800",
+    "#0F172A",
+    FONT_SANS,
+    "",
+    "C. Language Coverage Suite (6 Workloads, 100% 4-Way Parity, All PMU Preferred)",
+  );
+  l_rows = render_row(LANG_Y0 + ROW_H * 0, 0, "dbsp_graph_delta", 1230, 5881, 4780, 187, " | 3.30x PMU")
+    ++ render_row(LANG_Y0 + ROW_H * 1, 1, "adt_expr_eval", 3502, 10234, 2922, 207, " | 7.90x PMU")
+    ++ render_row(LANG_Y0 + ROW_H * 2, 2, "exact_bigint_rat", 4101, 63806, 15558, 172, " | 8.00x PMU")
+    ++ render_row(LANG_Y0 + ROW_H * 3, 3, "hurwitz_ad_grad", 10594, 38541, 3638, 227, " | 7.90x PMU")
+    ++ render_row(LANG_Y0 + ROW_H * 4, 4, "closure_pipeline", 20701, 71253, 3442, 213, " | 8.61x PMU")
+    ++ render_row(LANG_Y0 + ROW_H * 5, 5, "grammar_log_parse", 42672, 32047, 751, 228, " | 8.00x PMU");
+  f1 = "Verification Summary: 14/14 4-Way Parity PASS | 14/14 Stripped ELFs 172-275 KB (&lt; 1 MB)"
+    ++ " | Negative Controls: quad=63.48x, alloc=59.14x (&gt; 10.5x REJECTED)";
+  f2 = "Generated in pure Zed (benchmarks/c_parity_dashboard/chart_svg.zed)"
+    ++ " | Lower wall-time ratio is faster (Zed AOT / Naive C11 -O3) | Piecewise-log bar scale";
+  ftr = svg_rect(40, 882, 1160, 64, "#F8FAFC", 8, "#CBD5E1")
+    ++ svg_text(60, 908, 13, "700", "#0F172A", FONT_SANS, "", f1)
+    ++ svg_text(60, 930, 12, "400", "#475569", FONT_SANS, "", f2)
+    ++ "</svg>\n";
+  hdr ++ render_legend() ++ s1 ++ c_rows ++ s2 ++ l_rows ++ render_guides() ++ ftr
+}
+
+/// CLI entry point emitting the complete SVG document to `m.stdout`.
+main(m: MainArgs) {
+  m.stdout <- build_svg();
+}
