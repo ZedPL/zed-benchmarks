@@ -1,0 +1,145 @@
+{
+  "suite": "protobuf_3way",
+  "schema": "benchmarks/protobuf_3way/schema/bench.proto",
+  "pinned_core": 0,
+  "pmu_required": true,
+  "base_iters": 20000,
+  "toolchains": {
+    "google_protobuf": {
+      "version": "protoc 3.21.12 / libprotobuf",
+      "flags": "g++ -O3 -march=native -DNDEBUG -std=c++20",
+      "stripped_elf_bytes": 217704,
+      "linking": "dynamic (libprotobuf.so)"
+    },
+    "wolaz_protobuf": {
+      "repo": "https://github.com/woven-by-toyota/wolaz-protobuf",
+      "version": "v1.0.2 (a025df3)",
+      "flags": "g++ -O3 -march=native -DNDEBUG -std=c++20",
+      "stripped_elf_bytes": 105144,
+      "linking": "static (wolaz.o)"
+    },
+    "zed": {
+      "flags": "zedc build --opt release --strip",
+      "stripped_elf_bytes": {
+        "bench_zed": 651048,
+        "interop_zed": 928640,
+        "zed_kernel_parity": 524560
+      },
+      "four_way_parity_checksum": 1462395538,
+      "cross_interop_checks_passed": 30,
+      "cross_interop_checks_total": 30
+    }
+  },
+  "workloads": [
+    {
+      "name": "telemetry_flat",
+      "wire_bytes": 129,
+      "checksum": 1858438902,
+      "google_heap": {
+        "serialize": {"ns_op": 225.20, "mib_s": 546.28, "insns_op": 2042.1, "allocs_op": 4.0, "heap_bytes_op": 108.0},
+        "deserialize": {"ns_op": 570.04, "mib_s": 215.82, "insns_op": 3289.0, "allocs_op": 3.0, "heap_bytes_op": 95.0}
+      },
+      "google_arena": {
+        "serialize": {"ns_op": 241.18, "mib_s": 510.09, "insns_op": 2219.0, "allocs_op": 2.0, "heap_bytes_op": 44.0},
+        "deserialize": {"ns_op": 543.91, "mib_s": 226.18, "insns_op": 3471.0, "allocs_op": 1.0, "heap_bytes_op": 31.0}
+      },
+      "wolaz": {
+        "serialize_cold": {"ns_op": 62.27, "mib_s": 1975.62, "insns_op": 619.1, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "serialize_warm": {"ns_op": 62.24, "mib_s": 1976.76, "insns_op": 619.0, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "deserialize": {"ns_op": 234.23, "mib_s": 525.22, "insns_op": 3102.0, "allocs_op": 0.0, "heap_bytes_op": 0.0}
+      },
+      "zed": {
+        "serialize": {"ns_op": 11517.91, "mib_s": 10.68, "insns_op": 150807.1, "allocs_op": 1.0, "heap_bytes_op": 45.0},
+        "deserialize": {"ns_op": 22938.09, "mib_s": 5.36, "insns_op": 203425.2, "allocs_op": 1.0, "heap_bytes_op": 10336.0}
+      }
+    },
+    {
+      "name": "packed_varints",
+      "wire_bytes": 2509,
+      "checksum": 2029532451,
+      "google_heap": {
+        "serialize": {"ns_op": 7698.71, "mib_s": 310.80, "insns_op": 86215.0, "allocs_op": 19.0, "heap_bytes_op": 24544.0},
+        "deserialize": {"ns_op": 4854.70, "mib_s": 492.88, "insns_op": 48284.0, "allocs_op": 19.0, "heap_bytes_op": 24544.0}
+      },
+      "google_arena": {
+        "serialize": {"ns_op": 4028.83, "mib_s": 593.91, "insns_op": 84986.1, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "deserialize": {"ns_op": 2341.38, "mib_s": 1021.95, "insns_op": 47056.1, "allocs_op": 0.0, "heap_bytes_op": 0.0}
+      },
+      "wolaz": {
+        "serialize_cold": {"ns_op": 1047.96, "mib_s": 2283.25, "insns_op": 26065.0, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "serialize_warm": {"ns_op": 1037.08, "mib_s": 2307.21, "insns_op": 25900.0, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "deserialize": {"ns_op": 8885.43, "mib_s": 269.29, "insns_op": 100397.1, "allocs_op": 0.0, "heap_bytes_op": 0.0}
+      },
+      "zed": {
+        "serialize": {"ns_op": 318908.62, "mib_s": 7.50, "insns_op": 3966570.7, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "deserialize": {"ns_op": 447663.47, "mib_s": 5.35, "insns_op": 5379195.9, "allocs_op": 1.0, "heap_bytes_op": 2432.0}
+      }
+    },
+    {
+      "name": "deep_nested_tree",
+      "wire_bytes": 394,
+      "checksum": 2118477131,
+      "google_heap": {
+        "serialize": {"ns_op": 2060.44, "mib_s": 182.36, "insns_op": 29393.0, "allocs_op": 70.0, "heap_bytes_op": 2704.0},
+        "deserialize": {"ns_op": 2452.02, "mib_s": 153.24, "insns_op": 33694.2, "allocs_op": 70.0, "heap_bytes_op": 2704.0}
+      },
+      "google_arena": {
+        "serialize": {"ns_op": 1226.16, "mib_s": 306.44, "insns_op": 19410.1, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "deserialize": {"ns_op": 1625.60, "mib_s": 231.14, "insns_op": 23719.1, "allocs_op": 0.0, "heap_bytes_op": 0.0}
+      },
+      "wolaz": {
+        "serialize_cold": {"ns_op": 474.45, "mib_s": 791.97, "insns_op": 3735.0, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "serialize_warm": {"ns_op": 634.32, "mib_s": 592.36, "insns_op": 3717.0, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "deserialize": {"ns_op": 1786.99, "mib_s": 210.27, "insns_op": 16767.0, "allocs_op": 0.0, "heap_bytes_op": 0.0}
+      },
+      "zed": {
+        "serialize": {"ns_op": 66476.21, "mib_s": 5.65, "insns_op": 839826.5, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "deserialize": {"ns_op": 112860.59, "mib_s": 3.33, "insns_op": 1173480.6, "allocs_op": 1.0, "heap_bytes_op": 84512.0}
+      }
+    },
+    {
+      "name": "wide_selective_route",
+      "wire_bytes": 420,
+      "checksum": 1724868095,
+      "google_heap": {
+        "serialize": {"ns_op": 868.76, "mib_s": 461.05, "insns_op": 11431.0, "allocs_op": 30.0, "heap_bytes_op": 1820.0},
+        "deserialize": {"ns_op": 634.09, "mib_s": 631.68, "insns_op": 10423.0, "allocs_op": 21.0, "heap_bytes_op": 1521.0}
+      },
+      "google_arena": {
+        "serialize": {"ns_op": 661.25, "mib_s": 605.74, "insns_op": 10340.0, "allocs_op": 16.0, "heap_bytes_op": 556.0},
+        "deserialize": {"ns_op": 557.52, "mib_s": 718.44, "insns_op": 9343.0, "allocs_op": 7.0, "heap_bytes_op": 257.0}
+      },
+      "wolaz": {
+        "serialize_cold": {"ns_op": 353.52, "mib_s": 1133.00, "insns_op": 2044.0, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "serialize_warm": {"ns_op": 253.07, "mib_s": 1582.71, "insns_op": 2042.0, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "deserialize": {"ns_op": 743.51, "mib_s": 538.72, "insns_op": 6490.0, "allocs_op": 0.0, "heap_bytes_op": 0.0}
+      },
+      "zed": {
+        "serialize": {"ns_op": 29609.50, "mib_s": 13.53, "insns_op": 361644.1, "allocs_op": 1.0, "heap_bytes_op": 247.0},
+        "deserialize": {"ns_op": 27215.42, "mib_s": 14.72, "insns_op": 305041.2, "allocs_op": 1.0, "heap_bytes_op": 16416.0}
+      }
+    },
+    {
+      "name": "map_and_strings",
+      "wire_bytes": 404,
+      "checksum": 553560104,
+      "google_heap": {
+        "serialize": {"ns_op": 2858.44, "mib_s": 134.79, "insns_op": 33348.7, "allocs_op": 34.0, "heap_bytes_op": 1946.0},
+        "deserialize": {"ns_op": 5443.77, "mib_s": 70.78, "insns_op": 29469.9, "allocs_op": 30.0, "heap_bytes_op": 1637.0}
+      },
+      "google_arena": {
+        "serialize": {"ns_op": 5203.62, "mib_s": 74.04, "insns_op": 31056.6, "allocs_op": 7.0, "heap_bytes_op": 522.0},
+        "deserialize": {"ns_op": 3737.82, "mib_s": 103.08, "insns_op": 27085.3, "allocs_op": 3.0, "heap_bytes_op": 213.0}
+      },
+      "wolaz": {
+        "serialize_cold": {"ns_op": 99.61, "mib_s": 3867.81, "insns_op": 1997.0, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "serialize_warm": {"ns_op": 298.01, "mib_s": 1292.86, "insns_op": 1996.0, "allocs_op": 0.0, "heap_bytes_op": 0.0},
+        "deserialize": {"ns_op": 10269.46, "mib_s": 37.52, "insns_op": 14327.0, "allocs_op": 0.0, "heap_bytes_op": 0.0}
+      },
+      "zed": {
+        "serialize": {"ns_op": 28372.94, "mib_s": 13.58, "insns_op": 327102.3, "allocs_op": 1.0, "heap_bytes_op": 162.0},
+        "deserialize": {"ns_op": 42517.88, "mib_s": 9.06, "insns_op": 519011.3, "allocs_op": 1.0, "heap_bytes_op": 13984.0}
+      }
+    }
+  ]
+}

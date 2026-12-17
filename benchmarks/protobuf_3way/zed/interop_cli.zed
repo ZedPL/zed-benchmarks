@@ -1,0 +1,110 @@
+//! Pure-Zed cross-implementation Protobuf wire interop CLI (`--dump-wire` / `--verify-wire`).
+//!
+//! Writes Zed's serialized wire payloads for Google C++ and Wolaz to verify, and decodes wire payloads dumped
+//! by Google C++ and Wolaz to assert exact checksum parity.
+
+import host_io.{read_wire_bytes, write_wire_slice};
+
+import tree_workload.{dec_tree, enc_tree};
+
+import wire.{int_to_str, make_zero_buf, rev_pos};
+
+import workloads.{
+  BenchInputs,
+  build_bench_inputs,
+  dec_packed,
+  dec_telemetry,
+  dec_wide_selective,
+  enc_packed,
+  enc_telemetry,
+  enc_wide,
+};
+
+import workloads_map.{dec_map, enc_map};
+
+/// Shared reusable buffer capacity (bytes).
+local BUF_CAP = 8192;
+
+/// Returns the canonical workload name for `wid` (`1..=5`).
+local workload_name(wid: int) -> Utf8String = if wid == 1 { "telemetry_flat" } else if wid == 2 {
+  "packed_varints"
+} else if wid == 3 { "deep_nested_tree" } else if wid == 4 { "wide_selective_route" } else {
+  "map_and_strings"
+};
+
+/// Returns the expected cross-implementation checksum for `wid` (`1..=5`).
+local expected_chk(wid: int) -> int = if wid == 1 { 1858438902 } else if wid == 2 { 2029532451 } else if wid
+  == 3 { 2118477131 } else if wid == 4 { 1724868095 } else { 553560104 };
+
+/// Encodes workload `wid` (`1..=5`) into `buf` (start cursor stored at `buf[0]`).
+local enc_one(wid: int, buf: [int], inp: BenchInputs) -> [int] = if wid == 1 {
+  enc_telemetry(buf)
+} else if wid == 2 { enc_packed(buf, inp.deltas, inp.samples) } else if wid == 3 { enc_tree(buf) } else if wid
+  == 4 { enc_wide(buf, inp) } else { enc_map(buf, inp) };
+
+/// Decodes workload `wid` (`1..=5`) from `buf[start..end]`.
+local dec_one(wid: int, buf: [int], start: int, end: int) -> int = if wid == 1 {
+  dec_telemetry(buf, start, end)
+} else if wid == 2 { dec_packed(buf, start, end) } else if wid == 3 { dec_tree(buf, start, end) } else if wid
+  == 4 { dec_wide_selective(buf, start, end) } else { dec_map(buf, start, end) };
+
+/// Dumps Zed's serialized wire bytes for all 5 workloads into `dir`.
+local dump_all(dir: Utf8String, inp: BenchInputs) -> Utf8String = loop step {
+  initial wid = 1;
+  initial out = "";
+  while wid <= 5;
+  name = workload_name(wid);
+  rbuf = enc_one(wid, make_zero_buf(BUF_CAP), inp);
+  rpos = rev_pos(rbuf);
+  wlen = BUF_CAP - rpos;
+  chk = dec_one(wid, rbuf, rpos, BUF_CAP);
+  ok = write_wire_slice(dir ++ "/" ++ name ++ ".bin", rbuf, rpos, BUF_CAP);
+  st = if ok == 1 { "OK" } else { "ERR" };
+  line = "DUMP\tzed\t" ++ name ++ "\t" ++ int_to_str(wlen) ++ "\t" ++ int_to_str(chk) ++ "\t" ++ st ++ "\n";
+  out' = out ++ line;
+  wid' = wid + 1;
+  out'
+};
+
+/// Verifies wire bytes from `dir` for all 5 workloads against expected checksums.
+local verify_all(dir: Utf8String) -> Utf8String = loop step {
+  initial wid = 1;
+  initial out = "";
+  while wid <= 5;
+  name = workload_name(wid);
+  exp = expected_chk(wid);
+  raw = read_wire_bytes(dir ++ "/" ++ name ++ ".bin");
+  got = if raw.len > 0 { dec_one(wid, raw, 0, raw.len) } else { -1 };
+  st = if got == exp { "PASS" } else { "FAIL" };
+  line = "VERIFY\tzed\t"
+    ++ name
+    ++ "\t"
+    ++ int_to_str(raw.len)
+    ++ "\t"
+    ++ int_to_str(got)
+    ++ "\t"
+    ++ int_to_str(exp)
+    ++ "\t"
+    ++ st
+    ++ "\n";
+  out' = out ++ line;
+  wid' = wid + 1;
+  out'
+};
+
+/// CLI entrypoint for `--dump-wire <dir>` and `--verify-wire <dir>`.
+main(m: MainArgs) -> int {
+  inp = build_bench_inputs();
+  a1 = m.args[1] else #outOfBounds -> "";
+  a2 = m.args[2] else #outOfBounds -> "";
+  if a1 == "--dump-wire" && a2.byte_len > 0 {
+    m.stdout <- dump_all(a2, inp);
+    0
+  } else if a1 == "--verify-wire" && a2.byte_len > 0 {
+    m.stdout <- verify_all(a2);
+    0
+  } else {
+    m.stdout <- "usage: interop_zed --dump-wire <dir> | --verify-wire <dir>\n";
+    1
+  }
+}

@@ -1,0 +1,376 @@
+//! Pure-Zed zero-alloc encoders and single-pass decoders for Workloads 1, 2, and 4.
+
+import wire.{
+  CHK_HASH_SEED,
+  WIRE_LEN,
+  chk_hash_slice,
+  chk_mix,
+  chk_mix_halves,
+  chk_mix_u64,
+  dec_fixed32,
+  dec_varint_next,
+  dec_varint_val,
+  rev_put_bytes_field,
+  rev_put_fixed32_field,
+  rev_put_fixed64_halves,
+  rev_put_packed_varints,
+  rev_put_sint_field,
+  rev_put_str_field,
+  rev_put_varint_field,
+  rev_reset,
+  skip_field,
+  zigzag_decode,
+};
+
+/// Precomputed deterministic input arrays reused across benchmark iterations.
+struct BenchInputs {
+  deltas: [int],
+  samples: [int],
+  auth_blob: [int],
+  metrics: [int],
+  extra_blob: [int],
+  map_blob: [int],
+  map_keys: [Utf8String],
+  tags: [Utf8String],
+}
+
+/// Builds a deterministic byte array `b[i] = (i * mul + add) & 0xFF`.
+local make_blob(n: int, mul: int, add: int) -> [int] {
+  loop i {
+    initial out: [int] = [];
+    while i < n;
+    out' = out.push(bitAnd(i * mul + add, 255));
+    out'
+  }
+}
+
+/// Builds `n` deterministic `deltas` for Workload 2.
+make_packed_deltas(n: int) -> [int] {
+  loop i {
+    initial out: [int] = [];
+    while i < n;
+    r = i mod 4;
+    v = if r == 0 { i * 3 + 1 } else if r == 1 { i * 97 + 128 } else if r == 2 { i * 4099 + 16384 } else {
+      i mod 120 + 1
+    };
+    out' = out.push(v);
+    out'
+  }
+}
+
+/// Builds `n` deterministic `samples` for Workload 2.
+make_packed_samples(n: int) -> [int] {
+  loop i {
+    initial out: [int] = [];
+    while i < n;
+    out' = out.push((i * 131 + 17) mod 65521 + 1);
+    out'
+  }
+}
+
+/// Builds all precomputed deterministic inputs for Workloads 1..5.
+build_bench_inputs() -> BenchInputs {
+  metrics = loop i {
+    initial out: [int] = [];
+    while i < 32;
+    out' = out.push((i + 1) * 37);
+    out'
+  };
+  keys = ["k00", "k01", "k02", "k03", "k04", "k05", "k06", "k07", "k08", "k09", "k10", "k11"];
+  tags = ["telemetry", "protobuf", "zero-alloc", "embedded", "automotive", "realtime"];
+  BenchInputs(
+    deltas: make_packed_deltas(512),
+    samples: make_packed_samples(512),
+    auth_blob: make_blob(32, 19, 7),
+    metrics:,
+    extra_blob: make_blob(64, 29, 13),
+    map_blob: make_blob(96, 41, 5),
+    map_keys: keys,
+    tags:,
+  )
+}
+
+// ============================================================================
+// Workload 1: TelemetryFlat
+// ============================================================================
+
+/// Single-pass reverse-buffer encoder for `TelemetryFlat` (fields 17..1, zero alloc).
+enc_telemetry(buf: [int]) -> [int] {
+  b0 = rev_reset(buf);
+  b1 = rev_put_str_field(b0, 17, "v4.12.8-rc2", false);
+  b2 = rev_put_str_field(b1, 16, "lidar_front_center_01", false);
+  b3 = rev_put_varint_field(b2, 14, 1);
+  b4 = rev_put_fixed64_halves(b3, 13, 0, 1071644672, false);
+  b5 = rev_put_fixed64_halves(b4, 12, 0, 3220439040, false);
+  b6 = rev_put_fixed64_halves(b5, 11, 0, 1080461312, false);
+  b7 = rev_put_fixed64_halves(b6, 10, 0, 1077510144, false);
+  b8 = rev_put_fixed64_halves(b7, 9, 2309737967, 19088743, false);
+  b9 = rev_put_fixed32_field(b8, 8, 324508639);
+  b10 = rev_put_fixed32_field(b9, 7, 173404173);
+  b11 = rev_put_sint_field(b10, 6, 1384500);
+  b12 = rev_put_sint_field(b11, 5, -111748912);
+  b13 = rev_put_sint_field(b12, 4, 40301234);
+  b14 = rev_put_varint_field(b13, 3, 4207);
+  b15 = rev_put_varint_field(b14, 2, 987654321);
+  rev_put_varint_field(b15, 1, 1734400000123456789)
+}
+
+/// Single-pass zero-alloc decoder + checksum for `TelemetryFlat` (register-resident).
+dec_telemetry(buf: [int], start: int, end: int) -> int {
+  loop step {
+    initial pos = start;
+    initial ts = 0;
+    initial seq = 0;
+    initial vid = 0;
+    initial lat = 0;
+    initial lon = 0;
+    initial alt = 0;
+    initial flags = 0;
+    initial crc = 0;
+    initial mask_lo = 0;
+    initial mask_hi = 0;
+    initial spd_lo = 0;
+    initial spd_hi = 0;
+    initial hdg_lo = 0;
+    initial hdg_hi = 0;
+    initial ax_lo = 0;
+    initial ax_hi = 0;
+    initial ay_lo = 0;
+    initial ay_hi = 0;
+    initial gnss = 0;
+    initial ebrk = 0;
+    initial frame_h = CHK_HASH_SEED;
+    initial fw_h = CHK_HASH_SEED;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 {
+      ts' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 2 {
+      seq' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 3 {
+      vid' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 4 {
+      lat' = zigzag_decode(dec_varint_val(buf, p0, end));
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 5 {
+      lon' = zigzag_decode(dec_varint_val(buf, p0, end));
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 6 {
+      alt' = zigzag_decode(dec_varint_val(buf, p0, end));
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 7 {
+      flags' = dec_fixed32(buf, p0);
+      pos' = p0 + 4;
+    } else if fnum == 8 {
+      crc' = dec_fixed32(buf, p0);
+      pos' = p0 + 4;
+    } else if fnum == 9 {
+      mask_lo' = dec_fixed32(buf, p0);
+      mask_hi' = dec_fixed32(buf, p0 + 4);
+      pos' = p0 + 8;
+    } else if fnum == 10 {
+      spd_lo' = dec_fixed32(buf, p0);
+      spd_hi' = dec_fixed32(buf, p0 + 4);
+      pos' = p0 + 8;
+    } else if fnum == 11 {
+      hdg_lo' = dec_fixed32(buf, p0);
+      hdg_hi' = dec_fixed32(buf, p0 + 4);
+      pos' = p0 + 8;
+    } else if fnum == 12 {
+      ax_lo' = dec_fixed32(buf, p0);
+      ax_hi' = dec_fixed32(buf, p0 + 4);
+      pos' = p0 + 8;
+    } else if fnum == 13 {
+      ay_lo' = dec_fixed32(buf, p0);
+      ay_hi' = dec_fixed32(buf, p0 + 4);
+      pos' = p0 + 8;
+    } else if fnum == 14 {
+      gnss' = if dec_varint_val(buf, p0, end) != 0 { 1 } else { 0 };
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 15 {
+      ebrk' = if dec_varint_val(buf, p0, end) != 0 { 1 } else { 0 };
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 16 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      frame_h' = chk_hash_slice(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else if fnum == 17 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      fw_h' = chk_hash_slice(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h1 = chk_mix_u64(0, ts');
+    h2 = chk_mix(chk_mix(h1, seq'), vid');
+    h3 = chk_mix(chk_mix(chk_mix(h2, lat'), lon'), alt');
+    h4 = chk_mix(chk_mix(h3, flags'), crc');
+    h5 = chk_mix_halves(h4, mask_lo', mask_hi');
+    h6 = chk_mix_halves(chk_mix_halves(h5, spd_lo', spd_hi'), hdg_lo', hdg_hi');
+    h7 = chk_mix_halves(chk_mix_halves(h6, ax_lo', ax_hi'), ay_lo', ay_hi');
+    h8 = chk_mix(chk_mix(h7, gnss'), ebrk');
+    chk_mix(chk_mix(h8, frame_h'), fw_h')
+  }
+    else #outOfBounds -> 0
+}
+
+// ============================================================================
+// Workload 2: PackedVarints
+// ============================================================================
+
+/// Single-pass reverse-buffer encoder for `PackedVarints` (zero alloc).
+enc_packed(buf: [int], deltas: [int], samples: [int]) -> [int] {
+  b0 = rev_reset(buf);
+  b1 = rev_put_varint_field(b0, 3, 77001);
+  b2 = rev_put_packed_varints(b1, 2, samples);
+  rev_put_packed_varints(b2, 1, deltas)
+}
+
+/// Counts varints in a packed span (zero alloc).
+local count_packed_span(buf: [int], start: int, end: int) -> int {
+  loop step {
+    initial pos = start;
+    initial cnt = 0;
+    while pos < end;
+    pos' = dec_varint_next(buf, pos, end);
+    cnt' = cnt + 1;
+    cnt'
+  }
+}
+
+/// Sums varints in a packed span (zero alloc).
+local sum_packed_span(buf: [int], start: int, end: int) -> int {
+  loop step {
+    initial pos = start;
+    initial sum = 0;
+    while pos < end;
+    sum' = sum + dec_varint_val(buf, pos, end);
+    pos' = dec_varint_next(buf, pos, end);
+    sum'
+  }
+}
+
+/// Single-pass fused-fold decoder for `PackedVarints` (zero alloc).
+dec_packed(buf: [int], start: int, end: int) -> int {
+  loop step {
+    initial pos = start;
+    initial bid = 0;
+    initial dcnt = 0;
+    initial dsum = 0;
+    initial scnt = 0;
+    initial ssum = 0;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 && wtype == WIRE_LEN {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      dcnt' = dcnt + count_packed_span(buf, s0, s0 + ln);
+      dsum' = dsum + sum_packed_span(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else if fnum == 1 {
+      dcnt' = dcnt + 1;
+      dsum' = dsum + dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 2 && wtype == WIRE_LEN {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      scnt' = scnt + count_packed_span(buf, s0, s0 + ln);
+      ssum' = ssum + sum_packed_span(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else if fnum == 2 {
+      scnt' = scnt + 1;
+      ssum' = ssum + dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 3 {
+      bid' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h1 = chk_mix_u64(0, bid');
+    h2 = chk_mix(chk_mix(h1, dcnt'), dsum');
+    chk_mix(chk_mix(h2, scnt'), ssum')
+  }
+    else #outOfBounds -> 0
+}
+
+// ============================================================================
+// Workload 4: WideSelectiveRoute (26 fields; consumer reads only 1, 18, 25)
+// ============================================================================
+
+/// Single-pass reverse-buffer encoder for `WideSelectiveRoute` (fields 26..1, zero alloc).
+enc_wide(buf: [int], inp: BenchInputs) -> [int] {
+  b0 = rev_reset(buf);
+  b1 = rev_put_str_field(b0, 26, "prod-west-shard-04", false);
+  b2 = rev_put_varint_field(b1, 25, 7);
+  b3 = rev_put_bytes_field(b2, 24, inp.extra_blob);
+  b4 = rev_put_sint_field(b3, 23, 1500);
+  b5 = rev_put_varint_field(b4, 22, 4096);
+  b6 = rev_put_varint_field(b5, 21, 81920);
+  b7 = rev_put_str_field(b6, 20, "ingest.edge.example.internal", false);
+  b8 = rev_put_str_field(b7, 19, "/v2/telemetry/ingest/batch", false);
+  b9 = rev_put_packed_varints(b8, 18, inp.metrics);
+  b10 = rev_put_bytes_field(b9, 17, inp.auth_blob);
+  b11 = rev_put_str_field(b10, 16, "zed-edge-router/3.4 (linux-x86_64)", false);
+  b12 = rev_put_varint_field(b11, 15, 1);
+  b13 = rev_put_varint_field(b12, 14, 1);
+  b14 = rev_put_fixed64_halves(b13, 13, 0, 1079992320, false);
+  b15 = rev_put_fixed64_halves(b14, 12, 0, 1071644672, false);
+  b16 = rev_put_fixed64_halves(b15, 11, 0, 1072168960, false);
+  b17 = rev_put_fixed64_halves(b16, 10, 1432778632, 287454020, false);
+  b18 = rev_put_fixed32_field(b17, 9, 167772677);
+  b19 = rev_put_fixed32_field(b18, 8, 167772418);
+  b20 = rev_put_sint_field(b19, 7, -425);
+  b21 = rev_put_varint_field(b20, 6, 665544332211);
+  b22 = rev_put_varint_field(b21, 5, 112233445566);
+  b23 = rev_put_varint_field(b22, 4, 1734400099000000);
+  b24 = rev_put_str_field(b23, 3, "us-west-2-edge", false);
+  b25 = rev_put_str_field(b24, 2, "acme-automotive-fleet", false);
+  rev_put_varint_field(b25, 1, 90012345)
+}
+
+/// Selective single-pass zero-alloc decoder for `WideSelectiveRoute` (fields 1, 18, 25 only).
+dec_wide_selective(buf: [int], start: int, end: int) -> int {
+  loop step {
+    initial pos = start;
+    initial rid = 0;
+    initial prio = 0;
+    initial msum = 0;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 {
+      rid' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 25 {
+      prio' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 18 && wtype == WIRE_LEN {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      msum' = msum + sum_packed_span(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else if fnum == 18 {
+      msum' = msum + dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h1 = chk_mix_u64(0, rid');
+    chk_mix(chk_mix(h1, prio'), msum')
+  }
+    else #outOfBounds -> 0
+}

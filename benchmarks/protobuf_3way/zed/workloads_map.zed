@@ -1,0 +1,166 @@
+//! Pure-Zed single-pass reverse-buffer encoder and zero-alloc decoder for Workload 5 (`MapAndStrings`).
+
+import wire.{
+  CHK_HASH_SEED,
+  CHK_MOD,
+  chk_hash_slice,
+  chk_mix,
+  chk_mix_u64,
+  dec_varint_next,
+  dec_varint_val,
+  rev_pos,
+  rev_put_bytes_field,
+  rev_put_str_field,
+  rev_put_varint_always,
+  rev_put_varint_field,
+  rev_reset,
+  rev_wrap_len,
+  skip_field,
+};
+
+import workloads.{BenchInputs};
+
+/// Single-pass reverse-buffer encoder for `MapAndStrings` (zero alloc).
+enc_map(buf: [int], inp: BenchInputs) -> [int] {
+  b0 = rev_reset(buf);
+  b1 = rev_put_bytes_field(b0, 6, inp.map_blob);
+  b2 = loop i {
+    initial cur = b1;
+    initial idx = inp.tags.len - 1;
+    while idx >= 0;
+    t = inp.tags[idx] else #outOfBounds -> "";
+    cur' = rev_put_str_field(cur, 5, t, true);
+    idx' = idx - 1;
+    cur'
+  };
+  b3 = rev_put_str_field(
+    b2,
+    4,
+    "High-frequency telemetry digest covering lidar, radar, and IMU fusion frames.",
+    false,
+  );
+  b4 = rev_put_str_field(b3, 3, "Autonomous Fleet Sensor Fusion Report", false);
+  b5 = loop i {
+    initial cur = b4;
+    initial idx = inp.map_keys.len - 1;
+    while idx >= 0;
+    k = inp.map_keys[idx] else #outOfBounds -> "";
+    ep = rev_pos(cur);
+    e1 = rev_put_varint_always(cur, 2, 100 + idx * 103);
+    e2 = rev_put_str_field(e1, 1, k, true);
+    cur' = rev_wrap_len(e2, ep, 2);
+    idx' = idx - 1;
+    cur'
+  };
+  rev_put_varint_field(b5, 1, 884422)
+}
+
+/// Decodes one `MapAndStrings_CountersEntry` submessage and returns its hash (zero alloc).
+local dec_map_entry_hash(buf: [int], start: int, end: int) -> int {
+  loop step {
+    initial pos = start;
+    initial kh = CHK_HASH_SEED;
+    initial val = 0;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      kh' = chk_hash_slice(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else if fnum == 2 {
+      val' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    chk_mix(kh', val')
+  }
+}
+
+/// Folds repeated `tags` (field 5) hashes directly from the wire buffer (zero alloc).
+local fold_tags(buf: [int], start: int, end: int, seed: int) -> int {
+  loop step {
+    initial pos = start;
+    initial h = seed;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 5 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      h' = chk_mix(h, chk_hash_slice(buf, s0, s0 + ln));
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h'
+  }
+}
+
+/// Single-pass zero-alloc decoder + checksum for `MapAndStrings`.
+dec_map(buf: [int], start: int, end: int) -> int {
+  loop step {
+    initial pos = start;
+    initial doc_id = 0;
+    initial map_cnt = 0;
+    initial map_sum = 0;
+    initial title_h = CHK_HASH_SEED;
+    initial sum_h = CHK_HASH_SEED;
+    initial blob_h = CHK_HASH_SEED;
+    initial tag_cnt = 0;
+    initial tag_first = -1;
+    initial tag_last = -1;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 {
+      doc_id' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 2 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      eh = dec_map_entry_hash(buf, s0, s0 + ln);
+      map_cnt' = map_cnt + 1;
+      map_sum' = (map_sum + eh) mod CHK_MOD;
+      pos' = s0 + ln;
+    } else if fnum == 3 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      title_h' = chk_hash_slice(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else if fnum == 4 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      sum_h' = chk_hash_slice(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else if fnum == 5 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      tag_first' = if tag_first < 0 { pos } else { tag_first };
+      tag_last' = s0 + ln;
+      tag_cnt' = tag_cnt + 1;
+      pos' = s0 + ln;
+    } else if fnum == 6 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      blob_h' = chk_hash_slice(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h1 = chk_mix_u64(0, doc_id');
+    h2 = chk_mix(chk_mix(h1, map_cnt'), map_sum');
+    h3 = chk_mix(chk_mix(chk_mix(h2, title_h'), sum_h'), tag_cnt');
+    h4 = if tag_first' >= 0 { fold_tags(buf, tag_first', tag_last', h3) } else { h3 };
+    chk_mix(h4, blob_h')
+  }
+    else #outOfBounds -> 0
+}

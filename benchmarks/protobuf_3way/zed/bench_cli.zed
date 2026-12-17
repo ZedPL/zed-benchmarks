@@ -1,0 +1,185 @@
+//! Pure-Zed Protobuf Core-0 Hardware-PMU benchmark CLI.
+//!
+//! Runs Serialize & Deserialize measurements separately across all 5 Proto3 workloads using Zed's built-in
+//! `pmu_open` / `pmu_start` / `pmu_stop_read` / `now` / `heap_alloc_bytes` / `heap_live_objects` intrinsics
+//! (zero `@foreign` calls).
+
+import tree_workload.{dec_tree, enc_tree};
+
+import wire.{int_to_str, make_zero_buf, rev_pos};
+
+import workloads.{
+  BenchInputs,
+  build_bench_inputs,
+  dec_packed,
+  dec_telemetry,
+  dec_wide_selective,
+  enc_packed,
+  enc_telemetry,
+  enc_wide,
+};
+
+import workloads_map.{dec_map, enc_map};
+
+/// Shared reusable buffer capacity (bytes).
+local BUF_CAP = 8192;
+
+/// Formats a non-negative `f64` with 2 decimal places (`x100` integer formatting).
+local fmt_fixed2(v: f64) -> Utf8String {
+  scaled = int(v * 100.0 + 0.5) else #notFinite -> 0;
+  whole = scaled / 100;
+  frac = scaled mod 100;
+  fstr = if frac < 10 { "0" ++ int_to_str(frac) } else { int_to_str(frac) };
+  int_to_str(whole) ++ "." ++ fstr
+}
+
+/// Formats a non-negative `f64` with 1 decimal place (`x10` integer formatting).
+local fmt_fixed1(v: f64) -> Utf8String {
+  scaled = int(v * 10.0 + 0.5) else #notFinite -> 0;
+  whole = scaled / 10;
+  frac = scaled mod 10;
+  int_to_str(whole) ++ "." ++ int_to_str(frac)
+}
+
+/// Parses a positive decimal integer from `s`, returning `fallback` on error.
+local parse_pos_int(s: Utf8String, fallback: int) -> int {
+  n = s.byte_len;
+  if n <= 0 { fallback } else {
+    res = loop i {
+      initial acc = 0;
+      initial ok = true;
+      while i < n && ok;
+      b = s.byte_at(i) else #outOfBounds -> 0;
+      if b >= 48 && b <= 57 {
+        acc' = acc * 10 + (b - 48);
+      } else {
+        ok' = false;
+      };
+      if ok' { acc' } else { -1 }
+    };
+    if res > 0 { res } else { fallback }
+  }
+}
+
+/// Reads monotonic clock in nanoseconds (`0` on error).
+local now_ns() -> int = now() else _ -> 0;
+
+/// Reads cumulative heap bytes allocated (`0` if unavailable).
+local cur_heap_bytes() -> int = heap_alloc_bytes() else #pmuUnavailable -> 0;
+
+/// Reads current live heap object count (`-1` if unavailable).
+local cur_live_objs() -> int = heap_live_objects() else #pmuUnavailable -> -1;
+
+/// Formats one benchmark measurement row in the shared tab-separated format.
+local format_row(
+  workload: Utf8String,
+  op: Utf8String,
+  wlen: int,
+  chk: int,
+  iters: int,
+  elapsed_ns: int,
+  insns: int,
+  heap_delta: int,
+) -> Utf8String {
+  ns_op = if elapsed_ns > 0 { f64(elapsed_ns) / f64(iters) } else { 0.01 };
+  mib_s = f64(wlen) * 1000000000.0 / (ns_op * 1048576.0);
+  ins_op = f64(insns) / f64(iters);
+  hb_op = f64(heap_delta) / f64(iters);
+  alloc_op = if heap_delta == 0 { 0.0 } else { 1.0 };
+  "ROW\tzed\t"
+    ++ workload
+    ++ "\t"
+    ++ op
+    ++ "\t"
+    ++ int_to_str(wlen)
+    ++ "\t"
+    ++ int_to_str(chk)
+    ++ "\t"
+    ++ fmt_fixed2(ns_op)
+    ++ "\t"
+    ++ fmt_fixed2(mib_s)
+    ++ "\t"
+    ++ fmt_fixed1(ins_op)
+    ++ "\t"
+    ++ fmt_fixed2(alloc_op)
+    ++ "\t"
+    ++ fmt_fixed2(hb_op)
+    ++ "\n"
+}
+
+/// Runs `iters` consecutive encodes of workload `wid` (`1..=5`) in-place.
+local run_enc_iters(wid: int, buf: [int], inp: BenchInputs, iters: int) -> [int] = loop i {
+  initial b = buf;
+  while i < iters;
+  b' = if wid == 1 { enc_telemetry(b) } else if wid == 2 {
+    enc_packed(b, inp.deltas, inp.samples)
+  } else if wid == 3 { enc_tree(b) } else if wid == 4 { enc_wide(b, inp) } else { enc_map(b, inp) };
+  b'
+};
+
+/// Runs `iters` consecutive decodes of workload `wid` (`1..=5`), returning the last checksum.
+local run_dec_iters(wid: int, buf: [int], start: int, end: int, iters: int) -> int = loop i {
+  initial acc = 0;
+  while i < iters;
+  acc' = if wid == 1 { dec_telemetry(buf, start, end) } else if wid == 2 {
+    dec_packed(buf, start, end)
+  } else if wid == 3 { dec_tree(buf, start, end) } else if wid == 4 {
+    dec_wide_selective(buf, start, end)
+  } else { dec_map(buf, start, end) };
+  acc'
+};
+
+/// Runs serialize + deserialize Core-0 PMU measurements for one workload.
+local bench_one(wid: int, name: Utf8String, iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
+  wbuf = run_enc_iters(wid, make_zero_buf(BUF_CAP), inp, 64);
+  ref_pos = rev_pos(wbuf);
+  wlen = BUF_CAP - ref_pos;
+  exp_chk = run_dec_iters(wid, wbuf, ref_pos, BUF_CAP, 1);
+
+  hb0 = cur_heap_bytes();
+  _ = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> () } else { () };
+  t0 = now_ns();
+  sres = run_enc_iters(wid, wbuf, inp, iters);
+  t1 = now_ns();
+  ins_ser = if pmu_fd > 0 { pmu_stop_read(pmu_fd) else #pmuUnavailable -> 0, #pmuMultiplexed -> 0 } else {
+    0
+  };
+  hb1 = cur_heap_bytes();
+  row_ser = format_row(name, "serialize", wlen, exp_chk, iters, t1 - t0, ins_ser, max(hb1 - hb0, 0));
+
+  start_pos = rev_pos(sres);
+  _ = run_dec_iters(wid, sres, start_pos, BUF_CAP, 64);
+  hb2 = cur_heap_bytes();
+  _ = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> () } else { () };
+  t2 = now_ns();
+  last_chk = run_dec_iters(wid, sres, start_pos, BUF_CAP, iters);
+  t3 = now_ns();
+  ins_dec = if pmu_fd > 0 { pmu_stop_read(pmu_fd) else #pmuUnavailable -> 0, #pmuMultiplexed -> 0 } else {
+    0
+  };
+  hb3 = cur_heap_bytes();
+  row_dec = format_row(name, "deserialize", wlen, last_chk, iters, t3 - t2, ins_dec, max(hb3 - hb2, 0));
+  row_ser ++ row_dec
+}
+
+/// Executes all 5 workloads inside a scoped frame so `BenchInputs` drops before `live_objects()`.
+local run_all_benches(iters: int, pmu_fd: int) -> Utf8String {
+  inp = build_bench_inputs();
+  r1 = bench_one(1, "telemetry_flat", iters, inp, pmu_fd);
+  r2 = bench_one(2, "packed_varints", max(iters / 4, 1), inp, pmu_fd);
+  r3 = bench_one(3, "deep_nested_tree", max(iters / 4, 1), inp, pmu_fd);
+  r4 = bench_one(4, "wide_selective_route", iters, inp, pmu_fd);
+  r5 = bench_one(5, "map_and_strings", max(iters / 2, 1), inp, pmu_fd);
+  r1 ++ r2 ++ r3 ++ r4 ++ r5
+}
+
+/// CLI entrypoint for Core-0 PMU benchmarking across all 5 workloads.
+main(m: MainArgs) -> int {
+  a1 = m.args[1] else #outOfBounds -> "";
+  iters = parse_pos_int(a1, 20000);
+  pmu_fd = pmu_open() else #pmuUnavailable -> 0;
+  m.stdout <- run_all_benches(iters, pmu_fd);
+  _ = if pmu_fd > 0 { pmu_close(pmu_fd) else #pmuUnavailable -> () } else { () };
+  m.stdout <- "LIVE_OBJECTS\t" ++ int_to_str(cur_live_objs()) ++ "\n";
+  0
+}

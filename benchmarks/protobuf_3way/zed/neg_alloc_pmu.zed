@@ -1,0 +1,29 @@
+//! Fail-closed PMU negative control: unexpected heap allocation MUST fail the `0 B` alloc gate.
+
+import wire.{int_to_str};
+
+/// Deliberately allocates a growing `[int]` array inside the measured region.
+local alloc_work(n: int) -> int {
+  arr = loop i {
+    initial out: [int] = [];
+    while i < n;
+    out' = out.push(i * 7 + 1);
+    out'
+  };
+  arr.len
+}
+
+/// Exits non-zero (`1`) when heap bytes allocated exceed the `0 B` zero-alloc budget.
+main(m: MainArgs) -> int {
+  h0 = heap_alloc_bytes() else #pmuUnavailable -> 0;
+  _ = alloc_work(256);
+  h1 = heap_alloc_bytes() else #pmuUnavailable -> 0;
+  delta = max(h1 - h0, 0);
+  pass = delta == 0;
+  m.stdout <- "NEG_ALLOC\theap_bytes="
+    ++ int_to_str(delta)
+    ++ "\t"
+    ++ if pass { "UNEXPECTED_PASS" } else { "REJECTED_FAIL_CLOSED" }
+    ++ "\n";
+  if pass { 0 } else { 1 }
+}

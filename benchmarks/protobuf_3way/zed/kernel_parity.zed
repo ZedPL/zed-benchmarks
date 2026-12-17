@@ -1,0 +1,46 @@
+//! Pure capability-free 4-way parity kernel (`--interp` == `--opt off` == `--opt release` == AOT).
+//!
+//! Encodes and decodes all 5 Proto3 workloads in-place and returns the combined checksum (`1462395538`) so
+//! all 4 execution tiers can be compared bit-for-bit.
+
+import tree_workload.{dec_tree, enc_tree};
+
+import wire.{chk_mix, make_zero_buf, rev_pos};
+
+import workloads.{
+  build_bench_inputs,
+  dec_packed,
+  dec_telemetry,
+  dec_wide_selective,
+  enc_packed,
+  enc_telemetry,
+  enc_wide,
+};
+
+import workloads_map.{dec_map, enc_map};
+
+/// Shared reusable buffer capacity (bytes).
+local BUF_CAP = 8192;
+
+/// Encodes and decodes all 5 Proto3 workloads, returning the combined checksum (`1462395538`).
+main() -> int {
+  inp = build_bench_inputs();
+  b0 = make_zero_buf(BUF_CAP);
+
+  b1 = enc_telemetry(b0);
+  c1 = dec_telemetry(b1, rev_pos(b1), BUF_CAP);
+
+  b2 = enc_packed(b1, inp.deltas, inp.samples);
+  c2 = dec_packed(b2, rev_pos(b2), BUF_CAP);
+
+  b3 = enc_tree(b2);
+  c3 = dec_tree(b3, rev_pos(b3), BUF_CAP);
+
+  b4 = enc_wide(b3, inp);
+  c4 = dec_wide_selective(b4, rev_pos(b4), BUF_CAP);
+
+  b5 = enc_map(b4, inp);
+  c5 = dec_map(b5, rev_pos(b5), BUF_CAP);
+
+  chk_mix(chk_mix(chk_mix(chk_mix(chk_mix(0, c1), c2), c3), c4), c5)
+}

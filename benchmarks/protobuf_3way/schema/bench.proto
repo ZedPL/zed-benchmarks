@@ -1,0 +1,118 @@
+syntax = "proto3";
+
+package pb3way;
+
+// Workload 1: Flat automotive/sensor telemetry struct.
+message TelemetryFlat {
+  uint64 timestamp_ns = 1;
+  int64 seq_id = 2;
+  uint32 vehicle_id = 3;
+  sint64 lat_microdeg = 4;
+  sint64 lon_microdeg = 5;
+  sint64 alt_mm = 6;
+  fixed32 status_flags = 7;
+  fixed32 crc_seed = 8;
+  fixed64 sensor_mask = 9;
+  double speed_mps = 10;
+  double heading_deg = 11;
+  double accel_x = 12;
+  double accel_y = 13;
+  bool gnss_fix = 14;
+  bool emergency_brake = 15;
+  string frame_id = 16;
+  string firmware_ver = 17;
+}
+
+// Workload 2: Long packed repeated varints (proto3 packs repeated scalars).
+message PackedVarints {
+  repeated int64 deltas = 1;
+  repeated uint32 samples = 2;
+  uint64 batch_id = 3;
+}
+
+// Workload 3: 5-level nested submessages with oneofs and repeated children.
+message TreeNodeL5 {
+  uint32 id = 1;
+  sint64 weight = 2;
+  oneof payload {
+    int64 num = 3;
+    string tag = 4;
+  }
+}
+
+message TreeNodeL4 {
+  uint32 id = 1;
+  repeated TreeNodeL5 children = 2;
+  oneof meta {
+    uint32 code = 3;
+    double score = 4;
+  }
+}
+
+message TreeNodeL3 {
+  uint32 id = 1;
+  repeated TreeNodeL4 children = 2;
+  oneof meta {
+    sint64 delta = 3;
+    bool active = 4;
+  }
+}
+
+message TreeNodeL2 {
+  uint32 id = 1;
+  repeated TreeNodeL3 children = 2;
+  oneof meta {
+    fixed32 hash = 3;
+    string label = 4;
+  }
+}
+
+message DeepNestedTree {
+  uint64 tree_id = 1;
+  repeated TreeNodeL2 branches = 2;
+  oneof root_kind {
+    uint32 kind_id = 3;
+    string kind_name = 4;
+  }
+}
+
+// Workload 4: Wide 26-field message; consumer reads only route_id, priority,
+// and sums metrics while skipping the other 23 fields.
+message WideSelectiveRoute {
+  uint64 route_id = 1;
+  string tenant = 2;
+  string region = 3;
+  uint64 created_ns = 4;
+  int64 trace_hi = 5;
+  int64 trace_lo = 6;
+  sint64 skew_us = 7;
+  fixed32 ipv4_src = 8;
+  fixed32 ipv4_dst = 9;
+  fixed64 session_key = 10;
+  double cpu_load = 11;
+  double mem_load = 12;
+  double net_mbps = 13;
+  bool tls_enabled = 14;
+  bool retry_allowed = 15;
+  string user_agent = 16;
+  bytes auth_token = 17;
+  repeated int64 metrics = 18;
+  string path_prefix = 19;
+  string host_header = 20;
+  uint64 bytes_in = 21;
+  uint64 bytes_out = 22;
+  sint64 latency_budget_us = 23;
+  bytes extra_blob = 24;
+  uint32 priority = 25;
+  string cluster_tag = 26;
+}
+
+// Workload 5: Map, UTF-8 strings, and bytes fields.
+message MapAndStrings {
+  uint64 doc_id = 1;
+  map<string, int64> counters = 2;
+  string title = 3;
+  string summary = 4;
+  repeated string tags = 5;
+  bytes raw_blob = 6;
+}

@@ -1,0 +1,159 @@
+//! Pure-Zed SVG chart generator for the 3-Way Protobuf Benchmark Suite.
+//!
+//! Emits `benchmarks/protobuf_3way/charts/protobuf_3way.svg` visualizing log-scale Retired Instructions/op
+//! for Serialize & Deserialize across Google C++ (`StockHeap`
+//! + `StockArena`), Wolaz Protobuf (`warm`), and Zed across all 5 Proto3 workloads.
+
+import wire.{int_to_str};
+
+/// Maps a positive instruction count to bar width in `[8, max_w]` using log2 scaling.
+local log_bar_w(insns: int, max_w: int) -> int {
+  lg = loop step {
+    initial cur = max(insns, 1);
+    initial bits = 0;
+    while cur > 1;
+    cur' = shr(cur, 1);
+    bits' = bits + 1;
+    bits'
+  };
+  scaled = (lg - 8) * max_w / 15;
+  max(min(scaled, max_w), 8)
+}
+
+/// Renders one horizontal bar + value label.
+local svg_bar(x: int, y: int, insns: int, color: Utf8String, label: Utf8String) -> Utf8String {
+  w = log_bar_w(insns, 360);
+  tx = x + w + 6;
+  ty = y + 11;
+  "<rect x=\""
+    ++ int_to_str(x)
+    ++ "\" y=\""
+    ++ int_to_str(y)
+    ++ "\" width=\""
+    ++ int_to_str(w)
+    ++ "\" height=\"13\" rx=\"2\" fill=\""
+    ++ color
+    ++ "\"/>\n"
+    ++ "<text x=\""
+    ++ int_to_str(tx)
+    ++ "\" y=\""
+    ++ int_to_str(ty)
+    ++ "\" font-family=\"monospace\" font-size=\"10\" fill=\"#222\">"
+    ++ label
+    ++ "</text>\n"
+}
+
+/// Renders one legend swatch + label at `(x, 572)`.
+local svg_legend(x: int, color: Utf8String, label: Utf8String) -> Utf8String {
+  "<rect x=\""
+    ++ int_to_str(x)
+    ++ "\" y=\"572\" width=\"12\" height=\"12\" fill=\""
+    ++ color
+    ++ "\"/>"
+    ++ "<text x=\""
+    ++ int_to_str(x + 18)
+    ++ "\" y=\"582\" font-family=\"sans-serif\" font-size=\"11\">"
+    ++ label
+    ++ "</text>\n"
+}
+
+/// Renders a bold sans-serif heading text element.
+local svg_heading(x: int, y: int, sz: int, fill: Utf8String, text: Utf8String) -> Utf8String {
+  "<text x=\""
+    ++ int_to_str(x)
+    ++ "\" y=\""
+    ++ int_to_str(y)
+    ++ "\" font-family=\"sans-serif\" font-size=\""
+    ++ int_to_str(sz)
+    ++ "\" font-weight=\"bold\" fill=\""
+    ++ fill
+    ++ "\">"
+    ++ text
+    ++ "</text>\n"
+}
+
+/// Renders one workload group (4 bars for Serialize + 4 bars for Deserialize).
+local svg_group(
+  y0: int,
+  title: Utf8String,
+  gh_s: int,
+  ga_s: int,
+  wz_s: int,
+  zd_s: int,
+  gh_d: int,
+  ga_d: int,
+  wz_d: int,
+  zd_d: int,
+) -> Utf8String {
+  hdr = svg_heading(16, y0 + 14, 12, "#111", title);
+  s1 = svg_bar(160, y0 + 22, gh_s, "#4285F4", int_to_str(gh_s));
+  s2 = svg_bar(160, y0 + 38, ga_s, "#0F9D58", int_to_str(ga_s));
+  s3 = svg_bar(160, y0 + 54, wz_s, "#F4B400", int_to_str(wz_s));
+  s4 = svg_bar(160, y0 + 70, zd_s, "#DB4437", int_to_str(zd_s));
+  d1 = svg_bar(620, y0 + 22, gh_d, "#4285F4", int_to_str(gh_d));
+  d2 = svg_bar(620, y0 + 38, ga_d, "#0F9D58", int_to_str(ga_d));
+  d3 = svg_bar(620, y0 + 54, wz_d, "#F4B400", int_to_str(wz_d));
+  d4 = svg_bar(620, y0 + 70, zd_d, "#DB4437", int_to_str(zd_d));
+  lbl = "<text x=\"16\" y=\""
+    ++ int_to_str(y0 + 33)
+    ++ "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#555\">Google Heap / Arena</text>\n"
+    ++ "<text x=\"16\" y=\""
+    ++ int_to_str(y0 + 64)
+    ++ "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#555\">Wolaz / Zed</text>\n";
+  hdr ++ lbl ++ s1 ++ s2 ++ s3 ++ s4 ++ d1 ++ d2 ++ d3 ++ d4
+}
+
+/// Emits the complete SVG document to stdout.
+main(m: MainArgs) -> int {
+  title = "3-Way Protobuf Core-0 Hardware-PMU Benchmark (Retired Instructions/op, log scale)";
+  head = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1080\" height=\"600\""
+    ++ " viewBox=\"0 0 1080 600\">\n"
+    ++ "<rect width=\"1080\" height=\"600\" fill=\"#ffffff\"/>\n"
+    ++ svg_heading(16, 28, 16, "#111", title)
+    ++ svg_heading(160, 52, 12, "#333", "Serialize (insns/op)")
+    ++ svg_heading(620, 52, 12, "#333", "Deserialize (insns/op)")
+    ++ svg_legend(16, "#4285F4", "Google StockHeap")
+    ++ svg_legend(165, "#0F9D58", "Google StockArena")
+    ++ svg_legend(320, "#F4B400", "Wolaz (0 B heap)")
+    ++ svg_legend(460, "#DB4437", "Zed (single-pass)");
+  g1 = svg_group(64, "1. telemetry_flat (129 B)", 2042, 2219, 619, 150807, 3289, 3471, 3102, 203425);
+  g2 = svg_group(
+    162,
+    "2. packed_varints (2509 B)",
+    86215,
+    84986,
+    25900,
+    3966571,
+    48284,
+    47056,
+    100397,
+    5379196,
+  );
+  g3 = svg_group(
+    260,
+    "3. deep_nested_tree (394 B)",
+    29393,
+    19410,
+    3717,
+    839827,
+    33694,
+    23719,
+    16767,
+    1173481,
+  );
+  g4 = svg_group(
+    358,
+    "4. wide_selective_route (420 B)",
+    11431,
+    10340,
+    2042,
+    361644,
+    10423,
+    9343,
+    6490,
+    305041,
+  );
+  g5 = svg_group(456, "5. map_and_strings (404 B)", 33349, 31057, 1996, 327102, 29470, 27085, 14327, 519011);
+  m.stdout <- head ++ g1 ++ g2 ++ g3 ++ g4 ++ g5 ++ "</svg>\n";
+  0
+}

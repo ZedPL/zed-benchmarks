@@ -1,0 +1,356 @@
+//! Pure-Zed single-pass reverse-buffer encoder and zero-alloc decoder for Workload 3 (`DeepNestedTree`).
+//!
+//! 5-level nested submessage tree with `oneof`s and repeated children (31 nested messages). Reverse-buffer
+//! framing writes every nested `LEN` prefix in 1 pass with zero `memmove`, zero `encoder_context`, and
+//! `0.00 B/op` heap allocation.
+
+import wire.{
+  CHK_HASH_SEED,
+  chk_hash_slice,
+  chk_mix,
+  chk_mix_halves,
+  chk_mix_u64,
+  dec_fixed32,
+  dec_varint_next,
+  dec_varint_val,
+  rev_pos,
+  rev_put_fixed32_always,
+  rev_put_fixed64_halves,
+  rev_put_sint_always,
+  rev_put_sint_field,
+  rev_put_str_field,
+  rev_put_varint_always,
+  rev_put_varint_field,
+  rev_reset,
+  rev_wrap_len,
+  skip_field,
+  zigzag_decode,
+};
+
+/// Encodes one `TreeNodeL5` leaf in reverse.
+local enc_l5(buf: [int], b: int, c: int, d: int, e: int) -> [int] {
+  lid = 500 + b * 8 + c * 4 + d * 2 + e;
+  w0 = 50 + b * 8 + c * 4 + d * 2;
+  w = if e == 0 { 0 - w0 } else { w0 };
+  b1 = if e == 0 { rev_put_varint_always(buf, 3, 10000 + lid) } else {
+    rev_put_str_field(buf, 4, "leaf_node", true)
+  };
+  b2 = rev_put_sint_field(b1, 2, w);
+  rev_put_varint_field(b2, 1, lid)
+}
+
+/// Encodes one `TreeNodeL4` node with 2 `TreeNodeL5` children in reverse.
+local enc_l4(buf: [int], b: int, c: int, d: int) -> [int] {
+  b1 = if d == 0 { rev_put_varint_always(buf, 3, 700 + b * 4 + c * 2 + d) } else {
+    rev_put_fixed64_halves(buf, 4, 0, 1076428800, true)
+  };
+  b2 = loop step {
+    initial cur = b1;
+    initial e = 1;
+    while e >= 0;
+    ep = rev_pos(cur);
+    sub = enc_l5(cur, b, c, d, e);
+    cur' = rev_wrap_len(sub, ep, 2);
+    e' = e - 1;
+    cur'
+  };
+  rev_put_varint_field(b2, 1, 400 + b * 4 + c * 2 + d)
+}
+
+/// Encodes one `TreeNodeL3` node with 2 `TreeNodeL4` children in reverse.
+local enc_l3(buf: [int], b: int, c: int) -> [int] {
+  b1 = if c == 0 { rev_put_sint_always(buf, 3, 0 - (1000 + b * 17 + c)) } else {
+    rev_put_varint_always(buf, 4, 1)
+  };
+  b2 = loop step {
+    initial cur = b1;
+    initial d = 1;
+    while d >= 0;
+    ep = rev_pos(cur);
+    sub = enc_l4(cur, b, c, d);
+    cur' = rev_wrap_len(sub, ep, 2);
+    d' = d - 1;
+    cur'
+  };
+  rev_put_varint_field(b2, 1, 300 + b * 2 + c)
+}
+
+/// Encodes one `TreeNodeL2` branch with 2 `TreeNodeL3` children in reverse.
+local enc_l2(buf: [int], b: int) -> [int] {
+  b1 = if b == 0 { rev_put_fixed32_always(buf, 3, 610839776) } else {
+    rev_put_str_field(buf, 4, "branch_right", true)
+  };
+  b2 = loop step {
+    initial cur = b1;
+    initial c = 1;
+    while c >= 0;
+    ep = rev_pos(cur);
+    sub = enc_l3(cur, b, c);
+    cur' = rev_wrap_len(sub, ep, 2);
+    c' = c - 1;
+    cur'
+  };
+  rev_put_varint_field(b2, 1, 200 + b)
+}
+
+/// Single-pass reverse-buffer encoder for `DeepNestedTree` (zero alloc, zero `memmove`).
+enc_tree(buf: [int]) -> [int] {
+  b0 = rev_reset(buf);
+  b1 = rev_put_str_field(b0, 4, "scene_graph_v5", true);
+  b2 = loop step {
+    initial cur = b1;
+    initial b = 1;
+    while b >= 0;
+    ep = rev_pos(cur);
+    sub = enc_l2(cur, b);
+    cur' = rev_wrap_len(sub, ep, 2);
+    b' = b - 1;
+    cur'
+  };
+  rev_put_varint_field(b2, 1, 550055)
+}
+
+/// Decodes one `TreeNodeL5` leaf and folds into running checksum `h` (zero alloc).
+local dec_l5(buf: [int], start: int, end: int, h: int) -> int {
+  loop step {
+    initial pos = start;
+    initial id = 0;
+    initial weight = 0;
+    initial pkind = 0;
+    initial pval = 0;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 {
+      id' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 2 {
+      weight' = zigzag_decode(dec_varint_val(buf, p0, end));
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 3 {
+      pkind' = 1;
+      pval' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 4 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      pkind' = 2;
+      pval' = chk_hash_slice(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h1 = chk_mix(chk_mix(h, id'), weight');
+    if pkind' != 0 { chk_mix(h1, pval') } else { h1 }
+  }
+    else #outOfBounds -> h
+}
+
+/// Decodes one `TreeNodeL4` node and folds its header + `TreeNodeL5` children into `h`.
+local dec_l4(buf: [int], start: int, end: int, h: int) -> int {
+  h2 = loop step {
+    initial pos = start;
+    initial id = 0;
+    initial mkind = 0;
+    initial mlo = 0;
+    initial mhi = 0;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 {
+      id' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 3 {
+      mkind' = 1;
+      mlo' = dec_varint_val(buf, p0, end);
+      mhi' = 0;
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 4 {
+      mkind' = 2;
+      mlo' = dec_fixed32(buf, p0);
+      mhi' = dec_fixed32(buf, p0 + 4);
+      pos' = p0 + 8;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h1 = chk_mix(h, id');
+    if mkind' == 1 { chk_mix(h1, mlo') } else if mkind' == 2 { chk_mix_halves(h1, mlo', mhi') } else { h1 }
+  }
+    else #outOfBounds -> h;
+  loop cstep {
+    initial pos = start;
+    initial acc = h2;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 2 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      acc' = dec_l5(buf, s0, s0 + ln, acc);
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    acc'
+  }
+}
+
+/// Decodes one `TreeNodeL3` node and folds its header + `TreeNodeL4` children into `h`.
+local dec_l3(buf: [int], start: int, end: int, h: int) -> int {
+  h2 = loop step {
+    initial pos = start;
+    initial id = 0;
+    initial kind = 0;
+    initial val = 0;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 {
+      id' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 3 {
+      kind' = 1;
+      val' = zigzag_decode(dec_varint_val(buf, p0, end));
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 4 {
+      kind' = 2;
+      val' = if dec_varint_val(buf, p0, end) != 0 { 1 } else { 0 };
+      pos' = dec_varint_next(buf, p0, end);
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h1 = chk_mix(h, id');
+    if kind' != 0 { chk_mix(h1, val') } else { h1 }
+  }
+    else #outOfBounds -> h;
+  loop cstep {
+    initial pos = start;
+    initial acc = h2;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 2 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      acc' = dec_l4(buf, s0, s0 + ln, acc);
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    acc'
+  }
+}
+
+/// Decodes one `TreeNodeL2` branch and folds its header + `TreeNodeL3` children into `h`.
+local dec_l2(buf: [int], start: int, end: int, h: int) -> int {
+  h2 = loop step {
+    initial pos = start;
+    initial id = 0;
+    initial kind = 0;
+    initial val = 0;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 {
+      id' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 3 {
+      kind' = 1;
+      val' = dec_fixed32(buf, p0);
+      pos' = p0 + 4;
+    } else if fnum == 4 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      kind' = 2;
+      val' = chk_hash_slice(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h1 = chk_mix(h, id');
+    if kind' != 0 { chk_mix(h1, val') } else { h1 }
+  }
+    else #outOfBounds -> h;
+  loop cstep {
+    initial pos = start;
+    initial acc = h2;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 2 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      acc' = dec_l3(buf, s0, s0 + ln, acc);
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    acc'
+  }
+}
+
+/// Zero-alloc decoder + checksum for `DeepNestedTree`.
+dec_tree(buf: [int], start: int, end: int) -> int {
+  h2 = loop step {
+    initial pos = start;
+    initial id = 0;
+    initial kind = 0;
+    initial val = CHK_HASH_SEED;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 1 {
+      id' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 3 {
+      kind' = 1;
+      val' = dec_varint_val(buf, p0, end);
+      pos' = dec_varint_next(buf, p0, end);
+    } else if fnum == 4 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      kind' = 2;
+      val' = chk_hash_slice(buf, s0, s0 + ln);
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    h1 = chk_mix_u64(0, id');
+    if kind' != 0 { chk_mix(h1, val') } else { h1 }
+  }
+    else #outOfBounds -> 0;
+  loop cstep {
+    initial pos = start;
+    initial acc = h2;
+    while pos < end;
+    tg = dec_varint_val(buf, pos, end);
+    p0 = dec_varint_next(buf, pos, end);
+    fnum = shr(tg, 3);
+    wtype = bitAnd(tg, 7);
+    if fnum == 2 {
+      ln = dec_varint_val(buf, p0, end);
+      s0 = dec_varint_next(buf, p0, end);
+      acc' = dec_l2(buf, s0, s0 + ln, acc);
+      pos' = s0 + ln;
+    } else {
+      pos' = skip_field(buf, p0, end, wtype);
+    };
+    acc'
+  }
+}
