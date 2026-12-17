@@ -56,7 +56,7 @@ local quantize(v: f64) -> int {
   if r < 0 { r + DIGEST_MOD } else { r }
 }
 
-bench_hurwitz_ad_grad(n: int) -> int {
+bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
   dq = quat4(0.9998, 0.011, -0.013, 0.010);
   res = loop i {
     initial .px = 0.8;
@@ -73,16 +73,18 @@ bench_hurwitz_ad_grad(n: int) -> int {
     q_next = alg_mul(q, dq);
     n2 = normSq(q_next);
     inv_n = 1.0 / sqrt(n2);
+    iq = im(q_next);
     q_unit = quat4(
       re(q_next) * inv_n,
-      (im(q_next)[0] else #outOfBounds -> 0.0) * inv_n,
-      (im(q_next)[1] else #outOfBounds -> 0.0) * inv_n,
-      (im(q_next)[2] else #outOfBounds -> 0.0) * inv_n,
+      (iq[0] else #outOfBounds -> 0.0) * inv_n,
+      (iq[1] else #outOfBounds -> 0.0) * inv_n,
+      (iq[2] else #outOfBounds -> 0.0) * inv_n,
     );
     pv = quat4(0.0, npx, npy, 0.25);
     rot = alg_mul(alg_mul(q_unit, pv), conj(q_unit));
-    rx = im(rot)[0] else #outOfBounds -> 0.0;
-    ry = im(rot)[1] else #outOfBounds -> 0.0;
+    ir = im(rot);
+    rx = ir[0] else #outOfBounds -> 0.0;
+    ry = ir[1] else #outOfBounds -> 0.0;
     px' = npx;
     py' = npy;
     q' = q_unit;

@@ -15,27 +15,27 @@ struct LogFrame grammar {
 
 local LEVEL_WEIGHT = { 0 -> 1, 1 -> 2, 2 -> 5, 3 -> 13 };
 
-local DEFAULT_N = 4096;
+local DEFAULT_N: int[0..=1048576] = 4096;
 
-local MAGIC_OK = 0x5A4C;
+local MAGIC_OK: int[0..=65535] = 0x5A4C;
 
-local MAGIC_BAD = 0xDEAD;
+local MAGIC_BAD: int[0..=65535] = 0xDEAD;
 
-local VAL_MOD = 1000003;
+local VAL_MOD: int[1..=1000003] = 1000003;
 
-local parse_and_score(wire: Bytes) -> int {
+local parse_and_score(wire: Bytes) -> int[0..=1000002] {
   frame = LogFrame.parseBytes(wire)
     else #syntaxError(_) -> LogFrame(magic: MAGIC_BAD, level: 0, flags: 0, ts: 0, code: 0, val: 0);
   if frame.magic != MAGIC_OK { 7 } else {
-    lvl = frame.level mod 4;
-    w = LEVEL_WEIGHT[lvl];
+    lvl: int[0..=3] = frame.level mod 4;
+    w: int[1..=13] = LEVEL_WEIGHT[lvl];
     (frame.ts + frame.val + frame.code * 3 + frame.flags) * w mod VAL_MOD
   }
 }
 
-bench_grammar_log_parse(n: int) -> int {
+bench_grammar_log_parse(n: int[0..=1048576]) -> int[0..=1000002] {
   res = loop i {
-    initial .acc = 0;
+    initial .acc: int[0..=1000002] = 0;
     while i < n;
     magic = if i mod 16 == 15 { MAGIC_BAD } else { MAGIC_OK };
     wire = LogFrame(

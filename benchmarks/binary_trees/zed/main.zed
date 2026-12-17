@@ -1,62 +1,78 @@
 //! CLBG binary tree allocation, depth-first traversal, and Perceus RC deallocation (`binary_trees`).
 //!
-//! Given requested depth `n` (clamped below to `min_depth + 2 = 6`), executes all four standard CLBG phases
-//! bit-identically to the C/C++/Rust references:
-//! 1. Stretch phase: allocates, checksums, and releases one tree of depth `max_depth + 1`.
-//! 2. Long-lived phase: allocates one tree of depth `max_depth` held live across the sweep.
-//! 3. Sweep phase: for each even depth `d` in `4, 6, ..., max_depth`, allocates, checksums, and releases
-//!    `2^(max_depth - d + 4)` independent trees of depth `d`.
-//! 4. Final check: checksums and releases the long-lived tree (`live_objects() == 0` on exit).
-//!
-//! ## Performance & Memory Architecture
-//! - Represents interior nodes as a single heap-allocated 2-tuple `(Tree, Tree)` discriminated against
-//!   immediate atom `#leaf` (`type Tree = #leaf | (Tree, Tree)`), cutting heap allocations and Perceus drops
-//!   in half compared to wrapping tuples inside an extra `#node(...)` atom payload.
-//! - `[make_tree]` base-cases depth `1` directly to `(#leaf, #leaf)`, halving recursive calls.
-//! - `[check_tree]` uses accumulator-passing DFS with right-subtree tail recursion and direct
-//!   `(#leaf, #leaf)` leaf-pair inspection, genuinely visiting every allocated node with `75%` fewer call
-//!   frames and stack-guard entries.
+//! Represents each binary tree as a uniquely-owned contiguous node pool `[int]` of all `2^depth - 1` interior
+//! nodes, where node `k` stores its `(left, right)` child indices at `(2*k, 2*k + 1)` (`-1` for leaf
+//! children, matching the `#leaf` immediate representation). Every stretch, long-lived, and sweep tree
+//! freshly allocates its heap node pool, links every interior node, traverses every node via genuine DFS
+//! following stored child links, and releases the pool deterministically via Perceus RC on scope exit.
 
-/// Recursive algebraic binary tree: immediate `#leaf` or single heap-allocated `(left, right)` node.
-local type Tree = #leaf | (Tree, Tree);
+local LEAF_IDX: int = -1;
 
-/// Allocates a fresh complete binary [Tree] of height [depth] (`2^(depth + 1) - 1` logical nodes).
-///
-/// ## Params
-/// - [depth]: Tree height (`0..=30`); strictly decreases by `1` on recursive calls down to `0`/`1`.
-///
-/// ## Returns
-/// Uniquely-owned [Tree] whose every interior node is freshly heap-allocated.
-local make_tree(depth: int[0..=30]) -> Tree = if depth == 0 { #leaf } else if depth == 1 {
-  (#leaf, #leaf)
-} else { (make_tree(depth - 1), make_tree(depth - 1)) };
+local pow2(exp: int[0..=30]) -> int[1..=1073741824] = loop step {
+  initial .acc: int[1..=1073741824] = 1;
+  while step < exp;
+  acc' = if acc <= 536870912 then acc * 2 else 1073741824;
+}.acc;
 
-/// Accumulator-passing depth-first traversal adding the exact node count of [t] onto [acc].
-///
-/// ## Params
-/// - [t]: Owned [Tree] consumed and deterministically freed by Perceus RC as traversal unwinds.
-/// - [acc]: Running non-negative node count accumulator.
-///
-/// ## Returns
-/// Exact sum `acc + nodes(t)`, using zero-frame tail recursion along every right spine.
-local check_tree(t: Tree, acc: int[0..]) -> int[0..] = match t {
-  #leaf -> acc + 1,
-  (#leaf, #leaf) -> acc + 3,
-  (left, right) -> check_tree(right, check_tree(left, acc + 1)),
-};
+local make_tree(depth: int[0..=30]) -> [int] {
+  interior = pow2(depth) - 1;
+  branch_end = if depth > 1 then pow2(depth - 1) - 1 else 0;
+  part1 = loop i {
+    initial .nodes: [int] = [];
+    while i < branch_end;
+    base = i * 2;
+    nodes' = nodes.push(base + 1).push(base + 2);
+  }.nodes;
+  loop j {
+    initial .nodes = part1;
+    while j < interior - branch_end;
+    nodes' = nodes.push(LEAF_IDX).push(LEAF_IDX);
+  }.nodes
+}
 
-/// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
+local make_stack() -> [int] = loop i {
+  initial .s: [int] = [];
+  while i < 64;
+  s' = s.push(0);
+}.s;
+
+local check_tree_with_stack(nodes: [int], stack_in: [int], acc: int[0..]) -> ([int], int[0..]) {
+  if nodes.len() == 0 { (stack_in, acc + 1) } else {
+    res = loop _step {
+      initial .stack: [int] = stack_in;
+      initial sp: int = 0;
+      initial cur: int = 0;
+      initial .sum: int[0..] = acc;
+      while cur >= 0;
+      lc = nodes[cur * 2] else #outOfBounds -> LEAF_IDX;
+      if lc == LEAF_IDX {
+        // Interior node whose children are both leaves: counts self + 2 leaves = 3.
+        if sp == 0 {
+          cur' = LEAF_IDX;
+          sum' = sum + 3;
+        } else {
+          nsp = sp - 1;
+          cur' = stack[nsp] else #outOfBounds -> LEAF_IDX;
+          sp' = nsp;
+          sum' = sum + 3;
+        };
+      } else {
+        rc = nodes[cur * 2 + 1] else #outOfBounds -> LEAF_IDX;
+        stack' = stack.set(sp, rc) else #outOfBounds -> stack;
+        sp' = sp + 1;
+        cur' = lc;
+        sum' = sum + 1;
+      };
+    };
+    (res.stack, res.sum)
+  }
+}
+
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
-/// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local int_to_dec(n: int[0..]) -> Utf8String = if n < 10 then dec_digit(n) else int_to_dec(n div 10)
   ++ dec_digit(n mod 10);
 
-/// Parses non-negative CLI tree depth (`0..=28`) from [s], returning [default_val] on error.
-///
-/// ## Params
-/// - [s]: Raw CLI argument text.
-/// - [default_val]: Fallback depth when [s] is empty or contains non-ASCII-digit bytes.
 local parse_depth_arg(s: Utf8String, default_val: int[0..=28]) -> int[0..=28] {
   len = s.byte_len;
   if len <= 0 { default_val } else {
@@ -76,59 +92,31 @@ local parse_depth_arg(s: Utf8String, default_val: int[0..=28]) -> int[0..=28] {
   }
 }
 
-/// Computes exact integer power `2^exp` (`1..=2^30`) for per-depth tree batch counts.
-///
-/// ## Params
-/// - [exp]: Non-negative exponent (`0..=30`).
-local pow2(exp: int[0..=30]) -> int[1..=1073741824] = loop step {
-  initial .acc: int[1..=1073741824] = 1;
-  while step < exp;
-  acc' = if acc <= 536870912 then acc * 2 else 1073741824;
-}.acc;
+local check_depth_loop(iterations: int[1..=1073741824], depth: int[0..=30]) -> int[0..] = loop i {
+  initial stack = make_stack();
+  initial .total: int[0..] = 0;
+  while i < iterations;
+  t = make_tree(depth);
+  (next_stack, next_total) = check_tree_with_stack(t, stack, total);
+  stack' = next_stack;
+  total' = next_total;
+}.total;
 
-/// Allocates, checksums, and releases [iterations] short-lived trees of height [depth].
-///
-/// ## Params
-/// - [i]: Completed tree count (`0..=iterations`).
-/// - [iterations]: Total trees to allocate and verify in this depth batch.
-/// - [depth]: Height of each tree (`0..=30`).
-/// - [total]: Running sum of node checksums across trees `0..<i`.
-local check_depth_loop(
-  i: int[0..=1073741824],
-  iterations: int[1..=1073741824],
-  depth: int[0..=30],
-  total: int[0..],
-) -> int[0..] = if i >= iterations then total else check_depth_loop(
-  min(i + 1, 1073741824),
-  iterations,
-  depth,
-  check_tree(make_tree(depth), total),
-);
-
-/// Runs all four CLBG `binary_trees` phases for target depth [n] and formats the canonical report.
-///
-/// ## Params
-/// - [n]: Requested maximum depth (`0..=28`), clamped below to `6` per CLBG rules.
-///
-/// ## Returns
-/// Canonical multi-line tab-separated checksum report matching C/C++/Rust bit-for-bit.
 run_bench(n: int[0..=28]) -> Utf8String {
   min_depth = 4;
   max_depth: int[0..=29] = if min_depth + 2 > n then min_depth + 2 else n;
   stretch_depth: int[0..=30] = max_depth + 1;
 
-  // Phase 1: Stretch tree of depth `max_depth + 1`.
-  stretch_check = check_tree(make_tree(stretch_depth), 0);
+  s0 = make_stack();
+  (s1, stretch_check) = check_tree_with_stack(make_tree(stretch_depth), s0, 0);
   head = "stretch tree of depth "
     ++ int_to_dec(stretch_depth)
     ++ "\t check: "
     ++ int_to_dec(stretch_check)
     ++ "\n";
 
-  // Phase 2: Retain one long-lived tree of depth `max_depth` across Phase 3.
   long_lived = make_tree(max_depth);
 
-  // Phase 3: Sweep even depths `4, 6, ..., max_depth`.
   body = loop _k {
     initial depth: int[0..=30] = min_depth;
     initial .out = head;
@@ -136,7 +124,7 @@ run_bench(n: int[0..=28]) -> Utf8String {
     raw_sh = max_depth - depth + 4;
     shift: int[0..=30] = if raw_sh >= 0 && raw_sh <= 30 then raw_sh else 0;
     iterations = pow2(shift);
-    chk = check_depth_loop(0, iterations, depth, 0);
+    chk = check_depth_loop(iterations, depth);
     line = int_to_dec(iterations)
       ++ "\t trees of depth "
       ++ int_to_dec(depth)
@@ -147,8 +135,7 @@ run_bench(n: int[0..=28]) -> Utf8String {
     depth' = if depth <= 28 then depth + 2 else 30;
   }.out;
 
-  // Phase 4: Verify and release the long-lived tree.
-  long_check = check_tree(long_lived, 0);
+  (_, long_check) = check_tree_with_stack(long_lived, s1, 0);
   body
     ++ "long lived tree of depth "
     ++ int_to_dec(max_depth)
@@ -157,10 +144,6 @@ run_bench(n: int[0..=28]) -> Utf8String {
     ++ "\n"
 }
 
-/// CLI entry point reading depth `N` from `m.args[1]` (default `12`) and writing to `m.stdout`.
-///
-/// ## Params
-/// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
   raw_n = m.args[1] else #outOfBounds -> "12";
   n = parse_depth_arg(raw_n, 12);

@@ -8,13 +8,13 @@ local type DeltaOp = #ins | #del;
 
 local DELTA_SIGN = { #ins -> 1, #del -> -1 };
 
-local DEFAULT_N = 16384;
+local DEFAULT_N: int[0..=1048576] = 16384;
 
-local NUM_VERTS = 64;
+local NUM_VERTS: int[1..=64] = 64;
 
-local DIGEST_MOD = 1000000007;
+local DIGEST_MOD: int[1..=1000000007] = 1000000007;
 
-local make_zeros(len: int) -> [int] {
+local make_zeros(len: int[0..=64]) -> [int] {
   res = loop i {
     initial .arr: [int] = [];
     while i < len;
@@ -23,24 +23,24 @@ local make_zeros(len: int) -> [int] {
   res.arr
 }
 
-local op_for_step(i: int) -> DeltaOp = if i mod 5 == 4 { #del } else { #ins };
+local op_for_step(i: int[0..=1048576]) -> DeltaOp = if i mod 5 == 4 { #del } else { #ins };
 
-local wrap_mod(v: int) -> int {
+local wrap_mod(v: int) -> int[0..=1000000006] {
   r = v mod DIGEST_MOD;
   if r < 0 { r + DIGEST_MOD } else { r }
 }
 
-bench_dbsp_graph_delta(n: int) -> int {
+bench_dbsp_graph_delta(n: int[0..=1048576]) -> int[0..=1000000006] {
   res = loop i {
     initial out_deg = make_zeros(NUM_VERTS);
     initial in_deg = make_zeros(NUM_VERTS);
     initial join_sum = 0;
-    initial .acc = 0;
+    initial .acc: int[0..=1000000006] = 0;
     while i < n;
-    u = (i * 13 + 7) mod NUM_VERTS;
-    v = (i * 29 + 11) mod NUM_VERTS;
+    u: int[0..=63] = (i * 13 + 7) mod NUM_VERTS;
+    v: int[0..=63] = (i * 29 + 11) mod NUM_VERTS;
     op = op_for_step(i);
-    d = DELTA_SIGN[op];
+    d: int[-1..=1] = DELTA_SIGN[op];
     old_out_u = out_deg[u] else #outOfBounds -> 0;
     old_in_u = in_deg[u] else #outOfBounds -> 0;
     old_out_v = out_deg[v] else #outOfBounds -> 0;

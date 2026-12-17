@@ -215,10 +215,46 @@ local render_guides() -> Utf8String {
     ++ "\" y2=\""
     ++ fmt_i(y_bot)
     ++ "\" stroke=\"#B91C1C\" stroke-width=\"1.5\" stroke-dasharray=\"5,4\" opacity=\"0.65\"/>\n";
-  t1 = svg_text(x_1x, y_bot + 18, 11, "700", "#0F172A", FONT_SANS, "middle", "1.00x C11 -O3 Parity");
-  t2 = svg_text(x_1mb, y_bot + 18, 11, "700", "#B91C1C", FONT_SANS, "end", "1,024 KB (&lt; 1 MB Cap)");
+  t1 = svg_text(x_1x, y_bot + 18, 12, "700", "#0F172A", FONT_SANS, "middle", "1.00x C11 -O3 Parity");
+  t2 = svg_text(x_1mb, y_bot + 18, 12, "700", "#B91C1C", FONT_SANS, "end", "1,024 KB (&lt; 1 MB Cap)");
   l1 ++ t1 ++ l2 ++ t2
 }
+
+/// Renders Core 8 C-Parity benchmark rows.
+local render_core_rows() -> Utf8String = render_row(
+  CORE_Y0 + ROW_H * 0,
+  0,
+  "spectral_norm (N=500)",
+  349,
+  10305,
+  29523,
+  223,
+  " | 4-way PASS",
+)
+  ++ render_row(CORE_Y0 + ROW_H * 1, 1, "fannkuch_redux (N=10)", 464, 200776, 432667, 225, " | 4-way PASS")
+  ++ render_row(CORE_Y0 + ROW_H * 2, 2, "graph_dijkstra (N=2k)", 572, 3052, 5335, 236, " | 3.44x PMU")
+  ++ render_row(CORE_Y0 + ROW_H * 3, 3, "binary_trees (N=14)", 656, 59442, 90628, 258, " | 0.70x Inst")
+  ++ render_row(CORE_Y0 + ROW_H * 4, 4, "word_freq_hash (N=20k)", 773, 11175, 14454, 223, " | 5.67x PMU")
+  ++ render_row(CORE_Y0 + ROW_H * 5, 5, "mandelbrot (N=800)", 780, 63138, 80971, 201, " | 4-way PASS")
+  ++ render_row(CORE_Y0 + ROW_H * 6, 6, "nbody (N=500k)", 886, 45982, 51872, 275, " | 7.97x PMU")
+  ++ render_row(CORE_Y0 + ROW_H * 7, 7, "json_escape_scan (20k)", 996, 16343, 16411, 218, " | 4.73x PMU");
+
+/// Renders Language Coverage Suite 6 benchmark rows.
+local render_lang_rows() -> Utf8String = render_row(
+  LANG_Y0 + ROW_H * 0,
+  0,
+  "dbsp_graph_delta",
+  730,
+  6003,
+  8219,
+  230,
+  " | 7.31x PMU",
+)
+  ++ render_row(LANG_Y0 + ROW_H * 1, 1, "adt_expr_eval", 1534, 4469, 2914, 254, " | 8.79x PMU")
+  ++ render_row(LANG_Y0 + ROW_H * 2, 2, "grammar_log_parse", 2692, 10756, 3996, 270, " | 7.98x PMU")
+  ++ render_row(LANG_Y0 + ROW_H * 3, 3, "exact_bigint_rat", 3398, 87907, 25873, 210, " | 8.00x PMU")
+  ++ render_row(LANG_Y0 + ROW_H * 4, 4, "hurwitz_ad_grad", 19016, 56077, 2949, 262, " | 7.96x PMU")
+  ++ render_row(LANG_Y0 + ROW_H * 5, 5, "closure_pipeline", 24059, 108913, 4527, 250, " | 9.23x PMU");
 
 /// Generates the full standalone SVG dashboard document.
 build_svg() -> Utf8String {
@@ -248,65 +284,42 @@ build_svg() -> Utf8String {
   s1 = svg_text(
     40,
     148,
-    14,
+    16,
     "800",
     "#0F172A",
     FONT_SANS,
     "",
-    "A. Core 8 C-Parity Benchmarks (7/8 &lt;= 1.00x Wall vs gcc -O3, All 8 &lt; 2.00x)",
+    "A. Core 8 C-Parity Benchmarks (8/8 Sweep &lt;= 1.00x Wall vs gcc -O3)",
   )
     ++ svg_text(
       870,
       148,
-      14,
+      16,
       "800",
       "#0F172A",
       FONT_SANS,
       "",
       "B. Stripped AOT ELF Size &amp; PMU 1x-&gt;8x",
     );
-  c_rows = render_row(
-    CORE_Y0 + ROW_H * 0,
-    0,
-    "spectral_norm (N=500)",
-    349,
-    10305,
-    29523,
-    223,
-    " | 4-way PASS",
-  )
-    ++ render_row(CORE_Y0 + ROW_H * 1, 1, "fannkuch_redux (N=10)", 464, 200776, 432667, 225, " | 4-way PASS")
-    ++ render_row(CORE_Y0 + ROW_H * 2, 2, "graph_dijkstra (N=2k)", 572, 3052, 5335, 236, " | 3.44x PMU")
-    ++ render_row(CORE_Y0 + ROW_H * 3, 3, "word_freq_hash (N=20k)", 773, 11175, 14454, 223, " | 5.67x PMU")
-    ++ render_row(CORE_Y0 + ROW_H * 4, 4, "mandelbrot (N=800)", 780, 63138, 80971, 201, " | 4-way PASS")
-    ++ render_row(CORE_Y0 + ROW_H * 5, 5, "nbody (N=500k)", 886, 45982, 51872, 275, " | 7.97x PMU")
-    ++ render_row(CORE_Y0 + ROW_H * 6, 6, "json_escape_scan (20k)", 996, 16343, 16411, 218, " | 4.73x PMU")
-    ++ render_row(CORE_Y0 + ROW_H * 7, 7, "binary_trees (N=14)", 1958, 82839, 42315, 182, " | 4-way PASS");
   s2 = svg_text(
     40,
     550,
-    14,
+    16,
     "800",
     "#0F172A",
     FONT_SANS,
     "",
-    "C. Language Coverage Suite (6 Workloads, 100% 4-Way Parity, All PMU Preferred)",
+    "C. Language Coverage Suite (6 Workloads, 100% 4-Way Parity, All PMU PASS)",
   );
-  l_rows = render_row(LANG_Y0 + ROW_H * 0, 0, "dbsp_graph_delta", 1230, 5881, 4780, 187, " | 3.30x PMU")
-    ++ render_row(LANG_Y0 + ROW_H * 1, 1, "adt_expr_eval", 3502, 10234, 2922, 207, " | 7.90x PMU")
-    ++ render_row(LANG_Y0 + ROW_H * 2, 2, "exact_bigint_rat", 4101, 63806, 15558, 172, " | 8.00x PMU")
-    ++ render_row(LANG_Y0 + ROW_H * 3, 3, "hurwitz_ad_grad", 10594, 38541, 3638, 227, " | 7.90x PMU")
-    ++ render_row(LANG_Y0 + ROW_H * 4, 4, "closure_pipeline", 20701, 71253, 3442, 213, " | 8.61x PMU")
-    ++ render_row(LANG_Y0 + ROW_H * 5, 5, "grammar_log_parse", 42672, 32047, 751, 228, " | 8.00x PMU");
-  f1 = "Verification Summary: 14/14 4-Way Parity PASS | 14/14 Stripped ELFs 172-275 KB (&lt; 1 MB)"
-    ++ " | Negative Controls: quad=63.48x, alloc=59.14x (&gt; 10.5x REJECTED)";
+  f1 = "Verification Summary: 8/8 Core Sweep &lt;= 1.00x | 14/14 4-Way Parity PASS"
+    ++ " | ELFs 201-275 KB (&lt; 1 MB) | Neg Controls: quad=63.43x, alloc=59.10x (REJECTED)";
   f2 = "Generated in pure Zed (benchmarks/c_parity_dashboard/chart_svg.zed)"
     ++ " | Lower wall-time ratio is faster (Zed AOT / Naive C11 -O3) | Piecewise-log bar scale";
   ftr = svg_rect(40, 882, 1160, 64, "#F8FAFC", 8, "#CBD5E1")
     ++ svg_text(60, 908, 13, "700", "#0F172A", FONT_SANS, "", f1)
     ++ svg_text(60, 930, 12, "400", "#475569", FONT_SANS, "", f2)
     ++ "</svg>\n";
-  hdr ++ render_legend() ++ s1 ++ c_rows ++ s2 ++ l_rows ++ render_guides() ++ ftr
+  hdr ++ render_legend() ++ s1 ++ render_core_rows() ++ s2 ++ render_lang_rows() ++ render_guides() ++ ftr
 }
 
 /// CLI entry point emitting the complete SVG document to `m.stdout`.

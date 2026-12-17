@@ -19,32 +19,32 @@ local OP_WEIGHT = {
   #ifGt -> 17,
 };
 
-local DEFAULT_N = 4096;
+local DEFAULT_N: int[0..=1048576] = 4096;
 
-local SEED_LEAVES = 4;
+local SEED_LEAVES: int[0..=16] = 4;
 
-local LCG_MUL = 1103515245;
+local LCG_MUL: int[0..=2147483647] = 1103515245;
 
-local LCG_INC = 12345;
+local LCG_INC: int[0..=2147483647] = 12345;
 
-local LCG_MASK = 2147483647;
+local LCG_MOD: int[1..=2147483648] = 2147483648;
 
-local ARENA_SEED = 135792468;
+local ARENA_SEED: int[0..=2147483647] = 135792468;
 
-local VAL_MOD = 1000003;
+local VAL_MOD: int[1..=1000003] = 1000003;
 
-local FNV_OFFSET = 2166136261;
+local FNV_OFFSET: int[0..=4294967295] = 2166136261;
 
-local U32_MASK = 4294967295;
+local U32_MOD: int[1..=4294967296] = 4294967296;
 
-local lcg_next(s: int) -> int = (s * LCG_MUL + LCG_INC) mod (LCG_MASK + 1);
+local lcg_next(s: int[0..=2147483647]) -> int[0..=2147483647] = (s * LCG_MUL + LCG_INC) mod LCG_MOD;
 
-local wrap_val(v: int) -> int {
+local wrap_val(v: int) -> int[0..=1000002] {
   r = v mod VAL_MOD;
   if r < 0 { r + VAL_MOD } else { r }
 }
 
-local tag_from_idx(k: int) -> ExprTag = match k mod 8 {
+local tag_from_idx(k: int[0..=2147483647]) -> ExprTag = match k mod 8 {
   0 -> #const,
   1 -> #var,
   2 -> #neg,
@@ -55,10 +55,10 @@ local tag_from_idx(k: int) -> ExprTag = match k mod 8 {
   _ -> #ifGt,
 };
 
-local build_arena(n: int) -> [ExprNode] {
+local build_arena(n: int[0..=1048576]) -> [ExprNode] {
   res = loop i {
     initial .nodes: [ExprNode] = [];
-    initial s = ARENA_SEED;
+    initial s: int[0..=2147483647] = ARENA_SEED;
     while i < n;
     s1 = lcg_next(s);
     s2 = lcg_next(s1);
@@ -77,42 +77,64 @@ local build_arena(n: int) -> [ExprNode] {
   res.nodes
 }
 
-local simplify_node(nd: ExprNode, vals: [int], env: [int]) -> int {
-  va = vals[nd.a] else #outOfBounds -> 0;
-  vb = vals[nd.b] else #outOfBounds -> 0;
-  vc = vals[nd.c] else #outOfBounds -> 0;
+local simplify_node(nd: ExprNode, vals: [int], env: [int]) -> int[0..=1000002] {
   raw = match nd.tag {
     #const -> nd.a,
     #var -> env[nd.a] else #outOfBounds -> 0,
-    #neg -> if va == 0 { 0 } else { 0 - va },
-    #add -> if vb == 0 { va } else if va == 0 { vb } else { va + vb },
-    #sub -> if nd.a == nd.b { 0 } else if vb == 0 { va } else { va - vb },
-    #mul -> if va == 0 || vb == 0 { 0 } else if vb == 1 { va } else if va == 1 { vb } else { va * vb },
-    #div -> if va == 0 { 0 } else if vb == 1 { va } else { va div vb else #divByZero -> va },
-    #ifGt -> if va > vb { vc } else { vb },
+    #neg -> {
+      va = vals[nd.a] else #outOfBounds -> 0;
+      if va == 0 { 0 } else { 0 - va }
+    },
+    #add -> {
+      va = vals[nd.a] else #outOfBounds -> 0;
+      vb = vals[nd.b] else #outOfBounds -> 0;
+      if vb == 0 { va } else if va == 0 { vb } else { va + vb }
+    },
+    #sub -> {
+      if nd.a == nd.b { 0 } else {
+        va = vals[nd.a] else #outOfBounds -> 0;
+        vb = vals[nd.b] else #outOfBounds -> 0;
+        if vb == 0 { va } else { va - vb }
+      }
+    },
+    #mul -> {
+      va = vals[nd.a] else #outOfBounds -> 0;
+      vb = vals[nd.b] else #outOfBounds -> 0;
+      if va == 0 || vb == 0 { 0 } else if vb == 1 { va } else if va == 1 { vb } else { va * vb }
+    },
+    #div -> {
+      va = vals[nd.a] else #outOfBounds -> 0;
+      vb = vals[nd.b] else #outOfBounds -> 0;
+      if va == 0 { 0 } else if vb == 1 { va } else { va div vb else #divByZero -> va }
+    },
+    #ifGt -> {
+      va = vals[nd.a] else #outOfBounds -> 0;
+      vb = vals[nd.b] else #outOfBounds -> 0;
+      if va > vb { vals[nd.c] else #outOfBounds -> 0 } else { vb }
+    },
   };
   wrap_val(raw + OP_WEIGHT[nd.tag])
 }
 
-local eval_arena(nodes: [ExprNode], pass: int) -> int {
+local eval_arena(nodes: [ExprNode], pass: int[0..=16]) -> int[0..=4294967295] {
   env = [pass + 3, pass * 2 - 5, pass + 11, 7 - pass];
   res = loop i {
     initial .vals: [int] = [];
-    initial .h = FNV_OFFSET;
+    initial .h: int[0..=4294967295] = FNV_OFFSET;
     while i < nodes.len();
     nd = nodes[i] else #outOfBounds -> ({ tag: #const, a: 0, b: 0, c: 0 });
     v = simplify_node(nd, vals, env);
     vals' = vals.push(v);
-    h' = (h * 31 + v mod 256) mod (U32_MASK + 1);
+    h' = (h * 31 + v mod 256) mod U32_MOD;
   };
   res.h
 }
 
-bench_adt_expr_eval(n: int) -> int {
+bench_adt_expr_eval(n: int[0..=1048576]) -> int[0..=4294967295] {
   nodes = build_arena(n);
   h0 = eval_arena(nodes, 0);
   h1 = eval_arena(nodes, 1);
-  (h0 * 131 + h1) mod (U32_MASK + 1)
+  (h0 * 131 + h1) mod U32_MOD
 }
 
 main() -> int = bench_adt_expr_eval(DEFAULT_N);

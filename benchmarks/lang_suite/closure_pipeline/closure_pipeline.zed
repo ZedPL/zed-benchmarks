@@ -4,13 +4,21 @@
 //! Runs multi-stage parameterized affine closures through `.where`, `.whereMap`, and `.fold` over a
 //! deterministic range `0..<n` and computes a canonical wrapped digest.
 
-local DEFAULT_N = 16384;
+local DEFAULT_N: int[0..=1048576] = 16384;
 
-local VAL_MOD = 1000003;
+local VAL_MOD: int[1..=1000003] = 1000003;
 
-local make_affine(a: int, b: int) -> int -> int = x -> (a * x + b) mod VAL_MOD;
+local make_affine(a: int[0..=100], b: int[0..=100]) -> int[0..=1048576] -> int[0..=1000002] = x -> (a * x + b)
+  mod VAL_MOD;
 
-local run_round(n: int, a1: int, b1: int, a2: int, b2: int, thresh: int) -> int {
+local run_round(
+  n: int[0..=1048576],
+  a1: int[0..=100],
+  b1: int[0..=100],
+  a2: int[0..=100],
+  b2: int[0..=100],
+  thresh: int[0..=9],
+) -> int[0..=1000002] {
   f1 = make_affine(a1, b1);
   f2 = make_affine(a2, b2);
   (0..<n)
@@ -24,7 +32,7 @@ local run_round(n: int, a1: int, b1: int, a2: int, b2: int, thresh: int) -> int 
     .fold(0, (acc, v) -> (acc * 31 + v) mod VAL_MOD)
 }
 
-bench_closure_pipeline(n: int) -> int {
+bench_closure_pipeline(n: int[0..=1048576]) -> int[0..=1000002] {
   r0 = run_round(n, 3, 17, 5, 29, 3);
   r1 = run_round(n, 5, 28, 9, 36, 4);
   r2 = run_round(n, 7, 39, 13, 43, 5);
