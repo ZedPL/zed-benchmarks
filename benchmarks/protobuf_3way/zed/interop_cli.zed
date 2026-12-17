@@ -57,7 +57,7 @@ local dump_all(dir: Utf8String, inp: BenchInputs) -> Utf8String = loop step {
   rbuf = enc_one(wid, make_zero_buf(BUF_CAP), inp);
   rpos = rev_pos(rbuf);
   wlen = BUF_CAP - rpos;
-  chk = dec_one(wid, rbuf, rpos, BUF_CAP);
+  chk = dec_one(wid, rbuf, rpos, rbuf.len);
   ok = write_wire_slice(dir ++ "/" ++ name ++ ".bin", rbuf, rpos, BUF_CAP);
   st = if ok == 1 { "OK" } else { "ERR" };
   line = "DUMP\tzed\t" ++ name ++ "\t" ++ int_to_str(wlen) ++ "\t" ++ int_to_str(chk) ++ "\t" ++ st ++ "\n";
@@ -74,7 +74,8 @@ local verify_all(dir: Utf8String) -> Utf8String = loop step {
   name = workload_name(wid);
   exp = expected_chk(wid);
   raw = read_wire_bytes(dir ++ "/" ++ name ++ ".bin");
-  got = if raw.len > 0 { dec_one(wid, raw, 0, raw.len) } else { -1 };
+  z0 = raw.len - raw.len;
+  got = if raw.len > 0 { dec_one(wid, raw, z0, raw.len) } else { -1 };
   st = if got == exp { "PASS" } else { "FAIL" };
   line = "VERIFY\tzed\t"
     ++ name

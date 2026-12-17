@@ -2,6 +2,9 @@
 
 import wire.{
   CHK_HASH_SEED,
+  CHK_MOD,
+  VARINT_CONT,
+  VARINT_MASK,
   WIRE_LEN,
   chk_hash_slice,
   chk_mix,
@@ -10,6 +13,7 @@ import wire.{
   dec_fixed32,
   dec_varint_next,
   dec_varint_val,
+  mod_m31,
   rev_put_bytes_field,
   rev_put_fixed32_field,
   rev_put_fixed64_halves,
@@ -22,7 +26,10 @@ import wire.{
   zigzag_decode,
 };
 
-/// Precomputed deterministic input arrays reused across benchmark iterations.
+/// Precomputed telemetry frame string (>14 B SSO threshold, hoisted for zero-alloc encode).
+local TELEM_FRAME = "lidar_front_center_01";
+
+/// Precomputed deterministic input arrays and strings reused across benchmark iterations.
 struct BenchInputs {
   deltas: [int],
   samples: [int],
@@ -32,6 +39,13 @@ struct BenchInputs {
   map_blob: [int],
   map_keys: [Utf8String],
   tags: [Utf8String],
+  shard_id: Utf8String,
+  host_name: Utf8String,
+  route_path: Utf8String,
+  user_agent: Utf8String,
+  tenant_id: Utf8String,
+  doc_summary: Utf8String,
+  doc_title: Utf8String,
 }
 
 /// Builds a deterministic byte array `b[i] = (i * mul + add) & 0xFF`.
@@ -87,6 +101,13 @@ build_bench_inputs() -> BenchInputs {
     map_blob: make_blob(96, 41, 5),
     map_keys: keys,
     tags:,
+    shard_id: "prod-west-shard-04",
+    host_name: "ingest.edge.example.internal",
+    route_path: "/v2/telemetry/ingest/batch",
+    user_agent: "zed-edge-router/3.4 (linux-x86_64)",
+    tenant_id: "acme-automotive-fleet",
+    doc_summary: "High-frequency telemetry digest covering lidar, radar, and IMU fusion frames.",
+    doc_title: "Autonomous Fleet Sensor Fusion Report",
   )
 }
 
@@ -98,7 +119,7 @@ build_bench_inputs() -> BenchInputs {
 enc_telemetry(buf: [int]) -> [int] {
   b0 = rev_reset(buf);
   b1 = rev_put_str_field(b0, 17, "v4.12.8-rc2", false);
-  b2 = rev_put_str_field(b1, 16, "lidar_front_center_01", false);
+  b2 = rev_put_str_field(b1, 16, TELEM_FRAME, false);
   b3 = rev_put_varint_field(b2, 14, 1);
   b4 = rev_put_fixed64_halves(b3, 13, 0, 1071644672, false);
   b5 = rev_put_fixed64_halves(b4, 12, 0, 3220439040, false);
@@ -115,7 +136,7 @@ enc_telemetry(buf: [int]) -> [int] {
   rev_put_varint_field(b15, 1, 1734400000123456789)
 }
 
-/// Single-pass zero-alloc decoder + checksum for `TelemetryFlat` (register-resident).
+/// Single-pass zero-alloc decoder + checksum for `TelemetryFlat` with inline 1-byte tag fast path.
 dec_telemetry(buf: [int], start: int, end: int) -> int {
   loop step {
     initial pos = start;
@@ -142,8 +163,9 @@ dec_telemetry(buf: [int], start: int, end: int) -> int {
     initial frame_h = CHK_HASH_SEED;
     initial fw_h = CHK_HASH_SEED;
     while pos < end;
-    tg = dec_varint_val(buf, pos, end);
-    p0 = dec_varint_next(buf, pos, end);
+    tb = buf[pos] else #outOfBounds -> 0;
+    tg = if tb < VARINT_CONT { tb } else { dec_varint_val(buf, pos, end) };
+    p0 = if tb < VARINT_CONT { pos + 1 } else { dec_varint_next(buf, pos, end) };
     fnum = shr(tg, 3);
     wtype = bitAnd(tg, 7);
     if fnum == 1 {
@@ -209,17 +231,18 @@ dec_telemetry(buf: [int], start: int, end: int) -> int {
     } else {
       pos' = skip_field(buf, p0, end, wtype);
     };
-    h1 = chk_mix_u64(0, ts');
-    h2 = chk_mix(chk_mix(h1, seq'), vid');
-    h3 = chk_mix(chk_mix(chk_mix(h2, lat'), lon'), alt');
-    h4 = chk_mix(chk_mix(h3, flags'), crc');
-    h5 = chk_mix_halves(h4, mask_lo', mask_hi');
-    h6 = chk_mix_halves(chk_mix_halves(h5, spd_lo', spd_hi'), hdg_lo', hdg_hi');
-    h7 = chk_mix_halves(chk_mix_halves(h6, ax_lo', ax_hi'), ay_lo', ay_hi');
-    h8 = chk_mix(chk_mix(h7, gnss'), ebrk');
-    chk_mix(chk_mix(h8, frame_h'), fw_h')
+    if pos' < end { 0 } else {
+      h1 = chk_mix_u64(0, ts');
+      h2 = chk_mix(chk_mix(h1, seq'), vid');
+      h3 = chk_mix(chk_mix(chk_mix(h2, lat'), lon'), alt');
+      h4 = chk_mix(chk_mix(h3, flags'), crc');
+      h5 = chk_mix_halves(h4, mask_lo', mask_hi');
+      h6 = chk_mix_halves(chk_mix_halves(h5, spd_lo', spd_hi'), hdg_lo', hdg_hi');
+      h7 = chk_mix_halves(chk_mix_halves(h6, ax_lo', ax_hi'), ay_lo', ay_hi');
+      h8 = chk_mix(chk_mix(h7, gnss'), ebrk');
+      chk_mix(chk_mix(h8, frame_h'), fw_h')
+    }
   }
-    else #outOfBounds -> 0
 }
 
 // ============================================================================
@@ -234,31 +257,72 @@ enc_packed(buf: [int], deltas: [int], samples: [int]) -> [int] {
   rev_put_packed_varints(b2, 1, deltas)
 }
 
-/// Counts varints in a packed span (zero alloc).
-local count_packed_span(buf: [int], start: int, end: int) -> int {
-  loop step {
-    initial pos = start;
-    initial cnt = 0;
-    while pos < end;
-    pos' = dec_varint_next(buf, pos, end);
-    cnt' = cnt + 1;
-    cnt'
-  }
-}
-
-/// Sums varints in a packed span (zero alloc).
+/// Sums varints in a packed span in ONE single pass (each byte read once).
 local sum_packed_span(buf: [int], start: int, end: int) -> int {
   loop step {
     initial pos = start;
     initial sum = 0;
     while pos < end;
-    sum' = sum + dec_varint_val(buf, pos, end);
-    pos' = dec_varint_next(buf, pos, end);
+    b0 = buf[pos] else #outOfBounds -> 0;
+    if b0 < VARINT_CONT {
+      sum' = sum + b0;
+      pos' = pos + 1;
+    } else {
+      b1 = buf[pos + 1] else #outOfBounds -> 0;
+      if b1 < VARINT_CONT {
+        sum' = sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7));
+        pos' = pos + 2;
+      } else {
+        sum' = sum + dec_varint_val(buf, pos, end);
+        pos' = dec_varint_next(buf, pos, end);
+      };
+    };
     sum'
   }
 }
 
-/// Single-pass fused-fold decoder for `PackedVarints` (zero alloc).
+/// Fuses count + sum of a packed varint span in ONE single pass, returning `(cnt<<31) | (sum mod CHK_MOD)`.
+local fold_packed_span(buf: [int], start: int, end: int) -> int {
+  loop step {
+    initial pos = start;
+    initial cnt = 0;
+    initial sum = 0;
+    while pos < end;
+    b0 = buf[pos] else #outOfBounds -> 0;
+    if b0 < VARINT_CONT {
+      sum' = sum + b0;
+      pos' = pos + 1;
+    } else {
+      b1 = buf[pos + 1] else #outOfBounds -> 0;
+      if b1 < VARINT_CONT {
+        sum' = sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7));
+        pos' = pos + 2;
+      } else {
+        b2 = buf[pos + 2] else #outOfBounds -> 0;
+        if b2 < VARINT_CONT {
+          v2 = bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7));
+          sum' = sum + bitOr(v2, shl(b2, 14));
+          pos' = pos + 3;
+        } else {
+          b3 = buf[pos + 3] else #outOfBounds -> 0;
+          if b3 < VARINT_CONT {
+            v2 = bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7));
+            v3 = bitOr(v2, shl(bitAnd(b2, VARINT_MASK), 14));
+            sum' = sum + bitOr(v3, shl(b3, 21));
+            pos' = pos + 4;
+          } else {
+            sum' = sum + dec_varint_val(buf, pos, end);
+            pos' = dec_varint_next(buf, pos, end);
+          };
+        };
+      };
+    };
+    cnt' = cnt + 1;
+    if pos' < end { 0 } else { shl(mod_m31(cnt'), 31) + mod_m31(sum') }
+  }
+}
+
+/// Single-pass fused-fold zero-alloc decoder for `PackedVarints` (reads every byte once).
 dec_packed(buf: [int], start: int, end: int) -> int {
   loop step {
     initial pos = start;
@@ -268,15 +332,17 @@ dec_packed(buf: [int], start: int, end: int) -> int {
     initial scnt = 0;
     initial ssum = 0;
     while pos < end;
-    tg = dec_varint_val(buf, pos, end);
-    p0 = dec_varint_next(buf, pos, end);
+    tb = buf[pos] else #outOfBounds -> 0;
+    tg = if tb < VARINT_CONT { tb } else { dec_varint_val(buf, pos, end) };
+    p0 = if tb < VARINT_CONT { pos + 1 } else { dec_varint_next(buf, pos, end) };
     fnum = shr(tg, 3);
     wtype = bitAnd(tg, 7);
     if fnum == 1 && wtype == WIRE_LEN {
       ln = dec_varint_val(buf, p0, end);
       s0 = dec_varint_next(buf, p0, end);
-      dcnt' = dcnt + count_packed_span(buf, s0, s0 + ln);
-      dsum' = dsum + sum_packed_span(buf, s0, s0 + ln);
+      pk = fold_packed_span(buf, s0, s0 + ln);
+      dcnt' = dcnt + shr(pk, 31);
+      dsum' = dsum + bitAnd(pk, CHK_MOD);
       pos' = s0 + ln;
     } else if fnum == 1 {
       dcnt' = dcnt + 1;
@@ -285,8 +351,9 @@ dec_packed(buf: [int], start: int, end: int) -> int {
     } else if fnum == 2 && wtype == WIRE_LEN {
       ln = dec_varint_val(buf, p0, end);
       s0 = dec_varint_next(buf, p0, end);
-      scnt' = scnt + count_packed_span(buf, s0, s0 + ln);
-      ssum' = ssum + sum_packed_span(buf, s0, s0 + ln);
+      pk = fold_packed_span(buf, s0, s0 + ln);
+      scnt' = scnt + shr(pk, 31);
+      ssum' = ssum + bitAnd(pk, CHK_MOD);
       pos' = s0 + ln;
     } else if fnum == 2 {
       scnt' = scnt + 1;
@@ -298,11 +365,12 @@ dec_packed(buf: [int], start: int, end: int) -> int {
     } else {
       pos' = skip_field(buf, p0, end, wtype);
     };
-    h1 = chk_mix_u64(0, bid');
-    h2 = chk_mix(chk_mix(h1, dcnt'), dsum');
-    chk_mix(chk_mix(h2, scnt'), ssum')
+    if pos' < end { 0 } else {
+      h1 = chk_mix_u64(0, bid');
+      h2 = chk_mix(chk_mix(h1, dcnt'), dsum');
+      chk_mix(chk_mix(h2, scnt'), ssum')
+    }
   }
-    else #outOfBounds -> 0
 }
 
 // ============================================================================
@@ -312,17 +380,17 @@ dec_packed(buf: [int], start: int, end: int) -> int {
 /// Single-pass reverse-buffer encoder for `WideSelectiveRoute` (fields 26..1, zero alloc).
 enc_wide(buf: [int], inp: BenchInputs) -> [int] {
   b0 = rev_reset(buf);
-  b1 = rev_put_str_field(b0, 26, "prod-west-shard-04", false);
+  b1 = rev_put_str_field(b0, 26, inp.shard_id, false);
   b2 = rev_put_varint_field(b1, 25, 7);
   b3 = rev_put_bytes_field(b2, 24, inp.extra_blob);
   b4 = rev_put_sint_field(b3, 23, 1500);
   b5 = rev_put_varint_field(b4, 22, 4096);
   b6 = rev_put_varint_field(b5, 21, 81920);
-  b7 = rev_put_str_field(b6, 20, "ingest.edge.example.internal", false);
-  b8 = rev_put_str_field(b7, 19, "/v2/telemetry/ingest/batch", false);
+  b7 = rev_put_str_field(b6, 20, inp.host_name, false);
+  b8 = rev_put_str_field(b7, 19, inp.route_path, false);
   b9 = rev_put_packed_varints(b8, 18, inp.metrics);
   b10 = rev_put_bytes_field(b9, 17, inp.auth_blob);
-  b11 = rev_put_str_field(b10, 16, "zed-edge-router/3.4 (linux-x86_64)", false);
+  b11 = rev_put_str_field(b10, 16, inp.user_agent, false);
   b12 = rev_put_varint_field(b11, 15, 1);
   b13 = rev_put_varint_field(b12, 14, 1);
   b14 = rev_put_fixed64_halves(b13, 13, 0, 1079992320, false);
@@ -336,7 +404,7 @@ enc_wide(buf: [int], inp: BenchInputs) -> [int] {
   b22 = rev_put_varint_field(b21, 5, 112233445566);
   b23 = rev_put_varint_field(b22, 4, 1734400099000000);
   b24 = rev_put_str_field(b23, 3, "us-west-2-edge", false);
-  b25 = rev_put_str_field(b24, 2, "acme-automotive-fleet", false);
+  b25 = rev_put_str_field(b24, 2, inp.tenant_id, false);
   rev_put_varint_field(b25, 1, 90012345)
 }
 
@@ -348,8 +416,9 @@ dec_wide_selective(buf: [int], start: int, end: int) -> int {
     initial prio = 0;
     initial msum = 0;
     while pos < end;
-    tg = dec_varint_val(buf, pos, end);
-    p0 = dec_varint_next(buf, pos, end);
+    tb = buf[pos] else #outOfBounds -> 0;
+    tg = if tb < VARINT_CONT { tb } else { dec_varint_val(buf, pos, end) };
+    p0 = if tb < VARINT_CONT { pos + 1 } else { dec_varint_next(buf, pos, end) };
     fnum = shr(tg, 3);
     wtype = bitAnd(tg, 7);
     if fnum == 1 {
@@ -369,8 +438,9 @@ dec_wide_selective(buf: [int], start: int, end: int) -> int {
     } else {
       pos' = skip_field(buf, p0, end, wtype);
     };
-    h1 = chk_mix_u64(0, rid');
-    chk_mix(chk_mix(h1, prio'), msum')
+    if pos' < end { 0 } else {
+      h1 = chk_mix_u64(0, rid');
+      chk_mix(chk_mix(h1, prio'), msum')
+    }
   }
-    else #outOfBounds -> 0
 }

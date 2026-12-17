@@ -3,6 +3,7 @@
 import wire.{
   CHK_HASH_SEED,
   CHK_MOD,
+  VARINT_CONT,
   chk_hash_slice,
   chk_mix,
   chk_mix_u64,
@@ -33,13 +34,8 @@ enc_map(buf: [int], inp: BenchInputs) -> [int] {
     idx' = idx - 1;
     cur'
   };
-  b3 = rev_put_str_field(
-    b2,
-    4,
-    "High-frequency telemetry digest covering lidar, radar, and IMU fusion frames.",
-    false,
-  );
-  b4 = rev_put_str_field(b3, 3, "Autonomous Fleet Sensor Fusion Report", false);
+  b3 = rev_put_str_field(b2, 4, inp.doc_summary, false);
+  b4 = rev_put_str_field(b3, 3, inp.doc_title, false);
   b5 = loop i {
     initial cur = b4;
     initial idx = inp.map_keys.len - 1;
@@ -62,8 +58,9 @@ local dec_map_entry_hash(buf: [int], start: int, end: int) -> int {
     initial kh = CHK_HASH_SEED;
     initial val = 0;
     while pos < end;
-    tg = dec_varint_val(buf, pos, end);
-    p0 = dec_varint_next(buf, pos, end);
+    tb = buf[pos] else #outOfBounds -> 0;
+    tg = if tb < VARINT_CONT { tb } else { dec_varint_val(buf, pos, end) };
+    p0 = if tb < VARINT_CONT { pos + 1 } else { dec_varint_next(buf, pos, end) };
     fnum = shr(tg, 3);
     wtype = bitAnd(tg, 7);
     if fnum == 1 {
@@ -77,7 +74,7 @@ local dec_map_entry_hash(buf: [int], start: int, end: int) -> int {
     } else {
       pos' = skip_field(buf, p0, end, wtype);
     };
-    chk_mix(kh', val')
+    if pos' < end { 0 } else { chk_mix(kh', val') }
   }
 }
 
@@ -87,8 +84,9 @@ local fold_tags(buf: [int], start: int, end: int, seed: int) -> int {
     initial pos = start;
     initial h = seed;
     while pos < end;
-    tg = dec_varint_val(buf, pos, end);
-    p0 = dec_varint_next(buf, pos, end);
+    tb = buf[pos] else #outOfBounds -> 0;
+    tg = if tb < VARINT_CONT { tb } else { dec_varint_val(buf, pos, end) };
+    p0 = if tb < VARINT_CONT { pos + 1 } else { dec_varint_next(buf, pos, end) };
     fnum = shr(tg, 3);
     wtype = bitAnd(tg, 7);
     if fnum == 5 {
@@ -117,8 +115,9 @@ dec_map(buf: [int], start: int, end: int) -> int {
     initial tag_first = -1;
     initial tag_last = -1;
     while pos < end;
-    tg = dec_varint_val(buf, pos, end);
-    p0 = dec_varint_next(buf, pos, end);
+    tb = buf[pos] else #outOfBounds -> 0;
+    tg = if tb < VARINT_CONT { tb } else { dec_varint_val(buf, pos, end) };
+    p0 = if tb < VARINT_CONT { pos + 1 } else { dec_varint_next(buf, pos, end) };
     fnum = shr(tg, 3);
     wtype = bitAnd(tg, 7);
     if fnum == 1 {
@@ -129,7 +128,8 @@ dec_map(buf: [int], start: int, end: int) -> int {
       s0 = dec_varint_next(buf, p0, end);
       eh = dec_map_entry_hash(buf, s0, s0 + ln);
       map_cnt' = map_cnt + 1;
-      map_sum' = (map_sum + eh) mod CHK_MOD;
+      ms = map_sum + eh;
+      map_sum' = if ms >= CHK_MOD { ms - CHK_MOD } else { ms };
       pos' = s0 + ln;
     } else if fnum == 3 {
       ln = dec_varint_val(buf, p0, end);
@@ -156,11 +156,12 @@ dec_map(buf: [int], start: int, end: int) -> int {
     } else {
       pos' = skip_field(buf, p0, end, wtype);
     };
-    h1 = chk_mix_u64(0, doc_id');
-    h2 = chk_mix(chk_mix(h1, map_cnt'), map_sum');
-    h3 = chk_mix(chk_mix(chk_mix(h2, title_h'), sum_h'), tag_cnt');
-    h4 = if tag_first' >= 0 { fold_tags(buf, tag_first', tag_last', h3) } else { h3 };
-    chk_mix(h4, blob_h')
+    if pos' < end { 0 } else {
+      h1 = chk_mix_u64(0, doc_id');
+      h2 = chk_mix(chk_mix(h1, map_cnt'), map_sum');
+      h3 = chk_mix(chk_mix(chk_mix(h2, title_h'), sum_h'), tag_cnt');
+      h4 = if tag_first' >= 0 { fold_tags(buf, tag_first', tag_last', h3) } else { h3 };
+      chk_mix(h4, blob_h')
+    }
   }
-    else #outOfBounds -> 0
 }

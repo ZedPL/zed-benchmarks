@@ -1,13 +1,12 @@
 //! Pure-Zed single-pass zero-alloc Protobuf wire codec primitives.
 //!
 //! Provides:
-//! - Shared 31-bit Mersenne-prime checksum helpers (`CHK_MOD = 2147483647`).
+//! - Exact branchless Mersenne `2^31 - 1` (`CHK_MOD = 2147483647`) checksum reduction (zero `idiv`).
 //! - Single-pass reverse-buffer encoder operating directly on a uniquely-owned `[int]` buffer (`buf[0]` holds
-//!   the reverse write cursor `pos`), enabling Law M1 in-place mutation (`0.00 B/op` heap allocation, zero
-//!   `memmove`, zero `encoder_context`).
+//!   the reverse write cursor `pos`), with scalar-cursor packed varint encoding and single-commit field
+//!   writers.
 //! - Single-pass zero-alloc decoder primitives (`dec_varint_val`, `dec_varint_next`, `dec_fixed32`,
-//!   `skip_field`) returning pure scalar `int`s with a 1-byte varint/tag fast path and unrolled
-//!   constant-shift little-endian reads.
+//!   `skip_field`) with inline 1-byte fast paths.
 
 /// Shared 31-bit Mersenne prime modulus (`2^31 - 1`, overflow-safe in `int64`).
 CHK_MOD = 2147483647;
@@ -39,10 +38,20 @@ WIRE_LEN = 2;
 
 WIRE_I32 = 5;
 
+/// Exact Mersenne `2^31 - 1` reduction for `0 <= x < 2^62` (zero `idiv`).
+mod_m31(x: int) -> int {
+  t = bitAnd(x, CHK_MOD) + shr(x, 31);
+  u = bitAnd(t, CHK_MOD) + shr(t, 31);
+  if u >= CHK_MOD { u - CHK_MOD } else { u }
+}
+
 /// Mixes a signed 64-bit integer into the rolling checksum modulo `CHK_MOD`.
 chk_mix(acc: int, val: int) -> int {
-  v = (val mod CHK_MOD + CHK_MOD) mod CHK_MOD;
-  (acc * CHK_MUL + v + 31) mod CHK_MOD
+  v = if val >= 0 { mod_m31(val) } else {
+    nv = mod_m31(0 - val);
+    if nv == 0 { 0 } else { CHK_MOD - nv }
+  };
+  mod_m31(acc * CHK_MUL + v + 31)
 }
 
 /// Mixes a non-negative 64-bit integer as `(lo32, hi32)` halves into the checksum.
@@ -62,7 +71,7 @@ chk_hash_slice(buf: [int], start: int, end: int) -> int {
     initial h = CHK_HASH_SEED;
     while idx < end;
     b = buf[idx] else #outOfBounds -> 0;
-    h' = (h * CHK_MUL + b + 1) mod CHK_MOD;
+    h' = mod_m31(h * CHK_MUL + b + 1);
     idx' = idx + 1;
     h'
   }
@@ -84,19 +93,12 @@ rev_reset(buf: [int]) -> [int] = buf.set(0, buf.len) else #outOfBounds -> buf;
 /// Returns the current reverse write cursor stored in `buf[0]`.
 rev_pos(buf: [int]) -> int = buf[0] else #outOfBounds -> buf.len;
 
-/// Writes a single byte at `pos - 1` in-place (Law M1, zero alloc).
-rev_put_byte(buf: [int], b: int) -> [int] {
-  p = (buf[0] else #outOfBounds -> 1) - 1;
-  b1 = buf.set(p, bitAnd(b, MASK_U8)) else #outOfBounds -> buf;
-  b1.set(0, p) else #outOfBounds -> b1
-}
-
 /// Counts how many bytes a non-negative varint requires (`1..=9`).
 local varint_len(v: int) -> int {
-  if v < VARINT_CONT { 1 } else {
+  if v < VARINT_CONT { 1 } else if v < 16384 { 2 } else if v < 2097152 { 3 } else {
     loop step {
-      initial cur = v;
-      initial cnt = 0;
+      initial cur = shr(v, 21);
+      initial cnt = 3;
       while cur >= VARINT_CONT;
       cur' = shr(cur, 7);
       cnt' = cnt + 1;
@@ -105,22 +107,46 @@ local varint_len(v: int) -> int {
   }
 }
 
-/// Writes a non-negative varint in reverse order with a 1-byte fast path (zero alloc).
-rev_put_varint(buf: [int], v: int) -> [int] {
-  if v >= 0 && v < VARINT_CONT { rev_put_byte(buf, v) } else {
+/// Writes `n` bytes of varint `v` at `base..base+n` without touching `buf[0]`.
+local rev_write_varint_loop(buf: [int], base: int, n: int, v: int) -> [int] {
+  loop i {
+    initial cur = v;
+    initial b = buf;
+    while i < n;
+    low = bitAnd(cur, VARINT_MASK);
+    byte = if i + 1 < n { bitOr(low, VARINT_CONT) } else { low };
+    b' = b.set(base + i, byte) else #outOfBounds -> b;
+    cur' = shr(cur, 7);
+    b'
+  }
+}
+
+/// Writes a 1- or 2-byte field tag ending at `pos` and commits the new cursor to `buf[0]`.
+local rev_finish_tag(buf: [int], pos: int, field_num: int, wire_type: int) -> [int] {
+  tg = shl(field_num, 3) + wire_type;
+  if tg < VARINT_CONT {
+    p = pos - 1;
+    b1 = buf.set(p, tg) else #outOfBounds -> buf;
+    b1.set(0, p) else #outOfBounds -> b1
+  } else {
+    p = pos - 2;
+    b1 = buf.set(p, bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT)) else #outOfBounds -> buf;
+    b2 = b1.set(p + 1, shr(tg, 7)) else #outOfBounds -> b1;
+    b2.set(0, p) else #outOfBounds -> b2
+  }
+}
+
+/// Writes a non-negative varint ending at `pos` followed by a `wire_type` tag, committing `buf[0]` once.
+local rev_put_varint_tagged(buf: [int], pos: int, field_num: int, wire_type: int, v: int) -> [int] {
+  if v >= 0 && v < VARINT_CONT {
+    p = pos - 1;
+    b1 = buf.set(p, v) else #outOfBounds -> buf;
+    rev_finish_tag(b1, p, field_num, wire_type)
+  } else {
     n = varint_len(v);
-    base = (buf[0] else #outOfBounds -> n) - n;
-    filled = loop i {
-      initial cur = v;
-      initial b = buf;
-      while i < n;
-      low = bitAnd(cur, VARINT_MASK);
-      byte = if i + 1 < n { bitOr(low, VARINT_CONT) } else { low };
-      b' = b.set(base + i, byte) else #outOfBounds -> b;
-      cur' = shr(cur, 7);
-      b'
-    };
-    filled.set(0, base) else #outOfBounds -> filled
+    p = pos - n;
+    filled = rev_write_varint_loop(buf, p, n, v);
+    rev_finish_tag(filled, p, field_num, wire_type)
   }
 }
 
@@ -130,72 +156,70 @@ zigzag_encode(v: int) -> int = if v >= 0 { v * 2 } else { (0 - v) * 2 - 1 };
 /// ZigZag-decodes an unsigned varint back to signed 64-bit `sint64`.
 zigzag_decode(u: int) -> int = if bitAnd(u, 1) == 0 { shr(u, 1) } else { 0 - shr(u + 1, 1) };
 
-/// Writes a proto3 field tag `(field_num << 3) | wire_type` in reverse.
-rev_put_tag(buf: [int], field_num: int, wire_type: int) -> [int] = rev_put_varint(
-  buf,
-  shl(field_num, 3) + wire_type,
-);
-
 /// Writes a non-default varint field (omits zero per proto3 semantics).
 rev_put_varint_field(buf: [int], field_num: int, v: int) -> [int] = if v == 0 { buf } else {
-  b1 = rev_put_varint(buf, v);
-  rev_put_tag(b1, field_num, WIRE_VARINT)
+  rev_put_varint_tagged(buf, rev_pos(buf), field_num, WIRE_VARINT, v)
 };
 
 /// Writes a non-default `sint64` field (omits zero per proto3 semantics).
 rev_put_sint_field(buf: [int], field_num: int, v: int) -> [int] = if v == 0 { buf } else {
-  b1 = rev_put_varint(buf, zigzag_encode(v));
-  rev_put_tag(b1, field_num, WIRE_VARINT)
+  rev_put_varint_tagged(buf, rev_pos(buf), field_num, WIRE_VARINT, zigzag_encode(v))
 };
 
 /// Writes a `sint64` field unconditionally (for oneof / map entries).
-rev_put_sint_always(buf: [int], field_num: int, v: int) -> [int] {
-  b1 = rev_put_varint(buf, zigzag_encode(v));
-  rev_put_tag(b1, field_num, WIRE_VARINT)
-}
+rev_put_sint_always(buf: [int], field_num: int, v: int) -> [int] = rev_put_varint_tagged(
+  buf,
+  rev_pos(buf),
+  field_num,
+  WIRE_VARINT,
+  zigzag_encode(v),
+);
 
 /// Writes a varint field unconditionally (for oneof / map entries).
-rev_put_varint_always(buf: [int], field_num: int, v: int) -> [int] {
-  b1 = rev_put_varint(buf, v);
-  rev_put_tag(b1, field_num, WIRE_VARINT)
-}
+rev_put_varint_always(buf: [int], field_num: int, v: int) -> [int] = rev_put_varint_tagged(
+  buf,
+  rev_pos(buf),
+  field_num,
+  WIRE_VARINT,
+  v,
+);
 
-/// Writes an unrolled 4-byte little-endian `fixed32` payload in reverse.
-rev_put_fixed32_raw(buf: [int], v: int) -> [int] {
-  base = (buf[0] else #outOfBounds -> 4) - 4;
+/// Writes a 4-byte little-endian `fixed32` field with one `buf[0]` commit.
+rev_put_fixed32_always(buf: [int], field_num: int, v: int) -> [int] {
+  base = rev_pos(buf) - 4;
   b0 = buf.set(base, bitAnd(v, MASK_U8)) else #outOfBounds -> buf;
   b1 = b0.set(base + 1, bitAnd(shr(v, 8), MASK_U8)) else #outOfBounds -> b0;
   b2 = b1.set(base + 2, bitAnd(shr(v, 16), MASK_U8)) else #outOfBounds -> b1;
   b3 = b2.set(base + 3, bitAnd(shr(v, 24), MASK_U8)) else #outOfBounds -> b2;
-  b3.set(0, base) else #outOfBounds -> b3
+  rev_finish_tag(b3, base, field_num, WIRE_I32)
 }
 
 /// Writes a non-default `fixed32` field.
 rev_put_fixed32_field(buf: [int], field_num: int, v: int) -> [int] = if v == 0 { buf } else {
-  b1 = rev_put_fixed32_raw(buf, v);
-  rev_put_tag(b1, field_num, WIRE_I32)
+  rev_put_fixed32_always(buf, field_num, v)
 };
 
-/// Writes a `fixed32` field unconditionally (for oneof).
-rev_put_fixed32_always(buf: [int], field_num: int, v: int) -> [int] {
-  b1 = rev_put_fixed32_raw(buf, v);
-  rev_put_tag(b1, field_num, WIRE_I32)
-}
-
-/// Writes an unrolled 8-byte little-endian `fixed64`/`double` from `(lo32, hi32)`.
+/// Writes an unrolled 8-byte little-endian `fixed64`/`double` from `(lo32, hi32)` with one `buf[0]` commit.
 rev_put_fixed64_halves(buf: [int], field_num: int, lo: int, hi: int, always: bool) -> [int] {
   if !always && lo == 0 && hi == 0 { buf } else {
-    b1 = rev_put_fixed32_raw(buf, hi);
-    b2 = rev_put_fixed32_raw(b1, lo);
-    rev_put_tag(b2, field_num, WIRE_I64)
+    base = rev_pos(buf) - 8;
+    b0 = buf.set(base, bitAnd(lo, MASK_U8)) else #outOfBounds -> buf;
+    b1 = b0.set(base + 1, bitAnd(shr(lo, 8), MASK_U8)) else #outOfBounds -> b0;
+    b2 = b1.set(base + 2, bitAnd(shr(lo, 16), MASK_U8)) else #outOfBounds -> b1;
+    b3 = b2.set(base + 3, bitAnd(shr(lo, 24), MASK_U8)) else #outOfBounds -> b2;
+    b4 = b3.set(base + 4, bitAnd(hi, MASK_U8)) else #outOfBounds -> b3;
+    b5 = b4.set(base + 5, bitAnd(shr(hi, 8), MASK_U8)) else #outOfBounds -> b4;
+    b6 = b5.set(base + 6, bitAnd(shr(hi, 16), MASK_U8)) else #outOfBounds -> b5;
+    b7 = b6.set(base + 7, bitAnd(shr(hi, 24), MASK_U8)) else #outOfBounds -> b6;
+    rev_finish_tag(b7, base, field_num, WIRE_I64)
   }
 }
 
-/// Writes a `Utf8String` as a `LEN`-delimited field (omits empty unless `always`).
+/// Writes a `Utf8String` as a `LEN`-delimited field with one `buf[0]` commit.
 rev_put_str_field(buf: [int], field_num: int, s: Utf8String, always: bool) -> [int] {
   n = s.byte_len;
   if !always && n == 0 { buf } else {
-    base = (buf[0] else #outOfBounds -> n) - n;
+    base = rev_pos(buf) - n;
     filled = loop i {
       initial b = buf;
       while i < n;
@@ -203,17 +227,15 @@ rev_put_str_field(buf: [int], field_num: int, s: Utf8String, always: bool) -> [i
       b' = b.set(base + i, ch) else #outOfBounds -> b;
       b'
     };
-    b1 = filled.set(0, base) else #outOfBounds -> filled;
-    b2 = rev_put_varint(b1, n);
-    rev_put_tag(b2, field_num, WIRE_LEN)
+    rev_put_varint_tagged(filled, base, field_num, WIRE_LEN, n)
   }
 }
 
-/// Writes a byte array `[int]` as a `LEN`-delimited `bytes` field.
+/// Writes a byte array `[int]` as a `LEN`-delimited `bytes` field with one `buf[0]` commit.
 rev_put_bytes_field(buf: [int], field_num: int, raw: [int]) -> [int] {
   n = raw.len;
   if n == 0 { buf } else {
-    base = (buf[0] else #outOfBounds -> n) - n;
+    base = rev_pos(buf) - n;
     filled = loop i {
       initial b = buf;
       while i < n;
@@ -221,31 +243,49 @@ rev_put_bytes_field(buf: [int], field_num: int, raw: [int]) -> [int] {
       b' = b.set(base + i, ch) else #outOfBounds -> b;
       b'
     };
-    b1 = filled.set(0, base) else #outOfBounds -> filled;
-    b2 = rev_put_varint(b1, n);
-    rev_put_tag(b2, field_num, WIRE_LEN)
+    rev_put_varint_tagged(filled, base, field_num, WIRE_LEN, n)
   }
 }
 
 /// Frames an already-written reverse-buffer submessage/packed span with `LEN` + tag.
 rev_wrap_len(buf: [int], end_pos: int, field_num: int) -> [int] {
-  n = end_pos - rev_pos(buf);
-  b1 = rev_put_varint(buf, n);
-  rev_put_tag(b1, field_num, WIRE_LEN)
+  pos = rev_pos(buf);
+  rev_put_varint_tagged(buf, pos, field_num, WIRE_LEN, end_pos - pos)
 }
 
-/// Writes a packed repeated non-negative varint array in one backward pass.
+/// Writes a packed repeated non-negative varint array in one backward pass using a scalar cursor.
 rev_put_packed_varints(buf: [int], field_num: int, vals: [int]) -> [int] {
   if vals.len == 0 { buf } else {
     end_pos = rev_pos(buf);
     b_body = loop i {
       initial cur = buf;
+      initial pos = end_pos;
       initial idx = vals.len - 1;
       while idx >= 0;
       v = vals[idx] else #outOfBounds -> 0;
-      cur' = rev_put_varint(cur, v);
+      if v < VARINT_CONT {
+        p = pos - 1;
+        cur' = cur.set(p, v) else #outOfBounds -> cur;
+        pos' = p;
+      } else if v < 16384 {
+        p = pos - 2;
+        b1 = cur.set(p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT)) else #outOfBounds -> cur;
+        cur' = b1.set(p + 1, shr(v, 7)) else #outOfBounds -> b1;
+        pos' = p;
+      } else if v < 2097152 {
+        p = pos - 3;
+        b1 = cur.set(p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT)) else #outOfBounds -> cur;
+        b2 = b1.set(p + 1, bitOr(bitAnd(shr(v, 7), VARINT_MASK), VARINT_CONT)) else #outOfBounds -> b1;
+        cur' = b2.set(p + 2, shr(v, 14)) else #outOfBounds -> b2;
+        pos' = p;
+      } else {
+        n = varint_len(v);
+        p = pos - n;
+        cur' = rev_write_varint_loop(cur, p, n, v);
+        pos' = p;
+      };
       idx' = idx - 1;
-      cur'
+      if idx' < 0 { cur'.set(0, pos') else #outOfBounds -> cur' } else { cur' }
     };
     rev_wrap_len(b_body, end_pos, field_num)
   }
@@ -300,8 +340,11 @@ dec_fixed32(buf: [int], pos: int) -> int {
 skip_field(buf: [int], pos: int, end: int, wire_type: int) -> int = if wire_type == WIRE_VARINT {
   dec_varint_next(buf, pos, end)
 } else if wire_type == WIRE_I64 { pos + 8 } else if wire_type == WIRE_LEN {
-  ln = dec_varint_val(buf, pos, end);
-  dec_varint_next(buf, pos, end) + ln
+  b0 = buf[pos] else #outOfBounds -> 0;
+  if b0 < VARINT_CONT { pos + 1 + b0 } else {
+    ln = dec_varint_val(buf, pos, end);
+    dec_varint_next(buf, pos, end) + ln
+  }
 } else if wire_type == WIRE_I32 { pos + 4 } else { end };
 
 /// Formats a decimal digit (`0..=9`) as a single-character `Utf8String`.
