@@ -1,0 +1,163 @@
+//! Unit, editorial v2 SVG audit, and fail-closed negative-control tests for `scripts/charting/ump_suite.zed`.
+
+import libzed.charting.audit.{audit_legend_uniformity, audit_scene};
+
+import charting.json.{JsonDoc, parse_json};
+
+import charting.primitives.{header_legend, pill_label, txt_node};
+
+import charting.style.{
+  AUDIT_MIN_FONT,
+  AUDIT_MIN_PAD,
+  AuditedSvg,
+  COLORS,
+  FONT_TICK,
+  new_canvas,
+  push_layer,
+  render_audited_svg,
+};
+
+import charting.ump_suite.{
+  extract_ump_rows,
+  render_ump_elf_sizes_svg,
+  render_ump_heap_headroom_svg,
+  render_ump_vs_c_svg,
+  ump_geomean_ratio,
+  ump_total_heap_bytes,
+};
+
+/// Returns `true` when `haystack` contains `needle` as a contiguous byte slice.
+local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
+  hn = haystack.byte_len;
+  nn = needle.byte_len;
+  if nn == 0 { true } else if nn > hn { false } else {
+    loop i {
+      initial .found = false;
+      while i <= hn - nn && !found;
+      matched = loop j {
+        initial .ok = true;
+        while j < nn && ok;
+        hb = haystack.byte_at(i + j) else #outOfBounds -> -1;
+        nb = needle.byte_at(j) else #outOfBounds -> -2;
+        ok' = hb == nb;
+      }.ok;
+      found' = matched;
+    }.found
+  }
+}
+
+/// Checks editorial v2 SVG markers and required content substring.
+local is_valid_ump_svg(res: AuditedSvg, marker: Utf8String) -> bool = match res {
+  #auditFailed(msg:) -> {
+    _ = msg;
+    false
+  },
+  svg -> has_substr(svg, "<svg")
+    && has_substr(svg, "<style>")
+    && has_substr(svg, "tabular-nums")
+    && has_substr(svg, "Inter")
+    && has_substr(svg, marker),
+};
+
+/// Returns `true` when `res` failed closed with `#auditFailed`.
+local is_audit_rejected(res: AuditedSvg) -> bool = match res {
+  #auditFailed(msg:) -> msg.byte_len > 0,
+  _ -> false,
+};
+
+/// Parses `src` into a `JsonDoc` or returns an empty fallback document.
+local must_json(src: Utf8String) -> JsonDoc = match parse_json(src) {
+  #invalidJson -> JsonDoc(nodes: [], root: -1),
+  #nestingTooDeep -> JsonDoc(nodes: [], root: -1),
+  doc -> doc,
+};
+
+/// Representative UMP baseline fixture with 3 benchmarks spanning sub-1x, mid-ratio, and high-heap workloads.
+local UMP_FIXTURE = "{\"benchmarks\":["
+  ++ "{\"id\":\"ump_map_homomorphic_hist\",\"short_label\":\"Law M2b Hist Fold\","
+  ++ "\"ump_pillar\":\"Law M2b\",\"c_median_ms\":8.722,\"zed_median_ms\":4.509,"
+  ++ "\"zed_over_c\":0.517,\"zed_heap_bytes\":45784,\"c_elf_bytes\":14512,\"zed_elf_bytes\":208192},"
+  ++ "{\"id\":\"ump_record_tree_reuse\",\"short_label\":\"Perceus Tree Reuse\","
+  ++ "\"ump_pillar\":\"Perceus TryReuse\",\"c_median_ms\":24.337,\"zed_median_ms\":94.59,"
+  ++ "\"zed_over_c\":3.887,\"zed_heap_bytes\":36573112,\"c_elf_bytes\":22704,\"zed_elf_bytes\":193672},"
+  ++ "{\"id\":\"ump_quant_shortcircuit\",\"short_label\":\"Wave Q1-3 Quant\","
+  ++ "\"ump_pillar\":\"Wave Q1/Q2/Q3\",\"c_median_ms\":6.421,\"zed_median_ms\":61.122,"
+  ++ "\"zed_over_c\":9.519,\"zed_heap_bytes\":12364936,\"c_elf_bytes\":14512,\"zed_elf_bytes\":271032}]}";
+
+/// Verifies UMP JSON extraction, geomean ratio, and total heap-bytes aggregation.
+test_ump_extract_and_summary() -> bool {
+  doc = must_json(UMP_FIXTURE);
+  rows = extract_ump_rows(doc);
+  gm = ump_geomean_ratio(rows);
+  tot = ump_total_heap_bytes(rows);
+  rows.len == 3 && gm > 2.6 && gm < 2.8 && tot > 48983000.0 && tot < 48984000.0
+}
+
+/// Verifies all 3 UMP chart generators pass `audit_scene(scene, 11.5, 1.5)` and emit v2 SVGs.
+test_ump_three_svgs_pass_audit() -> bool {
+  doc = must_json(UMP_FIXTURE);
+  is_valid_ump_svg(render_ump_vs_c_svg(doc), "Perceus Tree Reuse")
+    && is_valid_ump_svg(render_ump_heap_headroom_svg(doc), "Law M2b Hist Fold")
+    && is_valid_ump_svg(render_ump_elf_sizes_svg(doc), "Wave Q1-3 Quant")
+}
+
+/// Negative control: colliding labels fail closed in `audit_scene` and `render_audited_svg`.
+test_ump_neg_colliding_labels_fail_closed() -> bool {
+  s0 = new_canvas(600.0, 280.0, "UMP Collision Neg", "");
+  n1 = txt_node(140.0, 120.0, "Law M1 Map Fold", FONT_TICK, true, COLORS[#ink], #start);
+  n2 = txt_node(144.0, 122.0, "Law M2c Map Pipe", FONT_TICK, true, COLORS[#ink], #start);
+  s1 = push_layer(s0, "collide", [n1, n2]);
+  a = audit_scene(s1, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
+  !a.ok && a.overlap_count > 0 && is_audit_rejected(render_audited_svg(s1, true))
+}
+
+/// Negative control: out-of-bounds text fails closed in `audit_scene` and `render_audited_svg`.
+test_ump_neg_oob_text_fails_closed() -> bool {
+  s0 = new_canvas(400.0, 200.0, "UMP OOB Neg", "");
+  n1 = txt_node(392.0, 100.0, "Overflowing UMP Label", FONT_TICK, false, COLORS[#ink], #start);
+  s1 = push_layer(s0, "oob", [n1]);
+  a = audit_scene(s1, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
+  !a.ok && a.oob_count > 0 && is_audit_rejected(render_audited_svg(s1, true))
+}
+
+/// Negative control: sub-11.5px font fails closed in `audit_scene` and `render_audited_svg`.
+test_ump_neg_small_font_fails_closed() -> bool {
+  s0 = new_canvas(400.0, 200.0, "UMP Small Font Neg", "");
+  tiny = #text(
+    x: 100.0,
+    y: 100.0,
+    content: "Sub-Floor Font",
+    font_size: 9.0,
+    font_weight: "",
+    fill: COLORS[#ink],
+    anchor: #start,
+    rotate_deg: 0.0,
+  );
+  s1 = push_layer(s0, "tiny", [tiny]);
+  a = audit_scene(s1, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
+  !a.ok && a.small_font_count == 1 && is_audit_rejected(render_audited_svg(s1, true))
+}
+
+/// Negative control: non-uniform legend cells fail closed while `header_legend` stays uniform.
+test_ump_neg_non_uniform_legend_fails_closed() -> bool {
+  s0 = new_canvas(600.0, 200.0, "UMP Legend Neg", "");
+  s1 = push_layer(s0, "ok", pill_label(200.0, 100.0, "2.47x", COLORS[#zed], true, #middle, true));
+  (_, _, uniform) = header_legend(
+    600.0,
+    24.0,
+    ["Zed (BEFORE-UMP)", "C (GCC -O3)"],
+    [COLORS[#zed], COLORS[#c]],
+  );
+  !audit_legend_uniformity([90.0, 140.0]) && is_audit_rejected(render_audited_svg(s1, false)) && uniform
+}
+
+/// 4-way differential-parity entrypoint (`PortCaps = []`) returning `6` when all 6 tests pass.
+main() -> int {
+  ok = test_ump_extract_and_summary()
+    && test_ump_three_svgs_pass_audit()
+    && test_ump_neg_colliding_labels_fail_closed()
+    && test_ump_neg_oob_text_fails_closed()
+    && test_ump_neg_small_font_fails_closed()
+    && test_ump_neg_non_uniform_legend_fails_closed();
+  if ok { 6 } else { 0 }
+}

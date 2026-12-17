@@ -163,3 +163,32 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `zed` | 367.56 ms (IQR 2.26) | — | 4,408,644,616 | 1,547,436,173 | 1,026,520 | 2,192 KiB | 596.5 KiB (610,800 B) |
 | `c` | 70.62 ms (IQR 0.51) | — | 720,569,325 | 288,769,194 | 8,138 | 2,208 KiB | 10.7 KiB (10,952 B) |
+
+## Unified Memory Plan (UMP) Benchmark Suite (14 Benchmarks — BEFORE-UMP Baseline)
+
+- **Core-0 Baseline:** `14` benchmarks vs. idiomatic `gcc -O3 -march=native -flto -ffp-contract=off -std=c11`, `5` samples on Core 0 (`zedc` `0e6e61432`), 100% bit-identical SHA-256 parity.
+- **Headline Headroom:** Geomean Zed/C = **2.468×**, total BEFORE-UMP heap headroom = **102.48 MB** (`107,463,024 B`) targeted for `0 B` elision by UMP-1B..UMP-5, max stripped AOT ELF = **264.7 KB** (`< 1 MB` ceiling, `0` compiler symbols).
+
+![UMP 14 benchmarks BEFORE-UMP Zed vs GCC -O3 C11](charts/ump_vs_c.svg)
+
+![UMP heap allocation headroom targeted for 0 B elision](charts/ump_heap_headroom.svg)
+
+![UMP stripped standalone AOT ELF sizes vs 1 MB ceiling](charts/ump_elf_sizes.svg)
+
+| Benchmark | UMP Pillar | `bench_n` | C Median (ms) | Zed BEFORE-UMP (ms) | Zed / C | Zed Heap Headroom | `1x->8x` Work / Bytes | Stripped ELF (C / Zed) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ump_map_injective_fold` | Law M1 | 16,384 | 11.984 | 28.422 | **2.37×** | 2,905,144 B | 8.44× / 7.99× | 14,512 B / 213,152 B |
+| `ump_map_point_query` | Law M2a | 16,384 | 8.079 | 4.868 | **0.60×** | 163,864 B | 3.97× / 1.00× | 14,512 B / 207,464 B |
+| `ump_map_homomorphic_hist` | Law M2b | 16,384 | 8.722 | 4.509 | **0.52×** | 45,784 B | 5.79× / 1.00× | 14,512 B / 208,192 B |
+| `ump_set_idempotent_reduce` | Law M3 | 16,384 | 7.114 | 22.131 | **3.11×** | 1,212,712 B | 3.35× / 2.00× | 14,512 B / 216,616 B |
+| `ump_sm_rle_early_exit` | Law M4 | 16,384 | 9.081 | 15.130 | **1.67×** | 524,720 B | 7.92× / 7.96× | 14,512 B / 210,832 B |
+| `ump_unique_cow_poly` | UMP-1B + UMP-2 | 16,384 | 7.874 | 11.938 | **1.52×** | 525,488 B | 7.79× / 7.88× | 14,528 B / 220,424 B |
+| `ump_interproc_sroa_records` | UMP-3A | 100,000 | 12.245 | 33.993 | **2.78×** | 24,000,120 B | 8.00× / 8.00× | 14,488 B / 196,656 B |
+| `ump_region_arena_wave` | UMP-3B | 16,384 | 5.878 | 37.430 | **6.37×** | 7,602,176 B | 8.00× / 8.00× | 14,512 B / 218,712 B |
+| `ump_map_pipeline_m2c` | Law M2c | 16,384 | 16.640 | 46.018 | **2.77×** | 4,671,600 B | 8.55× / 7.97× | 14,512 B / 215,696 B |
+| `ump_closure_ho_stream` | FrameCallable | 16,384 | 9.529 | 17.023 | **1.79×** | 262,896 B | 7.96× / 7.86× | 14,512 B / 215,272 B |
+| `ump_record_tree_reuse` | Perceus TryReuse | 16,384 | 24.337 | 94.590 | **3.89×** | 36,573,112 B | 7.99× / 7.99× | 22,704 B / 193,672 B |
+| `ump_utf8_bytes_pipeline` | Bytes Pipeline | 16,384 | 5.695 | 28.990 | **5.09×** | 2,210,472 B | 8.27× / 7.91× | 14,512 B / 250,944 B |
+| `ump_quant_shortcircuit` | Wave Q1/Q2/Q3 | 16,384 | 6.421 | 61.122 | **9.52×** | 12,364,936 B | 7.94× / 8.00× | 14,512 B / 271,032 B |
+| `ump_record_sroa_pipeline` | UMP-3A + UMP-1B | 100,000 | 12.679 | 41.231 | **3.25×** | 14,400,000 B | 8.00× / 8.00× | 14,512 B / 195,896 B |
+| **Summary / Geomean** | **14 UMP Pillars** | — | — | — | **2.468×** | **107,463,024 B** | **All <= 8.55×** | **Max 271,032 B** |

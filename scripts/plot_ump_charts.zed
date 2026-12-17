@@ -1,0 +1,62 @@
+//! Pure-Zed CLI entrypoint reading `results/ump_before_baseline.json`, enforcing fail-closed
+//! `audit_scene(scene, 11.5, 1.5)`, and emitting 3 UMP benchmark SVGs in `charts/`.
+
+import charting.json.{JsonDoc, parse_json};
+
+import charting.style.{AuditedSvg};
+
+import charting.ump_suite.{render_ump_elf_sizes_svg, render_ump_heap_headroom_svg, render_ump_vs_c_svg};
+
+import runner.host_io.{read_text_or, write_text};
+
+/// Resolves the repository root passed as CLI argument (or `.` when omitted).
+local resolve_root(m: MainArgs) -> Utf8String {
+  a1 = m.args[1] else #outOfBounds -> "";
+  if a1.byte_len > 0 && a1 != "--" { a1 } else { "." }
+}
+
+/// Writes an audited SVG string to `path` fail-closed and logs status on `m.stdout`.
+local emit_svg(m: MainArgs, path: Utf8String, res: AuditedSvg) -> bool = match res {
+  #auditFailed(msg:) -> {
+    m.stdout <- "AUDIT FAILED " ++ path ++ ": " ++ msg ++ "\n";
+    false
+  },
+  svg -> {
+    ok = write_text(path, svg);
+    if ok {
+      m.stdout <- "wrote " ++ path ++ "\n";
+    } else {
+      m.stdout <- "ERROR writing " ++ path ++ "\n";
+    };
+    ok
+  },
+};
+
+/// Emits all 3 audited UMP benchmark SVGs from parsed `ump_before_baseline.json`.
+local emit_all_ump_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> bool {
+  ok1 = emit_svg(m, root ++ "/charts/ump_vs_c.svg", render_ump_vs_c_svg(doc));
+  ok2 = emit_svg(m, root ++ "/charts/ump_heap_headroom.svg", render_ump_heap_headroom_svg(doc));
+  ok3 = emit_svg(m, root ++ "/charts/ump_elf_sizes.svg", render_ump_elf_sizes_svg(doc));
+  ok1 && ok2 && ok3
+}
+
+/// Entrypoint: parses `results/ump_before_baseline.json` and emits all 3 audited UMP SVG charts.
+main(m: MainArgs) -> int {
+  root = resolve_root(m);
+  src = read_text_or(root ++ "/results/ump_before_baseline.json", "");
+  match parse_json(src) {
+    #invalidJson -> {
+      m.stdout <- "ERROR: invalid JSON in results/ump_before_baseline.json\n";
+      1
+    },
+    #nestingTooDeep -> {
+      m.stdout <- "ERROR: nesting too deep in results/ump_before_baseline.json\n";
+      1
+    },
+    doc -> {
+      ok = emit_all_ump_svgs(m, root, doc);
+      m.stdout <- "plot_ump_charts complete\n";
+      if ok { 0 } else { 1 }
+    },
+  }
+}

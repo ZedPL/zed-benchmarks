@@ -1,0 +1,318 @@
+//! Pure-Zed Unified Memory Plan (UMP) benchmark SVG chart renderers built on `libzed.charting` v2
+//! (`PortCaps = []`). Emits `charts/ump_vs_c.svg`, `charts/ump_heap_headroom.svg`, and
+//! `charts/ump_elf_sizes.svg`, each fail-closed audited by `audit_scene(scene, 11.5, 1.5)`.
+
+import libzed.charting.metrics.{fmax, fmin};
+
+import libzed.charting.scale.{Scale, fmt_f64, scale_map, scale_new};
+
+import libzed.charting.scene.{SceneNode, Style, style_fill};
+
+import libzed.math.num.{int_to_f64};
+
+import charting.json.{JsonDoc, json_children, json_f64, json_get, json_str};
+
+import charting.primitives.{
+  chart_header,
+  header_legend,
+  line_node,
+  map_ticks,
+  pill_label,
+  rect_node,
+  tufte_panel,
+  txt_node,
+  x_axis_nodes,
+};
+
+import charting.style.{
+  AuditedSvg,
+  BAR_RX,
+  COLORS,
+  FONT_TICK,
+  dashed_style,
+  fmt_bytes,
+  fmt_ms,
+  fmt_ratio,
+  new_canvas,
+  push_layer,
+  render_audited_svg,
+  safe_geomean,
+};
+
+/// 1 MB stripped standalone ELF ceiling in bytes.
+local ONE_MB_BYTES = 1048576.0;
+
+/// Standard horizontal chart width (`1280px`) providing ample room for labels and pill badges.
+local CHART_W = 1280.0;
+
+/// Left plot margin (`208px`) accommodating full UMP short labels without clipping.
+local PLOT_X = 208.0;
+
+/// Right plot margin (`148px`) accommodating right-aligned pill annotations.
+local RIGHT_PAD = 148.0;
+
+/// Minimum log10 floor for wall-time bars (`1.0 ms`).
+local MS_MIN = 1.0;
+
+/// Maximum log10 domain for wall-time bars (`200.0 ms`).
+local MS_MAX = 200.0;
+
+/// Minimum log10 floor for heap headroom bars (`16 KB`).
+local HEAP_MIN = 16384.0;
+
+/// Maximum log10 domain for heap headroom bars (`64 MB`).
+local HEAP_MAX = 67108864.0;
+
+/// Minimum log10 floor for ELF size bars (`8 KB`).
+local ELF_MIN = 8192.0;
+
+/// Maximum log10 domain for ELF size bars (`2 MB`).
+local ELF_MAX = 2097152.0;
+
+/// Extracted Core-0 BEFORE-UMP measurement row for one `ump_*` benchmark.
+struct UmpRow {
+  id: Utf8String,
+  short_label: Utf8String,
+  ump_pillar: Utf8String,
+  c_ms: f64,
+  zed_ms: f64,
+  zed_over_c: f64,
+  heap_bytes: f64,
+  c_elf_bytes: f64,
+  zed_elf_bytes: f64,
+}
+
+/// Returns an empty fallback `UmpRow`.
+empty_ump_row() -> UmpRow = UmpRow(
+  id: "",
+  short_label: "",
+  ump_pillar: "",
+  c_ms: 0.0,
+  zed_ms: 0.0,
+  zed_over_c: 0.0,
+  heap_bytes: 0.0,
+  c_elf_bytes: 0.0,
+  zed_elf_bytes: 0.0,
+);
+
+/// Extracts all benchmark rows from a parsed `ump_before_baseline.json` document.
+extract_ump_rows(doc: JsonDoc) -> [UmpRow] {
+  arr = json_children(doc, json_get(doc, doc.root, "benchmarks"));
+  loop i {
+    initial .out: [UmpRow] = [];
+    while i < arr.len;
+    bn = arr[i] else #outOfBounds -> -1;
+    id = json_str(doc, json_get(doc, bn, "id"), "");
+    lbl = json_str(doc, json_get(doc, bn, "short_label"), id);
+    pil = json_str(doc, json_get(doc, bn, "ump_pillar"), "");
+    c_ms = json_f64(doc, json_get(doc, bn, "c_median_ms"), 0.0);
+    z_ms = json_f64(doc, json_get(doc, bn, "zed_median_ms"), 0.0);
+    rat = json_f64(doc, json_get(doc, bn, "zed_over_c"), if c_ms > 0.0 { z_ms / c_ms } else { 0.0 });
+    hb = json_f64(doc, json_get(doc, bn, "zed_heap_bytes"), 0.0);
+    ce = json_f64(doc, json_get(doc, bn, "c_elf_bytes"), 0.0);
+    ze = json_f64(doc, json_get(doc, bn, "zed_elf_bytes"), 0.0);
+    row = UmpRow(
+      id:,
+      short_label: lbl,
+      ump_pillar: pil,
+      c_ms:,
+      zed_ms: z_ms,
+      zed_over_c: rat,
+      heap_bytes: hb,
+      c_elf_bytes: ce,
+      zed_elf_bytes: ze,
+    );
+    out' = if id.byte_len > 0 { out.push(row) } else { out };
+  }.out
+}
+
+/// Computes geometric mean of `zed_over_c` across `rows`.
+ump_geomean_ratio(rows: [UmpRow]) -> f64 {
+  rats = loop i {
+    initial .acc: [f64] = [];
+    while i < rows.len;
+    r = rows[i] else #outOfBounds -> empty_ump_row();
+    acc' = if r.zed_over_c > 0.0 { acc.push(r.zed_over_c) } else { acc };
+  }.acc;
+  safe_geomean(rats)
+}
+
+/// Computes total BEFORE-UMP heap bytes across `rows`.
+ump_total_heap_bytes(rows: [UmpRow]) -> f64 = loop i {
+  initial .tot = 0.0;
+  while i < rows.len;
+  r = rows[i] else #outOfBounds -> empty_ump_row();
+  tot' = tot + r.heap_bytes;
+}.tot;
+
+/// Renders paired horizontal wall-time bars (Zed BEFORE-UMP vs C -O3) for all rows.
+local vs_c_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) -> [SceneNode] = loop i {
+  initial .acc: [SceneNode] = [];
+  while i < rows.len;
+  r = rows[i] else #outOfBounds -> empty_ump_row();
+  yc = py + 12.0 + (int_to_f64(i) + 0.5) * row_h;
+  zc = fmax(MS_MIN, fmin(MS_MAX, r.zed_ms));
+  cc = fmax(MS_MIN, fmin(MS_MAX, r.c_ms));
+  zw = fmax(4.0, scale_map(sc, zc) - px);
+  cw = fmax(4.0, scale_map(sc, cc) - px);
+  max_w = fmax(zw, cw);
+  badge = fmt_ms(r.zed_ms) ++ " (" ++ fmt_ratio(r.zed_over_c) ++ ")";
+  is_win = r.zed_over_c <= 1.0;
+  b_clr = if is_win { COLORS[#julia] } else { COLORS[#zed] };
+  p = pill_label(px + max_w + 10.0, yc + 4.0, badge, b_clr, true, #start, true);
+  acc' = acc
+    .push(txt_node(px - 12.0, yc + 4.0, r.short_label, FONT_TICK, true, COLORS[#ink], #end))
+    .push(rect_node(px, yc - 12.0, zw, 11.0, BAR_RX, style_fill(COLORS[#zed])))
+    .push(rect_node(px, yc + 1.0, cw, 11.0, BAR_RX, style_fill(COLORS[#c])))
+    .concat(p);
+}.acc;
+
+/// Renders `charts/ump_vs_c.svg`: all 14 UMP benchmarks Zed BEFORE-UMP vs GCC -O3 C11 wall time.
+render_ump_vs_c_svg(doc: JsonDoc) -> AuditedSvg {
+  rows = extract_ump_rows(doc);
+  gm = ump_geomean_ratio(rows);
+  n = if rows.len > 0 { rows.len } else { 1 };
+  title = "Unified Memory Plan (14 Benchmarks) — Zed BEFORE-UMP vs GCC -O3 C11";
+  sub = "Core-0 median wall time (ms, log10)  |  Geomean Zed/C = " ++ fmt_ratio(gm) ++ "  |  Lower is faster";
+  (hdr_nodes, hdr_y) = chart_header(CHART_W, title, sub);
+  (leg_nodes, leg_y, leg_ok) = header_legend(
+    CHART_W,
+    hdr_y + 4.0,
+    ["Zed (BEFORE-UMP)", "C (GCC -O3)"],
+    [COLORS[#zed], COLORS[#c]],
+  );
+  row_h = 40.0;
+  py = leg_y + 26.0;
+  pw = CHART_W - PLOT_X - RIGHT_PAD;
+  ph = int_to_f64(n) * row_h + 24.0;
+  h = py + ph + 72.0;
+  sc = scale_new(#log(base: 10.0), MS_MIN, MS_MAX, PLOT_X, PLOT_X + pw - 16.0);
+  tks = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0];
+  xs = map_ticks(sc, tks);
+  tl = ["1ms", "2ms", "5ms", "10ms", "20ms", "50ms", "100ms"];
+  chrome = tufte_panel(PLOT_X, py, pw, ph, "Median Wall Time at bench_n (ms, log10)", xs, []).concat(
+    x_axis_nodes(PLOT_X, py, pw, ph, sc, tks, tl, "Wall Time (ms, log10)"),
+  );
+  bars = vs_c_bar_nodes(rows, PLOT_X, py, row_h, sc);
+  s0 = new_canvas(CHART_W, h, title, sub);
+  s1 = push_layer(s0, "header", hdr_nodes);
+  s2 = push_layer(s1, "legend", leg_nodes);
+  s3 = push_layer(s2, "panel", chrome);
+  s4 = push_layer(s3, "bars", bars);
+  render_audited_svg(s4, leg_ok)
+}
+
+/// Renders horizontal log10 heap-allocation headroom bars targeted for `0 B` UMP elision.
+local heap_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) -> [SceneNode] = loop i {
+  initial .acc: [SceneNode] = [];
+  while i < rows.len;
+  r = rows[i] else #outOfBounds -> empty_ump_row();
+  yc = py + 12.0 + (int_to_f64(i) + 0.5) * row_h;
+  cl = fmax(HEAP_MIN, fmin(HEAP_MAX, r.heap_bytes));
+  bw = fmax(6.0, scale_map(sc, cl) - px);
+  lbl = fmt_bytes(r.heap_bytes);
+  p = pill_label(px + bw + 10.0, yc + 4.0, lbl, COLORS[#rust], true, #start, false);
+  acc' = acc
+    .push(txt_node(px - 12.0, yc + 4.0, r.short_label, FONT_TICK, true, COLORS[#ink], #end))
+    .push(rect_node(px, yc - 9.0, bw, 18.0, BAR_RX, style_fill(COLORS[#rust])))
+    .concat(p);
+}.acc;
+
+/// Renders `charts/ump_heap_headroom.svg`: per-benchmark heap bytes targeted for `0 B` elision.
+render_ump_heap_headroom_svg(doc: JsonDoc) -> AuditedSvg {
+  rows = extract_ump_rows(doc);
+  tot_mb = ump_total_heap_bytes(rows) / ONE_MB_BYTES;
+  n = if rows.len > 0 { rows.len } else { 1 };
+  title = "UMP Heap Allocation Headroom Targeted for 0 B Elision (UMP-1B..UMP-5)";
+  sub = "Total BEFORE-UMP heap at bench_n = "
+    ++ fmt_f64(tot_mb, 2)
+    ++ " MB across 14 benchmarks  |  Log10 scale  |  Target = 0 B";
+  (hdr_nodes, hdr_y) = chart_header(CHART_W, title, sub);
+  (leg_nodes, leg_y, leg_ok) = header_legend(
+    CHART_W,
+    hdr_y + 4.0,
+    ["BEFORE-UMP Heap Bytes", "UMP-1B..5 Target (0 B)"],
+    [COLORS[#rust], COLORS[#zed]],
+  );
+  row_h = 36.0;
+  py = leg_y + 26.0;
+  pw = CHART_W - PLOT_X - RIGHT_PAD;
+  ph = int_to_f64(n) * row_h + 24.0;
+  h = py + ph + 72.0;
+  sc = scale_new(#log(base: 10.0), HEAP_MIN, HEAP_MAX, PLOT_X, PLOT_X + pw - 16.0);
+  tks = [32768.0, 131072.0, 524288.0, 2097152.0, 8388608.0, 33554432.0];
+  xs = map_ticks(sc, tks);
+  tl = ["32 KB", "128 KB", "512 KB", "2 MB", "8 MB", "32 MB"];
+  chrome = tufte_panel(PLOT_X, py, pw, ph, "Heap Bytes Allocated per bench_n Run (log10)", xs, []).concat(
+    x_axis_nodes(PLOT_X, py, pw, ph, sc, tks, tl, "Allocated Heap Bytes (log10)"),
+  );
+  bars = heap_bar_nodes(rows, PLOT_X, py, row_h, sc);
+  s0 = new_canvas(CHART_W, h, title, sub);
+  s1 = push_layer(s0, "header", hdr_nodes);
+  s2 = push_layer(s1, "legend", leg_nodes);
+  s3 = push_layer(s2, "panel", chrome);
+  s4 = push_layer(s3, "bars", bars);
+  render_audited_svg(s4, leg_ok)
+}
+
+/// Renders paired horizontal ELF size bars (Zed stripped AOT vs C -O3) against the 1 MB ceiling.
+local elf_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) -> [SceneNode] = loop i {
+  initial .acc: [SceneNode] = [];
+  while i < rows.len;
+  r = rows[i] else #outOfBounds -> empty_ump_row();
+  yc = py + 12.0 + (int_to_f64(i) + 0.5) * row_h;
+  zc = fmax(ELF_MIN, fmin(ELF_MAX, r.zed_elf_bytes));
+  cc = fmax(ELF_MIN, fmin(ELF_MAX, r.c_elf_bytes));
+  zw = fmax(4.0, scale_map(sc, zc) - px);
+  cw = fmax(4.0, scale_map(sc, cc) - px);
+  p = pill_label(px + zw + 10.0, yc + 4.0, fmt_bytes(r.zed_elf_bytes), COLORS[#zed], true, #start, true);
+  acc' = acc
+    .push(txt_node(px - 12.0, yc + 4.0, r.short_label, FONT_TICK, true, COLORS[#ink], #end))
+    .push(rect_node(px, yc - 11.0, zw, 10.0, BAR_RX, style_fill(COLORS[#zed])))
+    .push(rect_node(px, yc + 1.0, cw, 10.0, BAR_RX, style_fill(COLORS[#c])))
+    .concat(p);
+}.acc;
+
+/// Renders `charts/ump_elf_sizes.svg`: all 14 stripped standalone AOT ELF sizes vs the `< 1 MB` ceiling.
+render_ump_elf_sizes_svg(doc: JsonDoc) -> AuditedSvg {
+  rows = extract_ump_rows(doc);
+  n = if rows.len > 0 { rows.len } else { 1 };
+  max_elf = loop i {
+    initial .mx = 0.0;
+    while i < rows.len;
+    r = rows[i] else #outOfBounds -> empty_ump_row();
+    mx' = fmax(mx, r.zed_elf_bytes);
+  }.mx;
+  title = "UMP Suite Stripped Standalone AOT ELF Sizes vs 1 MB Ceiling";
+  sub = "Max Zed ELF = "
+    ++ fmt_bytes(max_elf)
+    ++ " (all 14 well under 1 MB ceiling)  |  0 compiler symbols  |  Log10 scale";
+  (hdr_nodes, hdr_y) = chart_header(CHART_W, title, sub);
+  (leg_nodes, leg_y, leg_ok) = header_legend(
+    CHART_W,
+    hdr_y + 4.0,
+    ["Zed Stripped ELF", "C (-O3) Stripped ELF", "1 MB Ceiling"],
+    [COLORS[#zed], COLORS[#c], COLORS[#java]],
+  );
+  row_h = 38.0;
+  py = leg_y + 26.0;
+  pw = CHART_W - PLOT_X - RIGHT_PAD;
+  ph = int_to_f64(n) * row_h + 24.0;
+  h = py + ph + 72.0;
+  sc = scale_new(#log(base: 10.0), ELF_MIN, ELF_MAX, PLOT_X, PLOT_X + pw - 16.0);
+  tks = [16384.0, 65536.0, 262144.0, ONE_MB_BYTES];
+  xs = map_ticks(sc, tks);
+  tl = ["16 KB", "64 KB", "256 KB", "1 MB"];
+  ref_x = scale_map(sc, ONE_MB_BYTES);
+  ceil_style: Style = dashed_style(COLORS[#java], 1.6);
+  chrome = tufte_panel(PLOT_X, py, pw, ph, "Stripped Native Executable Size (bytes, log10)", xs, [])
+    .concat(x_axis_nodes(PLOT_X, py, pw, ph, sc, tks, tl, "Binary Size (log10)"))
+    .push(line_node(ref_x, py, ref_x, py + ph, ceil_style));
+  bars = elf_bar_nodes(rows, PLOT_X, py, row_h, sc);
+  s0 = new_canvas(CHART_W, h, title, sub);
+  s1 = push_layer(s0, "header", hdr_nodes);
+  s2 = push_layer(s1, "legend", leg_nodes);
+  s3 = push_layer(s2, "panel", chrome);
+  s4 = push_layer(s3, "bars", bars);
+  render_audited_svg(s4, leg_ok)
+}

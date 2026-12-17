@@ -32,7 +32,7 @@ http-arena:
 
 charts:
 	@mkdir -p $(CHART_BIN_DIR) charts docs/charts
-	@for cli in plot_charts plot_http_arena plot_ml_charts plot_multicore_charts; do \
+	@for cli in plot_charts plot_http_arena plot_ml_charts plot_multicore_charts plot_ump_charts; do \
 		if ZED_LIBZED_DIR=$(ZED_LIBZED_DIR) $(ZEDC) build --strip --no-dwarf --opt release --deny-warnings --dot-assign -o $(CHART_BIN_DIR)/$$cli scripts/$$cli.zed 2>/dev/null; then \
 			$(CHART_BIN_DIR)/$$cli "$$PWD"; \
 		else \
