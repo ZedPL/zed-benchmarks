@@ -5,12 +5,12 @@
 //! - `packed_decode_linear`: `O(n)` single-pass fused-fold decode (`ratio <= 10.5x`)
 //! - `selective_skip_const`: `O(1)` selective skip of a `LEN`-framed field (`ratio <= 1.5x`, `0 B` heap)
 
-import wire.{int_to_str, make_zero_buf, rev_pos, skip_field};
+import wire.{ByteBuf, Pos, int_to_str, make_zero_buf, rev_pos, skip_field};
 
 import workloads.{dec_packed, enc_packed, make_packed_deltas, make_packed_samples};
 
 /// Shared reusable buffer capacity for scaling benchmarks.
-local SCALE_BUF_CAP = 32768;
+local SCALE_BUF_CAP: Pos = 32768;
 
 /// Formats `ratio = hi / lo` with 2 decimal places (`x100`).
 local fmt_ratio(hi: int, lo: int) -> Utf8String {
@@ -22,7 +22,7 @@ local fmt_ratio(hi: int, lo: int) -> Utf8String {
 }
 
 /// Measures `enc_packed` retired instructions for `n` items over `iters` iterations.
-local measure_enc(pmu_fd: int, n: int, iters: int) -> int {
+local measure_enc(pmu_fd: int, n: Pos, iters: int) -> int {
   deltas = make_packed_deltas(n);
   samples = make_packed_samples(n);
   buf0 = make_zero_buf(SCALE_BUF_CAP);
@@ -38,7 +38,7 @@ local measure_enc(pmu_fd: int, n: int, iters: int) -> int {
 }
 
 /// Measures `dec_packed` retired instructions for `n` items over `iters` iterations.
-local measure_dec(pmu_fd: int, n: int, iters: int) -> int {
+local measure_dec(pmu_fd: int, n: Pos, iters: int) -> int {
   deltas = make_packed_deltas(n);
   samples = make_packed_samples(n);
   enc = enc_packed(make_zero_buf(SCALE_BUF_CAP), deltas, samples);
@@ -55,10 +55,10 @@ local measure_dec(pmu_fd: int, n: int, iters: int) -> int {
 }
 
 /// Measures `O(1)` selective `LEN` field skip retired instructions for payload length `n`.
-local measure_skip(pmu_fd: int, n: int, iters: int) -> int {
+local measure_skip(pmu_fd: int, n: Pos, iters: int) -> int {
   lo = bitOr(bitAnd(n, 127), 128);
   hi = shr(n, 7);
-  hdr = [lo, hi, 0, 0];
+  hdr: ByteBuf = [lo, hi, 0, 0];
   _ = skip_field(hdr, 0, 4, 2);
   _ = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> () } else { () };
   _ = loop i {

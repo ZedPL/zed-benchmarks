@@ -9,11 +9,13 @@ Rigorous, reproducible 3-way Protobuf benchmark suite comparing:
    upstream `https://github.com/woven-by-toyota/wolaz-protobuf` (`protoc-gen-wolaz` +
    `runtime/src/wolaz.cpp`), measuring both `cold` (fresh `encoder_context`) and `warm`
    (reused `encoder_context`) serialize paths, plus lazy decode (`0.00 B/op` heap).
-3. **Zed (`zedc build --opt release --strip`)** — pure-Zed single-pass reverse-buffer
-   encoder (Law M1 in-place `[int]` buffer, scalar-cursor packed varints, single-commit
-   field writers, zero `memmove`, zero `encoder_context`) and single-pass decoder with
-   inline 1-byte tag/varint fast paths and branchless Mersenne `2^31 - 1` checksum
-   reduction.
+3. **Zed (`zedc build --opt release --strip`)** — Wave P6 pure-Zed single-pass
+   scalar-cursor reverse-buffer encoder (`wire_enc.zed`, `tree_enc.zed`) and zero-alloc
+   decoder (`wire.zed`, `workloads.zed`, `workloads_wide.zed`, `workloads_map.zed`,
+   `tree_workload.zed`) using pure-leaf bounded `i64`-unboxed domain types (`Byte`,
+   `Pos`, `M31`, `U32`, `U62`, `I60`, `I62`, `ByteBuf`), Perceus `RC=1` in-place
+   mutation (`0.00 B/op` heap across all 10/10 operations), and branchless Mersenne
+   `2^31 - 1` checksum reduction.
 
 ## Shared Proto3 Workloads (`schema/bench.proto`)
 
@@ -30,56 +32,56 @@ Rigorous, reproducible 3-way Protobuf benchmark suite comparing:
 - **30/30 Cross-Implementation Wire Interop PASS**: Zed wire decoded identically by
   Google C++ (5/5) and Wolaz (5/5); Google wire decoded identically by Zed (5/5) and
   Wolaz (5/5); Wolaz wire decoded identically by Zed (5/5) and Google C++ (5/5).
-- **4-Way Zed Parity PASS**: `zed/kernel_parity.zed` produces identical combined
-  checksum `1462395538` across `--interp`, `--opt off`, `--opt release`, and stripped
-  AOT ELF (`540,288` bytes `< 1 MB`).
-- **Core-0 PMU `1x -> 8x` Scaling PASS**: `packed_encode_linear` (`5.97x`),
-  `packed_decode_linear` (`8.30x`), `selective_skip_const` (`1.00x`), with both
+- **4-Way Zed Parity PASS (`ZED_RT_ASSERT_UNIQUE=1`)**: `zed/kernel_parity.zed`
+  produces identical combined checksum `1462395538` across `--interp`, `--opt off`,
+  `--opt release`, and stripped AOT ELF (`310,832` bytes `< 1 MB`).
+- **Core-0 PMU `1x -> 8x` Scaling PASS**: `packed_encode_linear` (`5.07x`),
+  `packed_decode_linear` (`7.26x`), `selective_skip_const` (`1.00x`), with both
   fail-closed negative controls (`neg_quadratic_pmu`, `neg_alloc_pmu`) rejecting as
-  expected.
+  expected (`REJECTED_FAIL_CLOSED`).
 - **Stripped ELF Sizes**:
-  - `bench_google`: `217,704` bytes (`212.6 KiB`, dynamically linked to `libprotobuf.so`)
-  - `bench_wolaz`: `105,144` bytes (`102.7 KiB`, statically linked to `wolaz.o`)
-  - `bench_zed`: `675,344` bytes (`659.5 KiB`, `< 1 MB`, `0` compiler symbols)
-  - `interop_zed`: `980,464` bytes (`957.5 KiB`, `< 1 MB`, `0` compiler symbols)
-  - `zed_kernel_parity`: `540,288` bytes (`527.6 KiB`, `< 1 MB`, `0` compiler symbols)
+  - `bench_google`: `251,616` bytes (dynamically linked to `libprotobuf.so`)
+  - `bench_wolaz`: `119,224` bytes (statically linked to `wolaz.o`)
+  - `bench_zed`: `420,672` bytes (`< 1 MB`, `0` compiler symbols; `-49.4%` vs Wave P5)
+  - `interop_zed`: `906,872` bytes (`< 1 MB`, `0` compiler symbols)
+  - `zed_kernel_parity`: `310,832` bytes (`< 1 MB`, `0` compiler symbols)
 
-## Wave P5 Single-Pass Overhaul — Before vs. After (Zed Core-0 PMU, 20k Base Iters)
+## Wave P6 Unboxed Pure-Leaf Overhaul — Before vs. After (Zed Core-0 PMU, 20k Base Iters)
 
-| Workload | Op | Before P5 (`ns/op` / `insns` / `heap`) | After P5 (`ns/op` / `insns` / `heap`) | Wall Speedup | Insn Reduction |
+| Workload | Op | Before P6 (`ns/op` / `insns` / `heap`) | After P6 (`ns/op` / `insns` / `heap`) | Wall Speedup | Insn Reduction |
 |----------|----|----------------------------------------|---------------------------------------|-------------:|---------------:|
-| `telemetry_flat` | ser | `11,517.9 ns` / `150,807` / `45 B` | `3,539.1 ns` / `59,988` / `45 B` | `3.25x` | `2.51x` |
-| `telemetry_flat` | dec | `22,938.1 ns` / `203,425` / `10,336 B` | `7,180.4 ns` / `121,742` / `0 B` | `3.19x` | `1.67x` |
-| `packed_varints` | ser | `318,908.6 ns` / `3,966,571` / `0 B` | `8,587.4 ns` / `222,167` / `0 B` | `37.14x` | `17.85x` |
-| `packed_varints` | dec | `447,663.5 ns` / `5,379,196` / `2,432 B` | `13,198.7 ns` / `338,815` / `0 B` | `33.92x` | `15.88x` |
-| `deep_nested_tree` | ser | `66,476.2 ns` / `839,827` / `0 B` | `7,758.3 ns` / `136,716` / `0 B` | `8.57x` | `6.14x` |
-| `deep_nested_tree` | dec | `112,860.6 ns` / `1,173,481` / `84,512 B` | `28,244.3 ns` / `461,780` / `0 B` | `4.00x` | `2.54x` |
-| `wide_selective_route` | ser | `29,609.5 ns` / `361,644` / `247 B` | `4,832.7 ns` / `84,392` / `0 B` | `6.13x` | `4.29x` |
-| `wide_selective_route` | dec | `27,215.4 ns` / `305,041` / `16,416 B` | `2,546.0 ns` / `47,877` / `0 B` | `10.69x` | `6.37x` |
-| `map_and_strings` | ser | `28,372.9 ns` / `327,102` / `162 B` | `3,252.8 ns` / `63,860` / `0 B` | `8.72x` | `5.12x` |
-| `map_and_strings` | dec | `42,517.9 ns` / `519,011` / `13,984 B` | `11,183.4 ns` / `218,751` / `0 B` | `3.80x` | `2.37x` |
+| `telemetry_flat` | ser | `17,237 ns` / `65,323` / `45 B` | `595.7 ns` / `9,610` / `0 B` | `28.93x` | `6.80x` |
+| `telemetry_flat` | dec | `31,496 ns` / `118,002` / `0 B` | `9,436 ns` / `76,093` / `0 B` | `3.34x` | `1.55x` |
+| `packed_varints` | ser | `34,897 ns` / `234,472` / `0 B` | `15,380 ns` / `175,110` / `0 B` | `2.27x` | `1.34x` |
+| `packed_varints` | dec | `57,780 ns` / `359,050` / `0 B` | `8,908 ns` / `98,020` / `0 B` | `6.49x` | `3.66x` |
+| `deep_nested_tree` | ser | `76,261 ns` / `290,426` / `0 B` | `4,012 ns` / `34,244` / `0 B` | `19.01x` | `8.48x` |
+| `deep_nested_tree` | dec | `122,964 ns` / `464,438` / `0 B` | `32,601 ns` / `225,786` / `0 B` | `3.77x` | `2.06x` |
+| `wide_selective_route` | ser | `29,440 ns` / `117,008` / `0 B` | `4,931 ns` / `30,975` / `0 B` | `5.97x` | `3.78x` |
+| `wide_selective_route` | dec | `10,595 ns` / `49,877` / `0 B` | `2,746 ns` / `21,999` / `0 B` | `3.86x` | `2.27x` |
+| `map_and_strings` | ser | `31,017 ns` / `124,695` / `0 B` | `4,911 ns` / `42,824` / `0 B` | `6.32x` | `2.91x` |
+| `map_and_strings` | dec | `52,080 ns` / `230,587` / `0 B` | `22,753 ns` / `122,261` / `0 B` | `2.29x` | `1.89x` |
 
 ## Pinned Core-0 Hardware-PMU Results (`ZED_BENCH_REQUIRE_PMU=1 taskset -c 0`)
 
 ### Serialize (`ns/op`, `MiB/s`, `RetiredInstructions/op`, Heap `B/op`)
 
-| Workload | Google Heap | Google Arena | Wolaz Cold / Warm | Zed (Wave P5) |
+| Workload | Google Heap | Google Arena | Wolaz Cold / Warm | Zed (Wave P6) |
 |----------|-------------|--------------|-------------------|---------------|
-| `telemetry_flat` | `120.9 ns` / `1,017 MiB/s` / `1,953 insns` / `108 B` | `126.7 ns` / `971 MiB/s` / `2,173 insns` / `44 B` | `68.5 / 66.7 ns` / `1,843 MiB/s` / `619 insns` / `0 B` | `3,539 ns` / `34.8 MiB/s` / `59,988 insns` / `45 B` |
-| `packed_varints` | `3,493 ns` / `685 MiB/s` / `82,088 insns` / `24,544 B` | `3,438 ns` / `696 MiB/s` / `80,901 insns` / `0 B` | `1,022 / 1,017 ns` / `2,352 MiB/s` / `25,900 insns` / `0 B` | `8,587 ns` / `278.6 MiB/s` / `222,167 insns` / `0 B` |
-| `deep_nested_tree` | `1,968 ns` / `191 MiB/s` / `28,170 insns` / `2,704 B` | `1,167 ns` / `322 MiB/s` / `19,133 insns` / `0 B` | `245 / 240 ns` / `1,567 MiB/s` / `3,717 insns` / `0 B` | `7,758 ns` / `48.4 MiB/s` / `136,716 insns` / `0 B` |
-| `wide_selective_route` | `774.9 ns` / `517 MiB/s` / `11,060 insns` / `1,820 B` | `634.7 ns` / `631 MiB/s` / `10,010 insns` / `556 B` | `152.3 / 154.7 ns` / `2,630 MiB/s` / `2,043 insns` / `0 B` | `4,833 ns` / `82.9 MiB/s` / `84,392 insns` / `0 B` |
-| `map_and_strings` | `2,604 ns` / `148 MiB/s` / `29,194 insns` / `1,946 B` | `2,231 ns` / `173 MiB/s` / `26,918 insns` / `522 B` | `109.2 / 107.2 ns` / `3,594 MiB/s` / `1,996 insns` / `0 B` | `3,253 ns` / `118.5 MiB/s` / `63,860 insns` / `0 B` |
+| `telemetry_flat` | `355.9 ns` / `345.6 MiB/s` / `1,959 insns` / `108 B` | `576.1 ns` / `213.5 MiB/s` / `2,181 insns` / `44 B` | `80.3 / 83.5 ns` / `1,473.3 MiB/s` / `619 insns` / `0 B` | `595.7 ns` / `206.5 MiB/s` / `9,610 insns` / `0 B` |
+| `packed_varints` | `15,473 ns` / `154.6 MiB/s` / `82,088 insns` / `24,544 B` | `10,041 ns` / `238.3 MiB/s` / `80,903 insns` / `0 B` | `1094.2 / 1093.9 ns` / `2,187.4 MiB/s` / `25,900 insns` / `0 B` | `15,380 ns` / `155.6 MiB/s` / `175,110 insns` / `0 B` |
+| `deep_nested_tree` | `4,846 ns` / `77.5 MiB/s` / `28,185 insns` / `2,704 B` | `4,697 ns` / `80.0 MiB/s` / `19,150 insns` / `0 B` | `253.3 / 235.1 ns` / `1,598.0 MiB/s` / `3,785 insns` / `0 B` | `4,012 ns` / `93.7 MiB/s` / `34,244 insns` / `0 B` |
+| `wide_selective_route` | `2,508 ns` / `159.7 MiB/s` / `11,091 insns` / `1,820 B` | `1,619 ns` / `247.5 MiB/s` / `10,044 insns` / `556 B` | `165.3 / 157.0 ns` / `2,550.9 MiB/s` / `2,043 insns` / `0 B` | `4,931 ns` / `81.2 MiB/s` / `30,975 insns` / `0 B` |
+| `map_and_strings` | `8,952 ns` / `43.0 MiB/s` / `29,240 insns` / `1,946 B` | `6,772 ns` / `56.9 MiB/s` / `26,965 insns` / `522 B` | `104.2 / 114.2 ns` / `3,373.9 MiB/s` / `1,997 insns` / `0 B` | `4,911 ns` / `78.5 MiB/s` / `42,824 insns` / `0 B` |
 
 ### Deserialize (`ns/op`, `MiB/s`, `RetiredInstructions/op`, Heap `B/op`)
 
-| Workload | Google Heap | Google Arena | Wolaz (Lazy) | Zed (Wave P5) |
+| Workload | Google Heap | Google Arena | Wolaz (Lazy) | Zed (Wave P6) |
 |----------|-------------|--------------|--------------|---------------|
-| `telemetry_flat` | `262.8 ns` / `468 MiB/s` / `3,229 insns` / `95 B` | `277.6 ns` / `443 MiB/s` / `3,451 insns` / `31 B` | `225.9 ns` / `545 MiB/s` / `3,102 insns` / `0 B` | `7,180 ns` / `17.1 MiB/s` / `121,742 insns` / `0 B` |
-| `packed_varints` | `2,163 ns` / `1,106 MiB/s` / `43,160 insns` / `24,544 B` | `2,065 ns` / `1,159 MiB/s` / `41,974 insns` / `0 B` | `5,439 ns` / `440 MiB/s` / `100,334 insns` / `0 B` | `13,199 ns` / `181.3 MiB/s` / `338,815 insns` / `0 B` |
-| `deep_nested_tree` | `2,244 ns` / `167 MiB/s` / `32,409 insns` / `2,704 B` | `1,550 ns` / `242 MiB/s` / `23,380 insns` / `0 B` | `990.5 ns` / `379 MiB/s` / `16,767 insns` / `0 B` | `28,244 ns` / `13.3 MiB/s` / `461,780 insns` / `0 B` |
-| `wide_selective_route` | `584.4 ns` / `685 MiB/s` / `9,323 insns` / `1,521 B` | `515.1 ns` / `778 MiB/s` / `8,287 insns` / `257 B` | `361.4 ns` / `1,108 MiB/s` / `6,512 insns` / `0 B` | `2,546 ns` / `157.3 MiB/s` / `47,877 insns` / `0 B` |
-| `map_and_strings` | `2,511 ns` / `153 MiB/s` / `25,157 insns` / `1,637 B` | `2,220 ns` / `174 MiB/s` / `22,785 insns` / `213 B` | `1,402 ns` / `275 MiB/s` / `14,327 insns` / `0 B` | `11,183 ns` / `34.5 MiB/s` / `218,751 insns` / `0 B` |
+| `telemetry_flat` | `1,174 ns` / `104.8 MiB/s` / `3,229 insns` / `95 B` | `997.1 ns` / `123.4 MiB/s` / `3,454 insns` / `31 B` | `295.6 ns` / `416.2 MiB/s` / `3,126 insns` / `0 B` | `9,436 ns` / `13.0 MiB/s` / `76,093 insns` / `0 B` |
+| `packed_varints` | `8,413 ns` / `284.4 MiB/s` / `43,699 insns` / `24,544 B` | `5,006 ns` / `478.0 MiB/s` / `42,515 insns` / `0 B` | `5,646 ns` / `423.8 MiB/s` / `98,265 insns` / `0 B` | `8,908 ns` / `268.6 MiB/s` / `98,020 insns` / `0 B` |
+| `deep_nested_tree` | `5,331 ns` / `70.5 MiB/s` / `32,387 insns` / `2,704 B` | `6,297 ns` / `59.7 MiB/s` / `23,360 insns` / `0 B` | `1,016 ns` / `369.9 MiB/s` / `16,196 insns` / `0 B` | `32,601 ns` / `11.5 MiB/s` / `225,786 insns` / `0 B` |
+| `wide_selective_route` | `2,130 ns` / `188.1 MiB/s` / `9,337 insns` / `1,521 B` | `1,736 ns` / `230.7 MiB/s` / `8,300 insns` / `257 B` | `414.4 ns` / `966.5 MiB/s` / `6,472 insns` / `0 B` | `2,746 ns` / `145.9 MiB/s` / `21,999 insns` / `0 B` |
+| `map_and_strings` | `8,016 ns` / `48.1 MiB/s` / `25,061 insns` / `1,637 B` | `2,484 ns` / `155.1 MiB/s` / `22,688 insns` / `213 B` | `1,492 ns` / `258.2 MiB/s` / `14,311 insns` / `0 B` | `22,753 ns` / `16.9 MiB/s` / `122,261 insns` / `0 B` |
 
 ![3-Way Protobuf Benchmark Chart](charts/protobuf_3way.svg)
 
@@ -89,18 +91,19 @@ Rigorous, reproducible 3-way Protobuf benchmark suite comparing:
   allocations / `2,704 B` on `deep_nested_tree`; `19` allocations / `24,544 B` on
   `packed_varints`). `StockArena` eliminates repeated-field and submessage heap allocs
   (`0 B` on `packed_varints` and `deep_nested_tree`).
-- **Wolaz Protobuf**: Achieves `0.00 B/op` heap across all 5 workloads and dominates
+- **Wolaz Protobuf**: Achieves `0.00 B/op` heap across all 5 workloads and leads
   serialization (`3.1x–13.5x` fewer retired instructions than Google). On
   `packed_varints` deserialization, Wolaz's two-pass `count_packed` scan executes
-  `100,334` retired instructions (`2.39x` Google Arena's `41,974` instructions).
-- **Zed (Wave P5 Single-Pass Overhaul)**: Fusing `count_packed_span` + `sum_packed_span`
-  into a single-pass inline 1/2/3/4-byte varint decoder (`fold_packed_span`), carrying a
-  scalar write cursor across all 512 varints in `rev_put_packed_varints`, collapsing
-  `deep_nested_tree` interior nodes from 2-pass to 1-pass inline child-span capture,
-  replacing 64-bit `idiv` checksum reductions with exact branchless Mersenne `2^31 - 1`
-  shift-and-add (`mod_m31`), and hoisting long strings into `BenchInputs` achieved
-  **`3.19x–37.14x` wall-time speedups**, **`1.67x–17.85x` instruction reductions**, and
-  **`0.00 B/op` heap allocation across 9/10 operations** (including all 5 decoders).
+  `98,265` retired instructions — which **Zed Wave P6 (`98,020` instructions) now beats**.
+- **Zed (Wave P6 Unboxed Pure-Leaf Overhaul)**: Eliminating the interprocedural
+  `#stackOverflow` `UNTRACKED_BIT` taint cascade (`guarded = true` at call depth `>= 2`)
+  by making all hot wire primitives pure leaf functions over bounded `i64`-unboxed
+  domains, switching all 5 encoders (`enc_telemetry`, `enc_packed`, `enc_tree`,
+  `enc_wide`, `enc_map`) to scalar-cursor reverse encoding with a single `rev_commit`,
+  hoisting `TELEM_FRAME` into `BenchInputs`, and eliminating Perceus loop-result
+  aliasing delivered **`1.34x–8.48x` instruction reductions**, **`2.27x–28.9x` wall-time
+  speedups**, **`0.00 B/op` heap allocation across all 10/10 operations**, and a
+  **`420.7 KB`** stripped ELF (`-49.4%`).
 
 ## Reproducing
 

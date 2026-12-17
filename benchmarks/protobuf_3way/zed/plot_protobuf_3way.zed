@@ -115,23 +115,12 @@ main(m: MainArgs) -> int {
     ++ svg_legend(16, "#4285F4", "Google StockHeap")
     ++ svg_legend(165, "#0F9D58", "Google StockArena")
     ++ svg_legend(320, "#F4B400", "Wolaz (0 B heap)")
-    ++ svg_legend(460, "#DB4437", "Zed (Wave P5 single-pass)");
-  g1 = svg_group(64, "1. telemetry_flat (129 B)", 1953, 2173, 619, 59988, 3229, 3451, 3102, 121742);
-  g2 = svg_group(
-    162,
-    "2. packed_varints (2509 B)",
-    82088,
-    80901,
-    25900,
-    222167,
-    43160,
-    41974,
-    100334,
-    338815,
-  );
-  g3 = svg_group(260, "3. deep_nested_tree (394 B)", 28170, 19133, 3717, 136716, 32409, 23380, 16767, 461780);
-  g4 = svg_group(358, "4. wide_selective_route (420 B)", 11060, 10010, 2043, 84392, 9323, 8287, 6512, 47877);
-  g5 = svg_group(456, "5. map_and_strings (404 B)", 29194, 26918, 1996, 63860, 25157, 22785, 14327, 218751);
+    ++ svg_legend(460, "#DB4437", "Zed (Wave P6 unboxed)");
+  g1 = svg_group(64, "1. telemetry_flat (129 B)", 1959, 2181, 619, 9610, 3229, 3454, 3126, 76093);
+  g2 = svg_group(162, "2. packed_varints (2509 B)", 82088, 80903, 25900, 175110, 43699, 42515, 98265, 98020);
+  g3 = svg_group(260, "3. deep_nested_tree (394 B)", 28185, 19150, 3785, 34244, 32387, 23360, 16196, 225786);
+  g4 = svg_group(358, "4. wide_selective_route (420 B)", 11091, 10044, 2043, 30975, 9337, 8300, 6472, 21999);
+  g5 = svg_group(456, "5. map_and_strings (404 B)", 29240, 26965, 1997, 42824, 25061, 22688, 14311, 122261);
   m.stdout <- head ++ g1 ++ g2 ++ g3 ++ g4 ++ g5 ++ "</svg>\n";
   0
 }

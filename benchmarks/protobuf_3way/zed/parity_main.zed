@@ -1,23 +1,19 @@
 //! Pure-Zed 5-workload Protobuf parity verification CLI (`< 1 MB` stripped ELF).
 
-import tree_workload.{dec_tree, enc_tree};
+import tree_enc.{enc_tree};
 
-import wire.{int_to_str, make_zero_buf, rev_pos};
+import tree_workload.{dec_tree};
 
-import workloads.{
-  build_bench_inputs,
-  dec_packed,
-  dec_telemetry,
-  dec_wide_selective,
-  enc_packed,
-  enc_telemetry,
-  enc_wide,
-};
+import wire.{Pos, int_to_str, make_zero_buf, rev_pos};
+
+import workloads_wide.{dec_wide_selective, enc_wide};
+
+import workloads.{build_bench_inputs, dec_packed, dec_telemetry, enc_packed, enc_telemetry};
 
 import workloads_map.{dec_map, enc_map};
 
 /// Shared reusable buffer capacity (bytes).
-local BUF_CAP = 8192;
+local BUF_CAP: Pos = 8192;
 
 /// Expected cross-implementation checksums verified against Google C++ and Wolaz.
 local EXP_TEL = 1858438902;
@@ -51,7 +47,7 @@ main(m: MainArgs) -> int {
   inp = build_bench_inputs();
   b0 = make_zero_buf(BUF_CAP);
 
-  b1 = enc_telemetry(b0);
+  b1 = enc_telemetry(b0, inp);
   p1 = rev_pos(b1);
   c1 = dec_telemetry(b1, p1, BUF_CAP);
   m.stdout <- fmt_row("telemetry_flat", BUF_CAP - p1, c1, EXP_TEL);

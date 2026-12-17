@@ -3,31 +3,27 @@
 //! Encodes and decodes all 5 Proto3 workloads in-place and returns the combined checksum (`1462395538`) so
 //! all 4 execution tiers can be compared bit-for-bit.
 
-import tree_workload.{dec_tree, enc_tree};
+import tree_enc.{enc_tree};
 
-import wire.{chk_mix, make_zero_buf, rev_pos};
+import tree_workload.{dec_tree};
 
-import workloads.{
-  build_bench_inputs,
-  dec_packed,
-  dec_telemetry,
-  dec_wide_selective,
-  enc_packed,
-  enc_telemetry,
-  enc_wide,
-};
+import wire.{Pos, chk_mix, make_zero_buf, rev_pos};
+
+import workloads_wide.{dec_wide_selective, enc_wide};
+
+import workloads.{build_bench_inputs, dec_packed, dec_telemetry, enc_packed, enc_telemetry};
 
 import workloads_map.{dec_map, enc_map};
 
 /// Shared reusable buffer capacity (bytes).
-local BUF_CAP = 8192;
+local BUF_CAP: Pos = 8192;
 
 /// Encodes and decodes all 5 Proto3 workloads, returning the combined checksum (`1462395538`).
 main() -> int {
   inp = build_bench_inputs();
   b0 = make_zero_buf(BUF_CAP);
 
-  b1 = enc_telemetry(b0);
+  b1 = enc_telemetry(b0, inp);
   c1 = dec_telemetry(b1, rev_pos(b1), BUF_CAP);
 
   b2 = enc_packed(b1, inp.deltas, inp.samples);

@@ -1,0 +1,95 @@
+//! Pure-Zed single-pass scalar-cursor reverse-buffer encoder for Workload 3 (`DeepNestedTree`).
+
+import wire.{ByteBuf, Pos, WIRE_VARINT, rev_commit, zigzag_encode};
+
+import wire_enc.{
+  len_step,
+  rev_put_fixed32_at,
+  rev_put_fixed64_at,
+  rev_put_str_at,
+  rev_put_varint_at,
+  rev_wrap_len_at,
+  var_step,
+  wrap_step,
+};
+
+/// Single-pass scalar-cursor reverse-buffer encoder for `DeepNestedTree` (depth-1, pure-leaf calls).
+enc_tree(buf: ByteBuf) -> ByteBuf {
+  p0 = min(buf.len, 1048575);
+  b1 = rev_put_str_at(buf, p0, 4, "scene_graph_v5");
+  p1 = len_step(p0, 4, 14);
+  b2 = loop bi {
+    initial bb: ByteBuf = b1;
+    initial pb: Pos = p1;
+    while bi < 2;
+    b: int[0..=1] = if bi == 0 { 1 } else { 0 };
+    l2 = if b == 0 { rev_put_fixed32_at(bb, pb, 3, 610839776) } else {
+      rev_put_str_at(bb, pb, 4, "branch_right")
+    };
+    p2a = if b == 0 { max(pb - 5, 0) } else { len_step(pb, 4, 12) };
+    l2b = loop ci {
+      initial bc: ByteBuf = l2;
+      initial pc: Pos = p2a;
+      while ci < 2;
+      c: int[0..=1] = if ci == 0 { 1 } else { 0 };
+      z3 = zigzag_encode(0 - (1000 + b * 17 + c));
+      l3 = if c == 0 { rev_put_varint_at(bc, pc, 3, WIRE_VARINT, z3) } else {
+        rev_put_varint_at(bc, pc, 4, WIRE_VARINT, 1)
+      };
+      p3a = if c == 0 { var_step(pc, 3, z3) } else { var_step(pc, 4, 1) };
+      l3b = loop di {
+        initial bd: ByteBuf = l3;
+        initial pd: Pos = p3a;
+        while di < 2;
+        d: int[0..=1] = if di == 0 { 1 } else { 0 };
+        v4 = 700 + b * 4 + c * 2 + d;
+        l4 = if d == 0 { rev_put_varint_at(bd, pd, 3, WIRE_VARINT, v4) } else {
+          rev_put_fixed64_at(bd, pd, 4, 0, 1076428800)
+        };
+        p4a = if d == 0 { var_step(pd, 3, v4) } else { max(pd - 9, 0) };
+        l4b = loop ei {
+          initial be: ByteBuf = l4;
+          initial pe: Pos = p4a;
+          while ei < 2;
+          e: int[0..=1] = if ei == 0 { 1 } else { 0 };
+          id = 500 + b * 8 + c * 4 + d * 2 + e;
+          w0 = 50 + b * 8 + c * 4 + d * 2;
+          be1 = if e == 0 { rev_put_varint_at(be, pe, 3, WIRE_VARINT, 10000 + id) } else {
+            rev_put_str_at(be, pe, 4, "leaf_node")
+          };
+          pe1 = if e == 0 { var_step(pe, 3, 10000 + id) } else { len_step(pe, 4, 9) };
+          zw = zigzag_encode(if e == 0 { 0 - w0 } else { w0 });
+          pe2 = var_step(pe1, 2, zw);
+          be2 = rev_put_varint_at(be1, pe1, 2, WIRE_VARINT, zw);
+          be3 = rev_put_varint_at(be2, pe2, 1, WIRE_VARINT, id);
+          pe3 = var_step(pe2, 1, id);
+          pe' = wrap_step(pe3, 2, max(pe - pe3, 0));
+          be4 = rev_wrap_len_at(be3, pe3, pe, 2);
+          be' = if ei == 1 { be4.set(0, pe') else #outOfBounds -> be4 } else { be4 };
+          be'
+        };
+        p4b = l4b[0] else #outOfBounds -> p4a;
+        p4c = var_step(p4b, 1, max(v4 - 300, 0));
+        pd' = wrap_step(p4c, 2, max(pd - p4c, 0));
+        bd4 = rev_wrap_len_at(rev_put_varint_at(l4b, p4b, 1, WIRE_VARINT, max(v4 - 300, 0)), p4c, pd, 2);
+        bd' = if di == 1 { bd4.set(0, pd') else #outOfBounds -> bd4 } else { bd4 };
+        bd'
+      };
+      p3b = l3b[0] else #outOfBounds -> p3a;
+      i3 = 300 + b * 2 + c;
+      p3c = var_step(p3b, 1, i3);
+      pc' = wrap_step(p3c, 2, max(pc - p3c, 0));
+      bc4 = rev_wrap_len_at(rev_put_varint_at(l3b, p3b, 1, WIRE_VARINT, i3), p3c, pc, 2);
+      bc' = if ci == 1 { bc4.set(0, pc') else #outOfBounds -> bc4 } else { bc4 };
+      bc'
+    };
+    p2b = l2b[0] else #outOfBounds -> p2a;
+    p2c = var_step(p2b, 1, 200 + b);
+    pb' = wrap_step(p2c, 2, max(pb - p2c, 0));
+    bb4 = rev_wrap_len_at(rev_put_varint_at(l2b, p2b, 1, WIRE_VARINT, 200 + b), p2c, pb, 2);
+    bb' = if bi == 1 { bb4.set(0, pb') else #outOfBounds -> bb4 } else { bb4 };
+    bb'
+  };
+  p2 = b2[0] else #outOfBounds -> p1;
+  rev_commit(rev_put_varint_at(b2, p2, 1, WIRE_VARINT, 550055), var_step(p2, 1, 550055))
+}

@@ -1,3 +1,5 @@
+import wire.{ByteBuf, Pos};
+
 //! Thin POSIX binary file I/O adapter for wire-format cross-interop (`--dump-wire` / `--verify-wire`).
 
 /// Maximum C path length in bytes.
@@ -65,7 +67,7 @@ local c_open_file(path: Utf8String, mode: Utf8String) -> int {
 }
 
 /// Writes `buf[start..end]` verbatim as raw binary bytes to `path` (returns `1` on success, `0` on failure).
-write_wire_slice(path: Utf8String, buf: [int], start: int, end: int) -> int {
+write_wire_slice(path: Utf8String, buf: ByteBuf, start: Pos, end: Pos) -> int {
   fp = c_open_file(path, "wb");
   if fp == 0 { 0 } else {
     fp64 = max(min(fp, PTR_MAX), PTR_MIN);
@@ -86,14 +88,14 @@ write_wire_slice(path: Utf8String, buf: [int], start: int, end: int) -> int {
 }
 
 /// Reads a raw binary wire file into `[int]` (empty array on open error).
-read_wire_bytes(path: Utf8String) -> [int] {
+read_wire_bytes(path: Utf8String) -> ByteBuf {
   fp = c_open_file(path, "rb");
   if fp == 0 { [] } else {
     fp64 = max(min(fp, PTR_MAX), PTR_MIN);
     out = loop step {
       initial n = 0;
       initial done = false;
-      initial acc: [int] = [];
+      initial acc: ByteBuf = [];
       while !done && n < MAX_WIRE_BYTES;
       ch = c_fgetc(fp64) else #lost -> -1;
       if ch < 0 {
