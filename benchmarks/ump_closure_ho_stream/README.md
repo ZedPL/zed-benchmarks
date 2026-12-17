@@ -24,3 +24,16 @@ taskset -c 0 env ZED_BENCH_REQUIRE_PMU=1 zedc bench --require-pmu --dot-assign -
 ## Reference Outputs (Bit-Identical Across C & Zed)
 - `N = 2048` (`smoke_n`): `n=2048 sum=2595060 xor=504`
 - `N = 16384` (`bench_n`): `n=16384 sum=20764690 xor=25630`
+
+## Latest Core-0 Measurements (`zedc` `824efb6b9`, Pinned Core 0)
+
+| Metric | Value |
+| --- | ---: |
+| C11 `-O3 -march=native -flto` (`N = 16,384`) | 1.389 ms |
+| Zed `--opt off` AOT (`N = 16,384`) | 3.425 ms |
+| Zed `--opt release` AOT (`N = 16,384`) | 2.916 ms |
+| Rel / Off Ratio | 0.851x |
+| Zed `--opt release` / C11 `-O3` | 2.10x |
+| Core-0 PMU Retired Instructions (`2,048 -> 16,384`) | `2,718,612 -> 21,659,549` (7.97x) |
+| Core-0 PMU Heap Bytes (`2,048 -> 16,384`) | `33,448 -> 262,896 B` (7.86x) |
+| Stripped AOT ELF Size | 260,384 B (254 KiB) (`< 1 MB`, 0 debug/RPATH/compiler syms) |
