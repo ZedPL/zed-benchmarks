@@ -2,8 +2,8 @@
 //!
 //! Emits `benchmarks/protobuf_3way/charts/protobuf_3way.svg` visualizing log-scale Retired Instructions/op
 //! for Serialize & Deserialize across Google C++ (`StockHeap`
-//! + `StockArena`), Wolaz Protobuf (`warm`/`lazy`), Rust `buffa` (`owned` + `view`), and Zed (`90b7d4a71`)
-//!   across all 5 Proto3 workloads.
+//! + `StockArena`), Wolaz Protobuf (`warm`/`lazy`), Rust `buffa` (`owned` + `view`), and Zed (Round 4 Pass 5,
+//!   `0.00 B/op` heap) across all 5 Proto3 workloads.
 
 import wire.{int_to_str};
 
@@ -59,7 +59,7 @@ local svg_legend(x: int, color: Utf8String, label: Utf8String) -> Utf8String {
     ++ int_to_str(x)
     ++ "\" y=\"782\" width=\"14\" height=\"14\" rx=\"2\" fill=\""
     ++ color
-    ++ "\"/>"
+    ++ "\"/>\n"
     ++ "<text x=\""
     ++ int_to_str(x + 20)
     ++ "\" y=\"794\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#111\">"
@@ -77,7 +77,7 @@ local svg_heading(x: int, y: int, sz: int, fill: Utf8String, text: Utf8String) -
     ++ int_to_str(sz)
     ++ "\" font-weight=\"bold\" fill=\""
     ++ fill
-    ++ "\">"
+    ++ "\">\n"
     ++ text
     ++ "</text>\n"
 }
@@ -121,6 +121,96 @@ local svg_group(
   hdr ++ lbls ++ s_bars ++ d_bars
 }
 
+/// Renders workloads 1-3 (`telemetry_flat`, `packed_varints`, `deep_nested_tree`).
+local svg_groups_top() -> Utf8String {
+  g1 = svg_group(
+    72,
+    "1. telemetry_flat (129 B)",
+    1953,
+    2173,
+    619,
+    1216,
+    879,
+    7832,
+    3229,
+    3451,
+    3102,
+    2626,
+    2134,
+    11781,
+  );
+  g2 = svg_group(
+    210,
+    "2. packed_varints (2509 B)",
+    82088,
+    80901,
+    25900,
+    50394,
+    33577,
+    132773,
+    43160,
+    41974,
+    63554,
+    32448,
+    35403,
+    63237,
+  );
+  g3 = svg_group(
+    348,
+    "3. deep_nested_tree (394 B)",
+    28170,
+    19133,
+    3717,
+    12550,
+    5638,
+    35383,
+    32409,
+    23380,
+    16907,
+    18771,
+    17334,
+    21563,
+  );
+  g1 ++ g2 ++ g3
+}
+
+/// Renders workloads 4-5 (`wide_selective_route`, `map_and_strings`).
+local svg_groups_bot() -> Utf8String {
+  g4 = svg_group(
+    486,
+    "4. wide_selective_route (420 B)",
+    11060,
+    10010,
+    2043,
+    4149,
+    2464,
+    26262,
+    9323,
+    8287,
+    5612,
+    5675,
+    3778,
+    5281,
+  );
+  g5 = svg_group(
+    624,
+    "5. map_and_strings (404 B)",
+    29195,
+    26922,
+    1996,
+    15677,
+    1974,
+    41045,
+    25158,
+    22783,
+    14384,
+    16418,
+    10574,
+    20941,
+  );
+  g4 ++ g5
+}
+
 /// Emits the complete 4-way SVG document to stdout.
 main(m: MainArgs) -> int {
   title = "4-Way Protobuf Core-0 Hardware-PMU Shootout (Retired Instructions/op, log2 scale)";
@@ -136,86 +226,6 @@ main(m: MainArgs) -> int {
     ++ svg_legend(475, "#CC79A7", "Buffa Owned (Rust)")
     ++ svg_legend(665, "#009E73", "Buffa View (Rust)")
     ++ svg_legend(845, "#D55E00", "Zed AOT (0 B)");
-  g1 = svg_group(
-    72,
-    "1. telemetry_flat (129 B)",
-    1953,
-    2173,
-    619,
-    1216,
-    879,
-    7859,
-    3229,
-    3451,
-    3102,
-    2626,
-    2134,
-    30418,
-  );
-  g2 = svg_group(
-    210,
-    "2. packed_varints (2509 B)",
-    82088,
-    80901,
-    25900,
-    50394,
-    33577,
-    150295,
-    43160,
-    41974,
-    63554,
-    32448,
-    35403,
-    63215,
-  );
-  g3 = svg_group(
-    348,
-    "3. deep_nested_tree (394 B)",
-    28170,
-    19133,
-    3717,
-    12550,
-    5638,
-    35133,
-    32409,
-    23380,
-    16907,
-    18771,
-    17334,
-    21563,
-  );
-  g4 = svg_group(
-    486,
-    "4. wide_selective_route (420 B)",
-    11060,
-    10010,
-    2043,
-    4149,
-    2464,
-    27936,
-    9323,
-    8287,
-    5612,
-    5675,
-    3778,
-    5944,
-  );
-  g5 = svg_group(
-    624,
-    "5. map_and_strings (404 B)",
-    29195,
-    26922,
-    1996,
-    15677,
-    1974,
-    42022,
-    25158,
-    22783,
-    14384,
-    16418,
-    10574,
-    23760,
-  );
-  m.stdout <- head ++ g1 ++ g2 ++ g3 ++ g4 ++ g5 ++ "</svg>\n";
+  m.stdout <- head ++ svg_groups_top() ++ svg_groups_bot() ++ "</svg>\n";
   0
 }

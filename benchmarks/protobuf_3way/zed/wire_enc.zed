@@ -223,9 +223,8 @@ rev_put_packed_varints(buf: ByteBuf, field_num: int[1..=2047], vals: [U32]) -> B
     b_body = loop i {
       initial cur: ByteBuf = buf;
       initial pos: Pos = end_pos;
-      initial idx: int[-1..=1048575] = vlen - 1;
-      while idx >= 0;
-      v = vals[idx] else #outOfBounds -> 0;
+      while i < vlen;
+      v = vals[max(vlen - 1 - i, 0)] else #outOfBounds -> 0;
       step_b = if v < VARINT_CONT {
         p = max(pos - 1, 0);
         pos' = p;
@@ -256,8 +255,7 @@ rev_put_packed_varints(buf: ByteBuf, field_num: int[1..=2047], vals: [U32]) -> B
           bb'
         }
       };
-      idx' = max(idx - 1, -1);
-      cur' = if idx' < 0 { step_b.set(0, pos') else #outOfBounds -> step_b } else { step_b };
+      cur' = if i + 1 == vlen { step_b.set(0, pos') else #outOfBounds -> step_b } else { step_b };
       cur'
     };
     p0 = b_body[0] else #outOfBounds -> end_pos;

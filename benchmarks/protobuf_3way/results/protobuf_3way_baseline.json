@@ -1,6 +1,6 @@
 {
   "suite": "protobuf_3way",
-  "wave": "4way-buffa-8dcfa221b-pass5",
+  "wave": "4way-r4-pass5",
   "schema": "benchmarks/protobuf_3way/schema/bench.proto",
   "pinned_core": 0,
   "pmu_required": true,
@@ -22,37 +22,33 @@
       "linking": "static (wolaz.o)"
     },
     "rust_buffa": {
-      "repo": "https://github.com/anthropics/buffa",
       "version": "v0.9.2 (54a5a07e0f3e68fbc2e4907fe5fffb62f3a78a1b)",
-      "features": [
-        "std",
-        "fast-utf8"
-      ],
-      "flags": "RUSTFLAGS=-C target-cpu=native; opt-level=3, lto=fat, codegen-units=1, panic=abort, strip=symbols",
+      "features": ["std", "fast-utf8"],
+      "flags": "RUSTFLAGS=-C target-cpu=native; opt-level=3, lto=fat, codegen-units=1, panic=abort, strip",
       "stripped_elf_bytes": 610448,
       "linking": "static (Rust)"
     },
     "zed": {
-      "flags": "zedc build --opt release --strip",
+      "flags": "zedc build --opt release --strip --dot-assign",
       "stripped_elf_bytes": {
-        "bench_zed": 514616,
-        "zed_kernel_parity": 399648,
-        "pmu_scaling": 326040,
-        "neg_quadratic_pmu": 240024,
-        "neg_alloc_pmu": 240024,
-        "plot_protobuf_3way": 325920
+        "bench_zed": 567704,
+        "zed_kernel_parity": 420128,
+        "pmu_scaling": 383384,
+        "neg_quadratic_pmu": 297368,
+        "neg_alloc_pmu": 293272,
+        "plot_protobuf_3way": 346400
       },
       "four_way_parity_checksum": 1462395538,
       "cross_interop_checks_passed": 60,
       "cross_interop_checks_total": 60,
       "pmu_scaling": {
-        "packed_encode_linear_ratio": 4.82,
-        "packed_decode_linear_ratio": 7.88,
+        "packed_encode_linear_ratio": 4.63,
+        "packed_decode_linear_ratio": 7.86,
         "selective_skip_const_ratio": 1.0,
         "neg_quadratic_rejected": true,
         "neg_alloc_rejected": true
       },
-      "compiler_commit": "8dcfa221b"
+      "compiler": "zedc 0.1.0 (r4)"
     }
   },
   "workloads": [
@@ -61,131 +57,60 @@
       "wire_bytes": 129,
       "checksum": 1858438902,
       "google_heap": {
-        "serialize": {
-          "ns_op": 42461.66,
-          "mib_s": 2.9,
-          "insns_op": 1953.1,
-          "allocs_op": 4.0,
-          "heap_bytes_op": 108.0
-        },
-        "deserialize": {
-          "ns_op": 562.27,
-          "mib_s": 218.8,
-          "insns_op": 3229.0,
-          "allocs_op": 3.0,
-          "heap_bytes_op": 95.0
-        }
+        "serialize": {"ns_op":42461.66,"mib_s":2.9,"insns_op":1953.1,"allocs_op":4.0,"heap_bytes_op":108.0},
+        "deserialize": {"ns_op":562.27,"mib_s":218.8,"insns_op":3229.0,"allocs_op":3.0,"heap_bytes_op":95.0}
       },
       "google_arena": {
-        "serialize": {
-          "ns_op": 398.92,
-          "mib_s": 308.39,
-          "insns_op": 2173.0,
-          "allocs_op": 2.0,
-          "heap_bytes_op": 44.0
-        },
+        "serialize": {"ns_op":398.92,"mib_s":308.39,"insns_op":2173.0,"allocs_op":2.0,"heap_bytes_op":44.0},
         "deserialize": {
-          "ns_op": 278.69,
-          "mib_s": 441.44,
-          "insns_op": 3451.0,
-          "allocs_op": 1.0,
-          "heap_bytes_op": 31.0
+          "ns_op":278.69,"mib_s":441.44,"insns_op":3451.0,
+          "allocs_op":1.0,"heap_bytes_op":31.0
         }
       },
       "wolaz": {
         "serialize_cold": {
-          "ns_op": 314.29,
-          "mib_s": 391.43,
-          "insns_op": 618.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":314.29,"mib_s":391.43,"insns_op":618.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "serialize_warm": {
-          "ns_op": 353.18,
-          "mib_s": 348.33,
-          "insns_op": 619.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":353.18,"mib_s":348.33,"insns_op":619.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
-        "deserialize": {
-          "ns_op": 7225.84,
-          "mib_s": 17.03,
-          "insns_op": 3102.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        }
+        "deserialize": {"ns_op":7225.84,"mib_s":17.03,"insns_op":3102.0,"allocs_op":0.0,"heap_bytes_op":0.0}
       },
       "buffa_owned": {
-        "serialize": {
-          "ns_op": 22899.72,
-          "mib_s": 5.37,
-          "insns_op": 1216.0,
-          "allocs_op": 2.0,
-          "heap_bytes_op": 32.0
-        },
+        "serialize": {"ns_op":22899.72,"mib_s":5.37,"insns_op":1216.0,"allocs_op":2.0,"heap_bytes_op":32.0},
         "deserialize": {
-          "ns_op": 393.19,
-          "mib_s": 312.89,
-          "insns_op": 2626.0,
-          "allocs_op": 2.0,
-          "heap_bytes_op": 32.0
+          "ns_op":393.19,"mib_s":312.89,"insns_op":2626.0,
+          "allocs_op":2.0,"heap_bytes_op":32.0
         }
       },
       "buffa_view": {
-        "serialize": {
-          "ns_op": 23239.17,
-          "mib_s": 5.29,
-          "insns_op": 879.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        },
-        "deserialize": {
-          "ns_op": 7515.68,
-          "mib_s": 16.37,
-          "insns_op": 2134.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        }
+        "serialize": {"ns_op":23239.17,"mib_s":5.29,"insns_op":879.0,"allocs_op":0.0,"heap_bytes_op":0.0},
+        "deserialize": {"ns_op":7515.68,"mib_s":16.37,"insns_op":2134.0,"allocs_op":0.0,"heap_bytes_op":0.0}
       },
       "buffa_lazy": {
+        "deserialize": {"ns_op":5233.11,"mib_s":23.51,"insns_op":2101.0,"allocs_op":0.0,"heap_bytes_op":0.0}
+      },
+      "zed_r3_8dcfa221b": {
+        "serialize": {"ns_op":2407.33,"mib_s":51.1,"insns_op":7859.1,"allocs_op":0.0,"heap_bytes_op":0.0},
         "deserialize": {
-          "ns_op": 5233.11,
-          "mib_s": 23.51,
-          "insns_op": 2101.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":10791.29,"mib_s":11.4,"insns_op":30418.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
-      "zed_before_p6": {
-        "serialize": {
-          "ns_op": 17236.63,
-          "mib_s": 7.14,
-          "insns_op": 65323.1,
-          "allocs_op": 1.0,
-          "heap_bytes_op": 45.0
-        },
+      "zed_r4_before": {
+        "serialize": {"ns_op":1048.93,"mib_s":117.29,"insns_op":7832.1,"allocs_op":0.0,"heap_bytes_op":0.0},
         "deserialize": {
-          "ns_op": 31495.84,
-          "mib_s": 3.91,
-          "insns_op": 118002.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":1588.26,"mib_s":77.46,"insns_op":12443.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "zed": {
-        "serialize": {
-          "ns_op": 2407.33,
-          "mib_s": 51.1,
-          "insns_op": 7859.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        },
+        "serialize": {"ns_op":1966.2,"mib_s":62.57,"insns_op":7832.1,"allocs_op":0.0,"heap_bytes_op":0.0},
         "deserialize": {
-          "ns_op": 10791.29,
-          "mib_s": 11.4,
-          "insns_op": 30418.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":2939.58,"mib_s":41.85,"insns_op":11781.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       }
     },
@@ -195,130 +120,92 @@
       "checksum": 2029532451,
       "google_heap": {
         "serialize": {
-          "ns_op": 4827.53,
-          "mib_s": 495.65,
-          "insns_op": 82088.0,
-          "allocs_op": 19.0,
-          "heap_bytes_op": 24544.0
+          "ns_op":4827.53,"mib_s":495.65,"insns_op":82088.0,
+          "allocs_op":19.0,"heap_bytes_op":24544.0
         },
         "deserialize": {
-          "ns_op": 3866.07,
-          "mib_s": 618.91,
-          "insns_op": 43160.0,
-          "allocs_op": 19.0,
-          "heap_bytes_op": 24544.0
+          "ns_op":3866.07,"mib_s":618.91,"insns_op":43160.0,
+          "allocs_op":19.0,"heap_bytes_op":24544.0
         }
       },
       "google_arena": {
         "serialize": {
-          "ns_op": 95272.27,
-          "mib_s": 25.12,
-          "insns_op": 80901.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":95272.27,"mib_s":25.12,"insns_op":80901.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 116401.61,
-          "mib_s": 20.56,
-          "insns_op": 41974.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":116401.61,"mib_s":20.56,"insns_op":41974.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "wolaz": {
         "serialize_cold": {
-          "ns_op": 29484.91,
-          "mib_s": 81.15,
-          "insns_op": 26065.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":29484.91,"mib_s":81.15,"insns_op":26065.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "serialize_warm": {
-          "ns_op": 36945.28,
-          "mib_s": 64.77,
-          "insns_op": 25900.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":36945.28,"mib_s":64.77,"insns_op":25900.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 172217.38,
-          "mib_s": 13.89,
-          "insns_op": 63554.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":172217.38,"mib_s":13.89,"insns_op":63554.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "buffa_owned": {
         "serialize": {
-          "ns_op": 111173.64,
-          "mib_s": 21.52,
-          "insns_op": 50394.1,
-          "allocs_op": 2.0,
-          "heap_bytes_op": 6144.0
+          "ns_op":111173.64,"mib_s":21.52,"insns_op":50394.1,
+          "allocs_op":2.0,"heap_bytes_op":6144.0
         },
         "deserialize": {
-          "ns_op": 96016.92,
-          "mib_s": 24.92,
-          "insns_op": 32448.1,
-          "allocs_op": 2.0,
-          "heap_bytes_op": 14396.0
+          "ns_op":96016.92,"mib_s":24.92,"insns_op":32448.1,
+          "allocs_op":2.0,"heap_bytes_op":14396.0
         }
       },
       "buffa_view": {
         "serialize": {
-          "ns_op": 2419.72,
-          "mib_s": 988.86,
-          "insns_op": 33577.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":2419.72,"mib_s":988.86,"insns_op":33577.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 2675.02,
-          "mib_s": 894.49,
-          "insns_op": 35403.1,
-          "allocs_op": 2.0,
-          "heap_bytes_op": 6144.0
+          "ns_op":2675.02,"mib_s":894.49,"insns_op":35403.1,
+          "allocs_op":2.0,"heap_bytes_op":6144.0
         }
       },
       "buffa_lazy": {
         "deserialize": {
-          "ns_op": 4619.06,
-          "mib_s": 518.02,
-          "insns_op": 35415.1,
-          "allocs_op": 2.0,
-          "heap_bytes_op": 6144.0
+          "ns_op":4619.06,"mib_s":518.02,"insns_op":35415.1,
+          "allocs_op":2.0,"heap_bytes_op":6144.0
         }
       },
-      "zed_before_p6": {
+      "zed_r3_8dcfa221b": {
         "serialize": {
-          "ns_op": 34897.48,
-          "mib_s": 68.57,
-          "insns_op": 234472.5,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":36149.75,"mib_s":66.19,"insns_op":150294.5,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 57780.41,
-          "mib_s": 41.41,
-          "insns_op": 359049.5,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":15018.71,"mib_s":159.32,"insns_op":63214.5,
+          "allocs_op":0.0,"heap_bytes_op":0.0
+        }
+      },
+      "zed_r4_before": {
+        "serialize": {
+          "ns_op":15770.51,"mib_s":151.72,"insns_op":150089.5,
+          "allocs_op":0.0,"heap_bytes_op":0.0
+        },
+        "deserialize": {
+          "ns_op":6897.04,"mib_s":346.93,"insns_op":63236.5,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "zed": {
         "serialize": {
-          "ns_op": 36149.75,
-          "mib_s": 66.19,
-          "insns_op": 150294.5,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":27317.65,"mib_s":87.59,"insns_op":132772.5,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 15018.71,
-          "mib_s": 159.32,
-          "insns_op": 63214.5,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":13911.94,"mib_s":171.99,"insns_op":63236.5,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       }
     },
@@ -328,131 +215,81 @@
       "checksum": 2118477131,
       "google_heap": {
         "serialize": {
-          "ns_op": 2303.27,
-          "mib_s": 163.14,
-          "insns_op": 28170.1,
-          "allocs_op": 70.0,
-          "heap_bytes_op": 2704.0
+          "ns_op":2303.27,"mib_s":163.14,"insns_op":28170.1,
+          "allocs_op":70.0,"heap_bytes_op":2704.0
         },
         "deserialize": {
-          "ns_op": 81261.45,
-          "mib_s": 4.62,
-          "insns_op": 32409.3,
-          "allocs_op": 70.0,
-          "heap_bytes_op": 2704.0
+          "ns_op":81261.45,"mib_s":4.62,"insns_op":32409.3,
+          "allocs_op":70.0,"heap_bytes_op":2704.0
         }
       },
       "google_arena": {
         "serialize": {
-          "ns_op": 351428.33,
-          "mib_s": 1.07,
-          "insns_op": 19133.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":351428.33,"mib_s":1.07,"insns_op":19133.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 1709.53,
-          "mib_s": 219.8,
-          "insns_op": 23380.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":1709.53,"mib_s":219.8,"insns_op":23380.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "wolaz": {
         "serialize_cold": {
-          "ns_op": 2546.65,
-          "mib_s": 147.55,
-          "insns_op": 3734.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":2546.65,"mib_s":147.55,"insns_op":3734.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "serialize_warm": {
-          "ns_op": 616.0,
-          "mib_s": 609.98,
-          "insns_op": 3717.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":616.0,"mib_s":609.98,"insns_op":3717.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 3034.45,
-          "mib_s": 123.83,
-          "insns_op": 16907.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":3034.45,"mib_s":123.83,"insns_op":16907.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "buffa_owned": {
         "serialize": {
-          "ns_op": 362451.72,
-          "mib_s": 1.04,
-          "insns_op": 12549.7,
-          "allocs_op": 28.0,
-          "heap_bytes_op": 2258.0
+          "ns_op":362451.72,"mib_s":1.04,"insns_op":12549.7,
+          "allocs_op":28.0,"heap_bytes_op":2258.0
         },
         "deserialize": {
-          "ns_op": 31741.74,
-          "mib_s": 11.84,
-          "insns_op": 18771.1,
-          "allocs_op": 25.0,
-          "heap_bytes_op": 4194.0
+          "ns_op":31741.74,"mib_s":11.84,"insns_op":18771.1,
+          "allocs_op":25.0,"heap_bytes_op":4194.0
         }
       },
       "buffa_view": {
-        "serialize": {
-          "ns_op": 232.05,
-          "mib_s": 1619.26,
-          "insns_op": 5638.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        },
+        "serialize": {"ns_op":232.05,"mib_s":1619.26,"insns_op":5638.1,"allocs_op":0.0,"heap_bytes_op":0.0},
         "deserialize": {
-          "ns_op": 28801.63,
-          "mib_s": 13.05,
-          "insns_op": 17334.1,
-          "allocs_op": 15.0,
-          "heap_bytes_op": 3136.0
+          "ns_op":28801.63,"mib_s":13.05,"insns_op":17334.1,
+          "allocs_op":15.0,"heap_bytes_op":3136.0
         }
       },
       "buffa_lazy": {
         "deserialize": {
-          "ns_op": 30292.85,
-          "mib_s": 12.4,
-          "insns_op": 16112.1,
-          "allocs_op": 15.0,
-          "heap_bytes_op": 960.0
+          "ns_op":30292.85,"mib_s":12.4,"insns_op":16112.1,
+          "allocs_op":15.0,"heap_bytes_op":960.0
         }
       },
-      "zed_before_p6": {
+      "zed_r3_8dcfa221b": {
         "serialize": {
-          "ns_op": 76261.46,
-          "mib_s": 4.93,
-          "insns_op": 290426.5,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":12072.01,"mib_s":31.13,"insns_op":35132.5,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 122964.18,
-          "mib_s": 3.06,
-          "insns_op": 464437.6,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":5025.51,"mib_s":74.77,"insns_op":21562.5,
+          "allocs_op":0.0,"heap_bytes_op":0.0
+        }
+      },
+      "zed_r4_before": {
+        "serialize": {"ns_op":4315.6,"mib_s":87.07,"insns_op":35382.5,"allocs_op":0.0,"heap_bytes_op":0.0},
+        "deserialize": {
+          "ns_op":2618.68,"mib_s":143.49,"insns_op":21562.5,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "zed": {
-        "serialize": {
-          "ns_op": 12072.01,
-          "mib_s": 31.13,
-          "insns_op": 35132.5,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        },
-        "deserialize": {
-          "ns_op": 5025.51,
-          "mib_s": 74.77,
-          "insns_op": 21562.5,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        }
+        "serialize": {"ns_op":9132.77,"mib_s":41.14,"insns_op":35382.5,"allocs_op":0.0,"heap_bytes_op":0.0},
+        "deserialize": {"ns_op":4860.88,"mib_s":77.3,"insns_op":21562.5,"allocs_op":0.0,"heap_bytes_op":0.0}
       }
     },
     {
@@ -461,131 +298,75 @@
       "checksum": 1724868095,
       "google_heap": {
         "serialize": {
-          "ns_op": 102104.56,
-          "mib_s": 3.92,
-          "insns_op": 11060.0,
-          "allocs_op": 30.0,
-          "heap_bytes_op": 1820.0
+          "ns_op":102104.56,"mib_s":3.92,"insns_op":11060.0,
+          "allocs_op":30.0,"heap_bytes_op":1820.0
         },
         "deserialize": {
-          "ns_op": 1045.43,
-          "mib_s": 383.14,
-          "insns_op": 9323.0,
-          "allocs_op": 21.0,
-          "heap_bytes_op": 1521.0
+          "ns_op":1045.43,"mib_s":383.14,"insns_op":9323.0,
+          "allocs_op":21.0,"heap_bytes_op":1521.0
         }
       },
       "google_arena": {
         "serialize": {
-          "ns_op": 23320.71,
-          "mib_s": 17.18,
-          "insns_op": 10010.0,
-          "allocs_op": 16.0,
-          "heap_bytes_op": 556.0
+          "ns_op":23320.71,"mib_s":17.18,"insns_op":10010.0,
+          "allocs_op":16.0,"heap_bytes_op":556.0
         },
         "deserialize": {
-          "ns_op": 525.41,
-          "mib_s": 762.34,
-          "insns_op": 8287.0,
-          "allocs_op": 7.0,
-          "heap_bytes_op": 257.0
+          "ns_op":525.41,"mib_s":762.34,"insns_op":8287.0,
+          "allocs_op":7.0,"heap_bytes_op":257.0
         }
       },
       "wolaz": {
         "serialize_cold": {
-          "ns_op": 880.26,
-          "mib_s": 455.03,
-          "insns_op": 2045.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":880.26,"mib_s":455.03,"insns_op":2045.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "serialize_warm": {
-          "ns_op": 150.11,
-          "mib_s": 2668.33,
-          "insns_op": 2043.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":150.11,"mib_s":2668.33,"insns_op":2043.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 295.66,
-          "mib_s": 1354.74,
-          "insns_op": 5612.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":295.66,"mib_s":1354.74,"insns_op":5612.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "buffa_owned": {
-        "serialize": {
-          "ns_op": 5610.05,
-          "mib_s": 71.4,
-          "insns_op": 4149.0,
-          "allocs_op": 9.0,
-          "heap_bytes_op": 493.0
-        },
+        "serialize": {"ns_op":5610.05,"mib_s":71.4,"insns_op":4149.0,"allocs_op":9.0,"heap_bytes_op":493.0},
         "deserialize": {
-          "ns_op": 7761.89,
-          "mib_s": 51.6,
-          "insns_op": 5675.0,
-          "allocs_op": 9.0,
-          "heap_bytes_op": 725.0
+          "ns_op":7761.89,"mib_s":51.6,"insns_op":5675.0,
+          "allocs_op":9.0,"heap_bytes_op":725.0
         }
       },
       "buffa_view": {
-        "serialize": {
-          "ns_op": 9429.43,
-          "mib_s": 42.48,
-          "insns_op": 2464.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        },
+        "serialize": {"ns_op":9429.43,"mib_s":42.48,"insns_op":2464.0,"allocs_op":0.0,"heap_bytes_op":0.0},
         "deserialize": {
-          "ns_op": 287.07,
-          "mib_s": 1395.27,
-          "insns_op": 3778.0,
-          "allocs_op": 1.0,
-          "heap_bytes_op": 256.0
+          "ns_op":287.07,"mib_s":1395.27,"insns_op":3778.0,
+          "allocs_op":1.0,"heap_bytes_op":256.0
         }
       },
       "buffa_lazy": {
         "deserialize": {
-          "ns_op": 7672.23,
-          "mib_s": 52.21,
-          "insns_op": 3675.0,
-          "allocs_op": 1.0,
-          "heap_bytes_op": 256.0
+          "ns_op":7672.23,"mib_s":52.21,"insns_op":3675.0,
+          "allocs_op":1.0,"heap_bytes_op":256.0
         }
       },
-      "zed_before_p6": {
-        "serialize": {
-          "ns_op": 29439.56,
-          "mib_s": 13.61,
-          "insns_op": 117008.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        },
+      "zed_r3_8dcfa221b": {
+        "serialize": {"ns_op":9539.39,"mib_s":41.99,"insns_op":27936.1,"allocs_op":0.0,"heap_bytes_op":0.0},
         "deserialize": {
-          "ns_op": 10595.28,
-          "mib_s": 37.8,
-          "insns_op": 49877.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":1775.96,"mib_s":225.54,"insns_op":5944.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
+      },
+      "zed_r4_before": {
+        "serialize": {
+          "ns_op":3744.64,"mib_s":106.96,"insns_op":26870.1,
+          "allocs_op":0.0,"heap_bytes_op":0.0
+        },
+        "deserialize": {"ns_op":640.57,"mib_s":625.29,"insns_op":6015.1,"allocs_op":0.0,"heap_bytes_op":0.0}
       },
       "zed": {
-        "serialize": {
-          "ns_op": 9539.39,
-          "mib_s": 41.99,
-          "insns_op": 27936.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        },
-        "deserialize": {
-          "ns_op": 1775.96,
-          "mib_s": 225.54,
-          "insns_op": 5944.1,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        }
+        "serialize": {"ns_op":7315.85,"mib_s":54.75,"insns_op":26262.1,"allocs_op":0.0,"heap_bytes_op":0.0},
+        "deserialize": {"ns_op":1173.9,"mib_s":341.21,"insns_op":5281.1,"allocs_op":0.0,"heap_bytes_op":0.0}
       }
     },
     {
@@ -594,130 +375,83 @@
       "checksum": 553560104,
       "google_heap": {
         "serialize": {
-          "ns_op": 2966.64,
-          "mib_s": 129.87,
-          "insns_op": 29194.7,
-          "allocs_op": 34.0,
-          "heap_bytes_op": 1946.0
+          "ns_op":2966.64,"mib_s":129.87,"insns_op":29194.7,
+          "allocs_op":34.0,"heap_bytes_op":1946.0
         },
         "deserialize": {
-          "ns_op": 3583.45,
-          "mib_s": 107.52,
-          "insns_op": 25158.0,
-          "allocs_op": 30.0,
-          "heap_bytes_op": 1637.0
+          "ns_op":3583.45,"mib_s":107.52,"insns_op":25158.0,
+          "allocs_op":30.0,"heap_bytes_op":1637.0
         }
       },
       "google_arena": {
         "serialize": {
-          "ns_op": 2389.37,
-          "mib_s": 161.25,
-          "insns_op": 26922.2,
-          "allocs_op": 7.0,
-          "heap_bytes_op": 522.0
+          "ns_op":2389.37,"mib_s":161.25,"insns_op":26922.2,
+          "allocs_op":7.0,"heap_bytes_op":522.0
         },
         "deserialize": {
-          "ns_op": 5415.47,
-          "mib_s": 71.15,
-          "insns_op": 22783.1,
-          "allocs_op": 3.0,
-          "heap_bytes_op": 213.0
+          "ns_op":5415.47,"mib_s":71.15,"insns_op":22783.1,
+          "allocs_op":3.0,"heap_bytes_op":213.0
         }
       },
       "wolaz": {
         "serialize_cold": {
-          "ns_op": 27781.85,
-          "mib_s": 13.87,
-          "insns_op": 1997.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":27781.85,"mib_s":13.87,"insns_op":1997.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "serialize_warm": {
-          "ns_op": 101.77,
-          "mib_s": 3785.73,
-          "insns_op": 1996.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":101.77,"mib_s":3785.73,"insns_op":1996.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 1402.24,
-          "mib_s": 274.76,
-          "insns_op": 14384.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":1402.24,"mib_s":274.76,"insns_op":14384.0,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "buffa_owned": {
         "serialize": {
-          "ns_op": 2485.06,
-          "mib_s": 155.04,
-          "insns_op": 15676.7,
-          "allocs_op": 35.0,
-          "heap_bytes_op": 1071.0
+          "ns_op":2485.06,"mib_s":155.04,"insns_op":15676.7,
+          "allocs_op":35.0,"heap_bytes_op":1071.0
         },
         "deserialize": {
-          "ns_op": 1841.46,
-          "mib_s": 209.23,
-          "insns_op": 16417.5,
-          "allocs_op": 26.0,
-          "heap_bytes_op": 1559.0
+          "ns_op":1841.46,"mib_s":209.23,"insns_op":16417.5,
+          "allocs_op":26.0,"heap_bytes_op":1559.0
         }
       },
       "buffa_view": {
-        "serialize": {
-          "ns_op": 91.19,
-          "mib_s": 4225.28,
-          "insns_op": 1974.0,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
-        },
+        "serialize": {"ns_op":91.19,"mib_s":4225.28,"insns_op":1974.0,"allocs_op":0.0,"heap_bytes_op":0.0},
         "deserialize": {
-          "ns_op": 101779.89,
-          "mib_s": 3.79,
-          "insns_op": 10574.0,
-          "allocs_op": 5.0,
-          "heap_bytes_op": 864.0
+          "ns_op":101779.89,"mib_s":3.79,"insns_op":10574.0,
+          "allocs_op":5.0,"heap_bytes_op":864.0
         }
       },
       "buffa_lazy": {
         "deserialize": {
-          "ns_op": 18459.48,
-          "mib_s": 20.87,
-          "insns_op": 10444.0,
-          "allocs_op": 5.0,
-          "heap_bytes_op": 864.0
+          "ns_op":18459.48,"mib_s":20.87,"insns_op":10444.0,
+          "allocs_op":5.0,"heap_bytes_op":864.0
         }
       },
-      "zed_before_p6": {
+      "zed_r3_8dcfa221b": {
         "serialize": {
-          "ns_op": 31017.14,
-          "mib_s": 12.42,
-          "insns_op": 124695.2,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":12290.56,"mib_s":31.35,"insns_op":42022.2,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
+        "deserialize": {"ns_op":8394.79,"mib_s":45.9,"insns_op":23760.3,"allocs_op":0.0,"heap_bytes_op":0.0}
+      },
+      "zed_r4_before": {
+        "serialize": {"ns_op":6180.6,"mib_s":62.34,"insns_op":42380.2,"allocs_op":0.0,"heap_bytes_op":0.0},
         "deserialize": {
-          "ns_op": 52079.62,
-          "mib_s": 7.4,
-          "insns_op": 230587.3,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":3351.1,"mib_s":114.97,"insns_op":22417.3,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       },
       "zed": {
         "serialize": {
-          "ns_op": 12290.56,
-          "mib_s": 31.35,
-          "insns_op": 42022.2,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":11837.52,"mib_s":32.55,"insns_op":41045.2,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         },
         "deserialize": {
-          "ns_op": 8394.79,
-          "mib_s": 45.9,
-          "insns_op": 23760.3,
-          "allocs_op": 0.0,
-          "heap_bytes_op": 0.0
+          "ns_op":6434.33,"mib_s":59.88,"insns_op":20941.3,
+          "allocs_op":0.0,"heap_bytes_op":0.0
         }
       }
     }
