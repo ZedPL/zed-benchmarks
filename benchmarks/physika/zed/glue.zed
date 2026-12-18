@@ -1,5 +1,6 @@
-//! Zero-sag glued-cluster constraint solver and impulse-threshold fracture with Perceus `rc == 1` (`own`)
-//! in-place array reuse and Cauchy-Schwarz squared-threshold `sqrt` guards.
+//! Zero-sag glued-cluster constraint solver and impulse-threshold fracture (v6) with hoisted SoA array
+//! bindings enabling fused unboxed flat-array loads/stores, Perceus `rc == 1` (`own`) in-place array reuse,
+//! and Cauchy-Schwarz squared-threshold `sqrt` guards.
 
 import state.{GlueLinks, WorldState};
 
@@ -32,10 +33,13 @@ local iset2(arr: [int], a: int, va: int, b: int, vb: int) -> [int] {
 
 /// Checks whether any body in [w] has reached floor height for glued-cluster impact activation.
 local any_floor_hit(w: WorldState) -> bool {
+  n = w.n;
+  w_pz = w.pz;
+  w_hz = w.hz;
   chk = loop i {
     initial .hit = false;
-    while i < w.n && !hit;
-    if (w.pz[i] else #outOfBounds -> 0.0) <= (w.hz[i] else #outOfBounds -> 0.0) + FLOOR_EPS {
+    while i < n && !hit;
+    if (w_pz[i] else #outOfBounds -> 0.0) <= (w_hz[i] else #outOfBounds -> 0.0) + FLOOR_EPS {
       hit' = true;
     };
   };
@@ -105,9 +109,16 @@ local with_glue_result(
 
 /// Enforces zero-sag glued-cluster constraints and impulse-threshold fracture with zero CoW clones.
 solve_glue_and_fracture(w: WorldState, g: GlueLinks) -> GlueStepResult {
-  if g.count == 0 || g.broken_count >= g.count { GlueStepResult(world: w, glue: g) } else {
+  g_cnt = g.count;
+  if g_cnt == 0 || g.broken_count >= g_cnt { GlueStepResult(world: w, glue: g) } else {
     has_hit = if g.impacted { true } else { any_floor_hit(w) };
     if !has_hit { GlueStepResult(world: w, glue: g) } else {
+      g_la = g.la;
+      g_lb = g.lb;
+      g_rdx = g.rest_dx;
+      g_rdy = g.rest_dy;
+      g_rdz = g.rest_dz;
+      g_th = g.thresh;
       res = loop k {
         initial .px = w.px;
         initial .py = w.py;
@@ -118,19 +129,19 @@ solve_glue_and_fracture(w: WorldState, g: GlueLinks) -> GlueStepResult {
         initial .cid = w.cluster_id;
         initial .broken = g.broken;
         initial .bcnt = g.broken_count;
-        while k < g.count;
+        while k < g_cnt;
         if (broken[k] else #outOfBounds -> 1) == 0 {
-          a = g.la[k] else #outOfBounds -> 0;
-          b = g.lb[k] else #outOfBounds -> 0;
+          a = g_la[k] else #outOfBounds -> 0;
+          b = g_lb[k] else #outOfBounds -> 0;
           pxa = px[a] else #outOfBounds -> 0.0;
           pya = py[a] else #outOfBounds -> 0.0;
           pza = pz[a] else #outOfBounds -> 0.0;
           pxb = px[b] else #outOfBounds -> 0.0;
           pyb = py[b] else #outOfBounds -> 0.0;
           pzb = pz[b] else #outOfBounds -> 0.0;
-          ex = pxb - pxa - (g.rest_dx[k] else #outOfBounds -> 0.0);
-          ey = pyb - pya - (g.rest_dy[k] else #outOfBounds -> 0.0);
-          ez = pzb - pza - (g.rest_dz[k] else #outOfBounds -> 0.0);
+          ex = pxb - pxa - (g_rdx[k] else #outOfBounds -> 0.0);
+          ey = pyb - pya - (g_rdy[k] else #outOfBounds -> 0.0);
+          ez = pzb - pza - (g_rdz[k] else #outOfBounds -> 0.0);
           err_sq = ex * ex + ey * ey + ez * ez;
           vxa = vx[a] else #outOfBounds -> 0.0;
           vya = vy[a] else #outOfBounds -> 0.0;
@@ -143,7 +154,7 @@ solve_glue_and_fracture(w: WorldState, g: GlueLinks) -> GlueStepResult {
           dvz = vzb - vza;
           dv_sq = dvx * dvx + dvy * dvy + dvz * dvz;
           if err_sq + dv_sq > ZERO_EPS {
-            th = g.thresh[k] else #outOfBounds -> 4.0;
+            th = g_th[k] else #outOfBounds -> 4.0;
             may_break = dv_sq + err_sq * GLUE_ERR_SCALE_SQ > th * th * 0.49;
             does_break = if may_break { sqrt(dv_sq) + sqrt(err_sq) * GLUE_ERR_SCALE > th } else { false };
             if does_break {

@@ -1,8 +1,9 @@
 {
   "benchmark": "physika",
   "reference_repo": "https://github.com/voyager-so/physika",
+  "zedc_commit": "30231ddeb",
   "hardware": {
-    "cpu": "Intel(R) Xeon(R) Platinum 8481C (Sapphire Rapids)",
+    "cpu": "Intel(R) Xeon(R) 6985P-C (Round 3) / Xeon Platinum 8481C (Round 2)",
     "online_vcpus": 2,
     "isa": ["sse4_1", "sse4_2", "avx", "avx2", "fma", "avx512f"],
     "gpu": "none (headless Linux VM; no /dev/dri, glslc, or nvcc)",
@@ -12,8 +13,9 @@
     "physika_stock_bytes": 4507568,
     "physika_native_bytes": 4511448,
     "zed_v3_aot_stripped_bytes": 750944,
-    "zed_aot_stripped_bytes": 953808,
-    "zed_aot_single_core_bytes": 953808
+    "zed_round2_aot_stripped_bytes": 953808,
+    "zed_round3_aot_stripped_bytes": 2030016,
+    "zed_round3_text_bytes": 2018278
   },
   "core0_pmu_scenes": {
     "pile_512_40f": {
@@ -21,43 +23,54 @@
       "physika_native": {"sim_ms": 170.89, "wall_ms": 178.16, "instructions": 1005487603, "cycles": 498776257, "ipc": 2.0159, "peak_rss_kb": 5004},
       "zed_v1_before": {"wall_ms": 4539.97, "instructions": 56917480242, "cycles": 14352118835, "ipc": 3.9658, "peak_rss_kb": 1864},
       "zed_v3_after": {"wall_ms": 5518.58, "instructions": 48026244990, "cycles": 12068942329, "ipc": 3.9793, "peak_rss_kb": 1884, "inst_delta_pct": -15.6},
-      "zed_round2": {"wall_ms": 4827.03, "instructions": 19235694427, "cycles": 5034384606, "ipc": 3.8209, "peak_rss_kb": 2020, "contacts": 43680, "fallen": 497, "min_z": 0.05, "checksum": 1227704584, "inst_delta_vs_v3_pct": -59.95, "speedup_vs_v3": 2.50, "ratio_vs_native": 19.13}
+      "zed_round2": {"wall_ms": 4827.03, "instructions": 19235694427, "cycles": 5034384606, "ipc": 3.8209, "peak_rss_kb": 2020, "contacts": 43680, "fallen": 497, "min_z": 0.05, "checksum": 1227704584, "inst_delta_vs_v3_pct": -59.95, "speedup_vs_v3": 2.50, "ratio_vs_native": 19.13},
+      "zed_round3_base": {"instructions": 19002299377, "cycles": 5137468256, "ipc": 3.6988, "peak_rss_kb": 2768, "contacts": 43680, "fallen": 497, "min_z": 0.05, "checksum": 1227704584},
+      "zed_round3": {"wall_ms": 5639.58, "instructions": 15818568287, "cycles": 4206276314, "ipc": 3.7607, "peak_rss_kb": 2876, "contacts": 43680, "fallen": 497, "min_z": 0.05, "checksum": 1227704584, "inst_delta_vs_r2_pct": -17.76, "inst_delta_vs_r3_base_pct": -16.75, "ratio_vs_native": 15.73}
     },
     "dominoes_400_60f": {
       "physika_stock": {"sim_ms": 381.29, "wall_ms": 399.95, "instructions": 2452747135, "cycles": 1130208580, "ipc": 2.1702, "peak_rss_kb": 4952},
       "physika_native": {"sim_ms": 371.57, "wall_ms": 376.75, "instructions": 2127668309, "cycles": 1101293902, "ipc": 1.9320, "peak_rss_kb": 4992},
       "zed_v2_before": {"wall_ms": 6661.33, "instructions": 81221414238, "cycles": 20275812469, "ipc": 4.0058, "peak_rss_kb": 1736},
       "zed_v3_after": {"wall_ms": 7086.71, "instructions": 61673960943, "cycles": 15515958764, "ipc": 3.9749, "peak_rss_kb": 1820, "inst_delta_pct": -24.1},
-      "zed_round2": {"wall_ms": 8308.10, "instructions": 31686914682, "cycles": 8468181172, "ipc": 3.7419, "peak_rss_kb": 1956, "contacts": 74231, "fallen": 362, "min_z": 0.1, "checksum": 10253886788, "inst_delta_vs_v3_pct": -48.62, "speedup_vs_v3": 1.95, "ratio_vs_native": 14.89}
+      "zed_round2": {"wall_ms": 8308.10, "instructions": 31686914682, "cycles": 8468181172, "ipc": 3.7419, "peak_rss_kb": 1956, "contacts": 74231, "fallen": 362, "min_z": 0.1, "checksum": 10253886788, "inst_delta_vs_v3_pct": -48.62, "speedup_vs_v3": 1.95, "ratio_vs_native": 14.89},
+      "zed_round3_base": {"instructions": 31412597141, "cycles": 8712596043, "ipc": 3.6054, "peak_rss_kb": 2704, "contacts": 74231, "fallen": 362, "min_z": 0.1, "checksum": 10253886788},
+      "zed_round3": {"wall_ms": 10608.13, "instructions": 30182863191, "cycles": 8243604005, "ipc": 3.6614, "peak_rss_kb": 2812, "contacts": 98580, "fallen": 340, "min_z": 0.1, "checksum": 4697302250, "inst_delta_vs_r2_pct": -4.75, "inst_delta_vs_r3_base_pct": -3.91, "ratio_vs_native": 14.19}
     },
     "rain_512_60f": {
       "physika_stock": {"sim_ms": 234.12, "wall_ms": 239.39, "instructions": 1482343341, "cycles": 684031370, "ipc": 2.1671, "peak_rss_kb": 4860, "surface_recoveries": 1},
       "physika_native": {"sim_ms": 240.94, "wall_ms": 245.93, "instructions": 1276685675, "cycles": 713511046, "ipc": 1.7893, "peak_rss_kb": 4896, "surface_recoveries": 0},
       "zed_v1_before": {"wall_ms": 3488.55, "instructions": 43331713436, "cycles": 10573148754, "ipc": 4.0983, "peak_rss_kb": 1864, "recoveries": 79, "tunneled": 0},
       "zed_v3_after": {"wall_ms": 5860.79, "instructions": 29984481332, "cycles": 7508712650, "ipc": 3.9933, "peak_rss_kb": 1884, "recoveries": 79, "tunneled": 0, "inst_delta_pct": -30.8},
-      "zed_round2": {"wall_ms": 2284.32, "instructions": 9262168224, "cycles": 2362602467, "ipc": 3.9203, "peak_rss_kb": 1764, "contacts": 0, "recoveries": 79, "tunneled": 0, "min_z": 1.015, "checksum": 2864574714, "inst_delta_vs_v3_pct": -69.11, "speedup_vs_v3": 3.24, "ratio_vs_native": 7.25}
+      "zed_round2": {"wall_ms": 2284.32, "instructions": 9262168224, "cycles": 2362602467, "ipc": 3.9203, "peak_rss_kb": 1764, "contacts": 0, "recoveries": 79, "tunneled": 0, "min_z": 1.015, "checksum": 2864574714, "inst_delta_vs_v3_pct": -69.11, "speedup_vs_v3": 3.24, "ratio_vs_native": 7.25},
+      "zed_round3_base": {"instructions": 8919078679, "cycles": 2294889361, "ipc": 3.8865, "peak_rss_kb": 2484, "contacts": 0, "recoveries": 79, "tunneled": 0, "min_z": 1.015, "checksum": 2864574714},
+      "zed_round3": {"wall_ms": 2119.25, "instructions": 6331012598, "cycles": 1613378540, "ipc": 3.9241, "peak_rss_kb": 2556, "contacts": 0, "recoveries": 79, "tunneled": 0, "min_z": 1.015, "checksum": 2864574714, "inst_delta_vs_r2_pct": -31.65, "inst_delta_vs_r3_base_pct": -29.02, "ratio_vs_native": 4.96}
     },
     "glued_512_48f": {
       "physika_stock": {"sim_ms": 1672.80, "wall_ms": 1683.60, "instructions": 11900052324, "cycles": 5026847129, "ipc": 2.3673, "peak_rss_kb": 15936, "broken": 208},
       "physika_native": {"sim_ms": 1491.73, "wall_ms": 1502.25, "instructions": 9351074352, "cycles": 4391581790, "ipc": 2.1293, "peak_rss_kb": 15628, "broken": 206},
       "zed_v1_before": {"wall_ms": 12893.34, "instructions": 156176746085, "cycles": 39456229298, "ipc": 3.9582, "peak_rss_kb": 2488, "broken": 1344, "pre_sag": 0.0},
       "zed_v3_after": {"wall_ms": 72572.38, "instructions": 328903808346, "cycles": 83071151567, "ipc": 3.9593, "peak_rss_kb": 2432, "broken": 64, "pre_sag": 0.0},
-      "zed_round2": {"wall_ms": 14303.30, "instructions": 68552313147, "cycles": 16482849902, "ipc": 4.1590, "peak_rss_kb": 2452, "contacts": 580326, "broken": 188, "pre_sag": 0.0, "min_z": 0.05, "checksum": 313673933, "inst_delta_vs_v3_pct": -79.16, "speedup_vs_v3": 4.80, "ratio_vs_native": 7.33}
+      "zed_round2": {"wall_ms": 14303.30, "instructions": 68552313147, "cycles": 16482849902, "ipc": 4.1590, "peak_rss_kb": 2452, "contacts": 580326, "broken": 188, "pre_sag": 0.0, "min_z": 0.05, "checksum": 313673933, "inst_delta_vs_v3_pct": -79.16, "speedup_vs_v3": 4.80, "ratio_vs_native": 7.33},
+      "zed_round3_base": {"instructions": 67805054473, "cycles": 17741963039, "ipc": 3.8217, "peak_rss_kb": 3268, "contacts": 580326, "broken": 188, "pre_sag": 0.0, "min_z": 0.05, "checksum": 313673933},
+      "zed_round3": {"wall_ms": 18789.44, "instructions": 52411043435, "cycles": 13860946756, "ipc": 3.7812, "peak_rss_kb": 3252, "contacts": 580326, "broken": 188, "pre_sag": 0.0, "min_z": 0.05, "checksum": 313673933, "inst_delta_vs_r2_pct": -23.55, "inst_delta_vs_r3_base_pct": -22.70, "ratio_vs_native": 5.60}
     }
   },
   "multicore_pile_512": {
     "physika_stock_sim_ms": {"1t": 173.65, "2t": 220.42, "4t": 277.47, "8t": 472.08, "8t_vs_1t_ratio": 2.72},
     "physika_native_sim_ms": {"1t": 169.05, "2t": 222.90, "4t": 277.66, "8t": 387.71, "8t_vs_1t_ratio": 2.29},
     "zed_v3_ipc": {"1t": 4.0103, "2t": 4.0157, "4t": 4.0161, "8t": 3.9914, "bit_identical_checksum": 1227686139},
-    "zed_round2_ipc": {"1t": 3.8203, "2t": 3.8159, "4t": 3.8166, "8t": 3.8207, "single_core_ipc": 3.8352, "bit_identical_checksum": 1227704584}
+    "zed_round2_ipc": {"1t": 3.8203, "2t": 3.8159, "4t": 3.8166, "8t": 3.8207, "single_core_ipc": 3.8352, "bit_identical_checksum": 1227704584},
+    "zed_round3_ipc": {"1t": 3.6682, "2t": 3.7248, "4t": 3.7539, "8t": 3.7724, "bit_identical_checksum": 1227704584}
   },
   "scaling_1x_to_8x_pmu": {
+    "round3_rain_128_to_1024_60f": {"inst_1x": 1444625046, "inst_8x": 13091887647, "ratio": 9.06, "cap": 10.5, "pass": true},
+    "round3_dominoes_100_to_800_60f": {"inst_1x": 7587771839, "inst_8x": 61353934905, "ratio": 8.09, "cap": 10.5, "pass": true},
+    "round3_neg_quad_128_to_1024": {"inst_1x": 1779785, "inst_8x": 97038056, "ratio": 54.52, "rejected": true},
+    "round3_neg_alloc_128_to_1024": {"inst_1x": 3383199, "inst_8x": 165512842, "ratio": 48.92, "rejected": true},
     "rain_128_to_1024_30f": {"inst_1x": 913493072, "inst_8x": 7770633927, "ratio": 8.51, "cap": 10.5, "pass": true},
     "dominoes_100_to_800_30f": {"inst_1x": 3020459356, "inst_8x": 25168751427, "ratio": 8.33, "cap": 10.5, "pass": true},
     "neg_quad_128_to_1024": {"inst_1x": 2069043, "inst_8x": 117847327, "ratio": 56.96, "rejected": true},
-    "neg_alloc_64_to_512": {"inst_1x": 1200986, "inst_8x": 49921389, "ratio": 41.57, "rejected": true},
-    "round1_rain_128_to_1024": {"inst_1x": 7201765705, "inst_8x": 66419990116, "ratio": 9.22, "cap": 10.5, "pass": true},
-    "round1_dominoes_100_to_800": {"inst_1x": 14567799179, "inst_8x": 135113873609, "ratio": 9.27, "cap": 10.5, "pass": true}
+    "neg_alloc_64_to_512": {"inst_1x": 1200986, "inst_8x": 49921389, "ratio": 41.57, "rejected": true}
   },
   "invariants": {
     "rain_zero_tunneling": true,
@@ -65,7 +78,8 @@
     "glued_clean_fracture": true,
     "dominoes_chain_reaction": true,
     "single_core_eq_multicore_bit_identical": true,
-    "jit_release_eq_aot_live_objects_zero": true,
-    "gpu_cpu_fallback_parity_val": "0.051185"
+    "gpu_cpu_fallback_parity_val": "0.051185206534367984",
+    "gpu_spirv_backend_status": "blocked_missing_host_glslc",
+    "gpu_cuda_backend_status": "blocked_missing_host_nvcc"
   }
 }

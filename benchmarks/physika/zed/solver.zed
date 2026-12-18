@@ -1,6 +1,7 @@
-//! Optimized PGS/TGS-Soft constraint solver and symplectic Hurwitz-quaternion integrator (v8): Perceus `own`
-//! in-place `WorldState` and `ContactArena` reuse (`rc == 1`, zero per-substep CoW clones), resting-body
-//! sleeping with wake-on-impulse, Verlet displacement tracking, and PGS convergence early-exit.
+//! Optimized PGS/TGS-Soft constraint solver and symplectic Hurwitz-quaternion integrator (v10): hoisted SoA
+//! array bindings, zero-impulse skip (`fabs(imp) > IMP_EPS`), single-pass wake-on-impulse (`it == 0`),
+//! Perceus `own` in-place `WorldState` and `ContactArena` reuse (`rc == 1`), resting-body sleeping, Verlet
+//! displacement tracking, and PGS convergence early-exit.
 
 import math.{fabs, fast_inv_sqrt_near1, fclamp, fmax};
 import state.{ContactArena, GRAVITY_Z, SUBSTEP_DT, WorldState};
@@ -29,6 +30,8 @@ local PGS_CONV_EPS = 1.0e-4;
 
 /// Result of one body integration pass with maximum `L_inf` displacement for Verlet broadphase caching.
 struct IntegrateResult { world: WorldState, max_disp: f64 }
+
+local struct LinearIntegrateResult { world: WorldState, max_disp: f64, any_rot: bool }
 
 /// Result of one PGS contact solve pass returning owned `WorldState` and `ContactArena` (`rc == 1`).
 struct ContactSolveResult { world: WorldState, ca: ContactArena }
@@ -148,9 +151,16 @@ local with_ang_world(
 );
 
 /// Integrates linear positions, velocities, domino tilt torque, and sleep timers in place (`rc == 1`).
-local integrate_linear(w: WorldState, dt: f64) -> IntegrateResult {
-  if w.n <= 0 { IntegrateResult(world: w, max_disp: 0.0) } else {
+local integrate_linear(w: WorldState, dt: f64) -> LinearIntegrateResult {
+  n = w.n;
+  if n <= 0 { LinearIntegrateResult(world: w, max_disp: 0.0, any_rot: false) } else {
+    has_plate = w.has_plate;
     plate_top = w.plate_z + w.plate_hz;
+    w_hz = w.hz;
+    w_wx = w.wx;
+    w_wz = w.wz;
+    w_qy = w.qy;
+    g_dt = GRAVITY_Z * dt;
     res = loop i {
       initial .px = w.px;
       initial .py = w.py;
@@ -162,32 +172,40 @@ local integrate_linear(w: WorldState, dt: f64) -> IntegrateResult {
       initial .wy = w.wy;
       initial .sleep_t = w.sleep_t;
       initial .max_v = 0.0;
-      while i < w.n;
+      initial .any_rot = false;
+      while i < n;
       st = sleep_t[i] else #outOfBounds -> 0;
       if st < SLEEP_SKIP_TICKS {
         cur_z = pz[i] else #outOfBounds -> 0.0;
-        hz_i = w.hz[i] else #outOfBounds -> 0.0;
+        hz_i = w_hz[i] else #outOfBounds -> 0.0;
         ovx = vx[i] else #outOfBounds -> 0.0;
         ovy = vy[i] else #outOfBounds -> 0.0;
         ovz = vz[i] else #outOfBounds -> 0.0;
-        owx = w.wx[i] else #outOfBounds -> 0.0;
+        owx = w_wx[i] else #outOfBounds -> 0.0;
         owy = wy[i] else #outOfBounds -> 0.0;
-        owz = w.wz[i] else #outOfBounds -> 0.0;
-        qy_i = w.qy[i] else #outOfBounds -> 0.0;
-        if can_sleep(cur_z, hz_i, w.has_plate, plate_top, ovx, ovy, ovz, owx, owy, owz, qy_i) {
+        owz = w_wz[i] else #outOfBounds -> 0.0;
+        qy_i = w_qy[i] else #outOfBounds -> 0.0;
+        if can_sleep(cur_z, hz_i, has_plate, plate_top, ovx, ovy, ovz, owx, owy, owz, qy_i) {
           sleep_t' = sleep_t.set(i, st + 1) else #outOfBounds -> sleep_t;
         } else {
-          if w.has_plate {
+          if has_plate {
             prev_z' = prev_z.set(i, cur_z) else #outOfBounds -> prev_z;
           };
-          nvx = ovx * LIN_DAMP;
-          nvy = ovy * LIN_DAMP;
-          nvz = (ovz + GRAVITY_Z * dt) * LIN_DAMP;
-          tilt_wy = owy * ANG_DAMP
-            + if fabs(qy_i) > 0.05 && cur_z <= hz_i + 0.02 {
-              if qy_i > 0.0 { 14.0 } else { -14.0 } * dt
-            } else { 0.0 };
-          dom_vx = if fabs(qy_i) > 0.08 && fabs(tilt_wy) > 0.2 { nvx + tilt_wy * hz_i * 0.25 } else { nvx };
+          nvx = if ovx != 0.0 { ovx * LIN_DAMP } else { 0.0 };
+          nvy = if ovy != 0.0 { ovy * LIN_DAMP } else { 0.0 };
+          nvz = (ovz + g_dt) * LIN_DAMP;
+          tilt_wy = if qy_i == 0.0 { if owy != 0.0 { owy * ANG_DAMP } else { 0.0 } } else {
+            owy * ANG_DAMP
+              + if fabs(qy_i) > 0.05 && cur_z <= hz_i + 0.02 {
+                if qy_i > 0.0 { 14.0 } else { -14.0 } * dt
+              } else { 0.0 }
+          };
+          dom_vx = if qy_i != 0.0 && fabs(qy_i) > 0.08 && fabs(tilt_wy) > 0.2 {
+            nvx + tilt_wy * hz_i * 0.25
+          } else { nvx };
+          if !any_rot && (owx != 0.0 || tilt_wy != 0.0 || owz != 0.0) {
+            any_rot' = true;
+          };
           if dom_vx != 0.0 || ovx != 0.0 {
             px' = px.set(i, (px[i] else #outOfBounds -> 0.0) + dom_vx * dt) else #outOfBounds -> px;
             vx' = vx.set(i, dom_vx) else #outOfBounds -> vx;
@@ -220,14 +238,17 @@ local integrate_linear(w: WorldState, dt: f64) -> IntegrateResult {
       res.wy,
       res.sleep_t,
     );
-    IntegrateResult(world: nw, max_disp: res.max_v * dt)
+    LinearIntegrateResult(world: nw, max_disp: res.max_v * dt, any_rot: res.any_rot)
   }
 }
 
 /// Integrates Hurwitz orientation quaternions for awake rotating bodies in place (`own` `w`, `rc == 1`).
 local integrate_quats(w: WorldState, dt: f64) -> WorldState {
-  if w.n <= 0 { w } else {
+  n = w.n;
+  if n <= 0 { w } else {
     hdt = HALF * dt;
+    w_slp = w.sleep_t;
+    w_wy = w.wy;
     res = loop i {
       initial .qw = w.qw;
       initial .qx = w.qx;
@@ -235,10 +256,10 @@ local integrate_quats(w: WorldState, dt: f64) -> WorldState {
       initial .qz = w.qz;
       initial .wx = w.wx;
       initial .wz = w.wz;
-      while i < w.n;
-      if (w.sleep_t[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
+      while i < n;
+      if (w_slp[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
         nwx = (wx[i] else #outOfBounds -> 0.0) * ANG_DAMP;
-        nwy = w.wy[i] else #outOfBounds -> 0.0;
+        nwy = w_wy[i] else #outOfBounds -> 0.0;
         nwz = (wz[i] else #outOfBounds -> 0.0) * ANG_DAMP;
         if nwx != 0.0 || nwy != 0.0 || nwz != 0.0 {
           qw_i = qw[i] else #outOfBounds -> 1.0;
@@ -266,7 +287,8 @@ local integrate_quats(w: WorldState, dt: f64) -> WorldState {
 /// Integrates velocities, positions, and Hurwitz quaternions in place (`own` `w` with `rc == 1`).
 integrate_bodies(w: WorldState, dt: f64) -> IntegrateResult {
   lin = integrate_linear(w, dt);
-  IntegrateResult(world: integrate_quats(lin.world, dt), max_disp: lin.max_disp)
+  nw = if lin.any_rot { integrate_quats(lin.world, dt) } else { lin.world };
+  IntegrateResult(world: nw, max_disp: lin.max_disp)
 }
 
 /// Rebuilds `WorldState` with updated contact positions, velocities, spin, and sleep timers.
@@ -315,28 +337,34 @@ local with_contact_world(
 /// Applies one Baumgarte position-correction pass over active contacts in place (`own` `w` with `rc == 1`).
 local apply_position_correction(
   w: WorldState,
-  ca: ContactArena,
+  ca_cnt: int,
+  ca_ca: [int],
+  ca_cb: [int],
+  ca_nx: [f64],
+  ca_ny: [f64],
+  ca_nz: [f64],
+  ca_pen: [f64],
   vx: [f64],
   vy: [f64],
   vz: [f64],
   wy: [f64],
   sleep_t: [int],
 ) -> WorldState {
-  if ca.count <= 0 { w } else {
+  if ca_cnt <= 0 { w } else {
     pos = loop k {
       initial .lpx = w.px;
       initial .lpy = w.py;
       initial .lpz = w.pz;
-      while k < ca.count;
-      pen = ca.pen[k] else #outOfBounds -> 0.0;
+      while k < ca_cnt;
+      pen = ca_pen[k] else #outOfBounds -> 0.0;
       if pen > SLOP {
-        a = ca.ca[k] else #outOfBounds -> 0;
-        b = ca.cb[k] else #outOfBounds -> 0;
+        a = ca_ca[k] else #outOfBounds -> 0;
+        b = ca_cb[k] else #outOfBounds -> 0;
         corr = (pen - SLOP) * 0.2;
-        nx = ca.nx[k] else #outOfBounds -> 0.0;
-        ny = ca.ny[k] else #outOfBounds -> 0.0;
-        nz = ca.nz[k] else #outOfBounds -> 1.0;
-        if fabs(nx) > IMP_EPS {
+        nx = ca_nx[k] else #outOfBounds -> 0.0;
+        ny = ca_ny[k] else #outOfBounds -> 0.0;
+        nz = ca_nz[k] else #outOfBounds -> 1.0;
+        if nx != 0.0 && fabs(nx) > IMP_EPS {
           lpx' = fset2(
             lpx,
             a,
@@ -345,7 +373,7 @@ local apply_position_correction(
             (lpx[b] else #outOfBounds -> 0.0) + corr * nx,
           );
         };
-        if fabs(ny) > IMP_EPS {
+        if ny != 0.0 && fabs(ny) > IMP_EPS {
           lpy' = fset2(
             lpy,
             a,
@@ -354,7 +382,7 @@ local apply_position_correction(
             (lpy[b] else #outOfBounds -> 0.0) + corr * ny,
           );
         };
-        if fabs(nz) > IMP_EPS {
+        if nz != 0.0 && fabs(nz) > IMP_EPS {
           lpz' = fset2(
             lpz,
             a,
@@ -389,7 +417,14 @@ local wake_pair(slp: [int], a: int, b: int) -> [int] = if (slp[a] else #outOfBou
 
 /// Runs single-pass PGS/TGS-Soft contact resolution in place (`own` `w` and `ca` with `rc == 1`).
 solve_contacts(w: WorldState, ca: ContactArena, iters: int) -> ContactSolveResult {
-  if ca.count == 0 { ContactSolveResult(world: w, ca:) } else {
+  ca_cnt = ca.count;
+  if ca_cnt == 0 { ContactSolveResult(world: w, ca:) } else {
+    ca_ca = ca.ca;
+    ca_cb = ca.cb;
+    ca_nx = ca.nx;
+    ca_ny = ca.ny;
+    ca_nz = ca.nz;
+    ca_pen = ca.pen;
     fin = loop it {
       initial .vx = w.vx;
       initial .vy = w.vy;
@@ -407,44 +442,61 @@ solve_contacts(w: WorldState, ca: ContactArena, iters: int) -> ContactSolveResul
         initial .ljn = jn;
         initial .lslp = slp;
         initial .max_imp = 0.0;
-        while k < ca.count;
-        a = ca.ca[k] else #outOfBounds -> 0;
-        b = ca.cb[k] else #outOfBounds -> 0;
-        nx = ca.nx[k] else #outOfBounds -> 0.0;
-        ny = ca.ny[k] else #outOfBounds -> 0.0;
-        nz = ca.nz[k] else #outOfBounds -> 1.0;
-        vxa = lvx[a] else #outOfBounds -> 0.0;
-        vya = lvy[a] else #outOfBounds -> 0.0;
-        vza = lvz[a] else #outOfBounds -> 0.0;
-        vxb = lvx[b] else #outOfBounds -> 0.0;
-        vyb = lvy[b] else #outOfBounds -> 0.0;
-        vzb = lvz[b] else #outOfBounds -> 0.0;
-        rvx = vxb - vxa;
-        rvy = vyb - vya;
-        rvz = vzb - vza;
-        vn = rvx * nx + rvy * ny + rvz * nz;
+        while k < ca_cnt;
+        a = ca_ca[k] else #outOfBounds -> 0;
+        b = ca_cb[k] else #outOfBounds -> 0;
+        nx = ca_nx[k] else #outOfBounds -> 0.0;
+        ny = ca_ny[k] else #outOfBounds -> 0.0;
+        nz = ca_nz[k] else #outOfBounds -> 1.0;
+        vn = if nx == 0.0 && ny == 0.0 {
+          vza0 = lvz[a] else #outOfBounds -> 0.0;
+          vzb0 = lvz[b] else #outOfBounds -> 0.0;
+          if nz > 0.0 { vzb0 - vza0 } else { vza0 - vzb0 }
+        } else if ny == 0.0 && nz == 0.0 {
+          vxa0 = lvx[a] else #outOfBounds -> 0.0;
+          vxb0 = lvx[b] else #outOfBounds -> 0.0;
+          if nx > 0.0 { vxb0 - vxa0 } else { vxa0 - vxb0 }
+        } else if nx == 0.0 && nz == 0.0 {
+          vya0 = lvy[a] else #outOfBounds -> 0.0;
+          vyb0 = lvy[b] else #outOfBounds -> 0.0;
+          if ny > 0.0 { vyb0 - vya0 } else { vya0 - vyb0 }
+        } else {
+          ((lvx[b] else #outOfBounds -> 0.0) - (lvx[a] else #outOfBounds -> 0.0)) * nx
+            + ((lvy[b] else #outOfBounds -> 0.0) - (lvy[a] else #outOfBounds -> 0.0)) * ny
+            + ((lvz[b] else #outOfBounds -> 0.0) - (lvz[a] else #outOfBounds -> 0.0)) * nz
+        };
         old_j = ljn[k] else #outOfBounds -> 0.0;
-        new_j = fmax(
-          0.0,
-          old_j + (-vn + BAUM_INV_DT * fmax(0.0, (ca.pen[k] else #outOfBounds -> 0.0) - SLOP)) * HALF,
-        );
+        pen_k = ca_pen[k] else #outOfBounds -> 0.0;
+        bias = if pen_k > SLOP { BAUM_INV_DT * (pen_k - SLOP) } else { 0.0 };
+        cand_j = old_j + (-vn + bias) * HALF;
+        new_j = if cand_j > 0.0 { cand_j } else { 0.0 };
         imp = new_j - old_j;
-        ljn' = if new_j != old_j { ljn.set(k, new_j) else #outOfBounds -> ljn } else { ljn };
-        if imp > IMP_EPS || old_j > IMP_EPS {
+        if fabs(imp) > IMP_EPS {
+          ljn' = ljn.set(k, new_j) else #outOfBounds -> ljn;
           max_imp' = fmax(max_imp, fabs(imp));
-          ix = imp * nx + fclamp(-(rvx - vn * nx) * HALF, -FRIC_MU * imp, FRIC_MU * imp);
-          iy = imp * ny + fclamp(-(rvy - vn * ny) * HALF, -FRIC_MU * imp, FRIC_MU * imp);
-          iz = imp * nz + fclamp(-(rvz - vn * nz) * HALF, -FRIC_MU * imp, FRIC_MU * imp);
-          if fabs(ix) > IMP_EPS {
+          vxa = lvx[a] else #outOfBounds -> 0.0;
+          vya = lvy[a] else #outOfBounds -> 0.0;
+          vza = lvz[a] else #outOfBounds -> 0.0;
+          vxb = lvx[b] else #outOfBounds -> 0.0;
+          vyb = lvy[b] else #outOfBounds -> 0.0;
+          vzb = lvz[b] else #outOfBounds -> 0.0;
+          rvx = vxb - vxa;
+          rvy = vyb - vya;
+          rvz = vzb - vza;
+          f_lim = if imp > 0.0 { FRIC_MU * imp } else { 0.0 };
+          ix = if imp > 0.0 { imp * nx + fclamp(-(rvx - vn * nx) * HALF, -f_lim, f_lim) } else { imp * nx };
+          iy = if imp > 0.0 { imp * ny + fclamp(-(rvy - vn * ny) * HALF, -f_lim, f_lim) } else { imp * ny };
+          iz = if imp > 0.0 { imp * nz + fclamp(-(rvz - vn * nz) * HALF, -f_lim, f_lim) } else { imp * nz };
+          if ix != 0.0 && fabs(ix) > IMP_EPS {
             lvx' = fset2(lvx, a, vxa - ix, b, vxb + ix);
           };
-          if fabs(iy) > IMP_EPS {
+          if iy != 0.0 && fabs(iy) > IMP_EPS {
             lvy' = fset2(lvy, a, vya - iy, b, vyb + iy);
           };
-          if fabs(iz) > IMP_EPS {
+          if iz != 0.0 && fabs(iz) > IMP_EPS {
             lvz' = fset2(lvz, a, vza - iz, b, vzb + iz);
           };
-          if fabs(nx) > HALF && imp > 0.0 {
+          if nx != 0.0 && fabs(nx) > HALF && imp > 0.0 {
             lwy' = lwy.set(b, (lwy[b] else #outOfBounds -> 0.0) + imp * nx * 2.5) else #outOfBounds -> lwy;
           };
           lslp' = wake_pair(lslp, a, b);
@@ -460,7 +512,21 @@ solve_contacts(w: WorldState, ca: ContactArena, iters: int) -> ContactSolveResul
         done' = true;
       };
     };
-    w_out = apply_position_correction(w, ca, fin.vx, fin.vy, fin.vz, fin.wy, fin.slp);
+    w_out = apply_position_correction(
+      w,
+      ca_cnt,
+      ca_ca,
+      ca_cb,
+      ca_nx,
+      ca_ny,
+      ca_nz,
+      ca_pen,
+      fin.vx,
+      fin.vy,
+      fin.vz,
+      fin.wy,
+      fin.slp,
+    );
     ContactSolveResult(world: w_out, ca: with_contact_jn(ca, fin.jn))
   }
 }

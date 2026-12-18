@@ -1,6 +1,7 @@
-//! Optimized analytic narrowphase (v5): Perceus `own` in-place `ContactArena` and `WorldState` reuse
-//! (`rc == 1`, zero per-substep CoW clones), fast-reject AABB culling, inline box-box SAT, resting-contact
-//! velocity threshold, and split floor/plate handlers.
+//! Optimized analytic narrowphase (v7): hoisted SoA array bindings enabling fused unboxed flat-array
+//! loads/stores, inlined box-box SAT fast path (zero `PairHit` struct allocation for box-box contacts),
+//! Perceus `own` in-place `ContactArena` and `WorldState` reuse (`rc == 1`, zero per-substep CoW clones),
+//! fast-reject AABB culling, resting-contact velocity threshold, and split floor/plate handlers.
 
 import broadphase.{BroadphaseArena};
 import math.{fabs, fclamp};
@@ -18,7 +19,7 @@ local FLOOR_FRIC = 0.85;
 
 local SLEEP_SKIP_TICKS = 16;
 
-/// Result of testing a single candidate pair for analytic contact.
+/// Result of testing a single sphere-involving candidate pair for analytic contact.
 struct PairHit { hit: bool, nx: f64, ny: f64, nz: f64, pen: f64 }
 
 /// Analytic sphere-sphere narrowphase test.
@@ -60,65 +61,60 @@ local test_sphere_box(
   }
 }
 
-/// Dispatches analytic shape contact evaluation for an AABB-overlapping pair `(a, b)`.
-local eval_overlap_pair(
-  w: WorldState,
+/// Dispatches analytic sphere-sphere or sphere-box contact evaluation for an overlapping pair `(a, b)`.
+local eval_sphere_pair(
+  w_px: [f64],
+  w_py: [f64],
+  w_pz: [f64],
+  w_hx: [f64],
+  w_hy: [f64],
+  w_hz: [f64],
+  sa: int,
+  sb: int,
   a: int,
   b: int,
   dx: f64,
   dy: f64,
   dz: f64,
-  ox: f64,
-  oy: f64,
-  oz: f64,
 ) -> PairHit {
-  sa = w.shape[a] else #outOfBounds -> 0;
-  sb = w.shape[b] else #outOfBounds -> 0;
-  if sa != SHAPE_SPHERE && sb != SHAPE_SPHERE {
-    if ox <= oy && ox <= oz {
-      PairHit(hit: true, nx: if dx < 0.0 { -1.0 } else { 1.0 }, ny: 0.0, nz: 0.0, pen: ox)
-    } else if oy <= oz {
-      PairHit(hit: true, nx: 0.0, ny: if dy < 0.0 { -1.0 } else { 1.0 }, nz: 0.0, pen: oy)
-    } else { PairHit(hit: true, nx: 0.0, ny: 0.0, nz: if dz < 0.0 { -1.0 } else { 1.0 }, pen: oz) }
+  hxa = w_hx[a] else #outOfBounds -> 0.0;
+  hxb = w_hx[b] else #outOfBounds -> 0.0;
+  if sa == SHAPE_SPHERE && sb == SHAPE_SPHERE { test_sphere_sphere(dx, dy, dz, hxa + hxb) } else if sa
+    == SHAPE_SPHERE {
+    test_sphere_box(
+      w_px[a] else #outOfBounds -> 0.0,
+      w_py[a] else #outOfBounds -> 0.0,
+      w_pz[a] else #outOfBounds -> 0.0,
+      hxa,
+      w_px[b] else #outOfBounds -> 0.0,
+      w_py[b] else #outOfBounds -> 0.0,
+      w_pz[b] else #outOfBounds -> 0.0,
+      hxb,
+      w_hy[b] else #outOfBounds -> 0.0,
+      w_hz[b] else #outOfBounds -> 0.0,
+      -1.0,
+    )
   } else {
-    hxa = w.hx[a] else #outOfBounds -> 0.0;
-    hxb = w.hx[b] else #outOfBounds -> 0.0;
-    if sa == SHAPE_SPHERE && sb == SHAPE_SPHERE { test_sphere_sphere(dx, dy, dz, hxa + hxb) } else if sa
-      == SHAPE_SPHERE {
-      test_sphere_box(
-        w.px[a] else #outOfBounds -> 0.0,
-        w.py[a] else #outOfBounds -> 0.0,
-        w.pz[a] else #outOfBounds -> 0.0,
-        hxa,
-        w.px[b] else #outOfBounds -> 0.0,
-        w.py[b] else #outOfBounds -> 0.0,
-        w.pz[b] else #outOfBounds -> 0.0,
-        hxb,
-        w.hy[b] else #outOfBounds -> 0.0,
-        w.hz[b] else #outOfBounds -> 0.0,
-        -1.0,
-      )
-    } else {
-      test_sphere_box(
-        w.px[b] else #outOfBounds -> 0.0,
-        w.py[b] else #outOfBounds -> 0.0,
-        w.pz[b] else #outOfBounds -> 0.0,
-        hxb,
-        w.px[a] else #outOfBounds -> 0.0,
-        w.py[a] else #outOfBounds -> 0.0,
-        w.pz[a] else #outOfBounds -> 0.0,
-        hxa,
-        w.hy[a] else #outOfBounds -> 0.0,
-        w.hz[a] else #outOfBounds -> 0.0,
-        1.0,
-      )
-    }
+    test_sphere_box(
+      w_px[b] else #outOfBounds -> 0.0,
+      w_py[b] else #outOfBounds -> 0.0,
+      w_pz[b] else #outOfBounds -> 0.0,
+      hxb,
+      w_px[a] else #outOfBounds -> 0.0,
+      w_py[a] else #outOfBounds -> 0.0,
+      w_pz[a] else #outOfBounds -> 0.0,
+      hxa,
+      w_hy[a] else #outOfBounds -> 0.0,
+      w_hz[a] else #outOfBounds -> 0.0,
+      1.0,
+    )
   }
 }
 
 /// Runs analytic narrowphase over Fat-AABB candidate pairs in place (`own` `ca_in` with `rc == 1`).
 narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> ContactArena {
-  if bp.pair_count == 0 && ca_in.count == 0 { ca_in } else if bp.pair_count == 0 {
+  pair_count = bp.pair_count;
+  if pair_count == 0 && ca_in.count == 0 { ca_in } else if pair_count == 0 {
     ContactArena(
       cap: ca_in.cap,
       count: 0,
@@ -132,6 +128,16 @@ narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> Con
       color: ca_in.color,
     )
   } else {
+    ca_cap = ca_in.cap;
+    bp_pa = bp.pa;
+    bp_pb = bp.pb;
+    w_px = w.px;
+    w_py = w.py;
+    w_pz = w.pz;
+    w_hx = w.hx;
+    w_hy = w.hy;
+    w_hz = w.hz;
+    w_shape = w.shape;
     res = loop k {
       initial .cnt = 0;
       initial .ca = ca_in.ca;
@@ -142,29 +148,49 @@ narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> Con
       initial .pen = ca_in.pen;
       initial .jn = ca_in.jn;
       initial .color = ca_in.color;
-      while k < bp.pair_count && cnt < ca_in.cap;
-      a = bp.pa[k] else #outOfBounds -> 0;
-      b = bp.pb[k] else #outOfBounds -> 0;
-      dx = (w.px[b] else #outOfBounds -> 0.0) - (w.px[a] else #outOfBounds -> 0.0);
-      ox = (w.hx[a] else #outOfBounds -> 0.0) + (w.hx[b] else #outOfBounds -> 0.0) - fabs(dx);
+      while k < pair_count && cnt < ca_cap;
+      a = bp_pa[k] else #outOfBounds -> 0;
+      b = bp_pb[k] else #outOfBounds -> 0;
+      dx = (w_px[b] else #outOfBounds -> 0.0) - (w_px[a] else #outOfBounds -> 0.0);
+      ox = (w_hx[a] else #outOfBounds -> 0.0) + (w_hx[b] else #outOfBounds -> 0.0) - fabs(dx);
       if ox > 0.0 {
-        dy = (w.py[b] else #outOfBounds -> 0.0) - (w.py[a] else #outOfBounds -> 0.0);
-        oy = (w.hy[a] else #outOfBounds -> 0.0) + (w.hy[b] else #outOfBounds -> 0.0) - fabs(dy);
+        dy = (w_py[b] else #outOfBounds -> 0.0) - (w_py[a] else #outOfBounds -> 0.0);
+        oy = (w_hy[a] else #outOfBounds -> 0.0) + (w_hy[b] else #outOfBounds -> 0.0) - fabs(dy);
         if oy > 0.0 {
-          dz = (w.pz[b] else #outOfBounds -> 0.0) - (w.pz[a] else #outOfBounds -> 0.0);
-          oz = (w.hz[a] else #outOfBounds -> 0.0) + (w.hz[b] else #outOfBounds -> 0.0) - fabs(dz);
+          dz = (w_pz[b] else #outOfBounds -> 0.0) - (w_pz[a] else #outOfBounds -> 0.0);
+          oz = (w_hz[a] else #outOfBounds -> 0.0) + (w_hz[b] else #outOfBounds -> 0.0) - fabs(dz);
           if oz > 0.0 {
-            h = eval_overlap_pair(w, a, b, dx, dy, dz, ox, oy, oz);
-            if h.hit {
+            sa = w_shape[a] else #outOfBounds -> 0;
+            sb = w_shape[b] else #outOfBounds -> 0;
+            if sa != SHAPE_SPHERE && sb != SHAPE_SPHERE {
+              is_x = ox <= oy && ox <= oz;
+              is_y = !is_x && oy <= oz;
+              bnx = if is_x { if dx < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
+              bny = if is_y { if dy < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
+              bnz = if !is_x && !is_y { if dz < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
+              bpen = if is_x { ox } else if is_y { oy } else { oz };
               ca' = ca.set(cnt, a) else #outOfBounds -> ca;
               cb' = cb.set(cnt, b) else #outOfBounds -> cb;
-              nx' = nx.set(cnt, h.nx) else #outOfBounds -> nx;
-              ny' = ny.set(cnt, h.ny) else #outOfBounds -> ny;
-              nz' = nz.set(cnt, h.nz) else #outOfBounds -> nz;
-              pen' = pen.set(cnt, h.pen) else #outOfBounds -> pen;
+              nx' = nx.set(cnt, bnx) else #outOfBounds -> nx;
+              ny' = ny.set(cnt, bny) else #outOfBounds -> ny;
+              nz' = nz.set(cnt, bnz) else #outOfBounds -> nz;
+              pen' = pen.set(cnt, bpen) else #outOfBounds -> pen;
               jn' = jn.set(cnt, 0.0) else #outOfBounds -> jn;
               color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> color;
               cnt' = cnt + 1;
+            } else {
+              h = eval_sphere_pair(w_px, w_py, w_pz, w_hx, w_hy, w_hz, sa, sb, a, b, dx, dy, dz);
+              if h.hit {
+                ca' = ca.set(cnt, a) else #outOfBounds -> ca;
+                cb' = cb.set(cnt, b) else #outOfBounds -> cb;
+                nx' = nx.set(cnt, h.nx) else #outOfBounds -> nx;
+                ny' = ny.set(cnt, h.ny) else #outOfBounds -> ny;
+                nz' = nz.set(cnt, h.nz) else #outOfBounds -> nz;
+                pen' = pen.set(cnt, h.pen) else #outOfBounds -> pen;
+                jn' = jn.set(cnt, 0.0) else #outOfBounds -> jn;
+                color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> color;
+                cnt' = cnt + 1;
+              };
             };
           };
         };
@@ -232,16 +258,19 @@ local with_plane_state(
 
 /// Fast floor-only (`z = 0.0`) contact resolver in place (`own` `w` with `rc == 1`).
 local resolve_floor_only(w: WorldState) -> WorldState {
-  if w.n <= 0 { w } else {
+  n = w.n;
+  if n <= 0 { w } else {
+    w_slp = w.sleep_t;
+    w_hz = w.hz;
     res = loop i {
       initial .pz = w.pz;
       initial .vx = w.vx;
       initial .vy = w.vy;
       initial .vz = w.vz;
-      while i < w.n;
-      if (w.sleep_t[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
+      while i < n;
+      if (w_slp[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
         cur_z = pz[i] else #outOfBounds -> 0.0;
-        hz_i = w.hz[i] else #outOfBounds -> 0.0;
+        hz_i = w_hz[i] else #outOfBounds -> 0.0;
         if cur_z < hz_i {
           cur_vz = vz[i] else #outOfBounds -> 0.0;
           pz' = pz.set(i, hz_i) else #outOfBounds -> pz;
@@ -257,9 +286,18 @@ local resolve_floor_only(w: WorldState) -> WorldState {
 
 /// Swept thin-plate (`rain` anti-tunneling) and floor (`z = 0.0`) contact resolver in place (`own` `w`).
 local resolve_with_plate(w: WorldState) -> WorldState {
-  if w.n <= 0 { w } else {
+  n = w.n;
+  if n <= 0 { w } else {
     plate_top = w.plate_z + w.plate_hz;
     plate_bot = w.plate_z - w.plate_hz;
+    plate_half = w.plate_half_xy;
+    w_slp = w.sleep_t;
+    w_hz = w.hz;
+    w_prev_z = w.prev_z;
+    w_px = w.px;
+    w_py = w.py;
+    w_hx = w.hx;
+    w_hy = w.hy;
     res = loop i {
       initial .pz = w.pz;
       initial .vx = w.vx;
@@ -267,16 +305,16 @@ local resolve_with_plate(w: WorldState) -> WorldState {
       initial .vz = w.vz;
       initial .rec = w.recoveries;
       initial .tun = w.tunneled;
-      while i < w.n;
-      if (w.sleep_t[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
+      while i < n;
+      if (w_slp[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
         cur_z = pz[i] else #outOfBounds -> 0.0;
-        hz_i = w.hz[i] else #outOfBounds -> 0.0;
+        hz_i = w_hz[i] else #outOfBounds -> 0.0;
         if cur_z - hz_i < plate_top {
-          old_z = w.prev_z[i] else #outOfBounds -> 0.0;
-          pxi = w.px[i] else #outOfBounds -> 0.0;
-          pyi = w.py[i] else #outOfBounds -> 0.0;
-          x_ok = fabs(pxi) <= w.plate_half_xy + (w.hx[i] else #outOfBounds -> 0.0);
-          y_ok = fabs(pyi) <= w.plate_half_xy + (w.hy[i] else #outOfBounds -> 0.0);
+          old_z = w_prev_z[i] else #outOfBounds -> 0.0;
+          pxi = w_px[i] else #outOfBounds -> 0.0;
+          pyi = w_py[i] else #outOfBounds -> 0.0;
+          x_ok = fabs(pxi) <= plate_half + (w_hx[i] else #outOfBounds -> 0.0);
+          y_ok = fabs(pyi) <= plate_half + (w_hy[i] else #outOfBounds -> 0.0);
           if x_ok && y_ok && old_z - hz_i >= plate_bot {
             cur_vz = vz[i] else #outOfBounds -> 0.0;
             pz' = pz.set(i, plate_top + hz_i) else #outOfBounds -> pz;
@@ -287,7 +325,7 @@ local resolve_with_plate(w: WorldState) -> WorldState {
               rec' = rec + 1;
             };
           } else {
-            if fabs(pxi) <= w.plate_half_xy && fabs(pyi) <= w.plate_half_xy && cur_z + hz_i < plate_bot {
+            if fabs(pxi) <= plate_half && fabs(pyi) <= plate_half && cur_z + hz_i < plate_bot {
               tun' = tun + 1;
             };
             if cur_z < hz_i {
