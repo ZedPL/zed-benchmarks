@@ -1,16 +1,25 @@
 //! Deterministic iterative Tarjan Strongly Connected Components benchmark (`graph_tarjan_scc`).
 //!
 //! Synthesizes a deterministic CSR directed graph of `V` vertices and `E = 4 * V` edges (`seed = 42`),
-//! executes zero-recursion iterative Tarjan SCC using explicit DFS and Tarjan stacks with Perceus `RC=1`
-//! in-place array reuse, and emits the canonical SCC count, maximum SCC size, and 56-bit checksum.
+//! executes zero-recursion iterative Tarjan SCC in a single flat loop (packed 2-edge CSR slots with
+//! 2-edge-per-iteration pair stepping, scalar active-frame lowlink tracking eliminating `low[]` and
+//! `on_stack[]`, and Perceus `RC=1` hoisted `FlatI64` arrays), and emits the canonical digest line.
 
-local type VIdx = int[0..=4000000];
+local type VIdx = int[0..=4194303];
 
-local type EIdx = int[0..=16000000];
+local type DiscVal = int[0..=4194304];
 
-local type DiscVal = int[-1..=4000000];
+local type PackedEdge = int[0..=17592186044415];
+
+local type CallFrame = int[0..=140737488355327];
+
+local type ScMs = int[0..=17592186044415];
 
 local type U56 = int[0..=72057594037927935];
+
+local type DfsState = (VIdx, VIdx, VIdx, ScMs, U56);
+
+local type DfsOut = ([DiscVal], [VIdx], [CallFrame], DfsState);
 
 local DEFAULT_V = 4096;
 
@@ -18,7 +27,15 @@ local MIN_V = 3;
 
 local MAX_V = 4000000;
 
+local MAX_IDX = 4194303;
+
+local FINISHED_DISC = 4194304;
+
 local OUT_DEGREE = 4;
+
+local POP_MODE = 5;
+
+local DONE_MODE = 6;
 
 local LCG_SEED = 42;
 
@@ -34,7 +51,17 @@ local LOCAL_WINDOW = 33;
 
 local LOCAL_HALF = 16;
 
-local UNVISITED = -1;
+local BARRETT_33_MUL = 1041204193;
+
+local BARRETT_33_SHIFT = 35;
+
+local EDGE_SHIFT = 22;
+
+local EDGE_MASK = 4194303;
+
+local EI_SHIFT = 22;
+
+local LOW_SHIFT = 25;
 
 local MASK56 = 72057594037927935;
 
@@ -44,6 +71,8 @@ local CHK_SCC_MUL = 131;
 
 local ASCII_ZERO = 48;
 
+local ASCII_NINE = 57;
+
 local ASCII_HEX_A = 87;
 
 local DEC_BASE = 10;
@@ -52,219 +81,213 @@ local HEX_BASE = 16;
 
 local HEX_DIGITS = 14;
 
-/// Advances the deterministic LCG and computes one directed CSR edge destination for vertex [u].
-local next_csr_edge(st: int[0..=2147483647], u: int[0..=4000000], v: int[3..=4000000]) -> (
-  int[0..=2147483647],
-  VIdx,
-) {
-  nst = bitAnd(st * LCG_MUL + LCG_INC, LCG_MASK);
-  shifted = shr(nst, 3);
-  raw_dst = if bitAnd(nst, GLOBAL_JUMP_MASK) == 0 { shifted mod v } else {
-    off = shifted mod LOCAL_WINDOW - LOCAL_HALF;
-    cand = u + off;
-    if cand < 0 then (cand + v) mod v else cand mod v
-  };
-  dst = if raw_dst == u then (u + 1) mod v else raw_dst;
-  (nst, min(dst, MAX_V))
-}
-
-/// Builds the deterministic CSR edge array of length `4 * v` (`seed = 42`) with unrolled 4-edge pushes.
-local build_csr_graph(v: int[3..=4000000]) -> [VIdx] {
-  res = loop u {
-    initial .state: int[0..=2147483647] = LCG_SEED;
-    initial .edges: [VIdx] = [];
-    while u < v;
-    (s1, d0) = next_csr_edge(state, u, v);
-    (s2, d1) = next_csr_edge(s1, u, v);
-    (s3, d2) = next_csr_edge(s2, u, v);
-    (s4, d3) = next_csr_edge(s3, u, v);
-    state' = s4;
-    edges' = edges.push(d0).push(d1).push(d2).push(d3);
+/// Builds the packed CSR edge array (`2 * v` words) for `v > 16` without local-window division.
+local build_csr_fast(v: int[17..=4000000]) -> [PackedEdge] {
+  limit = v * 2;
+  res = loop idx {
+    initial .st: int[0..=2147483647] = LCG_SEED;
+    initial .edges: [PackedEdge] = [];
+    while idx < limit;
+    u: VIdx = min(shr(idx, 1), MAX_IDX);
+    next_u: VIdx = if u + 1 == v then 0 else min(u + 1, MAX_IDX);
+    s0 = bitAnd(st * LCG_MUL + LCG_INC, LCG_MASK);
+    sh0 = shr(s0, 3);
+    r0 = if bitAnd(s0, GLOBAL_JUMP_MASK) == 0 { sh0 mod v } else {
+      q0 = shr(sh0 * BARRETT_33_MUL, BARRETT_33_SHIFT);
+      c0 = u + (sh0 - q0 * LOCAL_WINDOW - LOCAL_HALF);
+      if c0 < 0 then c0 + v else if c0 >= v then c0 - v else c0
+    };
+    d0: VIdx = max(min(if r0 == u then next_u else r0, MAX_IDX), 0);
+    s1 = bitAnd(s0 * LCG_MUL + LCG_INC, LCG_MASK);
+    sh1 = shr(s1, 3);
+    r1 = if bitAnd(s1, GLOBAL_JUMP_MASK) == 0 { sh1 mod v } else {
+      q1 = shr(sh1 * BARRETT_33_MUL, BARRETT_33_SHIFT);
+      c1 = u + (sh1 - q1 * LOCAL_WINDOW - LOCAL_HALF);
+      if c1 < 0 then c1 + v else if c1 >= v then c1 - v else c1
+    };
+    d1: VIdx = max(min(if r1 == u then next_u else r1, MAX_IDX), 0);
+    st' = s1;
+    edges' = edges.push(d0 + shl(d1, EDGE_SHIFT));
   };
   res.edges
 }
 
-/// Allocates a flat array of length `v` filled with [val].
-local fill_disc(v: int[3..=4000000], val: DiscVal) -> [DiscVal] = loop i {
+/// Builds the packed CSR edge array (`2 * v` words) for small `3 <= v <= 16`.
+local build_csr_small(v: int[3..=16]) -> [PackedEdge] {
+  limit = v * 2;
+  res = loop idx {
+    initial .st: int[0..=2147483647] = LCG_SEED;
+    initial .edges: [PackedEdge] = [];
+    while idx < limit;
+    u: VIdx = min(shr(idx, 1), MAX_IDX);
+    next_u: VIdx = if u + 1 == v then 0 else min(u + 1, MAX_IDX);
+    s0 = bitAnd(st * LCG_MUL + LCG_INC, LCG_MASK);
+    sh0 = shr(s0, 3);
+    r0 = if bitAnd(s0, GLOBAL_JUMP_MASK) == 0 { sh0 mod v } else {
+      c0 = u + (sh0 mod LOCAL_WINDOW - LOCAL_HALF);
+      if c0 < 0 then (c0 + v) mod v else c0 mod v
+    };
+    d0: VIdx = max(min(if r0 == u then next_u else r0, MAX_IDX), 0);
+    s1 = bitAnd(s0 * LCG_MUL + LCG_INC, LCG_MASK);
+    sh1 = shr(s1, 3);
+    r1 = if bitAnd(s1, GLOBAL_JUMP_MASK) == 0 { sh1 mod v } else {
+      c1 = u + (sh1 mod LOCAL_WINDOW - LOCAL_HALF);
+      if c1 < 0 then (c1 + v) mod v else c1 mod v
+    };
+    d1: VIdx = max(min(if r1 == u then next_u else r1, MAX_IDX), 0);
+    st' = s1;
+    edges' = edges.push(d0 + shl(d1, EDGE_SHIFT));
+  };
+  res.edges
+}
+
+/// Builds the deterministic CSR edge array packed 2 edges per 64-bit slot (`2 * v` words).
+local build_csr_graph(v: int[3..=4000000]) -> [PackedEdge] = if v > LOCAL_HALF { build_csr_fast(v) } else {
+  build_csr_small(v)
+};
+
+/// Allocates the `v`-element discovery array initialized to `0` (`UNVISITED`).
+local fill_disc(v: int[3..=4000000]) -> [DiscVal] = loop i {
   initial .arr: [DiscVal] = [];
   while i < v;
-  arr' = arr.push(val);
+  arr' = arr.push(0);
 }.arr;
 
-/// Allocates a flat `VIdx` array of length `v` filled with `0`.
+/// Allocates a `v`-element vertex stack array initialized to `0`.
 local fill_vidx(v: int[3..=4000000]) -> [VIdx] = loop i {
   initial .arr: [VIdx] = [];
   while i < v;
   arr' = arr.push(0);
 }.arr;
 
-/// Allocates a flat edge-offset array of length `v` filled with `0`.
-local fill_eoff(v: int[3..=4000000]) -> [int[0..=4]] = loop i {
-  initial .arr: [int[0..=4]] = [];
+/// Allocates a `v`-element packed DFS call-frame stack initialized to `0`.
+local fill_frames(v: int[3..=4000000]) -> [CallFrame] = loop i {
+  initial .arr: [CallFrame] = [];
   while i < v;
   arr' = arr.push(0);
 }.arr;
 
-/// Allocates a flat `0`/`1` membership array of length `v` initialized to `0`.
-local fill_flag(v: int[3..=4000000]) -> [int[0..=1]] = loop i {
-  initial .arr: [int[0..=1]] = [];
-  while i < v;
-  arr' = arr.push(0);
-}.arr;
+/// Updates packed `(scc_count, max_scc)` after popping an SCC of size [psz].
+local bump_scc(sc_ms: ScMs, psz: VIdx) -> ScMs = min(bitAnd(sc_ms, EDGE_MASK) + 1, MAX_IDX)
+  + shl(max(psz, shr(sc_ms, EDGE_SHIFT)), EDGE_SHIFT);
 
-/// Pops one strongly connected component rooted at [u] from the Tarjan stack.
-local pop_scc(u: VIdx, os: [int[0..=1]], ts: [VIdx], tl: VIdx, ck: U56) -> ([int[0..=1]], VIdx, VIdx, U56) {
-  popped = loop {
-    initial .pos = os;
-    initial .ptl: VIdx = tl;
-    initial .psz: VIdx = 0;
-    initial .pck: U56 = ck;
-    initial .pgoing = true;
-    while pgoing && ptl > 0;
-    ntl: VIdx = if ptl > 0 then ptl - 1 else 0;
-    member = ts[ntl] else #outOfBounds -> 0;
-    pos' = pos.set(member, 0) else #outOfBounds -> [];
-    ptl' = ntl;
-    psz' = min(psz + 1, MAX_V);
-    pck' = bitAnd(pck * CHK_NODE_MUL + member + 1, MASK56);
-    pgoing' = member != u;
-  };
-  (popped.pos, popped.ptl, popped.psz, popped.pck)
-}
-
-/// Runs iterative Tarjan DFS starting from an unvisited root already pushed onto [cv1]/[ce1].
-local tarjan_dfs(
-  edges: [VIdx],
-  disc1: [DiscVal],
-  low1: [VIdx],
-  os1: [int[0..=1]],
-  ts1: [VIdx],
-  cv1: [VIdx],
-  ce1: [int[0..=4]],
-  tm0: VIdx,
-  tl0: VIdx,
-  sccs0: VIdx,
-  max_scc0: VIdx,
-  chk0: U56,
-) -> ([DiscVal], [VIdx], [int[0..=1]], [VIdx], [VIdx], [int[0..=4]], VIdx, VIdx, VIdx, VIdx, U56) {
+/// Runs single-loop iterative Tarjan DFS from unvisited [r] with hoisted `FlatI64` arrays.
+local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st: DfsState) -> DfsOut {
+  (r, tm0, tl0, sc_ms0, chk0) = st;
   dfs = loop {
-    initial .d = disc1;
-    initial .l = low1;
-    initial .os = os1;
-    initial .ts = ts1;
-    initial .cv = cv1;
-    initial .ce = ce1;
-    initial .tm: VIdx = tm0;
+    initial .d = d0;
+    initial .ts = t0;
+    initial .cs = c0;
+    initial .cur_u: VIdx = r;
+    initial .cur_ei: int[0..=7] = 0;
+    initial .cur_low: VIdx = tm0;
+    initial .tm: VIdx = min(tm0 + 1, MAX_IDX);
     initial .tl: VIdx = tl0;
-    initial .cl: VIdx = 1;
-    initial .sc: VIdx = sccs0;
-    initial .ms: VIdx = max_scc0;
+    initial .cl: VIdx = 0;
+    initial .sc_ms: ScMs = sc_ms0;
     initial .ck: U56 = chk0;
-    while cl > 0;
-    top = cl - 1;
-    u = cv[top] else #outOfBounds -> 0;
-    ei = ce[top] else #outOfBounds -> 0;
-    if ei < OUT_DEGREE {
-      ce_next: [int[0..=4]] = ce.set(top, ei + 1) else #outOfBounds -> [];
-      eidx: EIdx = min(u * OUT_DEGREE + ei, 16000000);
-      w = edges[eidx] else #outOfBounds -> 0;
-      dw = d[w] else #outOfBounds -> UNVISITED;
-      if dw == UNVISITED {
+    initial .psz: VIdx = 0;
+    while cur_ei < DONE_MODE;
+    if cur_ei < OUT_DEGREE {
+      pair = e[cur_u * 2 + shr(cur_ei, 1)] else #outOfBounds -> 0;
+      w1: VIdx = shr(pair, EDGE_SHIFT);
+      (dw, w, nei, nlow) = if bitAnd(cur_ei, 1) == 0 {
+        w0: VIdx = bitAnd(pair, EDGE_MASK);
+        dw0 = d[w0] else #outOfBounds -> FINISHED_DISC;
+        if dw0 == 0 { (0, w0, cur_ei + 1, cur_low) } else {
+          (d[w1] else #outOfBounds -> FINISHED_DISC, w1, cur_ei + 2, min(dw0, cur_low))
+        }
+      } else { (d[w1] else #outOfBounds -> FINISHED_DISC, w1, cur_ei + 1, cur_low) };
+      if dw == 0 {
         d' = d.set(w, tm) else #outOfBounds -> [];
-        l' = l.set(w, tm) else #outOfBounds -> [];
         ts' = ts.set(tl, w) else #outOfBounds -> [];
-        os' = os.set(w, 1) else #outOfBounds -> [];
-        cv' = cv.set(cl, w) else #outOfBounds -> [];
-        ce' = ce_next.set(cl, 0) else #outOfBounds -> [];
-        tm' = min(tm + 1, MAX_V);
-        tl' = min(tl + 1, MAX_V);
-        cl' = min(cl + 1, MAX_V);
+        cs' = cs.set(cl, cur_u + shl(nei, EI_SHIFT) + shl(nlow, LOW_SHIFT)) else #outOfBounds -> [];
+        cur_u' = w;
+        cur_ei' = 0;
+        cur_low' = tm;
+        tm' = min(tm + 1, MAX_IDX);
+        tl' = min(tl + 1, MAX_IDX);
+        cl' = min(cl + 1, MAX_IDX);
       } else {
-        ce' = ce_next;
-        os_w = os[w] else #outOfBounds -> 0;
-        if os_w == 1 {
-          lu = l[u] else #outOfBounds -> 0;
-          if dw >= 0 && dw < lu {
-            l' = l.set(u, min(dw, MAX_V)) else #outOfBounds -> [];
-          };
-        };
+        cur_ei' = nei;
+        cur_low' = min(dw, nlow);
+      };
+    } else if cur_ei == OUT_DEGREE {
+      if cur_low == (d[cur_u] else #outOfBounds -> FINISHED_DISC) {
+        cur_ei' = POP_MODE;
+        psz' = 0;
+      } else if cl > 0 {
+        pf = cs[cl - 1] else #outOfBounds -> 0;
+        cur_u' = bitAnd(pf, EDGE_MASK);
+        cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
+        cur_low' = min(cur_low, shr(pf, LOW_SHIFT));
+        cl' = cl - 1;
+      } else {
+        cur_ei' = DONE_MODE;
       };
     } else {
-      ncl: VIdx = if cl > 0 then cl - 1 else 0;
-      lu = l[u] else #outOfBounds -> 0;
-      du = d[u] else #outOfBounds -> UNVISITED;
-      if lu == du {
-        (pos1, ptl1, psz1, pck1) = pop_scc(u, os, ts, tl, ck);
-        os' = pos1;
-        tl' = ptl1;
-        sc' = min(sc + 1, MAX_V);
-        ms' = if psz1 > ms then psz1 else ms;
-        ck' = bitAnd(pck1 * CHK_SCC_MUL + psz1, MASK56);
-      };
-      cl' = ncl;
-      if ncl > 0 {
-        parent = cv[ncl - 1] else #outOfBounds -> 0;
-        lp = l[parent] else #outOfBounds -> 0;
-        if lu < lp {
-          l' = l.set(parent, lu) else #outOfBounds -> [];
+      ntl: VIdx = if tl > 0 then tl - 1 else 0;
+      member = ts[ntl] else #outOfBounds -> 0;
+      d' = d.set(member, FINISHED_DISC) else #outOfBounds -> [];
+      tl' = ntl;
+      npsz: VIdx = min(psz + 1, MAX_IDX);
+      nck: U56 = bitAnd(ck * CHK_NODE_MUL + member + 1, MASK56);
+      if member == cur_u {
+        sc_ms' = bump_scc(sc_ms, npsz);
+        ck' = bitAnd(nck * CHK_SCC_MUL + npsz, MASK56);
+        if cl > 0 {
+          pf = cs[cl - 1] else #outOfBounds -> 0;
+          cur_u' = bitAnd(pf, EDGE_MASK);
+          cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
+          cur_low' = min(cur_low, shr(pf, LOW_SHIFT));
+          cl' = cl - 1;
+        } else {
+          cur_ei' = DONE_MODE;
         };
+      } else {
+        psz' = npsz;
+        ck' = nck;
       };
     };
   };
-  (dfs.d, dfs.l, dfs.os, dfs.ts, dfs.cv, dfs.ce, dfs.tm, dfs.tl, dfs.sc, dfs.ms, dfs.ck)
+  (dfs.d, dfs.ts, dfs.cs, (r, dfs.tm, dfs.tl, dfs.sc_ms, dfs.ck))
 }
 
-/// Executes iterative Tarjan SCC over CSR [edges] and returns `(sccs, max_scc, chk)`.
-local run_tarjan_scc(v: int[3..=4000000], edges: [VIdx]) -> (VIdx, VIdx, U56) {
+/// Executes iterative Tarjan SCC over packed CSR [edges] and returns `(sccs, max_scc, chk)`.
+local run_tarjan_scc(v: int[3..=4000000], edges: [PackedEdge]) -> (VIdx, VIdx, U56) {
   out = loop root {
-    initial .disc = fill_disc(v, UNVISITED);
-    initial .low = fill_vidx(v);
-    initial .on_stack = fill_flag(v);
+    initial .disc = fill_disc(v);
     initial .t_stack = fill_vidx(v);
-    initial .call_v = fill_vidx(v);
-    initial .call_e = fill_eoff(v);
-    initial .timer: VIdx = 0;
+    initial .call_stack = fill_frames(v);
+    initial .timer: VIdx = 1;
     initial .t_len: VIdx = 0;
-    initial .sccs: VIdx = 0;
-    initial .max_scc: VIdx = 0;
+    initial .sc_ms: ScMs = 0;
     initial .chk: U56 = 0;
     while root < v;
-    d_root = disc[root] else #outOfBounds -> UNVISITED;
-    if d_root == UNVISITED {
+    d_root = disc[root] else #outOfBounds -> FINISHED_DISC;
+    if d_root == 0 {
       disc1: [DiscVal] = disc.set(root, timer) else #outOfBounds -> [];
-      low1: [VIdx] = low.set(root, timer) else #outOfBounds -> [];
       ts1: [VIdx] = t_stack.set(t_len, root) else #outOfBounds -> [];
-      os1: [int[0..=1]] = on_stack.set(root, 1) else #outOfBounds -> [];
-      cv1: [VIdx] = call_v.set(0, root) else #outOfBounds -> [];
-      ce1: [int[0..=4]] = call_e.set(0, 0) else #outOfBounds -> [];
-      (d2, l2, os2, ts2, cv2, ce2, tm2, tl2, sc2, ms2, ck2) = tarjan_dfs(
+      (d2, ts2, cs2, st2) = tarjan_dfs(
         edges,
         disc1,
-        low1,
-        os1,
         ts1,
-        cv1,
-        ce1,
-        min(timer + 1, MAX_V),
-        min(t_len + 1, MAX_V),
-        sccs,
-        max_scc,
-        chk,
+        call_stack,
+        (root, timer, min(t_len + 1, MAX_IDX), sc_ms, chk),
       );
+      (_, tm2, tl2, sm2, ck2) = st2;
       disc' = d2;
-      low' = l2;
-      on_stack' = os2;
       t_stack' = ts2;
-      call_v' = cv2;
-      call_e' = ce2;
+      call_stack' = cs2;
       timer' = tm2;
       t_len' = tl2;
-      sccs' = sc2;
-      max_scc' = ms2;
+      sc_ms' = sm2;
       chk' = ck2;
     };
   };
-  (out.sccs, out.max_scc, out.chk)
+  sccs: VIdx = bitAnd(out.sc_ms, EDGE_MASK);
+  max_scc: VIdx = shr(out.sc_ms, EDGE_SHIFT);
+  (sccs, max_scc, out.chk)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its ASCII character.
@@ -291,13 +314,13 @@ local parse_v(s: Utf8String, fallback: int[3..=4000000]) -> int[3..=4000000] {
   len = s.byte_len;
   if len <= 0 { fallback } else {
     parsed = loop i {
-      initial .acc: VIdx = 0;
+      initial .acc: int[0..=4000000] = 0;
       initial .saw = false;
       initial .done = false;
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b is int[48..=57] {
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_V then next else MAX_V;
           saw' = true;

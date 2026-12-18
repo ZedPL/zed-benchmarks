@@ -159,11 +159,11 @@ local arena_add(nodes: [JsonNode], parent: int, node: JsonNode) -> ([JsonNode], 
   if parent < 0 || parent >= n1.len { (n1, idx) } else {
     pnode = n1[parent] else #outOfBounds -> empty_node();
     n2: [JsonNode] = if pnode.first_child < 0 {
-      n1.set(parent, pnode with { first_child = idx, last_child = idx }) else #outOfBounds -> n1
+      n1.set(parent, pnode with { first_child = idx, last_child = idx }) else #outOfBounds -> []
     } else {
       ln = n1[pnode.last_child] else #outOfBounds -> empty_node();
-      t: [JsonNode] = n1.set(pnode.last_child, ln with { next_sibling = idx }) else #outOfBounds -> n1;
-      t.set(parent, pnode with { last_child = idx }) else #outOfBounds -> t
+      t: [JsonNode] = n1.set(pnode.last_child, ln with { next_sibling = idx }) else #outOfBounds -> [];
+      t.set(parent, pnode with { last_child = idx }) else #outOfBounds -> []
     };
     (n2, idx)
   }

@@ -1,10 +1,9 @@
 //! Multi-dimensional Rosenbrock objective & reverse-mode AD gradient descent (`ad_grad_rosenbrock`).
 //!
 //! Evaluates the N-variable Rosenbrock function
-//! `f(x) = sum_{i=0}^{N-2} [100 * (x[i+1] - x[i]^2)^2 + (1 - x[i])^2]` and its exact gradient via Zed's
-//! built-in reverse-mode `vjp` over `STEPS = 100` gradient descent iterations, using single-pass scalar carry
-//! accumulation (`1` `.set` and `0` `g` reads per element, eliminating the `g_zero` pass) and emitting a
-//! canonical quantized digest matching the C reference baseline.
+//! `f(x) = sum_{i=0}^{N-2} [100 * (x[i+1] - x[i]^2)^2 + (1 - x[i])^2]` and its exact gradient via ZedPL's
+//! built-in reverse-mode `grad`/`vjp` over `STEPS = 100` fused gradient descent iterations, then emits a
+//! canonical quantized digest matching the C11 reference baseline.
 
 local DEFAULT_N = 4096;
 
@@ -44,11 +43,7 @@ local HEX_BASE = 16;
 
 local HEX_DIGITS = 14;
 
-local MANTISSA_BITS = 53;
-
 local HALF = 0.5;
-
-local TWO = 2.0;
 
 local ONE = 1.0;
 
@@ -57,65 +52,32 @@ local ZERO = 0.0;
 /// Single pair term of the N-dimensional Rosenbrock objective.
 local rosen_term(a: f64, b: f64) -> f64 {
   diff_sq = b - a * a;
-  one_minus_a = ONE - a;
-  ROSEN_SCALE * diff_sq * diff_sq + one_minus_a * one_minus_a
+  a_minus_one = a - ONE;
+  ROSEN_SCALE * (diff_sq * diff_sq) + a_minus_one * a_minus_one
 }
 
-/// Evaluates objective value and reverse-mode gradient via `vjp(rosen_term, ...)` in a single pass. Carries
-/// `db` from term `i - 1` and `x[i]` in scalar registers so each gradient slot is written once with zero
-/// `g_zero` pass and zero reads from [g0].
-local rosen_eval_and_grad(x: [f64], g0: [f64], n: int[2..=1000000]) -> (f64, [f64]) {
+/// Performs one fused reverse-mode AD gradient descent step in-place without a gradient buffer.
+local rosen_step(x: [f64], n: int[2..=1000000]) -> [f64] {
   x_first = x[0] else #outOfBounds -> ZERO;
+  last = n - 1;
   res = loop i {
-    initial .loss = ZERO;
-    initial .carry = ZERO;
+    initial .xs = x;
     initial .xi = x_first;
-    initial .g = g0;
-    while i + 1 < n;
-    xn = x[i + 1] else #outOfBounds -> ZERO;
-    (val, gpair) = vjp(rosen_term, xi, xn, ONE);
-    (da, db) = gpair;
-    g' = g.set(i, carry + da) else #outOfBounds -> [];
-    carry' = db;
+    initial .prev_db = ZERO;
+    while i < last;
+    xn = xs[i + 1] else #outOfBounds -> ZERO;
+    (da, db) = grad(rosen_term, xi, xn);
+    xs' = xs.set(i, xi - STEP_SIZE * (prev_db + da)) else #outOfBounds -> [];
     xi' = xn;
-    loss' = loss + val;
+    prev_db' = db;
   };
-  g_fin = res.g.set(n - 1, res.carry) else #outOfBounds -> [];
-  (res.loss, g_fin)
-}
-
-/// Truncates a finite `f64` toward zero into a signed integer using exact binary decomposition.
-local trunc_i(x: f64) -> int {
-  neg = x < ZERO;
-  mag = if neg then ZERO - x else x;
-  top = loop step {
-    initial .p = ONE;
-    initial .k = 0;
-    initial .b = 1;
-    while step < MANTISSA_BITS && p * TWO <= mag;
-    p' = p * TWO;
-    k' = k + 1;
-    b' = b * 2;
-  };
-  res = loop step {
-    initial .rem = mag;
-    initial .p = top.p;
-    initial .acc = 0;
-    initial .bit = top.b;
-    while step <= top.k;
-    take = rem >= p;
-    rem' = if take then rem - p else rem;
-    acc' = if take then acc + bit else acc;
-    p' = p * HALF;
-    bit' = bit div 2;
-  }.acc;
-  if neg then 0 - res else res
+  res.xs.set(last, res.xi - STEP_SIZE * res.prev_db) else #outOfBounds -> []
 }
 
 /// Quantizes `v` to micro-units (`round(v * 1e6)`), matching the C reference `quantize_f64`.
 local quantize_f64(v: f64) -> int {
   scaled = v * QUANT_SCALE;
-  if scaled >= ZERO then trunc_i(scaled + HALF) else trunc_i(scaled - HALF)
+  if scaled >= ZERO then trunc(scaled + HALF) else trunc(scaled - HALF)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its ASCII character.
@@ -164,6 +126,35 @@ local parse_n(s: Utf8String, fallback: int[2..=1000000]) -> int[2..=1000000] {
   }
 }
 
+/// Evaluates final objective, gradient L2 norm squared, and quantized checksum in one fused pass.
+local rosen_eval_summary(x: [f64], n: int[2..=1000000]) -> (f64, f64, int[0..=72057594037927935]) {
+  x_first = x[0] else #outOfBounds -> ZERO;
+  last = n - 1;
+  acc = loop i {
+    initial .xi = x_first;
+    initial .prev_db = ZERO;
+    initial .loss = ZERO;
+    initial .gsq = ZERO;
+    initial .chk: int[0..=72057594037927935] = 0;
+    while i < last;
+    xn = x[i + 1] else #outOfBounds -> ZERO;
+    (val, gpair) = vjp(rosen_term, xi, xn, ONE);
+    (da, db) = gpair;
+    gi = prev_db + da;
+    qx = quantize_f64(xi) + QUANT_BIAS;
+    xi' = xn;
+    prev_db' = db;
+    loss' = loss + val;
+    gsq' = gsq + gi * gi;
+    chk' = bitAnd(chk * CHK_MUL + bitAnd(qx, MASK56), MASK56);
+  };
+  g_last = acc.prev_db;
+  qx_last = quantize_f64(acc.xi) + QUANT_BIAS;
+  gsq_fin = acc.gsq + g_last * g_last;
+  chk_fin = bitAnd(acc.chk * CHK_MUL + bitAnd(qx_last, MASK56), MASK56);
+  (acc.loss, gsq_fin, chk_fin)
+}
+
 /// Runs `STEPS` reverse-mode AD gradient descent steps on N-D Rosenbrock and returns the digest.
 run_bench(n: int[2..=1000000]) -> Utf8String {
   x0 = loop i {
@@ -171,40 +162,15 @@ run_bench(n: int[2..=1000000]) -> Utf8String {
     while i < n;
     arr' = arr.push(INIT_BASE + INIT_STEP * f64(bitAnd(i, INIT_MASK)));
   }.arr;
-  g0 = loop i {
-    initial .arr: [f64] = [];
-    while i < n;
-    arr' = arr.push(ZERO);
-  }.arr;
   trained = loop step {
     initial .x = x0;
-    initial .g = g0;
     while step < STEPS;
-    (_, g_now) = rosen_eval_and_grad(x, g, n);
-    x_next = loop i {
-      initial .xs = x;
-      while i < n;
-      xi = xs[i] else #outOfBounds -> ZERO;
-      gi = g_now[i] else #outOfBounds -> ZERO;
-      xs' = xs.set(i, xi - STEP_SIZE * gi) else #outOfBounds -> [];
-    }.xs;
-    x' = x_next;
-    g' = g_now;
-  };
-  (loss, g_fin) = rosen_eval_and_grad(trained.x, trained.g, n);
-  summary = loop i {
-    initial .gsq = ZERO;
-    initial .chk: int[0..=72057594037927935] = 0;
-    while i < n;
-    gi = g_fin[i] else #outOfBounds -> ZERO;
-    xi = trained.x[i] else #outOfBounds -> ZERO;
-    qx = quantize_f64(xi) + QUANT_BIAS;
-    gsq' = gsq + gi * gi;
-    chk' = bitAnd(chk * CHK_MUL + bitAnd(qx, MASK56), MASK56);
-  };
+    x' = rosen_step(x, n);
+  }.x;
+  (loss, gsq, chk0) = rosen_eval_summary(trained, n);
   q_loss = quantize_f64(loss);
-  q_gnorm = quantize_f64(sqrt(summary.gsq));
-  chk1 = bitAnd(summary.chk * CHK_MUL + bitAnd(q_loss, MASK56), MASK56);
+  q_gnorm = quantize_f64(sqrt(gsq));
+  chk1 = bitAnd(chk0 * CHK_MUL + bitAnd(q_loss, MASK56), MASK56);
   chk2 = bitAnd(chk1 * CHK_MUL + bitAnd(q_gnorm, MASK56), MASK56);
   "n="
     ++ fmt_nonneg(n)

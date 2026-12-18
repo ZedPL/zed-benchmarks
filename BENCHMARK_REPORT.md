@@ -18,6 +18,39 @@
 | `python` | `Python 3.15.2` |
 | `zed` | `zedc 0.1.0` |
 
+## Post-`#111`–`#122` + `libzed 72f3fbd` Live Core-0 Hardware-PMU Refresh (`zedc 14288c432`, 17 Workloads)
+
+Fresh 5-sample median Core-0 hardware-PMU measurements (`ZED_BENCH_REQUIRE_PMU=1 ZED_RT_ASSERT_UNIQUE=1`, `gcc -O3 -march=native -flto -ffp-contract=off -std=c11` vs. `zedc build --dot-assign --strip --no-dwarf --opt release`, recorded in [`results/post_122_pmu_refresh.json`](results/post_122_pmu_refresh.json)) on `zedc 14288c432` + `libzed 72f3fbd`:
+
+- **Core-8 C-Parity**: **`0.748x`** wall geomean (**7/8 beat C11 `-O3`**, `0.744x` cycle geomean; improved from `0.766x`, with `word_freq_hash` narrowing from `1.710x` to **`1.077x`**).
+- **ML-3 Suite**: **`1.889x`** wall geomean — a **`44.2x` speedup** over the prior `83.51x` baseline (`ml_jax_vmap_scan` beats C11 `-O3` at **`0.887x`**, `ml_llama_q4_gemv` `96.10x -> 2.564x`, `ml_torch_autograd` `210.26x -> 2.966x`).
+- **`lang_suite`-6**: `hurwitz_ad_grad` improved **`7.5x` wall / `10.0x` instructions** (`19.016x -> 2.546x` wall, `219.77x -> 21.97x` insns); `grammar_log_parse` improved `2.692x -> 1.608x`; `closure_pipeline` improved `24.059x -> 15.273x`.
+- **Verification**: **17/17** 4-way bit-identical parity PASS, **7/7** Core-0 PMU `1x -> 8x` scaling PASS (all preferred `<= 9.0x`), **2/2** negative controls REJECTED (`quad = 57.33x`, `alloc = 47.86x`), **17/17** stripped ELFs `< 1 MB` (`0` leaked compiler symbols), and **27/27** pure-Zed SVGs pass `svg_overlap_audit.zed` (`failed=0`).
+- **Compiler Regression Note (`http_arena`)**: Under `zedc 14288c432`, `benchmarks/http_arena/zed/main.zed` fails the standalone `< 1 MB` ELF budget (`2,220,088 B >= 999,999 B`); `results/http_arena.json` preserves the last passing baseline until codegen size is reduced.
+
+| Benchmark | Group | `bench_n` | C11 `-O3` (ms) | Zed AOT (ms) | Wall Ratio (Zed/C) | Cycle Ratio (Zed/C) | Insn Ratio (Zed/C) | Stripped ELF | Parity |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `spectral_norm` | Core 8 | `2,000` | `1,086.16` | `808.34` | **`0.744x`** | **`0.716x`** | **`0.767x`** | `556.2 KiB` | 4-way PASS |
+| `nbody` | Core 8 | `5,000,000` | `2,097.97` | `1,690.79` | **`0.806x`** | **`0.895x`** | `1.581x` | `605.4 KiB` | 4-way PASS |
+| `binary_trees` | Core 8 | `18` | `6,446.53` | `3,246.76` | **`0.504x`** | **`0.431x`** | **`0.661x`** | `555.8 KiB` | 4-way PASS |
+| `mandelbrot` | Core 8 | `4,000` | `5,545.50` | `3,180.98` | **`0.574x`** | **`0.626x`** | `1.055x` | `525.2 KiB` | 4-way PASS |
+| `fannkuch_redux` | Core 8 | `11` | `18,768.86` | `13,500.62` | **`0.719x`** | **`0.773x`** | **`0.938x`** | `553.3 KiB` | 4-way PASS |
+| `word_freq_hash` | Core 8 | `100,000` | `62.90` | `67.74` | `1.077x` | `1.460x` | `1.878x` | `553.3 KiB` | 4-way PASS |
+| `json_escape_scan` | Core 8 | `1,000,000` | `1,575.48` | `1,403.96` | **`0.891x`** | **`0.746x`** | `1.758x` | `574.1 KiB` | 4-way PASS |
+| `graph_dijkstra` | Core 8 | `100,000` | `137.28` | `112.13` | **`0.817x`** | **`0.644x`** | `1.137x` | `564.9 KiB` | 4-way PASS |
+| **Core-8 Geomean** | **7/8 beat C** | — | — | — | **`0.748x`** | **`0.744x`** | `1.146x` | **`561.0 KiB`** mean | **8/8 PASS** |
+| `ml_llama_q4_gemv` | ML 3 | `120` | `53.89` | `138.19` | `2.564x` | `2.982x` | `3.067x` | `723.0 KiB` | 4-way PASS |
+| `ml_torch_autograd` | ML 3 | `120` | `35.16` | `104.30` | `2.966x` | `3.730x` | `8.000x` | `621.4 KiB` | 4-way PASS |
+| `ml_jax_vmap_scan` | ML 3 | `120` | `11.35` | `10.07` | **`0.887x`** | `2.014x` | `6.699x` | `571.0 KiB` | 4-way PASS |
+| **ML-3 Geomean** | **44.2x faster** | — | — | — | **`1.889x`** | — | — | **all `< 725 KiB`** | **3/3 PASS** |
+| `adt_expr_eval` | Lang Suite 6 | `4,096` | `6.74` | `19.95` | `2.960x` | `7.220x` | `24.776x` | `533.9 KiB` | 4-way PASS |
+| `closure_pipeline` | Lang Suite 6 | `16,384` | `11.17` | `170.64` | `15.273x` | `71.559x` | `133.125x` | `541.9 KiB` | 4-way PASS |
+| `dbsp_graph_delta` | Lang Suite 6 | `16,384` | `7.92` | `11.04` | `1.395x` | `3.139x` | `8.547x` | `504.9 KiB` | 4-way PASS |
+| `exact_bigint_rat` | Lang Suite 6 | `1,024` | `42.06` | `147.98` | `3.518x` | `3.744x` | `5.613x` | `473.4 KiB` | 4-way PASS |
+| `grammar_log_parse` | Lang Suite 6 | `4,096` | `9.88` | `15.89` | `1.608x` | `15.299x` | `71.979x` | `564.3 KiB` | 4-way PASS |
+| `hurwitz_ad_grad` | Lang Suite 6 | `8,192` | `6.93` | `17.65` | `2.546x` | `5.848x` | `21.969x` | `492.8 KiB` | 4-way PASS |
+| **All-17 Geomean** | **17/17 `< 1 MB`** | — | — | — | **`1.457x`** | `2.271x` | `4.490x` | **max `723.0 KiB`** | **17/17 PASS** |
+
 ## Post-Wave `#72`–`#82` Live Core-0 Hardware-PMU Refresh (`zedc 286bda3da`)
 
 - **Timestamp (UTC):** `2026-12-18T04:15:44Z`

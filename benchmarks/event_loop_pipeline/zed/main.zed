@@ -4,6 +4,24 @@
 /// Bounded event count (`16..=10_000_000`).
 local type EventCount = int[16..=10000000];
 
+/// Non-negative event/pause/resume counter (`0..=10_000_000`).
+local type Counter = int[0..=10000000];
+
+/// Packed priority-queue state `(head << 7) | len` (`head: 0..=63`, `len: 0..=64`).
+local type QState = int[0..=8191];
+
+/// Packed channel state `(head << 6) | len` (`head: 0..=31`, `len: 0..=32`).
+local type ChanState = int[0..=2047];
+
+/// Packed `(pauses << 24) | resumes` cold counter (`0..=10_000_000` each).
+local type ColdCounts = int[0..=281474976710655];
+
+/// Unboxed 31-bit slab slot (`FlatI64`): ring data (`0..223`) and ingress state (`224..229`).
+local type SlotVal = int[0..=2147483647];
+
+/// 16-bit masked tick counter (`0..=65535`).
+local type Tick16 = int[0..=65535];
+
 /// 31-bit non-negative LCG state (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
@@ -18,7 +36,45 @@ local MAX_EVENTS = 10000000;
 
 local Q_CAP = 64;
 
+local Q_MASK = 63;
+
+local Q_LEN_BITS = 7;
+
+local Q_LEN_MASK = 127;
+
+local Q_ST_MASK = 8191;
+
 local CHAN_CAP = 32;
+
+local CHAN_MASK = 31;
+
+local CH_LEN_BITS = 6;
+
+local CH_LEN_MASK = 63;
+
+local CH_ST_MASK = 2047;
+
+local HI_OFF = 0;
+
+local MID_OFF = 64;
+
+local LO_OFF = 128;
+
+local CH_OFF = 192;
+
+local ST_HQ = 224;
+
+local ST_MQ = 225;
+
+local ST_LQ = 226;
+
+local ST_RNG = 227;
+
+local ST_ING = 228;
+
+local ST_DROP = 229;
+
+local SLAB_LEN = 230;
 
 local CHAN_HI_WM = 24;
 
@@ -48,11 +104,23 @@ local PAYLOAD_MASK = 1023;
 
 local VAL_MASK = 65535;
 
+local MSG_PRIO_BITS = 2;
+
+local MSG_PRIO_MASK = 3;
+
 local PRIO_MULT_BASE = 3;
 
 local CHK_MULT = 31;
 
 local PRIO_CHK_WEIGHT = 17;
+
+local PAUSE_SHIFT = 24;
+
+local PAUSE_STEP = 16777216;
+
+local RESUME_MASK = 16777215;
+
+local COLD_MASK = 281474976710655;
 
 local LCG_SEED = 777;
 
@@ -78,12 +146,6 @@ local ASCII_HEX_A_OFF = 87;
 
 local ARGV_EVENTS = 1;
 
-/// Fixed-capacity integer ring buffer.
-local type RingQueue = { data: [int], head: int, tail: int, len: int };
-
-/// Typed bounded channel carrying `(val, prio)` messages between Stage 1 and Stage 2.
-local type BoundedChan = { vals: [int], prios: [int], head: int, tail: int, len: int };
-
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
@@ -107,7 +169,7 @@ local parse_events(s: Utf8String, fallback: EventCount) -> EventCount {
   len = s.byte_len;
   if len <= 0 { fallback } else {
     parsed = loop i {
-      initial .acc: int[0..=10000000] = 0;
+      initial .acc: Counter = 0;
       initial .saw = false;
       initial .done = false;
       while i < len;
@@ -127,196 +189,181 @@ local parse_events(s: Utf8String, fallback: EventCount) -> EventCount {
   }
 }
 
-/// Allocates a zero-initialized integer buffer of length [cap].
-local zero_buf(cap: int[1..=64]) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < cap;
-  out' = out.push(0);
-}.out;
-
-/// Creates an empty fixed-capacity ring queue of capacity `Q_CAP`.
-local new_queue() -> RingQueue = { data: zero_buf(Q_CAP), head: 0, tail: 0, len: 0 };
-
-/// Creates an empty bounded channel of capacity `CHAN_CAP`.
-local new_chan() -> BoundedChan = {
-  vals: zero_buf(CHAN_CAP),
-  prios: zero_buf(CHAN_CAP),
-  head: 0,
-  tail: 0,
-  len: 0,
-};
-
-/// Pushes [v] into [q] if space permits, returning `(updated_queue, pushed)`.
-local rq_push(q: RingQueue, v: int) -> (RingQueue, bool) {
-  if q.len >= Q_CAP { (q, false) } else {
-    d = q.data.set(q.tail, v) else #outOfBounds -> [];
-    nt = (q.tail + 1) mod Q_CAP;
-    ({ data: d, head: q.head, tail: nt, len: q.len + 1 }, true)
-  }
+/// Allocates the flat `FlatI64` ring-buffer + ingress-state slab initialized with `LCG_SEED`.
+local alloc_slab() -> [SlotVal] {
+  z = loop i {
+    initial .out: [SlotVal] = [];
+    while i < SLAB_LEN;
+    out' = out.push(0);
+  }.out;
+  z.set(ST_RNG, LCG_SEED) else #outOfBounds -> z
 }
 
-/// Pops the oldest element from [q] if non-empty, returning `(updated_queue, val, ok)`.
-local rq_pop(q: RingQueue) -> (RingQueue, int, bool) {
-  if q.len <= 0 { (q, 0, false) } else {
-    v = q.data[q.head] else #outOfBounds -> 0;
-    nh = (q.head + 1) mod Q_CAP;
-    ({ data: q.data, head: nh, tail: q.tail, len: q.len - 1 }, v, true)
-  }
+/// Pops one element from packed queue state [q] with occupancy [len].
+local q_pop_one(q: QState, len: int[1..=127]) -> QState = bitAnd(
+  bitOr(shl(bitAnd(shr(q, Q_LEN_BITS) + 1, Q_MASK), Q_LEN_BITS), len - 1),
+  Q_ST_MASK,
+);
+
+/// Pops one element from packed channel state [c].
+local ch_pop_one(c: ChanState) -> ChanState {
+  cl = bitAnd(c, CH_LEN_MASK);
+  bitAnd(
+    bitOr(shl(bitAnd(shr(c, CH_LEN_BITS) + 1, CHAN_MASK), CH_LEN_BITS), if cl > 0 then cl - 1 else 0),
+    CH_ST_MASK,
+  )
 }
 
-/// Pushes `(val, prio)` into bounded channel [c] if space permits.
-local chan_push(c: BoundedChan, val: int, prio: int) -> BoundedChan {
-  if c.len >= CHAN_CAP { c } else {
-    vs = c.vals.set(c.tail, val) else #outOfBounds -> [];
-    ps = c.prios.set(c.tail, prio) else #outOfBounds -> [];
-    nt = (c.tail + 1) mod CHAN_CAP;
-    { vals: vs, prios: ps, head: c.head, tail: nt, len: c.len + 1 }
-  }
-}
+/// Advances the 56-bit rolling checksum by one packed channel message [msg].
+local chk_step(chk: U56, msg: SlotVal) -> U56 = bitAnd(
+  chk * CHK_MULT + shr(msg, MSG_PRIO_BITS) + bitAnd(msg, MSG_PRIO_MASK) * PRIO_CHK_WEIGHT,
+  MASK56,
+);
 
-/// Pops the oldest `(val, prio)` message from bounded channel [c] if non-empty.
-local chan_pop(c: BoundedChan) -> (BoundedChan, int, int, bool) {
-  if c.len <= 0 { (c, 0, 0, false) } else {
-    v = c.vals[c.head] else #outOfBounds -> 0;
-    p = c.prios[c.head] else #outOfBounds -> 0;
-    nh = (c.head + 1) mod CHAN_CAP;
-    ({ vals: c.vals, prios: c.prios, head: nh, tail: c.tail, len: c.len - 1 }, v, p, true)
-  }
-}
-
-/// Runs one ingress burst of up to `INGRESS_BURST` events when not paused.
+/// Runs one tick of multi-source priority ingress (`INGRESS_BURST` events) in-place on [slab].
 local step_ingress(
-  hi: RingQueue,
-  mid: RingQueue,
-  lo: RingQueue,
-  rng0: U31,
-  ing0: int,
-  drop0: int,
-  total: EventCount,
-  paused: bool,
-) = loop k {
-  initial .q_hi: RingQueue = hi;
-  initial .q_mid: RingQueue = mid;
-  initial .q_lo: RingQueue = lo;
-  initial .rng: U31 = rng0;
-  initial .ing: int = ing0;
-  initial .drop: int = drop0;
-  while !paused && k < INGRESS_BURST && ing < total;
-  s = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
-  prio = shr(s, PRIO_SHIFT) mod NUM_PRIOS;
-  payload = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
-  if prio == PRIO_HI {
-    (nhi, ok) = rq_push(q_hi, payload);
-    q_hi' = nhi;
-    drop' = if ok then drop else drop + 1;
-  } else if prio == PRIO_MID {
-    (nmid, ok) = rq_push(q_mid, payload);
-    q_mid' = nmid;
-    drop' = if ok then drop else drop + 1;
-  } else {
-    (nlo, ok) = rq_push(q_lo, payload);
-    q_lo' = nlo;
-    drop' = if ok then drop else drop + 1;
+  slab: [SlotVal],
+  hq0: QState,
+  mq0: QState,
+  lq0: QState,
+  total_events: EventCount,
+) -> [SlotVal] {
+  rng0 = slab[ST_RNG] else #outOfBounds -> 0;
+  ing0 = slab[ST_ING] else #outOfBounds -> 0;
+  drop0 = slab[ST_DROP] else #outOfBounds -> 0;
+  r = loop k {
+    initial .b: [SlotVal] = slab;
+    initial .hq_i: QState = hq0;
+    initial .mq_i: QState = mq0;
+    initial .lq_i: QState = lq0;
+    initial .rng_i: U31 = bitAnd(rng0, LCG_MASK);
+    initial .ing_i: Counter = if ing0 <= MAX_EVENTS then ing0 else MAX_EVENTS;
+    initial .drop_i: Counter = if drop0 <= MAX_EVENTS then drop0 else MAX_EVENTS;
+    while k < INGRESS_BURST && ing_i < total_events;
+    s = bitAnd(rng_i * LCG_MULT + LCG_INC, LCG_MASK);
+    p = shr(s, PRIO_SHIFT) mod NUM_PRIOS;
+    pl = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
+    if p == PRIO_HI && bitAnd(hq_i, Q_LEN_MASK) < Q_CAP {
+      idx = HI_OFF + bitAnd(shr(hq_i, Q_LEN_BITS) + bitAnd(hq_i, Q_LEN_MASK), Q_MASK);
+      b' = b.set(idx, pl) else #outOfBounds -> b;
+      hq_i' = bitAnd(hq_i + 1, Q_ST_MASK);
+    } else if p == PRIO_MID && bitAnd(mq_i, Q_LEN_MASK) < Q_CAP {
+      idx = MID_OFF + bitAnd(shr(mq_i, Q_LEN_BITS) + bitAnd(mq_i, Q_LEN_MASK), Q_MASK);
+      b' = b.set(idx, pl) else #outOfBounds -> b;
+      mq_i' = bitAnd(mq_i + 1, Q_ST_MASK);
+    } else if p == PRIO_LO && bitAnd(lq_i, Q_LEN_MASK) < Q_CAP {
+      idx = LO_OFF + bitAnd(shr(lq_i, Q_LEN_BITS) + bitAnd(lq_i, Q_LEN_MASK), Q_MASK);
+      b' = b.set(idx, pl) else #outOfBounds -> b;
+      lq_i' = bitAnd(lq_i + 1, Q_ST_MASK);
+    } else if drop_i < MAX_EVENTS {
+      drop_i' = drop_i + 1;
+    };
+    rng_i' = s;
+    ing_i' = if ing_i < MAX_EVENTS then ing_i + 1 else MAX_EVENTS;
   };
-  rng' = s;
-  ing' = ing + 1;
-};
-
-/// Runs Stage 1 priority drain from `(hi, mid, lo)` into bounded channel [ch0].
-local step_stage1(hi: RingQueue, mid: RingQueue, lo: RingQueue, ch0: BoundedChan, tick: int) = loop k {
-  initial .q_hi: RingQueue = hi;
-  initial .q_mid: RingQueue = mid;
-  initial .q_lo: RingQueue = lo;
-  initial .ch: BoundedChan = ch0;
-  initial .active = true;
-  while active && k < STAGE1_BATCH && ch.len < CHAN_CAP;
-  if q_hi.len > 0 {
-    (nhi, payload, _ok) = rq_pop(q_hi);
-    val = bitAnd(payload * (PRIO_HI + PRIO_MULT_BASE) + tick, VAL_MASK);
-    q_hi' = nhi;
-    ch' = chan_push(ch, val, PRIO_HI);
-  } else if q_mid.len > 0 {
-    (nmid, payload, _ok) = rq_pop(q_mid);
-    val = bitAnd(payload * (PRIO_MID + PRIO_MULT_BASE) + tick, VAL_MASK);
-    q_mid' = nmid;
-    ch' = chan_push(ch, val, PRIO_MID);
-  } else if q_lo.len > 0 {
-    (nlo, payload, _ok) = rq_pop(q_lo);
-    val = bitAnd(payload * (PRIO_LO + PRIO_MULT_BASE) + tick, VAL_MASK);
-    q_lo' = nlo;
-    ch' = chan_push(ch, val, PRIO_LO);
-  } else {
-    active' = false;
-  };
-};
-
-/// Runs Stage 2 consumer drain from bounded channel [ch0] up to [limit] messages.
-local step_stage2(ch0: BoundedChan, proc0: int, chk0: U56, limit: int) = loop k {
-  initial .ch: BoundedChan = ch0;
-  initial .proc: int = proc0;
-  initial .chk: U56 = chk0;
-  initial .active = true;
-  while active && k < limit;
-  (nch, val, prio, ok) = chan_pop(ch);
-  if ok {
-    ch' = nch;
-    proc' = proc + 1;
-    chk' = bitAnd(chk * CHK_MULT + val + prio * PRIO_CHK_WEIGHT, MASK56);
-  } else {
-    active' = false;
-  };
-};
+  b1 = r.b.set(ST_HQ, r.hq_i) else #outOfBounds -> r.b;
+  b2 = b1.set(ST_MQ, r.mq_i) else #outOfBounds -> b1;
+  b3 = b2.set(ST_LQ, r.lq_i) else #outOfBounds -> b2;
+  b4 = b3.set(ST_RNG, r.rng_i) else #outOfBounds -> b3;
+  b5 = b4.set(ST_ING, r.ing_i) else #outOfBounds -> b4;
+  b5.set(ST_DROP, r.drop_i) else #outOfBounds -> b5
+}
 
 /// Executes the full two-stage priority event loop over [total_events] events.
-local run_event_loop(total_events: EventCount) = loop tick {
-  initial .q_hi: RingQueue = new_queue();
-  initial .q_mid: RingQueue = new_queue();
-  initial .q_lo: RingQueue = new_queue();
-  initial .ch: BoundedChan = new_chan();
-  initial .rng: U31 = LCG_SEED;
-  initial .ing: int = 0;
-  initial .proc: int = 0;
-  initial .drop: int = 0;
-  initial .pauses: int = 0;
-  initial .resumes: int = 0;
+local run_event_loop(total_events: EventCount) = loop {
+  initial .buf: [SlotVal] = alloc_slab();
+  initial .hq: QState = 0;
+  initial .mq: QState = 0;
+  initial .lq: QState = 0;
+  initial .cq: ChanState = 0;
+  initial .ing: Counter = 0;
+  initial .proc: Counter = 0;
+  initial .pr: ColdCounts = 0;
   initial .paused = false;
+  initial .t16: Tick16 = 0;
   initial .chk: U56 = 0;
-  while ing < total_events || q_hi.len > 0 || q_mid.len > 0 || q_lo.len > 0 || ch.len > 0;
-  r_in = step_ingress(q_hi, q_mid, q_lo, rng, ing, drop, total_events, paused);
-  r_s1 = step_stage1(r_in.q_hi, r_in.q_mid, r_in.q_lo, ch, tick);
-  trig_pause = !paused && r_s1.ch.len >= CHAN_HI_WM;
+  while ing < total_events
+    || bitAnd(hq, Q_LEN_MASK) > 0
+    || bitAnd(mq, Q_LEN_MASK) > 0
+    || bitAnd(lq, Q_LEN_MASK) > 0
+    || bitAnd(cq, CH_LEN_MASK) > 0;
+  do_in = !paused && ing < total_events;
+  b_in = if do_in then step_ingress(buf, hq, mq, lq, total_events) else buf;
+  hq_in = if do_in then bitAnd(b_in[ST_HQ] else #outOfBounds -> 0, Q_ST_MASK) else hq;
+  mq_in = if do_in then bitAnd(b_in[ST_MQ] else #outOfBounds -> 0, Q_ST_MASK) else mq;
+  lq_in = if do_in then bitAnd(b_in[ST_LQ] else #outOfBounds -> 0, Q_ST_MASK) else lq;
+  ing_in = if do_in then (b_in[ST_ING] else #outOfBounds -> 0) else ing;
+  r_s1 = loop k {
+    initial .b: [SlotVal] = b_in;
+    initial .hq_s: QState = hq_in;
+    initial .mq_s: QState = mq_in;
+    initial .lq_s: QState = lq_in;
+    initial .cq_s: ChanState = cq;
+    while k < STAGE1_BATCH
+      && bitAnd(cq_s, CH_LEN_MASK) < CHAN_CAP
+      && (bitAnd(hq_s, Q_LEN_MASK) > 0 || bitAnd(mq_s, Q_LEN_MASK) > 0 || bitAnd(lq_s, Q_LEN_MASK) > 0);
+    hl_s = bitAnd(hq_s, Q_LEN_MASK);
+    ml_s = bitAnd(mq_s, Q_LEN_MASK);
+    ll_s = bitAnd(lq_s, Q_LEN_MASK);
+    sp = if hl_s > 0 then PRIO_HI else if ml_s > 0 then PRIO_MID else PRIO_LO;
+    ri = if hl_s > 0 then HI_OFF + shr(hq_s, Q_LEN_BITS) else if ml_s > 0 then MID_OFF
+      + shr(mq_s, Q_LEN_BITS) else LO_OFF + shr(lq_s, Q_LEN_BITS);
+    pl = b[ri] else #outOfBounds -> 0;
+    msg = bitOr(shl(bitAnd(pl * (sp + PRIO_MULT_BASE) + t16, VAL_MASK), MSG_PRIO_BITS), sp);
+    wi = CH_OFF + bitAnd(shr(cq_s, CH_LEN_BITS) + bitAnd(cq_s, CH_LEN_MASK), CHAN_MASK);
+    b' = b.set(wi, msg) else #outOfBounds -> b;
+    if hl_s > 0 {
+      hq_s' = q_pop_one(hq_s, hl_s);
+    } else if ml_s > 0 {
+      mq_s' = q_pop_one(mq_s, ml_s);
+    } else if ll_s > 0 {
+      lq_s' = q_pop_one(lq_s, ll_s);
+    };
+    cq_s' = bitAnd(cq_s + 1, CH_ST_MASK);
+  };
+  trig_pause = !paused && bitAnd(r_s1.cq_s, CH_LEN_MASK) >= CHAN_HI_WM;
   mid_paused = paused || trig_pause;
-  mid_pauses = if trig_pause then pauses + 1 else pauses;
-  drain_limit = if mid_paused then STAGE2_PAUSED else STAGE2_NORMAL;
-  r_s2 = step_stage2(r_s1.ch, proc, chk, drain_limit);
-  trig_resume = mid_paused && r_s2.ch.len <= CHAN_LO_WM;
-  q_hi' = r_s1.q_hi;
-  q_mid' = r_s1.q_mid;
-  q_lo' = r_s1.q_lo;
-  ch' = r_s2.ch;
-  rng' = r_in.rng;
-  ing' = r_in.ing;
-  proc' = r_s2.proc;
-  drop' = r_in.drop;
-  pauses' = mid_pauses;
-  resumes' = if trig_resume then resumes + 1 else resumes;
+  r_s2 = loop k {
+    initial .cq_c: ChanState = r_s1.cq_s;
+    initial .proc_c: Counter = proc;
+    initial .chk_c: U56 = chk;
+    while k < (if mid_paused then STAGE2_PAUSED else STAGE2_NORMAL) && bitAnd(cq_c, CH_LEN_MASK) > 0;
+    msg = r_s1.b[CH_OFF + shr(cq_c, CH_LEN_BITS)] else #outOfBounds -> 0;
+    cq_c' = ch_pop_one(cq_c);
+    proc_c' = if proc_c < MAX_EVENTS then proc_c + 1 else MAX_EVENTS;
+    chk_c' = chk_step(chk_c, msg);
+  };
+  trig_resume = mid_paused && bitAnd(r_s2.cq_c, CH_LEN_MASK) <= CHAN_LO_WM;
+  pr1 = if trig_pause then bitAnd(pr + PAUSE_STEP, COLD_MASK) else pr;
+  buf' = r_s1.b;
+  hq' = r_s1.hq_s;
+  mq' = r_s1.mq_s;
+  lq' = r_s1.lq_s;
+  cq' = r_s2.cq_c;
+  ing' = if ing_in <= MAX_EVENTS then ing_in else MAX_EVENTS;
+  proc' = r_s2.proc_c;
+  pr' = if trig_resume then bitAnd(pr1 + 1, COLD_MASK) else pr1;
   paused' = if trig_resume then false else mid_paused;
-  chk' = r_s2.chk;
+  t16' = bitAnd(t16 + 1, VAL_MASK);
+  chk' = r_s2.chk_c;
 };
 
 /// Executes `event_loop_pipeline` for [total_events] and formats the canonical digest line.
 run_bench(total_events: EventCount) -> Utf8String {
   st = run_event_loop(total_events);
+  dropped = st.buf[ST_DROP] else #outOfBounds -> 0;
+  pauses = shr(st.pr, PAUSE_SHIFT);
+  resumes = bitAnd(st.pr, RESUME_MASK);
   "events="
     ++ fmt_nonneg(total_events)
     ++ " processed="
-    ++ fmt_nonneg(max(st.proc, 0))
+    ++ fmt_nonneg(st.proc)
     ++ " dropped="
-    ++ fmt_nonneg(max(st.drop, 0))
+    ++ fmt_nonneg(dropped)
     ++ " pauses="
-    ++ fmt_nonneg(max(st.pauses, 0))
+    ++ fmt_nonneg(pauses)
     ++ " resumes="
-    ++ fmt_nonneg(max(st.resumes, 0))
+    ++ fmt_nonneg(resumes)
     ++ " chk="
     ++ fmt_hex14(st.chk, HEX_DIGITS, "")
     ++ "\n"

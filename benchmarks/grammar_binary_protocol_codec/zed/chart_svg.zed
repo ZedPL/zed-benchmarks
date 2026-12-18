@@ -184,10 +184,10 @@ local render_svg() -> Utf8String {
       "",
       "14-Byte struct ... grammar SmallBytes Roundtrip | Hash = 747,687,975 | 0 B Heap Growth",
     )
-    ++ legend_pill(32, 76, 170, COL_GREEN, "C11 (-O3 -march=native)")
-    ++ legend_pill(214, 76, 145, COL_BLUE, "Zed AOT (zedc)")
-    ++ legend_pill(371, 76, 165, COL_AMBER, "1x -> 8x Scaling Gate")
-    ++ legend_pill(548, 76, 185, COL_VERM, "Fail-Closed Neg Controls");
+    ++ legend_pill(32, 76, 192, COL_GREEN, "C11 (-O3 -flto -std=c11)")
+    ++ legend_pill(236, 76, 145, COL_BLUE, "Zed AOT (zedc)")
+    ++ legend_pill(393, 76, 165, COL_AMBER, "1x -> 8x Scaling Gate")
+    ++ legend_pill(570, 76, 185, COL_VERM, "Fail-Closed Neg Controls");
 
   panel_a = svg_rect(32, 118, 438, 224, COL_CARD, 10, COL_BORDER)
     ++ svg_text(50, 146, 15, "700", COL_TEXT, FONT_SANS, "", "Core-0 PMU Head-to-Head (N = 65,536)")
@@ -199,12 +199,12 @@ local render_svg() -> Utf8String {
       COL_MUTED,
       FONT_SANS,
       "",
-      "Register-packed <=14B SmallBytes | Flat 176 KB RSS across 8x",
+      "Register-packed <=14B SmallBytes | Flat 456 KB RSS across 8x",
     )
-    ++ bar_row(50, 186, 4, COL_GREEN, "C11 Insns", "2.46M")
-    ++ bar_row(50, 220, 200, COL_BLUE, "Zed Insns", "327.34M")
-    ++ bar_row(50, 258, 4, COL_GREEN, "C11 Cycles", "1.34M")
-    ++ bar_row(50, 292, 200, COL_BLUE, "Zed Cycles", "83.46M");
+    ++ bar_row(50, 186, 4, COL_GREEN, "C11 Insns", "2.48M")
+    ++ bar_row(50, 220, 200, COL_BLUE, "Zed Insns", "338.12M")
+    ++ bar_row(50, 258, 4, COL_GREEN, "C11 Cycles", "1.21M")
+    ++ bar_row(50, 292, 200, COL_BLUE, "Zed Cycles", "79.33M");
 
   hdr ++ panel_a
 }
@@ -223,11 +223,11 @@ local render_tail() -> Utf8String {
       "",
       "Preferred <= 9.0x | Hard cap < 10.5x (dashed line)",
     )
-    ++ bar_row(508, 186, 35, COL_AMBER, "Zed 8K->64K", "7.96x PASS")
-    ++ bar_row(508, 226, 200, COL_VERM, "Neg: quad", "46.10x REJECT")
-    ++ bar_row(508, 266, 105, COL_VERM, "Neg: alloc", "24.28x REJECT")
-    ++ svg_line(685, 182, 685, 310, COL_MUTED, "4,4")
-    ++ svg_text(685, 326, 12, "600", COL_MUTED, FONT_MONO, "middle", "10.5x cap");
+    ++ bar_row(508, 186, 36, COL_AMBER, "Zed 8K->64K", "7.96x PASS")
+    ++ bar_row(508, 226, 200, COL_VERM, "Neg: quad", "44.21x REJECT")
+    ++ bar_row(508, 266, 103, COL_VERM, "Neg: alloc", "22.69x REJECT")
+    ++ svg_line(687, 182, 687, 310, COL_MUTED, "4,4")
+    ++ svg_text(687, 326, 12, "600", COL_MUTED, FONT_MONO, "middle", "10.5x cap");
 
   panel_c = svg_rect(32, 362, 896, 168, COL_CARD, 10, COL_BORDER)
     ++ svg_text(
@@ -242,12 +242,12 @@ local render_tail() -> Utf8String {
     )
     ++ svg_rect(50, 408, 270, 102, COL_BG, 8, COL_BORDER)
     ++ svg_text(66, 432, 13, "700", COL_BLUE, FONT_SANS, "", "Stripped Zed ELF")
-    ++ svg_text(66, 464, 22, "700", COL_TEXT, FONT_MONO, "", "279.2 KB")
-    ++ svg_text(66, 492, 12, "400", COL_MUTED, FONT_SANS, "", "285,936 B (< 1 MB, 0 debug/RPATH)")
+    ++ svg_text(66, 464, 22, "700", COL_TEXT, FONT_MONO, "", "335.0 KB")
+    ++ svg_text(66, 492, 12, "400", COL_MUTED, FONT_SANS, "", "343,088 B (< 1 MB, 0 debug/RPATH)")
     ++ svg_rect(344, 408, 270, 102, COL_BG, 8, COL_BORDER)
     ++ svg_text(360, 432, 13, "700", COL_GREEN, FONT_SANS, "", "Core-0 IPC &amp; Peak RSS")
-    ++ svg_text(360, 464, 22, "700", COL_TEXT, FONT_MONO, "", "3.92 IPC")
-    ++ svg_text(360, 492, 12, "400", COL_MUTED, FONT_SANS, "", "Flat 176 KB RSS (0 B heap growth)")
+    ++ svg_text(360, 464, 22, "700", COL_TEXT, FONT_MONO, "", "4.26 IPC")
+    ++ svg_text(360, 492, 12, "400", COL_MUTED, FONT_SANS, "", "Flat 456 KB RSS (0 B heap growth)")
     ++ svg_rect(638, 408, 270, 102, COL_BG, 8, COL_BORDER)
     ++ svg_text(654, 432, 13, "700", COL_AMBER, FONT_SANS, "", "4-Way + C11 Parity")
     ++ svg_text(654, 464, 22, "700", COL_TEXT, FONT_MONO, "", "EXACT 1:1")

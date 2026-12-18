@@ -1,7 +1,7 @@
 //! Pure-Zed standalone SVG auditor (`PortCaps = [Files, stdio]`).
 //!
-//! Scans generated `.svg` files for dark `#0f172a` canvas backgrounds, sub-11.5px typography, `0.00 ms`
-//! placeholder strings, and overlapping `<text>` bounding boxes.
+//! Scans generated `.svg` files for dark `#0f172a` canvas backgrounds, sub-12px typography, `0.00 ms`
+//! placeholder strings, non-uniform legend pill widths, and overlapping `<text>` bounding boxes.
 
 import runner.host_io.{read_text_or};
 import runner.str_util.{str_byte_slice};
@@ -15,6 +15,7 @@ struct SvgAuditResult {
   dark_canvas: bool,
   has_zero_ms: bool,
   small_fonts: int,
+  non_uniform_pills: int,
   overlaps: int,
   first_overlap: Utf8String,
 }
@@ -142,7 +143,44 @@ local collect_text_boxes(svg: Utf8String) -> [TextBox] {
   }.out
 }
 
-/// Audits a single SVG string for dark canvas, sub-12px fonts, `0.00 ms` placeholders, and overlaps.
+/// Counts legend pill `<rect ... rx="6" ...>` elements whose integer `width` differs by `> 1px` from the
+/// first pill width inside `<g id="legend">...</g>` (or across top-level `rx="6"` pills if no legend group).
+local count_non_uniform_pills(svg: Utf8String) -> int {
+  lg0 = find_from(svg, "<g id=\"legend\">", 0);
+  lg1 = if lg0 >= 0 { find_from(svg, "</g>", lg0) } else { -1 };
+  start_pos = if lg0 >= 0 && lg1 > lg0 { lg0 } else { 0 };
+  end_pos = if lg0 >= 0 && lg1 > lg0 { lg1 } else { svg.byte_len };
+  loop step {
+    initial .pos = start_pos;
+    initial .first_w = -1;
+    initial .mismatches = 0;
+    while pos >= 0 && pos < end_pos && step < 512;
+    r0 = find_from(svg, "<rect ", pos);
+    if r0 < 0 || r0 >= end_pos {
+      pos' = end_pos;
+    } else {
+      gt = find_from(svg, ">", r0);
+      if gt < 0 || gt > end_pos {
+        pos' = end_pos;
+      } else {
+        rx = attr_int(svg, r0, gt, " rx=\"", 0);
+        if rx == 6 {
+          rw = attr_int(svg, r0, gt, " width=\"", 0);
+          if first_w < 0 {
+            first_w' = rw;
+          } else {
+            diff = if rw >= first_w { rw - first_w } else { first_w - rw };
+            mismatches' = if diff > 1 { mismatches + 1 } else { mismatches };
+          };
+        };
+        pos' = gt + 1;
+      };
+    };
+  }.mismatches
+}
+
+/// Audits a single SVG string for dark canvas, sub-12px fonts, `0.00 ms` placeholders, non-uniform legend
+/// pills, and overlapping `<text>` bounding boxes.
 audit_svg_string(svg: Utf8String) -> SvgAuditResult {
   dark_canvas = contains(svg, "fill=\"#0f172a\" rx=\"12\"") || contains(svg, "fill=\"#0F172A\" rx=\"12\"");
   has_zero_ms = contains(svg, ">0.00 ms<") || contains(svg, " 0.00 ms");
@@ -175,27 +213,41 @@ audit_svg_string(svg: Utf8String) -> SvgAuditResult {
     dark_canvas:,
     has_zero_ms:,
     small_fonts: small,
+    non_uniform_pills: count_non_uniform_pills(svg),
     overlaps: ov.cnt,
     first_overlap: ov.first,
   )
 }
 
-/// Unit test: clean light SVG passes with zero overlaps and zero small fonts.
+/// Unit test: clean light SVG with uniform legend pills passes with zero overlaps and zero small fonts.
 test_clean_light_svg_passes() -> bool {
   svg = "<svg><rect x=\"0\" y=\"0\" width=\"800\" height=\"400\" fill=\"#FFFFFF\" rx=\"0\"/>"
-    ++ "<text x=\"40\" y=\"40\" font-size=\"18\">Title</text>"
-    ++ "<text x=\"40\" y=\"80\" font-size=\"12\">Subtitle</text></svg>";
+    ++ "<g id=\"legend\">"
+    ++ "<rect x=\"40\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
+    ++ "<rect x=\"170\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
+    ++ "</g>"
+    ++ "<text x=\"40\" y=\"40\" font-size=\"19\">Title</text>"
+    ++ "<text x=\"40\" y=\"120\" font-size=\"13\">Subtitle</text></svg>";
   r = audit_svg_string(svg);
-  r.text_count == 2 && !r.dark_canvas && !r.has_zero_ms && r.small_fonts == 0 && r.overlaps == 0
+  r.text_count == 2
+    && !r.dark_canvas
+    && !r.has_zero_ms
+    && r.small_fonts == 0
+    && r.non_uniform_pills == 0
+    && r.overlaps == 0
 }
 
-/// Negative control: colliding `<text>` elements and dark canvas are rejected.
+/// Negative control: colliding `<text>`, dark canvas, small font, and non-uniform legend pills are rejected.
 test_neg_overlap_and_dark_rejected() -> bool {
   svg = "<svg><rect width=\"900\" height=\"400\" fill=\"#0f172a\" rx=\"12\"/>"
+    ++ "<g id=\"legend\">"
+    ++ "<rect x=\"40\" y=\"60\" width=\"110\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\"/>"
+    ++ "<rect x=\"160\" y=\"60\" width=\"150\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\"/>"
+    ++ "</g>"
     ++ "<text x=\"100\" y=\"100\" font-size=\"12\">Alpha Label</text>"
     ++ "<text x=\"104\" y=\"101\" font-size=\"10\">Beta Label</text></svg>";
   r = audit_svg_string(svg);
-  r.dark_canvas && r.small_fonts == 1 && r.overlaps == 1
+  r.dark_canvas && r.small_fonts == 1 && r.non_uniform_pills == 1 && r.overlaps == 1
 }
 
 /// CLI entrypoint: audits every `.svg` path passed in `m.args[1..]`.
@@ -208,7 +260,12 @@ main(m: MainArgs) -> int {
     if path.byte_len > 0 && path != "--" {
       src = read_text_or(path, "");
       r = audit_svg_string(src);
-      ok = src.byte_len > 0 && !r.dark_canvas && !r.has_zero_ms && r.small_fonts == 0 && r.overlaps == 0;
+      ok = src.byte_len > 0
+        && !r.dark_canvas
+        && !r.has_zero_ms
+        && r.small_fonts == 0
+        && r.non_uniform_pills == 0
+        && r.overlaps == 0;
       status = if ok { "PASS" } else { "FAIL" };
       detail = if r.overlaps > 0 { " first_overlap=[" ++ r.first_overlap ++ "]" } else { "" };
       m.stdout <- status
@@ -222,6 +279,8 @@ main(m: MainArgs) -> int {
         ++ show(r.has_zero_ms)
         ++ " small_fonts="
         ++ show(r.small_fonts)
+        ++ " bad_pills="
+        ++ show(r.non_uniform_pills)
         ++ " overlaps="
         ++ show(r.overlaps)
         ++ detail

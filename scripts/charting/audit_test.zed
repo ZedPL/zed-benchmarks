@@ -48,7 +48,7 @@ local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
   }
 }
 
-/// Asserts that `res` succeeded and contains editorial v2 SVG markers (`<svg`, `tabular-nums`, `#2563EB`).
+/// Asserts that `res` succeeded and contains editorial v2 SVG markers (`<svg`, `tabular-nums`, `#0072B2`).
 local is_valid_v2_svg(res: AuditedSvg) -> bool = match res {
   #auditFailed(msg:) -> {
     _ = msg;
@@ -255,4 +255,21 @@ test_charting_json_utf8_multibyte_safe() -> bool {
     && json_str(doc, json_get(doc, doc.root, "city"), "") == "café"
     && json_f64(doc, json_get(doc, doc.root, "v"), 0.0) > 3.4
     && json_f64(doc, json_get(doc, doc.root, "v"), 0.0) < 3.6
+}
+
+/// Verifies Okabe-Ito publication palette (`#0072B2`), `#E5E7EB` gridlines, `19px` titles, and uniform `13px`
+/// rounded legend pills (`rx="6"`).
+test_publication_palette_and_uniform_pills() -> bool {
+  doc = must_json(CORE_FIXTURE);
+  match render_overview_vs_c_svg(doc) {
+    #auditFailed(msg:) -> {
+      _ = msg;
+      false
+    },
+    svg -> has_substr(svg, "#0072B2")
+      && has_substr(svg, "#E5E7EB")
+      && has_substr(svg, "font-size=\"19\"")
+      && has_substr(svg, "font-size=\"13\"")
+      && has_substr(svg, "rx=\"6\""),
+  }
 }

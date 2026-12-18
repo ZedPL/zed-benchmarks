@@ -44,44 +44,53 @@ local DEC_BASE = 10;
 local ASCII_ZERO = 48;
 
 /// Wave-scoped header record.
-struct WaveHeader { wave_id: int, weight: int, tag: int }
+struct WaveHeader { wave_id: int[0..=1000000], weight: int[1..=97], tag: int[1..=31] }
 
 /// Wave-scoped connected cluster bundling header, payload array, and metadata tuple.
-struct WaveNode { hdr: WaveHeader, payload: [int], meta: (int, int) }
+struct WaveNode { hdr: WaveHeader, payload: [int[0..=250]], meta: (int[2..=128], int[1..=3007]) }
+
+/// Computes one payload lane value from hoisted [base] and lane index [j].
+local payload_elem(base: int[1..=13000097], j: int[0..=7]) -> int[0..=250] = (base + j * TAG_MUL)
+  mod ELEM_MOD;
 
 /// Allocates a wave-scoped connected cluster for request [wave_id].
-local build_wave(wave_id: int) -> WaveNode {
-  hdr = WaveHeader(
-    wave_id:,
-    weight: (wave_id * WEIGHT_MUL + 3) mod WEIGHT_MOD + 1,
-    tag: (wave_id * TAG_MUL + 1) mod TAG_MOD + 1,
-  );
-  payload = loop j {
-    initial arr: [int] = [];
-    while j < PAYLOAD_LEN;
-    arr' = arr.push((wave_id * ELEM_MUL + j * TAG_MUL + hdr.weight) mod ELEM_MOD);
-    arr'
-  };
-  WaveNode(hdr:, payload:, meta: (hdr.weight + hdr.tag, hdr.weight * hdr.tag))
+local build_wave(wave_id: int[0..=1000000]) -> WaveNode {
+  weight: int[1..=97] = (wave_id * WEIGHT_MUL + 3) mod WEIGHT_MOD + 1;
+  tag: int[1..=31] = (wave_id * TAG_MUL + 1) mod TAG_MOD + 1;
+  hdr = WaveHeader(wave_id:, weight:, tag:);
+  base: int[1..=13000097] = wave_id * ELEM_MUL + weight;
+  payload: [int[0..=250]] = [
+    payload_elem(base, 0),
+    payload_elem(base, 1),
+    payload_elem(base, 2),
+    payload_elem(base, 3),
+    payload_elem(base, 4),
+    payload_elem(base, 5),
+    payload_elem(base, 6),
+    payload_elem(base, 7),
+  ];
+  WaveNode(hdr:, payload:, meta: (weight + tag, weight * tag))
 }
 
 /// Reduces a wave-scoped cluster [node] to a scalar digest before cluster drop.
-local wave_digest(node: WaveNode) -> int {
+local wave_digest(node: WaveNode) -> int[0..=2147483647] {
   (m_sum, m_prod) = node.meta;
-  body_sum = loop j {
-    initial acc = 0;
-    while j < node.payload.len;
-    acc' = acc + (node.payload[j] else #outOfBounds -> 0) * (j + 1);
+  body_sum: int[0..=2147483647] = loop j {
+    initial acc: int[0..=2147483647] = 0;
+    while j < PAYLOAD_LEN;
+    elem: int[0..=250] = node.payload[j] else #outOfBounds -> 0;
+    acc' = bitAnd(acc + elem * (j + 1), DIGEST_MASK);
     acc'
   };
   bitAnd(body_sum + node.hdr.wave_id + m_sum + m_prod, DIGEST_MASK)
 }
 
 /// Executes [n] independent request waves, dropping each wave cluster on wave exit.
-local run_pipeline(n: int) -> int = loop i {
-  initial total = 0;
+local run_pipeline(n: int[0..=1000000]) -> int[0..=2147483647] = loop i {
+  initial total: int[0..=2147483647] = 0;
   while i < n;
-  w = build_wave(i);
+  wid: int[0..=1000000] = if i <= MAX_N { i } else { MAX_N };
+  w = build_wave(wid);
   total' = bitAnd(total + wave_digest(w), DIGEST_MASK);
   total'
 };
@@ -122,7 +131,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising wave-scoped allocations.
-bench_ump_region_arena_wave(n: int) -> int = run_pipeline(n);
+bench_ump_region_arena_wave(n: int[0..=1000000]) -> int[0..=2147483647] = run_pipeline(n);
 
 /// Runs `ump_region_arena_wave` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {

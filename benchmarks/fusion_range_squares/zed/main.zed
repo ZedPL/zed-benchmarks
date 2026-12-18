@@ -47,8 +47,8 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20
 }
 
 /// Source-free range generator producing `n` bounded squares `(i mod 1021)^2`.
-gen_squares(n: int) -> [int] = loop i {
-  initial out: [int] = [];
+gen_squares(n: int[0..=20000000]) -> [int[0..=1040400]] = loop i {
+  initial out: [int[0..=1040400]] = [];
   while i < n;
   r = i mod SQ_MOD;
   out' = out.push(r * r);
@@ -56,25 +56,27 @@ gen_squares(n: int) -> [int] = loop i {
 };
 
 /// Consumer folding the sum of all elements in [zs].
-sum_all(zs: [int]) -> int = loop i {
-  initial acc = 0;
+sum_all(zs: [int[0..=1040400]]) -> int[0..] = loop i {
+  initial acc: int[0..] = 0;
   while i < zs.len;
   acc' = acc + (zs[i] else #outOfBounds -> 0);
   acc'
 };
 
 /// Composes the range generator and consumer without manual loop fusion.
-pipeline_range(n: int) -> int = sum_all(gen_squares(n));
+pipeline_range(n: int[0..=20000000]) -> int[0..] = sum_all(gen_squares(n));
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising zero-RAM range fusion.
-bench_fusion_range_squares(n: int) -> int = pipeline_range(n);
+bench_fusion_range_squares(n: int) -> int {
+  bounded: int[0..=20000000] = if n < 0 { 0 } else if n > MAX_N { MAX_N } else { n };
+  pipeline_range(bounded)
+}
 
 /// Runs `fusion_range_squares` for [raw_n] (clamped to `8..=20_000_000`) and formats stdout.
 run_bench(raw_n: int[0..=20000000]) -> Utf8String {
   n: int[8..=20000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
   total = pipeline_range(n);
-  safe_total = max(total, 0);
-  "n=" ++ fmt_nonneg(n) ++ " sum=" ++ fmt_nonneg(safe_total) ++ "\n"
+  "n=" ++ fmt_nonneg(n) ++ " sum=" ++ fmt_nonneg(total) ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `2000000`) and writing to `m.stdout`.

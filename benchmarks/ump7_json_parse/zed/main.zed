@@ -1,0 +1,311 @@
+//! `ump7_json_parse` — UMP-7 Deterministic JSON Parser & Structural Aggregator vs. Idiomatic C11 `-O3`.
+//!
+//! Synthesizes a deterministic JSON array of `N` nested objects (containing escaped strings, signed integers,
+//! booleans, and nested integer arrays) in `O(n)` via `[Utf8String]` + `.concat(",")`, then parses every byte
+//! structurally to count objects, arrays, strings, numbers, booleans, and sum all integer values.
+
+/// Default JSON object count when no CLI argument is supplied.
+local DEFAULT_N = 8192;
+
+/// Minimum JSON object count accepted after clamping.
+local MIN_N = 16;
+
+/// Upper bound on JSON object count accepted from CLI.
+local MAX_N = 262144;
+
+/// Deterministic score multiplier (`37`).
+local SCORE_MUL = 37;
+
+/// Deterministic score modulus (`1000`).
+local SCORE_MOD = 1000;
+
+/// Deterministic score bias (`500`, yielding signed values `-500..=499`).
+local SCORE_BIAS = 500;
+
+/// Tag bucket count (`16`).
+local TAG_BUCKETS = 16;
+
+/// Nested array element multiplier (`13`).
+local ARR_MUL = 13;
+
+/// Nested array element modulus (`97`).
+local ARR_MOD = 97;
+
+/// Decimal radix (`10`).
+local DEC_BASE = 10;
+
+/// ASCII `' '` (space).
+local CH_SPACE = 32;
+
+/// ASCII `'\t'`.
+local CH_TAB = 9;
+
+/// ASCII `'\n'`.
+local CH_NL = 10;
+
+/// ASCII `'\r'`.
+local CH_CR = 13;
+
+/// ASCII `'"'`.
+local CH_QUOTE = 34;
+
+/// ASCII `'\\'`.
+local CH_BSLASH = 92;
+
+/// ASCII `'-'`.
+local CH_MINUS = 45;
+
+/// ASCII `'0'`.
+local CH_ZERO = 48;
+
+/// ASCII `'9'`.
+local CH_NINE = 57;
+
+/// ASCII `'{'`.
+local CH_LBRACE = 123;
+
+/// ASCII `'}'`.
+local CH_RBRACE = 125;
+
+/// ASCII `'['`.
+local CH_LBRACK = 91;
+
+/// ASCII `']'`.
+local CH_RBRACK = 93;
+
+/// ASCII `'t'` (`true`).
+local CH_LOWER_T = 116;
+
+/// ASCII `'f'` (`false`).
+local CH_LOWER_F = 102;
+
+/// ASCII `'n'` (`null`).
+local CH_LOWER_N = 110;
+
+/// Length of `"true"` and `"null"` literals (`4`).
+local LIT_LEN_4 = 4;
+
+/// Length of `"false"` literal (`5`).
+local LIT_LEN_5 = 5;
+
+/// Structural parse counters returned by `parse_json_bytes`.
+struct ParseStats { objs: int, arrs: int, strs: int, nums: int, bools: int, int_sum: int }
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(CH_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else { fmt_uint(v) };
+
+/// Formats one deterministic JSON object entry for index [i].
+local format_json_entry(i: int) -> Utf8String {
+  score = i * SCORE_MUL mod SCORE_MOD - SCORE_BIAS;
+  ok_str = if i mod 2 == 0 { "true" } else { "false" };
+  a0 = (i * ARR_MUL + 1) mod ARR_MOD;
+  a1 = (i * ARR_MUL + 2) mod ARR_MOD;
+  a2 = (i * ARR_MUL + 3) mod ARR_MOD;
+  [
+    "{\"id\":",
+    fmt_int(i + 1),
+    ",\"ok\":",
+    ok_str,
+    ",\"score\":",
+    fmt_int(score),
+    ",\"tag\":\"item_",
+    fmt_int(i mod TAG_BUCKETS),
+    "\\\"x\",\"vals\":[",
+    fmt_int(a0),
+    ",",
+    fmt_int(a1),
+    ",",
+    fmt_int(a2),
+    "]}",
+  ].concat("")
+}
+
+/// Synthesizes a deterministic JSON array of [n] nested objects as `Bytes` in `O(n)` time.
+local build_json_corpus(n: int) -> Bytes {
+  entries = loop i {
+    initial out: [Utf8String] = [];
+    while i < n;
+    out' = out.push(format_json_entry(i));
+    out'
+  };
+  ["[", entries.concat(","), "]"].concat("").bytes()
+}
+
+/// Advances [pos] past a JSON string literal starting at the opening quote `'"'`.
+local scan_json_string(raw: Bytes, start: int, len: int) -> int {
+  res = loop _step {
+    initial .p = start + 1;
+    initial .esc = false;
+    initial .done = false;
+    while p < len && !done;
+    b = raw[p] else #outOfBounds -> 0;
+    if esc {
+      esc' = false;
+      p' = p + 1;
+    } else if b == CH_BSLASH {
+      esc' = true;
+      p' = p + 1;
+    } else if b == CH_QUOTE {
+      done' = true;
+      p' = p + 1;
+    } else {
+      p' = p + 1;
+    };
+  };
+  res.p
+}
+
+/// Parses a signed JSON integer starting at [start], returning `(next_pos, value)`.
+local scan_json_int(raw: Bytes, start: int, len: int) -> (int, int) {
+  b0 = raw[start] else #outOfBounds -> 0;
+  neg = b0 == CH_MINUS;
+  p0 = if neg { start + 1 } else { start };
+  res = loop _step {
+    initial .p = p0;
+    initial .acc = 0;
+    initial .done = false;
+    while p < len && !done;
+    b = raw[p] else #outOfBounds -> 0;
+    if b >= CH_ZERO && b <= CH_NINE {
+      acc' = acc * DEC_BASE + (b - CH_ZERO);
+      p' = p + 1;
+    } else {
+      done' = true;
+    };
+  };
+  val = if neg { 0 - res.acc } else { res.acc };
+  (res.p, val)
+}
+
+/// Returns `true` when byte [b] is JSON whitespace.
+local is_ws(b: int) -> bool = b == CH_SPACE || b == CH_TAB || b == CH_NL || b == CH_CR;
+
+/// Structurally parses JSON [raw] bytes and returns aggregate `ParseStats`.
+local parse_json_bytes(raw: Bytes) -> ParseStats {
+  len = raw.len;
+  res = loop _step {
+    initial .p = 0;
+    initial .objs = 0;
+    initial .arrs = 0;
+    initial .strs = 0;
+    initial .nums = 0;
+    initial .bools = 0;
+    initial .int_sum = 0;
+    while p < len;
+    b = raw[p] else #outOfBounds -> 0;
+    if is_ws(b) {
+      p' = p + 1;
+    } else if b == CH_LBRACE {
+      objs' = objs + 1;
+      p' = p + 1;
+    } else if b == CH_LBRACK {
+      arrs' = arrs + 1;
+      p' = p + 1;
+    } else if b == CH_QUOTE {
+      strs' = strs + 1;
+      p' = scan_json_string(raw, p, len);
+    } else if b == CH_MINUS || b >= CH_ZERO && b <= CH_NINE {
+      (np, val) = scan_json_int(raw, p, len);
+      nums' = nums + 1;
+      int_sum' = int_sum + val;
+      p' = np;
+    } else if b == CH_LOWER_T {
+      bools' = bools + 1;
+      p' = p + LIT_LEN_4;
+    } else if b == CH_LOWER_F {
+      bools' = bools + 1;
+      p' = p + LIT_LEN_5;
+    } else if b == CH_LOWER_N {
+      p' = p + LIT_LEN_4;
+    } else if b == CH_RBRACE || b == CH_RBRACK {
+      p' = p + 1;
+    } else {
+      p' = p + 1;
+    };
+  };
+  ParseStats(
+    objs: res.objs,
+    arrs: res.arrs,
+    strs: res.strs,
+    nums: res.nums,
+    bools: res.bools,
+    int_sum: res.int_sum,
+  )
+}
+
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=262144] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=262144] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= CH_ZERO && b <= CH_NINE {
+          next = acc * DEC_BASE + (b - CH_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}
+
+/// PMU benchmark entry point (`O(n)`) for JSON corpus synthesis and structural parsing.
+bench_ump7_json_parse(n: int) -> int {
+  raw = build_json_corpus(n);
+  st = parse_json_bytes(raw);
+  st.objs + st.arrs + st.strs + st.nums + st.bools + st.int_sum
+}
+
+/// Unit test verifying exact JSON token counts and integer sum at `N = 16`.
+test_ump7_json_parse_smoke() -> bool {
+  raw = build_json_corpus(16);
+  st = parse_json_bytes(raw);
+  st.objs == 16 && st.arrs == 17 && st.strs == 96 && st.nums == 80 && st.bools == 16
+}
+
+/// Runs `ump7_json_parse` for [raw_n] and formats the canonical single-line summary.
+run_bench(raw_n: int[0..=262144]) -> Utf8String {
+  n = if raw_n < MIN_N { MIN_N } else { raw_n };
+  raw = build_json_corpus(n);
+  st = parse_json_bytes(raw);
+  [
+    "n=",
+    fmt_int(n),
+    " objs=",
+    fmt_int(st.objs),
+    " arrs=",
+    fmt_int(st.arrs),
+    " strs=",
+    fmt_int(st.strs),
+    " nums=",
+    fmt_int(st.nums),
+    " bools=",
+    fmt_int(st.bools),
+    " sum=",
+    fmt_int(st.int_sum),
+    "\n",
+  ].concat("")
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `8192`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw_n = m.args[1] else #outOfBounds -> "8192";
+  n = parse_nonneg_int(raw_n, DEFAULT_N);
+  m.stdout <- run_bench(n);
+}

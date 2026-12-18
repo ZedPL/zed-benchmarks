@@ -1,21 +1,38 @@
 //! Reusable publication-grade vector primitives built directly on
 //! `libzed.charting.{components,metrics,audit}` (`PortCaps = []`). Enforces `>= 12px` typography, Tufte open
-//! L-spines, uniform centered header legends, measured pill badges, and collision-free X-axis tick planning.
+//! L-spines, deterministic uniform-width legend pills (`13px`), measured value badges, and collision-free
+//! X-axis tick planning.
 
 import libzed.charting.audit.{audit_legend_uniformity};
-import libzed.charting.components.{render_clean_panel, render_header_band, render_uniform_legend};
+import libzed.charting.components.{render_clean_panel, render_header_band};
 import libzed.charting.metrics.{fmax, measure_text_px, plan_x_ticks};
-import libzed.charting.scale.{Scale, scale_map};
+import libzed.charting.scale.{Scale, f64_floor_int, scale_map};
 import libzed.charting.scene.{SceneNode, Style, style_fill, style_fill_stroke, style_stroke};
 import libzed.charting.theme.{PlotConfig};
+import libzed.math.num.{int_to_f64};
 import charting.style.{
   COLORS,
   FONT_AXIS_LABEL,
+  FONT_LEGEND,
   FONT_PANEL_TITLE,
   FONT_TICK,
   FONT_VALUE,
   bench_theme,
   lang_color,
+};
+
+/// Layout constants for uniform-width rounded legend pills (`13px` text, `rx = 6px`).
+LEGEND_PILL_CFG = {
+  #padX -> 10.0,
+  #pillH -> 26.0,
+  #pillRx -> 6.0,
+  #gapX -> 10.0,
+  #gapY -> 8.0,
+  #swatchSz -> 12.0,
+  #swatchGap -> 7.0,
+  #swatchRx -> 3.0,
+  #marginX -> 24.0,
+  #bottomPad -> 14.0,
 };
 
 /// Compact helper for a horizontal `#text` node enforcing the `>= 12px` legibility floor.
@@ -70,7 +87,7 @@ max_label_px(labels: [Utf8String], font_size: f64, bold: bool) -> f64 = loop i {
   m' = fmax(m, measure_text_px(s, font_size, bold));
 }.m;
 
-/// Renders the editorial `18px` title and `13px` subtitle header band via `libzed.charting.components`.
+/// Renders the editorial `19px` title and `13.5px` subtitle header band via `libzed.charting.components`.
 chart_header(w: f64, title: Utf8String, subtitle: Utf8String) -> ([SceneNode], f64) {
   cfg = PlotConfig(
     width: w,
@@ -89,15 +106,74 @@ chart_header(w: f64, title: Utf8String, subtitle: Utf8String) -> ([SceneNode], f
   render_header_band(cfg)
 }
 
-/// Renders a centered, uniform-cell horizontal legend strip below the header band and asserts uniformity.
-header_legend(w: f64, top_y: f64, labels: [Utf8String], colors: [Utf8String]) -> ([SceneNode], f64, bool) {
-  (nodes, plan) = render_uniform_legend(labels, colors, bench_theme(), w * 0.5, top_y, w - 48.0);
-  uniform = audit_legend_uniformity(plan.cell_widths);
-  (nodes, top_y + plan.height + 14.0, uniform)
+/// Emits one rounded uniform-width legend pill (`#rect` container + swatch + `13px` label).
+local legend_pill_nodes(cx: f64, ry: f64, pill_w: f64, label: Utf8String, color: Utf8String) -> [SceneNode] {
+  ph = LEGEND_PILL_CFG[#pillH];
+  sw = LEGEND_PILL_CFG[#swatchSz];
+  px = LEGEND_PILL_CFG[#padX];
+  box = rect_node(
+    cx,
+    ry,
+    pill_w,
+    ph,
+    LEGEND_PILL_CFG[#pillRx],
+    style_fill_stroke(COLORS[#legendBg], COLORS[#legendStroke], 1.0),
+  );
+  swatch = rect_node(cx + px, ry + (ph - sw) * 0.5, sw, sw, LEGEND_PILL_CFG[#swatchRx], style_fill(color));
+  lbl = txt_node(
+    cx + px + sw + LEGEND_PILL_CFG[#swatchGap],
+    ry + ph * 0.5 + FONT_LEGEND * 0.34,
+    label,
+    FONT_LEGEND,
+    false,
+    COLORS[#ink],
+    #start,
+  );
+  [box, swatch, lbl]
 }
 
-/// Renders a Tufte-clean plot panel (subtle `#F8FAFC` wash, open bottom+left L-spines, hairline gridlines,
-/// and `14px` bold panel title).
+/// Renders a centered, deterministic uniform-width legend pill strip (`13px` labels, automatic multi-row
+/// wrapping) computed from the widest label and asserts uniformity via `audit_legend_uniformity`.
+header_legend(w: f64, top_y: f64, labels: [Utf8String], colors: [Utf8String]) -> ([SceneNode], f64, bool) {
+  n = labels.len;
+  if n == 0 { ([], top_y, true) } else {
+    max_lbl = max_label_px(labels, FONT_LEGEND, false);
+    pill_w = LEGEND_PILL_CFG[#padX] * 2.0
+      + LEGEND_PILL_CFG[#swatchSz]
+      + LEGEND_PILL_CFG[#swatchGap]
+      + max_lbl;
+    gap_x = LEGEND_PILL_CFG[#gapX];
+    gap_y = LEGEND_PILL_CFG[#gapY];
+    ph = LEGEND_PILL_CFG[#pillH];
+    avail_w = fmax(pill_w, w - LEGEND_PILL_CFG[#marginX] * 2.0);
+    raw_cols = f64_floor_int((avail_w + gap_x) / (pill_w + gap_x));
+    cols = if raw_cols < 1 { 1 } else if raw_cols > n { n } else { raw_cols };
+    rows = (n + cols - 1) div cols;
+    built = loop i {
+      initial .acc: [SceneNode] = [];
+      initial .ws: [f64] = [];
+      while i < n;
+      r = i div cols;
+      c = i mod cols;
+      rem = n - r * cols;
+      row_cnt = if rem < cols { rem } else { cols };
+      row_w = int_to_f64(row_cnt) * pill_w + int_to_f64(row_cnt - 1) * gap_x;
+      row_x0 = fmax(LEGEND_PILL_CFG[#marginX], (w - row_w) * 0.5);
+      cx = row_x0 + int_to_f64(c) * (pill_w + gap_x);
+      ry = top_y + int_to_f64(r) * (ph + gap_y);
+      lbl = labels[i] else #outOfBounds -> "";
+      clr = colors[i] else #outOfBounds -> COLORS[#sub];
+      acc' = acc.concat(legend_pill_nodes(cx, ry, pill_w, lbl, clr));
+      ws' = ws.push(pill_w);
+    };
+    total_h = int_to_f64(rows) * ph + int_to_f64(rows - 1) * gap_y;
+    uniform = audit_legend_uniformity(built.ws);
+    (built.acc, top_y + total_h + LEGEND_PILL_CFG[#bottomPad], uniform)
+  }
+}
+
+/// Renders a Tufte-clean plot panel (subtle `#F8FAFC` wash, open bottom+left L-spines, `#E5E7EB` hairline
+/// gridlines, and `14px` bold panel title).
 tufte_panel(
   px: f64,
   py: f64,

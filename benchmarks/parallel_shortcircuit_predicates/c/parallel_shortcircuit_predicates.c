@@ -49,17 +49,7 @@ static int64_t sum_mod(const int64_t *xs, int64_t len) {
     return acc;
 }
 
-static void run_scan(int64_t n, int64_t *flags_o, int64_t *wit_o, int64_t *cnt_o, int64_t *hash_o) {
-    int64_t *xs = make_seq(n);
-    int64_t *kept = (int64_t *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int64_t));
-    int64_t *mapped = (int64_t *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int64_t));
-    if (!xs || !kept || !mapped) {
-        free(xs);
-        free(kept);
-        free(mapped);
-        exit(1);
-    }
-
+static int64_t scan_quantifiers(const int64_t *xs, int64_t n, int64_t *wit_o) {
     int has_early = 0;
     for (int64_t i = 0; i < n; i++) {
         if (xs[i] == TARGET_EARLY) {
@@ -95,6 +85,23 @@ static void run_scan(int64_t n, int64_t *flags_o, int64_t *wit_o, int64_t *cnt_o
             break;
         }
     }
+    *wit_o = wit;
+    return (has_early ? 1 : 0) + (has_miss ? 2 : 0) + (all_pos ? 4 : 0) + (none_neg ? 8 : 0);
+}
+
+static void run_scan(int64_t n, int64_t *flags_o, int64_t *wit_o, int64_t *cnt_o, int64_t *hash_o) {
+    int64_t *xs = make_seq(n);
+    int64_t *kept = (int64_t *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int64_t));
+    int64_t *mapped = (int64_t *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int64_t));
+    if (!xs || !kept || !mapped) {
+        free(xs);
+        free(kept);
+        free(mapped);
+        exit(1);
+    }
+
+    int64_t wit = 0;
+    int64_t flags = scan_quantifiers(xs, n, &wit);
 
     int64_t kept_len = 0;
     for (int64_t i = 0; i < n; i++) {
@@ -116,10 +123,6 @@ static void run_scan(int64_t n, int64_t *flags_o, int64_t *wit_o, int64_t *cnt_o
         }
     }
 
-    int64_t flags = (has_early ? 1 : 0)
-        + (has_miss ? 2 : 0)
-        + (all_pos ? 4 : 0)
-        + (none_neg ? 8 : 0);
     int64_t hash = (sum_mod(kept, kept_len) * 31 + sum_mod(mapped, mapped_len) + wit * 17 + par_hits)
         % HASH_MOD;
 

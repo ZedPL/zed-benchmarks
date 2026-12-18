@@ -24,10 +24,7 @@ local PROTO_MAGIC = 0x5A4C;
 /// Fault-injected invalid magic (`0xDEAD`) on every 31st frame.
 local BAD_MAGIC = 0xDEAD;
 
-/// Fault injection cadence.
-local FAULT_MOD = 31;
-
-/// Fault injection remainder.
+/// Fault injection remainder (`31 - 1`).
 local FAULT_REM = 30;
 
 /// Default frame count (`8x` scale).
@@ -113,27 +110,31 @@ local check_truncated_reject() -> int[0..=1] {
 local run_roundtrip(n: FrameCnt) -> (int[0..], int[0..], HashVal) {
   res = loop i {
     initial .state: U31 = INIT_SEED;
+    initial .fault_ctr: int[0..=30] = 0;
+    initial .seq_acc: int[0..] = 3;
+    initial .ts_base: int[0..] = BASE_TS;
     initial .valid: int[0..] = 0;
-    initial .bad: int[0..] = 0;
     initial .hash: HashVal = 0;
     while i < n;
     next_state: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
-    magic = if i mod FAULT_MOD == FAULT_REM { BAD_MAGIC } else { PROTO_MAGIC };
-    seq = i * 7 + 3;
-    ts = BASE_TS + i * 125 + next_state mod 64;
-    wire = TelemetryHeader(magic:, seq:, timestamp: ts).serializeBytes;
+    magic = if fault_ctr == FAULT_REM { BAD_MAGIC } else { PROTO_MAGIC };
+    ts = ts_base + bitAnd(next_state, 63);
+    wire = TelemetryHeader(magic:, seq: seq_acc, timestamp: ts).serializeBytes;
     hdr = TelemetryHeader.parseBytes(wire)
       else #syntaxError(_) -> TelemetryHeader(magic: 0, seq: 0, timestamp: 0);
-    is_ok = hdr.magic == PROTO_MAGIC;
+    h_magic = hdr.magic;
+    is_ok = h_magic == PROTO_MAGIC;
     valid' = if is_ok { valid + 1 } else { valid };
-    bad' = if is_ok { bad } else { bad + 1 };
-    mix = if is_ok { (hdr.seq + hdr.timestamp mod 10007 + 17) mod HASH_MOD } else {
-      (hdr.magic + i + 1) mod HASH_MOD
-    };
+    mix = if is_ok { hdr.seq + hdr.timestamp mod 10007 + 17 } else { h_magic + i + 1 };
     hash' = (hash * HASH_MUL + mix) mod HASH_MOD;
     state' = next_state;
+    fault_ctr' = if fault_ctr < FAULT_REM { fault_ctr + 1 } else { 0 };
+    seq_acc' = seq_acc + 7;
+    ts_base' = ts_base + 125;
   };
-  (res.valid, res.bad, res.hash)
+  diff = n - res.valid;
+  bad: int[0..] = if diff >= 0 { diff } else { 0 };
+  (res.valid, bad, res.hash)
 }
 
 /// CLI entry point: `grammar_codec_zed [--test | N]`.

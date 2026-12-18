@@ -190,3 +190,147 @@ levenshtein_dp     k=16 |###.............................| 0.086
 | 12 | 194.76 ms | 10.02 | 1.41× | 0.117 | 0.98 | 4,408,644,460 | 800,899,003 | 5.50 | 1.000× | 1,783,545 | 178,308 | 2,240 KiB | ✅ |
 | 16 | 198.24 ms | 14.37 | 1.38× | 0.086 | 1.02 | 4,408,644,473 | 832,987,334 | 5.29 | 1.000× | 2,887,547 | 185,834 | 2,496 KiB | ✅ |
 
+
+## §2. Multicore Runtime Scaling Suite vs. C11 `-O3` OpenMP/pthreads (`benchmarks/scaling_1to16/`)
+
+- **Timestamp (UTC):** `2026-12-18T13:24:00Z`
+- **Host:** `Intel(R) Xeon(R) Platinum 8481C` (`Linux 6.12.105+ x86_64`, `2` available vCPUs `0-1`, KVM)
+- **Compiler:** `zedc 0.1.0` (`--dot-assign --opt release --strip`, `libzed_aot_rt.a`) vs. `gcc -O3 -march=native -std=c11` (`-fopenmp` / `-pthread`, `strip -s`)
+- **Methodology:** Deterministic `1, 2, 4, 8, 12, 16` thread sweep (`ZED_THREADS=k`, `ZED_RT_WORKERS=k`, `OMP_NUM_THREADS=k`, `C_THREADS=k`), `3` samples per `(workload, lang, k)` point via `benchmarks/scaling_1to16/pmu_run.c` (`sched_setaffinity` pinned to `0..min(k, N_cpus)-1`, `perf_event_open` `PERF_COUNT_HW_INSTRUCTIONS` + `PERF_COUNT_HW_CPU_CYCLES` with `inherit=1, exclude_kernel=1`, `wait4` `ru_maxrss` peak RSS).
+- **Verification:** `ZED_RT_ASSERT_UNIQUE=1` (`live_objects() == 0`), `ZED_BENCH_REQUIRE_PMU=1` (fail-closed hardware PMU), bit-identical stdout parity across all core counts and between Zed and C11 (`100% PASS`).
+
+### §2.1 Stripped AOT ELF Binary Sizes (`< 1 MiB`)
+
+| Workload | Zed Stripped AOT ELF | C11 `-O3` Stripped ELF | Zed Runtime Primitive | C11 Baseline |
+| --- | ---: | ---: | --- | --- |
+| `par_fork` | 455 KiB (`465,240 B`) | 15 KiB | 16-branch `ParFork` + `&&&`/`\|\|\|` | OpenMP `parallel for` |
+| `par_fold` | 395 KiB (`403,752 B`) | 15 KiB | Associative `ParFold` (`>< (+)`, `>< (max)`) | OpenMP `reduction(+/max)` |
+| `wavefront_2d` | 371 KiB (`379,224 B`) | 15 KiB | `rec_dp` -> `abi_gen_wave_tiled` | OpenMP anti-diagonal tiles (`TILE=64`) |
+| `sharded_event_loop` | 343 KiB (`350,496 B`) | 19 KiB | 16-shard priority `EventLoop` | POSIX `pthreads` static shards |
+| `dbsp_inc_join` | 299 KiB (`305,440 B`) | 15 KiB | 16-shard DBSP bilinear equijoin | OpenMP `parallel for` |
+
+### §2.2 Core-0 Hardware-PMU `1x -> 8x` Complexity Scaling & Fail-Closed Negative Controls
+
+All runs pinned to Core 0 (`--pin-core0`) with `ZED_BENCH_REQUIRE_PMU=1 ZED_RT_ASSERT_UNIQUE=1 ZED_THREADS=1`:
+
+| Workload / Control | `1x` Args | `8x` Args | `1x` Retired Insns | `8x` Retired Insns | Scaling Ratio | Gate | Status |
+| --- | --- | --- | ---: | ---: | ---: | --- | :---: |
+| `par_fork` (`scan`) | `scan 16384` | `scan 131072` | 22,583,070 | 178,558,124 | **7.907×** | `<= 9.0x` pref / `< 10.5x` | ✅ |
+| `par_fold` | `16384` | `131072` | 212,993,239 | 1,740,694,248 | **8.173×** | `<= 9.0x` pref / `< 10.5x` | ✅ |
+| `wavefront_2d` | `64 128` | `512 128` | 626,722 | 2,638,760 | **4.210×** | `<= 9.0x` pref / `< 10.5x` | ✅ |
+| `sharded_event_loop` | `512` | `4096` | 261,954,169 | 2,085,103,633 | **7.960×** | `<= 9.0x` pref / `< 10.5x` | ✅ |
+| `dbsp_inc_join` | `256` | `2048` | 13,256,828 | 102,376,192 | **7.723×** | `<= 9.0x` pref / `< 10.5x` | ✅ |
+| `par_fork` (`early` `O(1)`) | `early 16384` | `early 131072` | 271,249 | 272,953 | **1.006×** | `<= 1.5x` (`O(1)`) | ✅ |
+| `neg_controls` (`quad` `O(n^2)`) | `quad 128` | `quad 1024` | 864,353 | 41,169,549 | **47.630×** | Must fail `< 10.5x` | ✅ Rejected |
+| `neg_controls` (`non_o1` `O(n)`) | `non_o1 8192` | `non_o1 65536` | 662,999 | 3,762,893 | **5.676×** | Must fail `<= 1.5x` | ✅ Rejected |
+
+### §2.3 Multicore Scaling Matrix: Pure-Zed vs. C11 `-O3` OpenMP/pthreads (`k = 1, 2, 4, 8, 12, 16`)
+
+*Note: Host provides 2 physical/vCPU cores (`0-1`), so `k = 1 -> 2` measures true hardware parallelism while `k = 4, 8, 12, 16` explicitly stress-test thread-pool oversubscription, wake/park contention, and RSS scaling.*
+
+#### `par_fork` (`scan 400000`, 16 branches)
+
+| Lang | k | Mask | Wall (ms) | Speedup | Efficiency | Retired Insns | IPC | Peak RSS | Parity |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| Zed | 1 | `0` | 112.220 | 1.000× | 1.000 | 544,299,717 | 3.93 | 572 KiB | ✅ |
+| Zed | 2 | `0-1` | 115.018 | 0.976× | 0.488 | 544,377,278 | 3.97 | 692 KiB | ✅ |
+| Zed | 4 | `0-1` | 117.276 | 0.957× | 0.239 | 544,414,031 | 3.91 | 684 KiB | ✅ |
+| Zed | 8 | `0-1` | 121.644 | 0.923× | 0.115 | 544,491,993 | 3.92 | 824 KiB | ✅ |
+| Zed | 12 | `0-1` | 115.969 | 0.968× | 0.081 | 544,566,031 | 3.93 | 952 KiB | ✅ |
+| Zed | 16 | `0-1` | 125.025 | 0.898× | 0.056 | 544,643,739 | 3.86 | 952 KiB | ✅ |
+| C11 OpenMP | 1 | `0` | 12.278 | 1.000× | 1.000 | 32,272,450 | 3.46 | 0 KiB | ✅ |
+| C11 OpenMP | 2 | `0-1` | 9.539 | 1.287× | 0.643 | 33,128,396 | 2.26 | 0 KiB | ✅ |
+| C11 OpenMP | 4 | `0-1` | 8.248 | 1.489× | 0.372 | 32,285,559 | 3.30 | 128 KiB | ✅ |
+| C11 OpenMP | 8 | `0-1` | 11.807 | 1.040× | 0.130 | 32,297,438 | 3.15 | 128 KiB | ✅ |
+| C11 OpenMP | 12 | `0-1` | 11.688 | 1.050× | 0.088 | 32,305,457 | 3.10 | 128 KiB | ✅ |
+| C11 OpenMP | 16 | `0-1` | 8.904 | 1.379× | 0.086 | 32,323,206 | 3.28 | 128 KiB | ✅ |
+
+#### `par_fold` (`N = 300,000`, `>< (+)` + `>< (max)`)
+
+| Lang | k | Mask | Wall (ms) | Speedup | Efficiency | Retired Insns | IPC | Peak RSS | Parity |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| Zed | 1 | `0` | 663.251 | 1.000× | 1.000 | 3,978,179,715 | 4.83 | 2,692 KiB | ✅ |
+| Zed | 2 | `0-1` | 662.755 | 1.001× | 0.500 | 3,978,310,192 | 4.84 | 2,748 KiB | ✅ |
+| Zed | 4 | `0-1` | 684.313 | 0.969× | 0.242 | 3,978,387,287 | 4.85 | 2,692 KiB | ✅ |
+| Zed | 8 | `0-1` | 773.165 | 0.858× | 0.107 | 3,978,582,674 | 4.87 | 2,860 KiB | ✅ |
+| Zed | 12 | `0-1` | 765.724 | 0.866× | 0.072 | 3,979,570,357 | 4.84 | 2,820 KiB | ✅ |
+| Zed | 16 | `0-1` | 781.923 | 0.848× | 0.053 | 3,978,663,211 | 4.87 | 2,988 KiB | ✅ |
+| C11 OpenMP | 1 | `0` | 225.179 | 1.000× | 1.000 | 353,889,191 | 1.51 | 0 KiB | ✅ |
+| C11 OpenMP | 2 | `0-1` | 133.542 | 1.686× | 0.843 | 356,534,224 | 1.41 | 0 KiB | ✅ |
+| C11 OpenMP | 4 | `0-1` | 97.963 | 2.299× | 0.575 | 353,902,309 | 1.51 | 128 KiB | ✅ |
+| C11 OpenMP | 8 | `0-1` | 67.727 | 3.325× | 0.416 | 353,916,459 | 1.50 | 128 KiB | ✅ |
+| C11 OpenMP | 12 | `0-1` | 65.638 | 3.431× | 0.286 | 353,929,014 | 1.51 | 128 KiB | ✅ |
+| C11 OpenMP | 16 | `0-1` | 63.756 | 3.532× | 0.221 | 353,934,746 | 1.51 | 128 KiB | ✅ |
+
+#### `wavefront_2d` (`1024 x 1024` × 2 pairs, `rec_dp` -> `abi_gen_wave_tiled`)
+
+| Lang | k | Mask | Wall (ms) | Speedup | Efficiency | Retired Insns | IPC | Peak RSS | Parity |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| Zed | 1 | `0` | **9.088** | 1.000× | 1.000 | 36,124,576 | 4.30 | 416 KiB | ✅ |
+| Zed | 2 | `0-1` | **8.128** | **1.118×** | 0.559 | 36,902,105 | 4.26 | 556 KiB | ✅ |
+| Zed | 4 | `0-1` | 11.145 | 0.815× | 0.204 | 36,920,268 | 4.27 | 556 KiB | ✅ |
+| Zed | 8 | `0-1` | 18.863 | 0.482× | 0.060 | 38,481,976 | 3.55 | 556 KiB | ✅ |
+| Zed | 12 | `0-1` | 20.075 | 0.453× | 0.038 | 37,460,715 | 3.64 | 548 KiB | ✅ |
+| Zed | 16 | `0-1` | 30.476 | 0.298× | 0.019 | 37,234,743 | 3.51 | 684 KiB | ✅ |
+| C11 OpenMP | 1 | `0` | 20.781 | 1.000× | 1.000 | 35,563,076 | 2.95 | 256 KiB | ✅ |
+| C11 OpenMP | 2 | `0-1` | 480.003 | 0.043× | 0.021 | 169,125,765 | 0.19 | 256 KiB | ✅ |
+| C11 OpenMP | 4 | `0-1` | 30.011 | 0.692× | 0.173 | 35,850,780 | 2.51 | 256 KiB | ✅ |
+| C11 OpenMP | 8 | `0-1` | 81.317 | 0.256× | 0.032 | 36,267,450 | 1.69 | 256 KiB | ✅ |
+| C11 OpenMP | 12 | `0-1` | 70.146 | 0.296× | 0.025 | 36,687,802 | 1.87 | 256 KiB | ✅ |
+| C11 OpenMP | 16 | `0-1` | 106.959 | 0.194× | 0.012 | 37,092,362 | 1.71 | 384 KiB | ✅ |
+
+*Highlight:* Pure-Zed `wavefront_2d` outperforms GCC `-O3` OpenMP by **2.29× on 1 core** (`9.09 ms` vs. `20.78 ms`) and **3.51× at k=16** (`30.48 ms` vs. `106.96 ms`) while achieving **4.30 IPC** and zero OpenMP barrier spin-wait blowup.
+
+#### `sharded_event_loop` (`16` shards × `16,384` events)
+
+| Lang | k | Mask | Wall (ms) | Speedup | Efficiency | Retired Insns | IPC | Peak RSS | Parity |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| Zed | 1 | `0` | 1995.726 | 1.000× | 1.000 | 8,337,756,170 | 3.84 | 564 KiB | ✅ |
+| Zed | 2 | `0-1` | 2021.386 | 0.987× | 0.493 | 8,337,756,029 | 3.85 | 548 KiB | ✅ |
+| Zed | 4 | `0-1` | 2232.055 | 0.894× | 0.224 | 8,337,756,033 | 3.85 | 564 KiB | ✅ |
+| Zed | 8 | `0-1` | 2393.148 | 0.834× | 0.104 | 8,337,756,487 | 3.81 | 516 KiB | ✅ |
+| Zed | 12 | `0-1` | 2054.497 | 0.971× | 0.081 | 8,337,756,058 | 3.85 | 552 KiB | ✅ |
+| Zed | 16 | `0-1` | 2097.032 | 0.952× | 0.059 | 8,337,756,059 | 3.85 | 532 KiB | ✅ |
+| C11 pthreads | 1 | `0` | 13.331 | 1.000× | 1.000 | 24,773,496 | 2.23 | 0 KiB | ✅ |
+| C11 pthreads | 2 | `0-1` | 12.613 | 1.057× | 0.528 | 24,778,974 | 2.19 | 0 KiB | ✅ |
+| C11 pthreads | 4 | `0-1` | 6.774 | 1.968× | 0.492 | 24,781,822 | 2.22 | 128 KiB | ✅ |
+| C11 pthreads | 8 | `0-1` | 11.204 | 1.190× | 0.149 | 24,789,740 | 2.16 | 128 KiB | ✅ |
+| C11 pthreads | 12 | `0-1` | 15.375 | 0.867× | 0.072 | 24,796,623 | 2.16 | 128 KiB | ✅ |
+| C11 pthreads | 16 | `0-1` | 10.298 | 1.295× | 0.081 | 24,803,921 | 2.17 | 128 KiB | ✅ |
+
+#### `dbsp_inc_join` (`16` shards × `8,192` batches)
+
+| Lang | k | Mask | Wall (ms) | Speedup | Efficiency | Retired Insns | IPC | Peak RSS | Parity |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| Zed | 1 | `0` | 77.741 | 1.000× | 1.000 | 406,708,385 | 6.22 | 420 KiB | ✅ |
+| Zed | 2 | `0-1` | 73.569 | 1.057× | 0.528 | 406,708,401 | 6.25 | 424 KiB | ✅ |
+| Zed | 4 | `0-1` | 54.743 | 1.420× | 0.355 | 406,708,387 | 6.28 | 424 KiB | ✅ |
+| Zed | 8 | `0-1` | 73.171 | 1.062× | 0.133 | 406,708,405 | 6.28 | 416 KiB | ✅ |
+| Zed | 12 | `0-1` | 64.906 | 1.198× | 0.100 | 406,708,419 | 6.27 | 424 KiB | ✅ |
+| Zed | 16 | `0-1` | 75.926 | 1.024× | 0.064 | 406,708,445 | 6.27 | 424 KiB | ✅ |
+| C11 OpenMP | 1 | `0` | 34.455 | 1.000× | 1.000 | 78,953,198 | 2.97 | 0 KiB | ✅ |
+| C11 OpenMP | 2 | `0-1` | 23.738 | 1.451× | 0.726 | 80,341,594 | 2.25 | 0 KiB | ✅ |
+| C11 OpenMP | 4 | `0-1` | 20.975 | 1.643× | 0.411 | 78,964,765 | 2.95 | 128 KiB | ✅ |
+| C11 OpenMP | 8 | `0-1` | 21.352 | 1.614× | 0.202 | 78,980,358 | 2.92 | 128 KiB | ✅ |
+| C11 OpenMP | 12 | `0-1` | 17.122 | 2.012× | 0.168 | 78,986,818 | 2.94 | 128 KiB | ✅ |
+| C11 OpenMP | 16 | `0-1` | 16.454 | 2.094× | 0.131 | 79,002,262 | 2.93 | 128 KiB | ✅ |
+
+### §2.4 Flagged Multicore Contention Hotspots for Compiler & Runtime Optimization
+
+Correlating the hardware-PMU sweep above against `ZedPL/zedc` (`crates/zed-rt/src/` and `crates/zed-opt/src/`) surfaces five concrete, actionable multicore optimization targets:
+
+1. **Serial `for` Comprehension Materialization Before `ParFold` (`par_fold`, `par_fork`, `sharded_event_loop`, `dbsp_inc_join`):**
+   - Pure comprehensions (`for idx in make_indices(n) { item_work(idx) }`) execute serially on Thread 0 and materialize an intermediate `[T]` `PVec` before `>< (+)` invokes `zed_rt_par_fold_*`. Consequently, `par_fold` retires `3.978B` instructions (`11.2×` C11) and spends >99% of wall time in serial map materialization (`1.00×` scaling vs. C11 OpenMP's `3.53×`).
+   - **Recommended fix:** Fuse pure `for` comprehensions feeding `>< (op)` (or independent shard comprehensions with cost-model work estimates) into a single unboxed `ParMapReduce` / `DagSchedule` work-stealing dispatch without intermediate `PVec` allocation.
+2. **Element-Count-Only Parallel Threshold (`PAR_FOLD_MIN_PARALLEL_ELEMS = 16_384` in `crates/zed-rt/src/par_fold_rt.rs:33`):**
+   - Coarse-grained shard fan-outs (`S = 16` heavy shards in `par_fork`, `sharded_event_loop`, and `dbsp_inc_join`) have small cardinality (`16 < 16,384`) even though each element executes `10^5–10^8` instructions, causing `resolve_par_fold_workers` to stay serial.
+   - **Recommended fix:** Base work-stealing promotion on compiler-estimated per-element work cost (`cost * len >= WORK_QUANTUM`) rather than element count alone.
+3. **Unpadded `PoolState` Atomics & `completion_cv.notify_all()` Contention (`crates/zed-rt/src/heartbeat_pool.rs:46–65, 122–145`):**
+   - `injector_len`, `speculative_len`, `pending_tasks`, `busy_workers`, `sleeping_workers`, `sleep_mu`, and `completion_mu` share adjacent bytes in `PoolState` without `#[repr(align(64))]` cache-line isolation. Every push/steal executes `SeqCst` RMWs on `pending_tasks` and `sleeping_workers`, driving MESI cache-line bouncing and degradation under oversubscription (`wavefront_2d` drops from `8.13 ms` at `k=2` to `30.48 ms` at `k=16` with IPC falling from `4.26` to `3.51`).
+   - **Recommended fix:** Pad hot atomic counters onto separate 64-byte cache lines, relax `pending_tasks` to `Acquire`/`Release` where Dekker ordering permits, and clamp automatic worker pools to `min(ZED_THREADS, available_parallelism())` unless explicit oversubscription is requested.
+4. **Dual Thread-Pool Over-Subscription (`shared_pool::SHARED_POOL` vs. `RtContext::par_fold_sched`):**
+   - `crates/zed-rt/src/shared_pool.rs:17` maintains a process-wide `OnceLock<HeartbeatScheduler>` for `ParFork`/`ParBool`/`abi_gen_wave_tiled`, while `crates/zed-rt/src/par_fold_rt.rs:162` spawns a separate `ctx.par_fold_sched` pool. Workloads combining `ParFork` and `ParFold` spawn `2k` OS worker threads (visible in `par_fork` RSS climbing from `572 KiB` at `k=1` to `952 KiB` at `k=16`).
+   - **Recommended fix:** Unify `par_fold_rt` onto `shared_pool::with_shared_pool` with a single process-wide `HeartbeatScheduler`.
+5. **Small Fixed-Capacity Ring/Channel Structs Lowered to Heap `PVec` (`sharded_event_loop`):**
+   - In `sharded_event_loop`, fixed-capacity `64`-element ring queues and `32`-element channels incur `8.338B` instructions vs. C11's `24.77M` due to heap `PVec` `.set(...)` and Perceus RC traffic on every tick.
+   - **Recommended fix:** Add fixed-size small-array scalarization / stack-allocated inline ring-buffer lowering (`SROA` for bounded `[T]` with compile-time constant length `<= 64`).

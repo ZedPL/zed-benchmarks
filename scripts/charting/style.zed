@@ -1,5 +1,6 @@
-//! Shared publication-grade palette, typography constants (`>= 12px` floor), formatters, geometric mean,
-//! log10 ticks, and fail-closed `libzed.charting` audit/render helpers (`PortCaps = []`).
+//! Shared publication-grade Okabe-Ito palette, typography hierarchy (`19px` bold titles, `13–13.5px` legends
+//! & axis labels, `12px` tick floor), subtle `#E5E7EB` gridlines, formatters, geometric mean, log10 ticks,
+//! and fail-closed `libzed.charting` audit/render helpers (`PortCaps = []`).
 
 import libzed.charting.audit.{SceneAudit, audit_scene};
 import libzed.charting.scale.{f64_floor_int, fmt_f64, log10_safe, pow10_f64};
@@ -17,11 +18,11 @@ AUDIT_MIN_FONT = 11.5;
 /// Minimum inter-label bounding-box padding enforced by `audit_scene` (`1.5px`).
 AUDIT_MIN_PAD = 1.5;
 
-/// Chart title font size (`18px` bold).
-FONT_TITLE = THEME_F64[#themeTitleSize];
+/// Chart title font size (`19px` bold publication hierarchy).
+FONT_TITLE = 19.0;
 
-/// Chart subtitle font size (`13px` secondary slate).
-FONT_SUBTITLE = THEME_F64[#themeSubtitleSize];
+/// Chart subtitle font size (`13.5px` secondary slate).
+FONT_SUBTITLE = 13.5;
 
 /// Subplot panel title font size (`14px` bold).
 FONT_PANEL_TITLE = 14.0;
@@ -32,8 +33,8 @@ FONT_AXIS_LABEL = THEME_F64[#themeLabelSize];
 /// Axis tick label font size (`12px` legibility floor).
 FONT_TICK = THEME_F64[#themeTickSize];
 
-/// Legend label font size (`12px` legibility floor).
-FONT_LEGEND = THEME_F64[#themeLegendSize];
+/// Legend pill label font size (`13px` publication hierarchy).
+FONT_LEGEND = 13.0;
 
 /// Data value annotation font size (`12px` legibility floor).
 FONT_VALUE = 12.0;
@@ -41,44 +42,46 @@ FONT_VALUE = 12.0;
 /// Corner radius for borderless rounded bars (`3.0px`).
 BAR_RX = 3.0;
 
-/// Publication editorial palette aligned with `libzed.charting.theme.editorial_palette()`.
+/// Publication Okabe-Ito colorblind-safe palette with subtle `#E5E7EB` gridlines on `#FFFFFF` canvas.
 COLORS = {
   #bg -> "#FFFFFF",
   #panel -> "#F8FAFC",
-  #grid -> "#E2E8F0",
+  #grid -> "#E5E7EB",
   #spine -> "#94A3B8",
   #border -> "#CBD5E1",
+  #legendBg -> "#F8FAFC",
+  #legendStroke -> "#E5E7EB",
   #ink -> "#0F172A",
   #sub -> "#475569",
   #muted -> "#334155",
-  #zed -> "#2563EB",
-  #zedPill -> "#EFF6FF",
+  #zed -> "#0072B2",
+  #zedPill -> "#EBF5FB",
   #pillBg -> "#FFFFFF",
   #c -> "#475569",
-  #rust -> "#D97706",
-  #cpp -> "#0D9488",
+  #rust -> "#D55E00",
+  #cpp -> "#009E73",
   #zig -> "#0891B2",
-  #go -> "#6366F1",
-  #java -> "#C2415C",
-  #julia -> "#15803D",
-  #node -> "#059669",
-  #python -> "#8B5CF6",
+  #go -> "#56B4E9",
+  #java -> "#CC79A7",
+  #julia -> "#E69F00",
+  #node -> "#15803D",
+  #python -> "#7C3AED",
   #ideal -> "#64748B",
 };
 
 /// Canonical language order for core benchmark charts.
 LANG_ORDER = ["zed", "c", "cpp", "rust", "go", "java", "julia", "python"];
 
-/// Categorical OKLCH colorblind-safe palette for multi-benchmark scaling curves.
+/// Categorical Okabe-Ito colorblind-safe palette for multi-benchmark scaling curves.
 SERIES_PALETTE = [
-  "#2563EB",
-  "#0D9488",
-  "#D97706",
-  "#C2415C",
-  "#6366F1",
-  "#15803D",
-  "#8B5CF6",
+  "#0072B2",
+  "#D55E00",
+  "#009E73",
+  "#E69F00",
+  "#CC79A7",
+  "#56B4E9",
   "#475569",
+  "#7C3AED",
   "#0891B2",
   "#BE185D",
 ];
@@ -217,7 +220,7 @@ dashed_style(color: Utf8String, width: f64) -> Style = Style(
   dash_array: "6,4",
 );
 
-/// Builds a subtle hairline gridline style.
+/// Builds a subtle hairline gridline style (`#E5E7EB`).
 grid_style() -> Style = Style(
   fill: "none",
   stroke: COLORS[#grid],

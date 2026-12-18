@@ -59,22 +59,21 @@ local DEC_BASE = 10;
 local ASCII_ZERO = 48;
 
 /// 4-field structural physics body record passed across private helpers.
-struct Body { x: int, y: int, vx: int, vy: int }
+struct Body { x: int[0..=1000002], y: int[0..=1000002], vx: int[0..=65535], vy: int[0..=65535] }
 
 /// Stage 1: applies deterministic step-indexed acceleration to velocity fields.
-local apply_accel(b: Body, step: int) -> Body {
+local apply_accel(b: Body, step: int[0..=10000000]) -> Body {
   ax = (step * ACC_X_MUL + ACC_X_ADD) mod ACC_X_MOD;
   ay = (step * ACC_Y_MUL + ACC_Y_ADD) mod ACC_Y_MOD;
   Body(x: b.x, y: b.y, vx: (b.vx + ax) mod VEL_MOD, vy: (b.vy + ay) mod VEL_MOD)
 }
 
 /// Stage 2: applies integer fixed-point drag to velocity fields.
-local apply_drag(b: Body) -> Body = Body(
-  x: b.x,
-  y: b.y,
-  vx: b.vx - b.vx div DRAG_DIV,
-  vy: b.vy - b.vy div DRAG_DIV,
-);
+local apply_drag(b: Body) -> Body {
+  nvx = b.vx - b.vx div DRAG_DIV;
+  nvy = b.vy - b.vy div DRAG_DIV;
+  Body(x: b.x, y: b.y, vx: if nvx >= 0 { nvx } else { 0 }, vy: if nvy >= 0 { nvy } else { 0 })
+}
 
 /// Stage 3: integrates position fields from velocity fields modulo `POS_MOD`.
 local integrate_pos(b: Body) -> Body = Body(
@@ -85,10 +84,10 @@ local integrate_pos(b: Body) -> Body = Body(
 );
 
 /// Composed pure pipeline advancing [b] by one integration step.
-local step_body(b: Body, step: int) -> Body = integrate_pos(apply_drag(apply_accel(b, step)));
+local step_body(b: Body, step: int[0..=10000000]) -> Body = integrate_pos(apply_drag(apply_accel(b, step)));
 
 /// Runs [n] integration steps starting from the canonical initial body state.
-local run_pipeline(n: int) -> Body = loop i {
+local run_pipeline(n: int[0..=10000000]) -> Body = loop i {
   initial state = Body(x: INIT_X, y: INIT_Y, vx: INIT_VX, vy: INIT_VY);
   while i < n;
   state' = step_body(state, i);
@@ -131,7 +130,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=10000000]) -> int[0..=10
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising inter-procedural record SROA.
-bench_ump_interproc_sroa_records(n: int) -> int {
+bench_ump_interproc_sroa_records(n: int[0..=10000000]) -> int {
   b = run_pipeline(n);
   b.x + b.y + b.vx + b.vy
 }
