@@ -1,0 +1,128 @@
+//! Workload 2 (§11.5): PyTorch-style fused `matmul + bias + gelu + layernorm` forward + built-in `vjp`.
+//!
+//! Executes fused token-level `matmul + bias + smooth-GELU + LayerNorm` forward and reverse-mode backward
+//! passes over [n_tokens] tokens (`D = 32`), differentiating the fused bias+GELU kernel via ZedPL's built-in
+//! reverse-mode `vjp(...)` and accumulating weight/bias gradients in `RC == 1` Perceus buffers.
+
+import util.{FNV_OFFSET, fill_f, fmt_f6, fmt_hex14, fmt_int, get_f, mix_hash, quant_f6, set_f};
+
+/// Feature width (`D_IN = D_H = 32`).
+local D = 32;
+
+/// LayerNorm epsilon.
+local LN_EPS = 1.0e-5;
+
+/// Smooth algebraic GELU + bias activation differentiated via built-in `vjp`.
+local gelu_bias_scalar(z: f64, b: f64) -> f64 {
+  u = z + b;
+  0.5 * u * (1.0 + u / sqrt(1.0 + u * u))
+}
+
+/// Builds deterministic weight matrix `[D x D]`.
+local mk_weights() -> [f64] = loop idx {
+  initial .out: [f64] = [];
+  while idx < D * D;
+  out' = out.push(f64((idx * 23 + 7) mod 31 - 15) * 0.015);
+}.out;
+
+/// Builds deterministic parameter vector of length `D` with offset [seed].
+local mk_vec(seed: int, base: f64, scale: f64) -> [f64] = loop i {
+  initial .out: [f64] = [];
+  while i < D;
+  out' = out.push(base + f64((i * 17 + seed) mod 23 - 11) * scale);
+}.out;
+
+/// Computes fused `matmul + bias + gelu` for token [t] and returns `(z, h, mean, inv_std)`.
+local fwd_token(t: int, w: [f64], bias: [f64]) -> ([f64], [f64], f64, f64) {
+  lp = loop j {
+    initial .z: [f64] = [];
+    initial .h: [f64] = [];
+    initial .s1 = 0.0;
+    initial .s2 = 0.0;
+    while j < D;
+    row = j * D;
+    acc = loop i {
+      initial .s = 0.0;
+      while i < D;
+      xi = f64((t * 13 + i * 7 + 3) mod 29 - 14) * 0.05;
+      s' = s + xi * get_f(w, row + i);
+    }.s;
+    bj = get_f(bias, j);
+    hj = gelu_bias_scalar(acc, bj);
+    z' = z.push(acc);
+    h' = h.push(hj);
+    s1' = s1 + hj;
+    s2' = s2 + hj * hj;
+  };
+  mean = lp.s1 / f64(D);
+  var = lp.s2 / f64(D) - mean * mean;
+  inv_std = 1.0 / sqrt((if var > 0.0 then var else 0.0) + LN_EPS);
+  (lp.z, lp.h, mean, inv_std)
+}
+
+/// Runs fused forward + LayerNorm VJP + built-in `vjp(gelu_bias_scalar, ...)` over [n_tokens] tokens.
+run_w2_fused_mlp_vjp(n_tokens: int) -> Utf8String {
+  w = mk_weights();
+  bias = mk_vec(5, 0.0, 0.02);
+  gamma = mk_vec(11, 1.0, 0.01);
+  beta = mk_vec(17, 0.0, 0.01);
+  res = loop t {
+    initial .loss = 0.0;
+    initial .db = fill_f(D, 0.0);
+    initial .dw_diag = fill_f(D, 0.0);
+    while t < n_tokens;
+    (z, h, mean, inv_std) = fwd_token(t, w, bias);
+    ln_s = loop j {
+      initial .dy_g: [f64] = [];
+      initial .xh: [f64] = [];
+      initial .s_dy = 0.0;
+      initial .s_dy_xh = 0.0;
+      initial .tl = 0.0;
+      while j < D;
+      xhj = (get_f(h, j) - mean) * inv_std;
+      yj = get_f(gamma, j) * xhj + get_f(beta, j);
+      tgt = f64((t + j * 5) mod 19 - 9) * 0.05;
+      diff = yj - tgt;
+      dg = diff * get_f(gamma, j);
+      dy_g' = dy_g.push(dg);
+      xh' = xh.push(xhj);
+      s_dy' = s_dy + dg;
+      s_dy_xh' = s_dy_xh + dg * xhj;
+      tl' = tl + 0.5 * diff * diff;
+    };
+    inv_d = 1.0 / f64(D);
+    bwd = loop j {
+      initial .db_cur = db;
+      initial .dw_cur = dw_diag;
+      while j < D;
+      dhj = inv_std * (get_f(ln_s.dy_g, j) - ln_s.s_dy * inv_d - get_f(ln_s.xh, j) * ln_s.s_dy_xh * inv_d);
+      (_, cot) = vjp(gelu_bias_scalar, get_f(z, j), get_f(bias, j), dhj);
+      (dzj, dbj) = cot;
+      xj = f64((t * 13 + j * 7 + 3) mod 29 - 14) * 0.05;
+      db_cur' = set_f(db_cur, j, get_f(db_cur, j) + dbj);
+      dw_cur' = set_f(dw_cur, j, get_f(dw_cur, j) + dzj * xj);
+    };
+    loss' = loss + ln_s.tl;
+    db' = bwd.db_cur;
+    dw_diag' = bwd.dw_cur;
+  };
+  stats = loop j {
+    initial .gsum = 0.0;
+    initial .chk = FNV_OFFSET;
+    while j < D;
+    v = get_f(res.db, j) + get_f(res.dw_diag, j);
+    gsum' = gsum + v;
+    chk' = mix_hash(chk, quant_f6(v));
+  };
+  [
+    "w2_fused_mlp_vjp n=",
+    fmt_int(n_tokens),
+    " loss=",
+    fmt_f6(res.loss / f64(n_tokens)),
+    " gsum=",
+    fmt_f6(stats.gsum / f64(n_tokens)),
+    " chk=",
+    fmt_hex14(stats.chk),
+    "\n",
+  ].concat("")
+}

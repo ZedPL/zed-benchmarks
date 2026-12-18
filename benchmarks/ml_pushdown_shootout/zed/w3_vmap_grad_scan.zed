@@ -1,0 +1,108 @@
+//! Workload 3 (§11.6): JAX-style batched `vmap(grad(f))` & RK2 ODE `scan` with erased SI units.
+//!
+//! Part A applies ZedPL's built-in reverse-mode `grad(...)` across [n] batched 2D anharmonic potential
+//! particles over 8 gradient-descent steps in a zero-allocation streaming loop. Part B runs an [n]-step RK2
+//! midpoint ODE `scan` for a damped Duffing oscillator with compile-time SI unit checking erased to raw `f64`
+//! at compile time.
+
+import util.{FNV_OFFSET, fmt_f6, fmt_hex14, fmt_int, mix_hash, quant_f6};
+
+/// Gradient-descent steps per particle in `vmap(grad(f))`.
+local GD_STEPS = 8;
+
+/// Learning rate for `vmap(grad(f))`.
+local GD_LR = 0.04;
+
+/// ODE time step (`s`).
+local ODE_DT = 0.005;
+
+/// Oscillator natural frequency squared (`s^-2`).
+local OMEGA2 = 4.0;
+
+/// Linear damping coefficient (`s^-1`).
+local GAMMA = 0.15;
+
+/// Cubic anharmonicity (`m^-2 * s^-2`).
+local BETA = 0.5;
+
+/// Coupled 2D anharmonic potential differentiated via built-in `grad`.
+local anharmonic_2d(x: f64, y: f64, p: f64) -> f64 = 0.5 * (x * x + y * y)
+  + 0.1 * (x * x * x * x + y * y * y * y)
+  + p * x * y
+  - 0.25 * x
+  + 0.15 * y;
+
+/// Advances 1-D kinematics by [dt_s] with compile-time SI unit verification (erased to `f64`).
+local step_units(pos_m: f64, vel_ms: f64, acc_ms2: f64, dt_s: f64) -> (f64, f64) {
+  p = pos_m with units("m");
+  v = vel_ms with units("m/s");
+  a = acc_ms2 with units("m/s^2");
+  dt = dt_s with units("s");
+  v_next = v + a * dt without units("m/s");
+  p_next = p + v * dt + 0.5 * a * dt * dt without units("m");
+  (p_next, v_next)
+}
+
+/// Damped Duffing oscillator acceleration `a(x, v) = -OMEGA2*x - GAMMA*v - BETA*x^3`.
+local duffing_acc(x: f64, v: f64) -> f64 = 0.0 - OMEGA2 * x - GAMMA * v - BETA * x * x * x;
+
+/// Runs batched `vmap(grad(anharmonic_2d))` over [n] particles (zero heap allocation).
+local run_vmap_grad(n: int) -> (f64, int) {
+  res = loop i {
+    initial .tot = 0.0;
+    initial .chk = FNV_OFFSET;
+    while i < n;
+    x0 = f64((i * 17 + 3) mod 37 - 18) * 0.06;
+    y0 = f64((i * 29 + 11) mod 41 - 20) * 0.05;
+    p = f64((i * 13 + 5) mod 19 - 9) * 0.02;
+    fin = loop s {
+      initial .x = x0;
+      initial .y = y0;
+      while s < GD_STEPS;
+      (gx, gy, _) = grad(anharmonic_2d, x, y, p);
+      x' = x - GD_LR * gx;
+      y' = y - GD_LR * gy;
+    };
+    e = anharmonic_2d(fin.x, fin.y, p);
+    tot' = tot + e;
+    chk' = mix_hash(chk, quant_f6(e));
+  };
+  (res.tot / f64(n), res.chk)
+}
+
+/// Runs an [n]-step RK2 midpoint ODE `scan` with erased SI units (zero heap allocation).
+local run_ode_scan(n: int, seed_chk: int) -> (f64, int) {
+  res = loop i {
+    initial .x = 1.25;
+    initial .v = 0.0;
+    initial .energy_sum = 0.0;
+    initial .chk = seed_chk;
+    while i < n;
+    a0 = duffing_acc(x, v);
+    (xm, vm) = step_units(x, v, a0, 0.5 * ODE_DT);
+    am = duffing_acc(xm, vm);
+    x' = x + vm * ODE_DT;
+    v' = v + am * ODE_DT;
+    en = 0.5 * v' * v' + 0.5 * OMEGA2 * x' * x' + 0.25 * BETA * x' * x' * x' * x';
+    energy_sum' = energy_sum + en;
+    chk' = if bitAnd(i, 63) == 0 then mix_hash(chk, quant_f6(en)) else chk;
+  };
+  (res.energy_sum / f64(n), res.chk)
+}
+
+/// Runs Workload 3 (`vmap(grad(f))` + RK2 ODE `scan`) for size [n].
+run_w3_vmap_grad_scan(n: int) -> Utf8String {
+  (vg_mean, chk1) = run_vmap_grad(n);
+  (ode_en, chk2) = run_ode_scan(n, chk1);
+  [
+    "w3_vmap_grad_scan n=",
+    fmt_int(n),
+    " vg=",
+    fmt_f6(vg_mean),
+    " ode=",
+    fmt_f6(ode_en),
+    " chk=",
+    fmt_hex14(chk2),
+    "\n",
+  ].concat("")
+}
