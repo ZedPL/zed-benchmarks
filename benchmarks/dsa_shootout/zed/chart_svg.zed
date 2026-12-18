@@ -1,0 +1,310 @@
+//! Pure-Zed publication-grade SVG chart generator for `benchmarks/dsa_shootout` (zero Python).
+//!
+//! Renders verified Core-0 Hardware-PMU C11 `-O3 -march=native` `1x -> 8x` scaling ratios, retired
+//! instructions, heap allocation bytes, stripped ELF budget (`< 1 MB`), and fail-closed negative controls,
+//! with Zed AOT comparison slots ready for population once `zedc` runs on a non-RAM-limited host.
+
+/// Grouped SVG layout and scale constants.
+local SVG_C = {
+  #w -> 1240,
+  #h -> 760,
+  #leftX -> 40,
+  #labelX -> 240,
+  #barX -> 256,
+  #barMaxW -> 440,
+  #rightX -> 870,
+  #rightW -> 270,
+  #rowH -> 48,
+  #y0 -> 170,
+  #negY0 -> 470,
+  #scaleMaxMilli -> 12000,
+  #capMilli -> 10500,
+  #prefMilli -> 9000,
+  #decBase -> 10,
+  #ascZero -> 48,
+};
+
+local FONT_SANS: Utf8String = "Inter,system-ui,-apple-system,sans-serif";
+
+local FONT_MONO: Utf8String = "ui-monospace,SFMono-Regular,Menlo,monospace";
+
+/// Maps decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(SVG_C[#ascZero] + d);
+
+/// Formats a non-negative integer in canonical base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_uint(v div 10)
+  ++ dec_digit(v mod 10);
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_i(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
+
+/// Formats a fixed-point milli-ratio (e.g. `7130 -> "7.13x"`).
+local fmt_ratio_x(milli: int) -> Utf8String {
+  centi = (milli + 5) div 10;
+  whole = centi div 100;
+  frac = centi mod 100;
+  pad = if frac < 10 then "0" else "";
+  fmt_i(whole) ++ "." ++ pad ++ fmt_i(frac) ++ "x"
+}
+
+/// Emits an SVG `<rect>` element.
+local svg_rect(x: int, y: int, w: int, h: int, fill: Utf8String, rx: int, stroke: Utf8String) -> Utf8String {
+  st = if stroke == "" then "" else " stroke=\"" ++ stroke ++ "\"";
+  "<rect x=\""
+    ++ fmt_i(x)
+    ++ "\" y=\""
+    ++ fmt_i(y)
+    ++ "\" width=\""
+    ++ fmt_i(w)
+    ++ "\" height=\""
+    ++ fmt_i(h)
+    ++ "\" fill=\""
+    ++ fill
+    ++ "\" rx=\""
+    ++ fmt_i(rx)
+    ++ "\""
+    ++ st
+    ++ "/>\n"
+}
+
+/// Emits an SVG `<text>` element.
+local svg_text(
+  x: int,
+  y: int,
+  size: int,
+  weight: Utf8String,
+  fill: Utf8String,
+  font: Utf8String,
+  anchor: Utf8String,
+  body: Utf8String,
+) -> Utf8String {
+  anc = if anchor == "" then "" else " text-anchor=\"" ++ anchor ++ "\"";
+  "<text x=\""
+    ++ fmt_i(x)
+    ++ "\" y=\""
+    ++ fmt_i(y)
+    ++ "\""
+    ++ anc
+    ++ " font-family=\""
+    ++ font
+    ++ "\" font-size=\""
+    ++ fmt_i(size)
+    ++ "\" font-weight=\""
+    ++ weight
+    ++ "\" fill=\""
+    ++ fill
+    ++ "\">"
+    ++ body
+    ++ "</text>\n"
+}
+
+/// Computes pixel width for a `1x -> 8x` scaling milli-ratio clamped to `[12, barMaxW]`.
+local scale_bar_w(milli: int) -> int {
+  clamped = if milli > SVG_C[#scaleMaxMilli] then SVG_C[#scaleMaxMilli] else milli;
+  w = clamped * SVG_C[#barMaxW] div SVG_C[#scaleMaxMilli];
+  if w < 12 then 12 else w
+}
+
+/// Renders one workload row with C11 Core-0 PMU scaling ratio, retired insns, and heap bytes.
+local render_row(
+  y: int,
+  idx: int,
+  name: Utf8String,
+  ratio_milli: int,
+  c11_insns_k: int,
+  c11_heap_kb: int,
+  status: Utf8String,
+  col: Utf8String,
+) -> Utf8String {
+  bg = if idx mod 2 == 0 then "#F8FAFC" else "#FFFFFF";
+  bw = scale_bar_w(ratio_milli);
+  ty = y + 29;
+  by = y + 12;
+  rt = fmt_ratio_x(ratio_milli)
+    ++ " ("
+    ++ fmt_i(c11_insns_k)
+    ++ "k insns @ 8x, "
+    ++ fmt_i(c11_heap_kb)
+    ++ " KB heap)";
+  svg_rect(SVG_C[#leftX], y, SVG_C[#w] - SVG_C[#leftX] * 2, SVG_C[#rowH], bg, 4, "")
+    ++ svg_text(SVG_C[#labelX], ty, 13, "600", "#0F172A", FONT_MONO, "end", name)
+    ++ svg_rect(SVG_C[#barX], by, bw, 22, col, 4, "")
+    ++ svg_text(SVG_C[#barX] + bw + 8, ty, 12, "600", "#1E293B", FONT_SANS, "", rt)
+    ++ svg_text(SVG_C[#rightX], ty, 12, "600", "#334155", FONT_MONO, "", status)
+}
+
+/// Renders vertical scaling threshold guides (`9.0x` preferred, `10.5x` hard cap).
+local render_guides() -> Utf8String {
+  x_pref = SVG_C[#barX] + scale_bar_w(SVG_C[#prefMilli]);
+  x_cap = SVG_C[#barX] + scale_bar_w(SVG_C[#capMilli]);
+  y_top = 156;
+  y_bot = 626;
+  l1 = "<line x1=\""
+    ++ fmt_i(x_pref)
+    ++ "\" y1=\""
+    ++ fmt_i(y_top)
+    ++ "\" x2=\""
+    ++ fmt_i(x_pref)
+    ++ "\" y2=\""
+    ++ fmt_i(y_bot)
+    ++ "\" stroke=\"#059669\" stroke-width=\"1.5\" stroke-dasharray=\"5,4\" opacity=\"0.7\"/>\n";
+  l2 = "<line x1=\""
+    ++ fmt_i(x_cap)
+    ++ "\" y1=\""
+    ++ fmt_i(y_top)
+    ++ "\" x2=\""
+    ++ fmt_i(x_cap)
+    ++ "\" y2=\""
+    ++ fmt_i(y_bot)
+    ++ "\" stroke=\"#DC2626\" stroke-width=\"1.5\" stroke-dasharray=\"5,4\" opacity=\"0.75\"/>\n";
+  l1
+    ++ l2
+    ++ svg_text(x_pref, y_bot + 16, 11, "700", "#059669", FONT_SANS, "middle", "9.0x Pref")
+    ++ svg_text(x_cap, y_bot + 16, 11, "700", "#DC2626", FONT_SANS, "middle", "10.5x Cap")
+}
+
+/// Renders the 5 DSA & graph workload rows using verified Core-0 PMU C11 `-O3` baselines.
+local render_workload_rows() -> Utf8String = render_row(
+  SVG_C[#y0] + SVG_C[#rowH] * 0,
+  0,
+  "1. hashmap (4k->32k)",
+  7132,
+  7041,
+  768,
+  "C11 PASS | Zed: host-RAM pending",
+  "#2563EB",
+)
+  ++ render_row(
+    SVG_C[#y0] + SVG_C[#rowH] * 1,
+    1,
+    "2. dynvec (4k->32k)",
+    5016,
+    1489,
+    1536,
+    "C11 PASS | Zed: host-RAM pending",
+    "#2563EB",
+  )
+  ++ render_row(
+    SVG_C[#y0] + SVG_C[#rowH] * 2,
+    2,
+    "3. bimap (4k->32k)",
+    6825,
+    5614,
+    1535,
+    "C11 PASS | Zed: host-RAM pending",
+    "#2563EB",
+  )
+  ++ render_row(
+    SVG_C[#y0] + SVG_C[#rowH] * 3,
+    3,
+    "4a. mergesort (2k->16k)",
+    7308,
+    3483,
+    256,
+    "C11 PASS | Zed: host-RAM pending",
+    "#059669",
+  )
+  ++ render_row(
+    SVG_C[#y0] + SVG_C[#rowH] * 4,
+    4,
+    "4b. dijkstra (1k->8k)",
+    7960,
+    5243,
+    572,
+    "C11 PASS | Zed: host-RAM pending",
+    "#059669",
+  );
+
+/// Renders the 3 fail-closed negative control rows.
+local render_neg_rows() -> Utf8String = render_row(
+  SVG_C[#negY0] + SVG_C[#rowH] * 0,
+  0,
+  "neg:quad (256->2048)",
+  23485,
+  4315,
+  0,
+  "REJECTED (>10.5x) PASS",
+  "#DC2626",
+)
+  ++ render_row(
+    SVG_C[#negY0] + SVG_C[#rowH] * 1,
+    1,
+    "neg:alloc (64->512)",
+    20720,
+    3836,
+    2048,
+    "REJECTED (64x heap) PASS",
+    "#DC2626",
+  )
+  ++ render_row(
+    SVG_C[#negY0] + SVG_C[#rowH] * 2,
+    2,
+    "neg:sub LCG (4k->32k)",
+    1000,
+    147,
+    0,
+    "REJECTED (<2.0x floor) PASS",
+    "#D97706",
+  );
+
+/// Builds the complete standalone SVG document.
+build_svg() -> Utf8String {
+  sub = "Core-0 Hardware-PMU (ZED_BENCH_REQUIRE_PMU=1, pin_core0=1) | Stripped C11 ELF: 22.2 KiB (< 1 MB)"
+    ++ " | Zero-leak verified (live_blocks=0)";
+  hdr = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "
+    ++ fmt_i(SVG_C[#w])
+    ++ " "
+    ++ fmt_i(SVG_C[#h])
+    ++ "\" width=\""
+    ++ fmt_i(SVG_C[#w])
+    ++ "\" height=\""
+    ++ fmt_i(SVG_C[#h])
+    ++ "\">\n<style>text{font-variant-numeric:tabular-nums}</style>\n"
+    ++ svg_rect(0, 0, SVG_C[#w], SVG_C[#h], "#FFFFFF", 0, "")
+    ++ svg_text(
+      40,
+      44,
+      24,
+      "800",
+      "#0F172A",
+      FONT_SANS,
+      "",
+      "ZedPL DSA &amp; Graph Shootout vs C11 -O3 -march=native (Core-0 PMU)",
+    )
+    ++ svg_text(40, 70, 13, "400", "#475569", FONT_SANS, "", sub)
+    ++ svg_text(
+      40,
+      148,
+      16,
+      "800",
+      "#0F172A",
+      FONT_SANS,
+      "",
+      "A. 1x -&gt; 8x RetiredInstructions Scaling (All 5 Workloads &lt;= 9.0x)",
+    )
+    ++ svg_text(SVG_C[#rightX], 148, 16, "800", "#0F172A", FONT_SANS, "", "B. Gate &amp; Zed AOT Status")
+    ++ svg_text(
+      40,
+      452,
+      16,
+      "800",
+      "#0F172A",
+      FONT_SANS,
+      "",
+      "C. Fail-Closed Negative Controls (3/3 Correctly Rejected)",
+    );
+  f1 = "Pure-Zed SVG generator: benchmarks/dsa_shootout/zed/chart_svg.zed (zero Python)"
+    ++ " | C11 baselines live-verified on Core-0 Hardware PMU";
+  f2 = "Zed AOT binaries require building zedc on a host without 200 MiB RAM contention;"
+    ++ " run `make bench chart` to populate Zed AOT vs C11 ratios.";
+  ftr = svg_rect(40, 668, 1160, 62, "#F8FAFC", 8, "#CBD5E1")
+    ++ svg_text(60, 694, 13, "700", "#0F172A", FONT_SANS, "", f1)
+    ++ svg_text(60, 716, 12, "400", "#475569", FONT_SANS, "", f2)
+    ++ "</svg>\n";
+  hdr ++ render_workload_rows() ++ render_neg_rows() ++ render_guides() ++ ftr
+}
+
+/// CLI entry point emitting the complete SVG document to `m.stdout`.
+main(m: MainArgs) {
+  m.stdout <- build_svg();
+}

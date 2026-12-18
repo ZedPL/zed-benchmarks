@@ -1,0 +1,170 @@
+//! Workload 1 (`hashmap_flatmap`): `Map(int, int)` (`FlatMap` / `PMap`) build, lookup, and unique in-place
+//! overwrite (`RC == 1`), bit-identical to `c/dsa_shootout.c hashmap`.
+
+/// Grouped workload constants for deterministic key generation, FNV-1a hashing, and ASCII formatting.
+local HM_C = {
+  #defN -> 16384,
+  #maxN -> 2000000,
+  #ksDiv -> 4,
+  #minKs -> 16,
+  #hotDiv -> 8,
+  #pctMod -> 100,
+  #hotPct -> 35,
+  #deltaSpan -> 7,
+  #owMul -> 3,
+  #lcgMul -> 1103515245,
+  #lcgInc -> 12345,
+  #lcgMask -> 0x7FFF_FFFF,
+  #seed -> 314159265,
+  #fnvOff -> 0x811C_9DC5,
+  #fnvPrime -> 0x0100_0193,
+  #u32Mask -> 0xFFFF_FFFF,
+  #byteMask -> 0xFF,
+  #decBase -> 10,
+  #hexBase -> 16,
+  #hexMask -> 15,
+  #hexDig -> 8,
+  #ascZero -> 48,
+  #ascNine -> 57,
+  #ascHexBias -> 87,
+};
+
+/// Advances the deterministic 31-bit LCG state by one step.
+local next_rng(s: int) -> int = bitAnd(s * HM_C[#lcgMul] + HM_C[#lcgInc], HM_C[#lcgMask]);
+
+/// Folds the low byte of [v] into the 32-bit FNV-1a digest [h].
+local fnv1a_step(h: int, v: int) -> int = bitAnd(
+  bitXor(h, bitAnd(v, HM_C[#byteMask])) * HM_C[#fnvPrime],
+  HM_C[#u32Mask],
+);
+
+/// Computes positive key-space size `max(n div 4, 16)`.
+local key_space_of(n: int) -> int[1..] {
+  scaled = n div HM_C[#ksDiv];
+  if scaled >= 16 then scaled else 16
+}
+
+/// Computes positive hot-key span `max(key_space div 8, 1)`.
+local hot_span_of(ks: int[1..]) -> int[1..] {
+  h = ks div HM_C[#hotDiv];
+  if h >= 1 then h else 1
+}
+
+/// Phase 1: builds and updates a uniquely owned `Map(int, int)` (`FlatMap` fast path) over [n] events.
+local build_map(n: int, ks: int[1..], hot: int[1..]) -> Map(int, int) {
+  res = loop i {
+    initial .m: Map(int, int) = {};
+    initial .rng = HM_C[#seed];
+    while i < n;
+    s1 = next_rng(rng);
+    s2 = next_rng(s1);
+    s3 = next_rng(s2);
+    key = if s1 mod HM_C[#pctMod] < HM_C[#hotPct] then s2 mod hot else s2 mod ks;
+    delta = s3 mod HM_C[#deltaSpan] + 1;
+    prev = m.get(key) else #notFound -> 0;
+    m' = m.set(key, prev + delta);
+    rng' = s3;
+  };
+  res.m
+}
+
+/// Phase 2: unique in-place overwrite pass (`v -> v * 3 + 1`) across all present keys in `0..<ks`.
+local overwrite_map(m0: Map(int, int), ks: int[1..]) -> Map(int, int) {
+  res = loop k {
+    initial .m: Map(int, int) = m0;
+    while k < ks;
+    v = m.get(k) else #notFound -> 0;
+    m' = if v > 0 then m.set(k, v * HM_C[#owMul] + 1) else m;
+  };
+  res.m
+}
+
+/// Phase 3: lookups and deterministic FNV-1a summary over `0..<ks`.
+local summarize_map(m: Map(int, int), ks: int[1..]) -> (int, int, int) {
+  res = loop k {
+    initial .present = 0;
+    initial .total = 0;
+    initial .chk = HM_C[#fnvOff];
+    while k < ks;
+    v = m.get(k) else #notFound -> 0;
+    if v > 0 {
+      present' = present + 1;
+      total' = total + v;
+      chk' = fnv1a_step(fnv1a_step(chk, k), v);
+    };
+  };
+  (res.present, res.total, res.chk)
+}
+
+/// Maps decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(HM_C[#ascZero] + d);
+
+/// Maps 4-bit nibble `0..=15` to lowercase ASCII hex.
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
+  if n < HM_C[#decBase] then HM_C[#ascZero] + n else HM_C[#ascHexBias] + n,
+);
+
+/// Formats a non-negative integer in canonical base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_uint(v div 10)
+  ++ dec_digit(v mod 10);
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
+
+/// Formats a 32-bit unsigned integer as 8 lowercase hex digits.
+local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
+  == 0 then acc else fmt_hex8(v div HM_C[#hexBase], rem - 1, hex_nibble(bitAnd(v, HM_C[#hexMask])) ++ acc);
+
+/// Parses a non-negative integer from [s], clamped to `0..=2000000`.
+local parse_n(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=2000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=2000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= HM_C[#ascZero] && b <= HM_C[#ascNine] {
+          next = acc * HM_C[#decBase] + (b - HM_C[#ascZero]);
+          acc' = if next < 0 then 0 else if next <= 2000000 then next else 2000000;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw then parsed.acc else fallback
+  }
+}
+
+/// Executes Workload 1 (`hashmap`) and formats the canonical parity line.
+run_hashmap(n: int[0..=2000000]) -> Utf8String {
+  ks = key_space_of(n);
+  hot = hot_span_of(ks);
+  m1 = build_map(n, ks, hot);
+  m2 = overwrite_map(m1, ks);
+  (present, total, chk) = summarize_map(m2, ks);
+  chk_u: int[0..] = if chk >= 0 then chk else 0;
+  "workload=hashmap n="
+    ++ fmt_int(n)
+    ++ " present="
+    ++ fmt_int(present)
+    ++ " total="
+    ++ fmt_int(total)
+    ++ " chk="
+    ++ fmt_hex8(chk_u, HM_C[#hexDig], "")
+    ++ "\n"
+}
+
+/// CLI entry point: `hashmap_flatmap [--test | N]`.
+main(m: MainArgs) {
+  arg1 = m.args[1] else #outOfBounds -> "";
+  if arg1 == "--test" {
+    m.stdout <- run_hashmap(256);
+  } else {
+    n = parse_n(arg1, HM_C[#defN]);
+    m.stdout <- run_hashmap(n);
+  };
+}

@@ -1,0 +1,388 @@
+//! Workload 4 (`mergesort_dijkstra`): `O(N log N)` bottom-up mergesort and sparse-graph Dijkstra shortest
+//! paths (`[int]` packed CSR + binary min-heap), bit-identical to `c/dsa_shootout.c`.
+
+/// Grouped constants for mergesort, sparse graph generation, Dijkstra heap packing, and formatting.
+local MD_C = {
+  #defSortN -> 8192,
+  #defDijkN -> 4096,
+  #maxN -> 2000000,
+  #minDijkN -> 3,
+  #lcgMul -> 1103515245,
+  #lcgInc -> 12345,
+  #lcgMask -> 0x7FFF_FFFF,
+  #seed -> 42,
+  #sortMod -> 1000003,
+  #wtMod -> 1000,
+  #outDeg -> 4,
+  #wtShift -> 1024,
+  #wtMask -> 1023,
+  #infDist -> 100000000000,
+  #nodeShift -> 16777216,
+  #nodeMask -> 16777215,
+  #chkMul -> 31,
+  #mask56 -> 72057594037927935,
+  #fnvOff -> 0x811C_9DC5,
+  #fnvPrime -> 0x0100_0193,
+  #u32Mask -> 0xFFFF_FFFF,
+  #byteMask -> 0xFF,
+  #decBase -> 10,
+  #hexBase -> 16,
+  #hexMask -> 15,
+  #hex8 -> 8,
+  #hex14 -> 14,
+  #ascZero -> 48,
+  #ascNine -> 57,
+  #ascHexBias -> 87,
+};
+
+/// Advances the deterministic 31-bit LCG state by one step.
+local next_rng(s: int) -> int = bitAnd(s * MD_C[#lcgMul] + MD_C[#lcgInc], MD_C[#lcgMask]);
+
+/// Folds the low byte of [v] into the 32-bit FNV-1a digest [h].
+local fnv1a_step(h: int, v: int) -> int = bitAnd(
+  bitXor(h, bitAnd(v, MD_C[#byteMask])) * MD_C[#fnvPrime],
+  MD_C[#u32Mask],
+);
+
+/// Generates [n] deterministic integers in `0..<1000003` for mergesort.
+local gen_sort_input(n: int) -> [int] {
+  res = loop i {
+    initial .rng = MD_C[#seed];
+    initial .out: [int] = [];
+    while i < n;
+    s1 = next_rng(rng);
+    rng' = s1;
+    out' = out.push(s1 mod MD_C[#sortMod]);
+  };
+  res.out
+}
+
+/// Merges two adjacent sorted runs `[lo, mid)` and `[mid, hi)` from [src] onto [dst].
+local merge_run(src: [int], dst0: [int], lo: int, mid: int, hi: int) -> [int] {
+  res = loop {
+    initial .i = lo;
+    initial .j = mid;
+    initial .dst: [int] = dst0;
+    while i < mid || j < hi;
+    if i < mid && j < hi {
+      vi = src[i] else #outOfBounds -> 0;
+      vj = src[j] else #outOfBounds -> 0;
+      if vi <= vj {
+        dst' = dst.push(vi);
+        i' = i + 1;
+      } else {
+        dst' = dst.push(vj);
+        j' = j + 1;
+      };
+    } else if i < mid {
+      vi = src[i] else #outOfBounds -> 0;
+      dst' = dst.push(vi);
+      i' = i + 1;
+    } else {
+      vj = src[j] else #outOfBounds -> 0;
+      dst' = dst.push(vj);
+      j' = j + 1;
+    };
+  };
+  res.dst
+}
+
+/// Executes one bottom-up mergesort pass of run width [width] across [src] of length [n].
+local merge_pass(src: [int], n: int, width: int) -> [int] {
+  step = width * 2;
+  res = loop {
+    initial .lo = 0;
+    initial .dst: [int] = [];
+    while lo < n;
+    mid = if lo + width < n then lo + width else n;
+    hi = if lo + step < n then lo + step else n;
+    dst' = merge_run(src, dst, lo, mid, hi);
+    lo' = lo + step;
+  };
+  res.dst
+}
+
+/// Sorts [xs0] ascending using `O(N log N)` iterative bottom-up mergesort.
+local mergesort(xs0: [int], n: int) -> [int] {
+  res = loop {
+    initial .width = 1;
+    initial .cur: [int] = xs0;
+    while width < n;
+    cur' = merge_pass(cur, n, width);
+    width' = width * 2;
+  };
+  res.cur
+}
+
+/// Verifies sortedness and computes the 32-bit FNV-1a checksum over [xs].
+local verify_sorted(xs: [int], n: int) -> (int, int) {
+  res = loop i {
+    initial .ok = 1;
+    initial .prev = -1;
+    initial .chk = MD_C[#fnvOff];
+    while i < n;
+    v = xs[i] else #outOfBounds -> 0;
+    ok' = if i > 0 && prev > v then 0 else ok;
+    prev' = v;
+    chk' = fnv1a_step(chk, v);
+  };
+  (res.ok, res.chk)
+}
+
+/// Builds a deterministic out-degree-4 packed CSR graph (`to * 1024 + weight`) on [n] vertices.
+local build_graph(n: int[1..]) -> [int] {
+  res = loop u {
+    initial .rng = MD_C[#seed];
+    initial .edges: [int] = [];
+    while u < n;
+    v0 = (u + 1) mod n;
+    alt = (u + 2) mod n;
+    s1 = next_rng(rng);
+    e0 = v0 * MD_C[#wtShift] + (1 + s1 mod MD_C[#wtMod]);
+    s2a = next_rng(s1);
+    rv1 = s2a mod n;
+    v1 = if rv1 == u then alt else rv1;
+    s2b = next_rng(s2a);
+    e1 = v1 * MD_C[#wtShift] + (1 + s2b mod MD_C[#wtMod]);
+    s3a = next_rng(s2b);
+    rv2 = s3a mod n;
+    v2 = if rv2 == u then alt else rv2;
+    s3b = next_rng(s3a);
+    e2 = v2 * MD_C[#wtShift] + (1 + s3b mod MD_C[#wtMod]);
+    s4a = next_rng(s3b);
+    rv3 = s4a mod n;
+    v3 = if rv3 == u then alt else rv3;
+    s4b = next_rng(s4a);
+    e3 = v3 * MD_C[#wtShift] + (1 + s4b mod MD_C[#wtMod]);
+    rng' = s4b;
+    edges' = edges.push(e0).push(e1).push(e2).push(e3);
+  };
+  res.edges
+}
+
+/// Initializes distance vector of length [n] with `dist[0] = 0` and `dist[1..] = INF_DIST`.
+local init_dist(n: int) -> [int] {
+  res = loop i {
+    initial .acc: [int] = [0];
+    while i < n - 1;
+    acc' = acc.push(MD_C[#infDist]);
+  };
+  res.acc
+}
+
+/// Pushes a packed `(dist * NODE_SHIFT + node)` item onto min-heap [h0] and sifts up.
+local heap_push(h0: [int], item: int) -> [int] {
+  h1 = h0.push(item);
+  res = loop {
+    initial .h: [int] = h1;
+    initial .idx = h1.len - 1;
+    initial .done = false;
+    while idx > 0 && !done;
+    p = (idx - 1) div 2;
+    pv = h[p] else #outOfBounds -> 0;
+    if pv <= item {
+      done' = true;
+    } else {
+      h' = h.set(idx, pv) else #outOfBounds -> h;
+      idx' = p;
+    };
+  };
+  res.h.set(res.idx, item) else #outOfBounds -> res.h
+}
+
+/// Pops the minimum packed item from min-heap [h0], returning `(new_heap, top_item)`.
+local heap_pop(h0: [int]) -> ([int], int) {
+  emp: [int] = [];
+  top = h0[0] else #outOfBounds -> 0;
+  (h1, last) = h0.pop() else #empty -> (emp, 0);
+  len = h1.len;
+  if len == 0 { (h1, top) } else {
+    res = loop {
+      initial .h: [int] = h1;
+      initial .idx = 0;
+      initial .done = false;
+      while !done;
+      l = idx * 2 + 1;
+      if l >= len {
+        done' = true;
+      } else {
+        r = l + 1;
+        lv = h[l] else #outOfBounds -> 0;
+        rv = if r < len then (h[r] else #outOfBounds -> lv) else lv;
+        best = if r < len && rv < lv then r else l;
+        bv = if best == r then rv else lv;
+        if last <= bv {
+          done' = true;
+        } else {
+          h' = h.set(idx, bv) else #outOfBounds -> h;
+          idx' = best;
+        };
+      };
+    };
+    hf = res.h.set(res.idx, last) else #outOfBounds -> res.h;
+    (hf, top)
+  }
+}
+
+/// Relaxes the 4 outgoing edges of vertex [u] at distance [du].
+local relax_edges(edges: [int], dist0: [int], heap0: [int], u: int, du: int) -> ([int], [int]) {
+  base = u * MD_C[#outDeg];
+  res = loop e {
+    initial .dist: [int] = dist0;
+    initial .heap: [int] = heap0;
+    while e < MD_C[#outDeg];
+    pk = edges[base + e] else #outOfBounds -> 0;
+    v = pk div MD_C[#wtShift];
+    nd = du + bitAnd(pk, MD_C[#wtMask]);
+    dv = dist[v] else #outOfBounds -> MD_C[#infDist];
+    if nd < dv {
+      dist' = dist.set(v, nd) else #outOfBounds -> dist;
+      heap' = heap_push(heap, nd * MD_C[#nodeShift] + v);
+    };
+  };
+  (res.dist, res.heap)
+}
+
+/// Runs binary min-heap Dijkstra from vertex `0` on packed CSR [edges].
+local run_dijkstra_core(edges: [int], n: int) -> [int] {
+  res = loop {
+    initial .dist: [int] = init_dist(n);
+    initial .heap: [int] = [0];
+    while heap.len > 0;
+    (h1, top) = heap_pop(heap);
+    d = top div MD_C[#nodeShift];
+    u = bitAnd(top, MD_C[#nodeMask]);
+    du = dist[u] else #outOfBounds -> MD_C[#infDist];
+    if d > du {
+      heap' = h1;
+    } else {
+      (d2, h2) = relax_edges(edges, dist, h1, u, d);
+      dist' = d2;
+      heap' = h2;
+    };
+  };
+  res.dist
+}
+
+/// Summarizes final distance array [dist] into `(reachable, max_dist, sum_dist, chk56)`.
+local summarize_dist(dist: [int], n: int) -> (int, int, int, int) {
+  res = loop v {
+    initial .reach = 0;
+    initial .max_d = 0;
+    initial .sum_d = 0;
+    initial .chk = 0;
+    while v < n;
+    dv = dist[v] else #outOfBounds -> MD_C[#infDist];
+    chk' = bitAnd(chk * MD_C[#chkMul] + dv, MD_C[#mask56]);
+    if dv < MD_C[#infDist] {
+      reach' = reach + 1;
+      max_d' = if dv > max_d then dv else max_d;
+      sum_d' = sum_d + dv;
+    };
+  };
+  (res.reach, res.max_d, res.sum_d, res.chk)
+}
+
+/// Maps decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(MD_C[#ascZero] + d);
+
+/// Maps 4-bit nibble `0..=15` to lowercase ASCII hex.
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
+  if n < MD_C[#decBase] then MD_C[#ascZero] + n else MD_C[#ascHexBias] + n,
+);
+
+/// Formats a non-negative integer in canonical base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_uint(v div 10)
+  ++ dec_digit(v mod 10);
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
+
+/// Formats an unsigned integer as [rem] lowercase hex digits.
+local fmt_hex(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
+  == 0 then acc else fmt_hex(v div MD_C[#hexBase], rem - 1, hex_nibble(bitAnd(v, MD_C[#hexMask])) ++ acc);
+
+/// Parses a non-negative integer from [s], clamped to `0..=2000000`.
+local parse_n(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=2000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=2000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= MD_C[#ascZero] && b <= MD_C[#ascNine] {
+          next = acc * MD_C[#decBase] + (b - MD_C[#ascZero]);
+          acc' = if next < 0 then 0 else if next <= 2000000 then next else 2000000;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw then parsed.acc else fallback
+  }
+}
+
+/// Executes Workload 4a (`mergesort`) and formats the canonical parity line.
+run_mergesort(n: int[0..=2000000]) -> Utf8String {
+  xs = gen_sort_input(n);
+  sorted_xs = mergesort(xs, n);
+  (sorted_ok, chk) = verify_sorted(sorted_xs, n);
+  first = if n > 0 then (sorted_xs[0] else #outOfBounds -> 0) else 0;
+  mid_v = if n > 0 then (sorted_xs[n div 2] else #outOfBounds -> 0) else 0;
+  last = if n > 0 then (sorted_xs[n - 1] else #outOfBounds -> 0) else 0;
+  chk_u: int[0..] = if chk >= 0 then chk else 0;
+  "workload=mergesort n="
+    ++ fmt_int(n)
+    ++ " sorted="
+    ++ fmt_int(sorted_ok)
+    ++ " first="
+    ++ fmt_int(first)
+    ++ " mid="
+    ++ fmt_int(mid_v)
+    ++ " last="
+    ++ fmt_int(last)
+    ++ " chk="
+    ++ fmt_hex(chk_u, MD_C[#hex8], "")
+    ++ "\n"
+}
+
+/// Executes Workload 4b (`dijkstra`) and formats the canonical parity line.
+run_dijkstra(raw_n: int[0..=2000000]) -> Utf8String {
+  n = if raw_n < 16 then 16 else raw_n;
+  edges = build_graph(n);
+  dist = run_dijkstra_core(edges, n);
+  (reach, max_d, sum_d, chk) = summarize_dist(dist, n);
+  chk_u: int[0..] = if chk >= 0 then chk else 0;
+  "workload=dijkstra n="
+    ++ fmt_int(n)
+    ++ " edges="
+    ++ fmt_int(n * MD_C[#outDeg])
+    ++ " reachable="
+    ++ fmt_int(reach)
+    ++ " max_dist="
+    ++ fmt_int(max_d)
+    ++ " sum_dist="
+    ++ fmt_int(sum_d)
+    ++ " chk="
+    ++ fmt_hex(chk_u, MD_C[#hex14], "")
+    ++ "\n"
+}
+
+/// CLI entry point: `mergesort_dijkstra [--test | mergesort [N] | dijkstra [N]]`.
+main(m: MainArgs) {
+  mode = m.args[1] else #outOfBounds -> "all";
+  arg_n = m.args[2] else #outOfBounds -> "";
+  if mode == "--test" {
+    m.stdout <- run_mergesort(256) ++ run_dijkstra(256);
+  } else if mode == "mergesort" {
+    m.stdout <- run_mergesort(parse_n(arg_n, MD_C[#defSortN]));
+  } else if mode == "dijkstra" {
+    m.stdout <- run_dijkstra(parse_n(arg_n, MD_C[#defDijkN]));
+  } else {
+    m.stdout <- run_mergesort(MD_C[#defSortN]) ++ run_dijkstra(MD_C[#defDijkN]);
+  };
+}

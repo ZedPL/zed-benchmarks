@@ -1,0 +1,190 @@
+//! Workload 3 (`bimap_bidir`): static total `BiMap` (`K <-> V` + `.inv`) and dynamic bidirectional map
+//! build + forward/inverse lookup, bit-identical to `c/dsa_shootout.c bimap`.
+
+/// Grouped workload constants for static/dynamic BiMap sizing and ASCII formatting.
+local BM_C = {
+  #defN -> 16384,
+  #maxN -> 2000000,
+  #mDiv -> 4,
+  #minM -> 16,
+  #codeBias -> 9,
+  #permMul -> 2654435761,
+  #permAdd -> 17,
+  #probeMul -> 131,
+  #probeAdd -> 7,
+  #decBase -> 10,
+  #ascZero -> 48,
+  #ascNine -> 57,
+};
+
+/// 16-variant opcode atom domain for the static total `BiMap`.
+type OpTag = #op0
+  | #op1
+  | #op2
+  | #op3
+  | #op4
+  | #op5
+  | #op6
+  | #op7
+  | #op8
+  | #op9
+  | #op10
+  | #op11
+  | #op12
+  | #op13
+  | #op14
+  | #op15;
+
+/// 16-value wire code domain paired bijectively with [OpTag].
+type WireCode = 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25;
+
+/// First-class static total `BiMap` (`OpTag <-> WireCode`) supporting `.inv` reverse lookup.
+local STATIC_BM = {
+  #op0 <-> 10,
+  #op1 <-> 11,
+  #op2 <-> 12,
+  #op3 <-> 13,
+  #op4 <-> 14,
+  #op5 <-> 15,
+  #op6 <-> 16,
+  #op7 <-> 17,
+  #op8 <-> 18,
+  #op9 <-> 19,
+  #op10 <-> 20,
+  #op11 <-> 21,
+  #op12 <-> 22,
+  #op13 <-> 23,
+  #op14 <-> 24,
+  #op15 <-> 25,
+};
+
+/// Selects the deterministic [OpTag] for `idx = i mod 16`.
+local pick_op(r: int) -> OpTag = if r < 8 {
+  if r == 0 { #op0 } else if r == 1 { #op1 } else if r == 2 { #op2 } else if r == 3 { #op3 } else if r == 4 {
+    #op4
+  } else if r == 5 { #op5 } else if r == 6 { #op6 } else { #op7 }
+} else {
+  if r == 8 { #op8 } else if r == 9 { #op9 } else if r == 10 { #op10 } else if r == 11 { #op11 } else if r
+    == 12 { #op12 } else if r == 13 { #op13 } else if r == 14 { #op14 } else { #op15 }
+};
+
+/// Part A: runs [n] static `STATIC_BM` forward + `.inv` reverse round-trips with zero heap allocation.
+local run_static_bimap(n: int) -> int {
+  res = loop i {
+    initial .acc = 0;
+    while i < n;
+    op_idx = bitAnd(i, 15);
+    op = pick_op(op_idx);
+    code: WireCode = STATIC_BM[op];
+    back = STATIC_BM.inv[code];
+    code2: WireCode = STATIC_BM[back];
+    acc' = acc + (code2 - BM_C[#codeBias]) * (op_idx + 1);
+  };
+  res.acc
+}
+
+/// Computes the largest power of two `<= max(x, 16)`.
+local floor_pow2(x: int) -> int {
+  res = loop {
+    initial .p = BM_C[#minM];
+    while p * 2 <= x;
+    p' = p * 2;
+  };
+  res.p
+}
+
+/// Part B1: builds dynamic forward/inverse `Map(int, int)` tables over a bijection on `0..<m`.
+local build_dyn_bimap(m: int, mask: int) -> (Map(int, int), Map(int, int)) {
+  res = loop k {
+    initial .fwd: Map(int, int) = {};
+    initial .inv: Map(int, int) = {};
+    while k < m;
+    v = bitAnd(k * BM_C[#permMul] + BM_C[#permAdd], mask);
+    fwd' = fwd.set(k, v);
+    inv' = inv.set(v, k);
+  };
+  (res.fwd, res.inv)
+}
+
+/// Part B2: runs [n] dynamic forward + inverse lookups and verifies `inv[fwd[k]] == k`.
+local probe_dyn_bimap(n: int, mask: int, fwd: Map(int, int), inv: Map(int, int)) -> (int, int) {
+  res = loop i {
+    initial .acc = 0;
+    initial .ok = 0;
+    while i < n;
+    k = bitAnd(i * BM_C[#probeMul] + BM_C[#probeAdd], mask);
+    v = fwd.get(k) else #notFound -> -1;
+    k2 = if v >= 0 then (inv.get(v) else #notFound -> -1) else -1;
+    if v >= 0 && k2 >= 0 {
+      acc' = acc + k2 + v;
+      ok' = if k2 == k then ok + 1 else ok;
+    };
+  };
+  (res.acc, res.ok)
+}
+
+/// Maps decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(BM_C[#ascZero] + d);
+
+/// Formats a non-negative integer in canonical base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_uint(v div 10)
+  ++ dec_digit(v mod 10);
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
+
+/// Parses a non-negative integer from [s], clamped to `0..=2000000`.
+local parse_n(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=2000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=2000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= BM_C[#ascZero] && b <= BM_C[#ascNine] {
+          next = acc * BM_C[#decBase] + (b - BM_C[#ascZero]);
+          acc' = if next < 0 then 0 else if next <= 2000000 then next else 2000000;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw then parsed.acc else fallback
+  }
+}
+
+/// Executes Workload 3 (`bimap`) and formats the canonical parity line.
+run_bimap(n: int[0..=2000000]) -> Utf8String {
+  static_acc = run_static_bimap(n);
+  raw_m = n div BM_C[#mDiv];
+  m = floor_pow2(if raw_m >= BM_C[#minM] then raw_m else BM_C[#minM]);
+  mask = m - 1;
+  (fwd, inv) = build_dyn_bimap(m, mask);
+  (dyn_acc, ok) = probe_dyn_bimap(n, mask, fwd, inv);
+  "workload=bimap n="
+    ++ fmt_int(n)
+    ++ " m="
+    ++ fmt_int(m)
+    ++ " static_acc="
+    ++ fmt_int(static_acc)
+    ++ " dyn_acc="
+    ++ fmt_int(dyn_acc)
+    ++ " ok="
+    ++ fmt_int(ok)
+    ++ "\n"
+}
+
+/// CLI entry point: `bimap_bidir [--test | N]`.
+main(m: MainArgs) {
+  arg1 = m.args[1] else #outOfBounds -> "";
+  if arg1 == "--test" {
+    m.stdout <- run_bimap(256);
+  } else {
+    n = parse_n(arg1, BM_C[#defN]);
+    m.stdout <- run_bimap(n);
+  };
+}
