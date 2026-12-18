@@ -71,14 +71,23 @@ mod_m31(x: U62) -> M31 {
   if u >= CHK_MOD { u - CHK_MOD } else { u }
 }
 
+/// Mixes an already-reduced `M31` value into the rolling checksum (pure leaf, unboxed `i64`).
+chk_mix_m31(acc: M31, v: M31) -> M31 {
+  s = acc * CHK_MUL + v + 31;
+  t2 = bitAnd(s, CHK_MOD) + shr(s, 31);
+  u2 = bitAnd(t2, CHK_MOD) + shr(t2, 31);
+  if u2 >= CHK_MOD { u2 - CHK_MOD } else { u2 }
+}
+
 /// Mixes a signed 62-bit integer into the rolling checksum modulo `CHK_MOD` (pure leaf, unboxed `i64`).
 chk_mix(acc: M31, val: I62) -> M31 {
-  v = if val >= 0 {
-    t = bitAnd(val, CHK_MOD) + shr(val, 31);
+  v: M31 = if val >= 0 {
+    pv: U62 = max(val, 0);
+    t = bitAnd(pv, CHK_MOD) + shr(pv, 31);
     u = bitAnd(t, CHK_MOD) + shr(t, 31);
     if u >= CHK_MOD { u - CHK_MOD } else { u }
   } else {
-    av = 0 - val;
+    av: U62 = min(max(0 - val, 0), MASK_U62);
     t = bitAnd(av, CHK_MOD) + shr(av, 31);
     u = bitAnd(t, CHK_MOD) + shr(t, 31);
     nv = if u >= CHK_MOD { u - CHK_MOD } else { u };
@@ -97,7 +106,7 @@ chk_mix_u64(acc: M31, val: U62) -> M31 {
   s0 = acc * CHK_MUL + v0 + 31;
   t0 = bitAnd(s0, CHK_MOD) + shr(s0, 31);
   u0 = bitAnd(t0, CHK_MOD) + shr(t0, 31);
-  h0 = if u0 >= CHK_MOD { u0 - CHK_MOD } else { u0 };
+  h0: M31 = if u0 >= CHK_MOD { u0 - CHK_MOD } else { u0 };
   hi = bitAnd(shr(val, 32), MASK_U32);
   v1 = if hi >= CHK_MOD { hi - CHK_MOD } else { hi };
   s1 = h0 * CHK_MUL + v1 + 31;
@@ -112,7 +121,7 @@ chk_mix_halves(acc: M31, lo: U32, hi: U32) -> M31 {
   s0 = acc * CHK_MUL + v0 + 31;
   t0 = bitAnd(s0, CHK_MOD) + shr(s0, 31);
   u0 = bitAnd(t0, CHK_MOD) + shr(t0, 31);
-  h0 = if u0 >= CHK_MOD { u0 - CHK_MOD } else { u0 };
+  h0: M31 = if u0 >= CHK_MOD { u0 - CHK_MOD } else { u0 };
   v1 = if hi >= CHK_MOD { hi - CHK_MOD } else { hi };
   s1 = h0 * CHK_MUL + v1 + 31;
   t1 = bitAnd(s1, CHK_MOD) + shr(s1, 31);
@@ -122,16 +131,15 @@ chk_mix_halves(acc: M31, lo: U32, hi: U32) -> M31 {
 
 /// Hashes a byte slice `buf[start..end]` with the shared byte hash (pure leaf, unboxed `i64`).
 chk_hash_slice(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
+  n: Pos = max(end - start, 0);
   loop i {
-    initial idx: Pos = start;
     initial h: M31 = CHK_HASH_SEED;
-    while idx < end;
-    b = buf[idx] else #outOfBounds -> 0;
+    while i < n;
+    b = buf[start + i] else #outOfBounds -> 0;
     s = h * CHK_MUL + b + 1;
     t = bitAnd(s, CHK_MOD) + shr(s, 31);
     u = bitAnd(t, CHK_MOD) + shr(t, 31);
     h' = if u >= CHK_MOD { u - CHK_MOD } else { u };
-    idx' = min(idx + 1, 1048575);
     h'
   }
 }
@@ -170,18 +178,27 @@ dec_varint_u42(buf: ByteBuf, pos: Pos, end: Pos) -> U62 {
       v1 = bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7));
       shl(min(pos + 2, 1048575), 42) + v1
     } else {
-      loop step {
-        initial idx: Pos = min(pos + 2, 1048575);
-        initial acc: int[0..=4398046511103] = bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7));
-        initial shift: int[14..=63] = 14;
-        initial done = false;
-        while !done && idx < end && shift < 42;
-        b = buf[idx] else #outOfBounds -> 0;
-        acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), MASK_U42);
-        idx' = min(idx + 1, 1048575);
-        shift' = min(shift + 7, 63);
-        done' = b < VARINT_CONT;
-        shl(idx', 42) + acc'
+      b2 = buf[pos + 2] else #outOfBounds -> 0;
+      if b2 < VARINT_CONT {
+        v2 = bitOr(bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7)), shl(b2, 14));
+        shl(min(pos + 3, 1048575), 42) + v2
+      } else {
+        loop step {
+          initial idx: Pos = min(pos + 3, 1048575);
+          initial acc: int[0..=4398046511103] = bitOr(
+            bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7)),
+            shl(bitAnd(b2, VARINT_MASK), 14),
+          );
+          initial shift: int[21..=63] = 21;
+          initial done = false;
+          while !done && idx < end && shift < 42 && step < 10;
+          b = buf[idx] else #outOfBounds -> 0;
+          acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), MASK_U42);
+          idx' = min(idx + 1, 1048575);
+          shift' = min(shift + 7, 63);
+          done' = b < VARINT_CONT;
+          shl(idx', 42) + acc'
+        }
       }
     }
   }
@@ -194,38 +211,48 @@ dec_len_span(buf: ByteBuf, p0: Pos, end: Pos) -> U62 {
     s0 = min(p0 + 1, 1048575);
     shl(min(s0 + b0, 1048575), 20) + s0
   } else {
-    loop step {
-      initial idx: Pos = min(p0 + 1, 1048575);
-      initial acc: Pos = bitAnd(b0, VARINT_MASK);
-      initial shift: int[7..=63] = 7;
-      initial done = false;
-      while !done && idx < end && shift < 28;
-      b = buf[idx] else #outOfBounds -> 0;
-      acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), 1048575);
-      idx' = min(idx + 1, 1048575);
-      shift' = min(shift + 7, 63);
-      done' = b < VARINT_CONT;
-      shl(min(idx' + acc', 1048575), 20) + idx'
+    b1 = buf[p0 + 1] else #outOfBounds -> 0;
+    if b1 < VARINT_CONT {
+      s1 = min(p0 + 2, 1048575);
+      ln1 = bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7));
+      shl(min(s1 + ln1, 1048575), 20) + s1
+    } else {
+      loop step {
+        initial idx: Pos = min(p0 + 2, 1048575);
+        initial acc: Pos = bitAnd(bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7)), 1048575);
+        initial shift: int[14..=63] = 14;
+        initial done = false;
+        while !done && idx < end && shift < 28 && step < 10;
+        b = buf[idx] else #outOfBounds -> 0;
+        acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), 1048575);
+        idx' = min(idx + 1, 1048575);
+        shift' = min(shift + 7, 63);
+        done' = b < VARINT_CONT;
+        shl(min(idx' + acc', 1048575), 20) + idx'
+      }
     }
   }
 }
 
-/// Decodes a varint's scalar integer value with a 1-byte fast path (pure leaf, up to 62 bits).
+/// Decodes a varint's scalar integer value with 1–2 byte fast paths (pure leaf, up to 62 bits).
 dec_varint_val(buf: ByteBuf, pos: Pos, end: Pos) -> U62 {
   b0 = buf[pos] else #outOfBounds -> 0;
   if b0 < VARINT_CONT { b0 } else {
-    loop step {
-      initial idx: Pos = min(pos + 1, 1048575);
-      initial acc: U62 = bitAnd(b0, VARINT_MASK);
-      initial shift: int[7..=63] = 7;
-      initial done = false;
-      while !done && idx < end && shift < 62;
-      b = buf[idx] else #outOfBounds -> 0;
-      acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), MASK_U62);
-      idx' = min(idx + 1, 1048575);
-      shift' = min(shift + 7, 63);
-      done' = b < VARINT_CONT;
-      acc'
+    b1 = buf[pos + 1] else #outOfBounds -> 0;
+    if b1 < VARINT_CONT { bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)) } else {
+      loop step {
+        initial idx: Pos = min(pos + 2, 1048575);
+        initial acc: U62 = bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7));
+        initial shift: int[14..=63] = 14;
+        initial done = false;
+        while !done && idx < end && shift < 62 && step < 10;
+        b = buf[idx] else #outOfBounds -> 0;
+        acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), MASK_U62);
+        idx' = min(idx + 1, 1048575);
+        shift' = min(shift + 7, 63);
+        done' = b < VARINT_CONT;
+        acc'
+      }
     }
   }
 }
@@ -234,14 +261,17 @@ dec_varint_val(buf: ByteBuf, pos: Pos, end: Pos) -> U62 {
 dec_varint_next(buf: ByteBuf, pos: Pos, end: Pos) -> Pos {
   b0 = buf[pos] else #outOfBounds -> 0;
   if b0 < VARINT_CONT { min(pos + 1, 1048575) } else {
-    loop step {
-      initial idx: Pos = min(pos + 1, 1048575);
-      initial done = false;
-      while !done && idx < end;
-      b = buf[idx] else #outOfBounds -> 0;
-      idx' = min(idx + 1, 1048575);
-      done' = b < VARINT_CONT;
-      idx'
+    b1 = buf[pos + 1] else #outOfBounds -> 0;
+    if b1 < VARINT_CONT { min(pos + 2, 1048575) } else {
+      loop step {
+        initial idx: Pos = min(pos + 2, 1048575);
+        initial done = false;
+        while !done && idx < end && step < 10;
+        b = buf[idx] else #outOfBounds -> 0;
+        idx' = min(idx + 1, 1048575);
+        done' = b < VARINT_CONT;
+        idx'
+      }
     }
   }
 }
@@ -262,7 +292,7 @@ skip_field(buf: ByteBuf, pos: Pos, end: Pos, wire_type: int[0..=7]) -> Pos = if 
     loop step {
       initial idx: Pos = min(pos + 1, 1048575);
       initial done = false;
-      while !done && idx < end;
+      while !done && idx < end && step < 10;
       b = buf[idx] else #outOfBounds -> 0;
       idx' = min(idx + 1, 1048575);
       done' = b < VARINT_CONT;
@@ -279,7 +309,7 @@ skip_field(buf: ByteBuf, pos: Pos, end: Pos, wire_type: int[0..=7]) -> Pos = if 
         initial acc: Pos = bitAnd(bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7)), 1048575);
         initial shift: int[14..=63] = 14;
         initial done = false;
-        while !done && idx < end && shift < 28;
+        while !done && idx < end && shift < 28 && step < 10;
         b = buf[idx] else #outOfBounds -> 0;
         acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), 1048575);
         idx' = min(idx + 1, 1048575);

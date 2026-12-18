@@ -1,0 +1,228 @@
+//! Constant-time `@cryptosafe` FIPS 180-4 SHA-256 primitives and shared 8-word hash state.
+
+local MASK32 = 4294967295;
+
+local BLOCK_LEN = 64;
+
+local SHA256_K: [int] = [
+  0x428a_2f98,
+  0x7137_4491,
+  0xb5c0_fbcf,
+  0xe9b5_dba5,
+  0x3956_c25b,
+  0x59f1_11f1,
+  0x923f_82a4,
+  0xab1c_5ed5,
+  0xd807_aa98,
+  0x1283_5b01,
+  0x2431_85be,
+  0x550c_7dc3,
+  0x72be_5d74,
+  0x80de_b1fe,
+  0x9bdc_06a7,
+  0xc19b_f174,
+  0xe49b_69c1,
+  0xefbe_4786,
+  0x0fc1_9dc6,
+  0x240c_a1cc,
+  0x2de9_2c6f,
+  0x4a74_84aa,
+  0x5cb0_a9dc,
+  0x76f9_88da,
+  0x983e_5152,
+  0xa831_c66d,
+  0xb003_27c8,
+  0xbf59_7fc7,
+  0xc6e0_0bf3,
+  0xd5a7_9147,
+  0x06ca_6351,
+  0x1429_2967,
+  0x27b7_0a85,
+  0x2e1b_2138,
+  0x4d2c_6dfc,
+  0x5338_0d13,
+  0x650a_7354,
+  0x766a_0abb,
+  0x81c2_c92e,
+  0x9272_2c85,
+  0xa2bf_e8a1,
+  0xa81a_664b,
+  0xc24b_8b70,
+  0xc76c_51a3,
+  0xd192_e819,
+  0xd699_0624,
+  0xf40e_3585,
+  0x106a_a070,
+  0x19a4_c116,
+  0x1e37_6c08,
+  0x2748_774c,
+  0x34b0_bcb5,
+  0x391c_0cb3,
+  0x4ed8_aa4a,
+  0x5b9c_ca4f,
+  0x682e_6ff3,
+  0x748f_82ee,
+  0x78a5_636f,
+  0x84c8_7814,
+  0x8cc7_0208,
+  0x90be_fffa,
+  0xa450_6ceb,
+  0xbef9_a3f7,
+  0xc671_78f2,
+];
+
+/// Eight 32-bit state/chaining-value words (`0..=0xFFFF_FFFF`).
+struct Hash8 { h0: int, h1: int, h2: int, h3: int, h4: int, h5: int, h6: int, h7: int }
+
+IV_WORDS = Hash8(
+  h0: 0x6a09_e667,
+  h1: 0xbb67_ae85,
+  h2: 0x3c6e_f372,
+  h3: 0xa54f_f53a,
+  h4: 0x510e_527f,
+  h5: 0x9b05_688c,
+  h6: 0x1f83_d9ab,
+  h7: 0x5be0_cd19,
+);
+
+ZERO_HASH = Hash8(h0: 0, h1: 0, h2: 0, h3: 0, h4: 0, h5: 0, h6: 0, h7: 0);
+
+/// Constant-time 32-bit right rotation by [r] (`l == 32 - r`).
+@cryptosafe
+rotr32(v: int, r: int[1..=31], l: int[1..=31]) -> int = bitAnd(bitOr(shr(v, r), shl(v, l)), MASK32);
+
+/// Loads one big-endian 32-bit word from [buf] at byte offset [i].
+@cryptosafe
+local load_be32(buf: [int], i: int) -> int {
+  b0 = buf[i] else #outOfBounds -> 0;
+  b1 = buf[i + 1] else #outOfBounds -> 0;
+  b2 = buf[i + 2] else #outOfBounds -> 0;
+  b3 = buf[i + 3] else #outOfBounds -> 0;
+  bitOr(bitOr(shl(b0, 24), shl(b1, 16)), bitOr(shl(b2, 8), b3))
+}
+
+/// Loads one little-endian 32-bit word from [buf] at [i], zero-padding bytes at or past [end].
+@cryptosafe
+load_le32_pad(buf: [int], i: int, end: int) -> int {
+  b0 = if i < end { buf[i] else #outOfBounds -> 0 } else { 0 };
+  b1 = if i + 1 < end { buf[i + 1] else #outOfBounds -> 0 } else { 0 };
+  b2 = if i + 2 < end { buf[i + 2] else #outOfBounds -> 0 } else { 0 };
+  b3 = if i + 3 < end { buf[i + 3] else #outOfBounds -> 0 } else { 0 };
+  bitOr(bitOr(b0, shl(b1, 8)), bitOr(shl(b2, 16), shl(b3, 24)))
+}
+
+/// Constant-time FIPS 180-4 SHA-256 block compression with a zero-allocation 16-word rolling schedule.
+@cryptosafe
+local sha256_compress(st: Hash8, buf: [int], off: int) -> Hash8 {
+  res = loop r {
+    initial .a = st.h0;
+    initial .b = st.h1;
+    initial .c = st.h2;
+    initial .d = st.h3;
+    initial .e = st.h4;
+    initial .f = st.h5;
+    initial .g = st.h6;
+    initial .hh = st.h7;
+    initial .w0 = load_be32(buf, off);
+    initial .w1 = load_be32(buf, off + 4);
+    initial .w2 = load_be32(buf, off + 8);
+    initial .w3 = load_be32(buf, off + 12);
+    initial .w4 = load_be32(buf, off + 16);
+    initial .w5 = load_be32(buf, off + 20);
+    initial .w6 = load_be32(buf, off + 24);
+    initial .w7 = load_be32(buf, off + 28);
+    initial .w8 = load_be32(buf, off + 32);
+    initial .w9 = load_be32(buf, off + 36);
+    initial .w10 = load_be32(buf, off + 40);
+    initial .w11 = load_be32(buf, off + 44);
+    initial .w12 = load_be32(buf, off + 48);
+    initial .w13 = load_be32(buf, off + 52);
+    initial .w14 = load_be32(buf, off + 56);
+    initial .w15 = load_be32(buf, off + 60);
+    while r < BLOCK_LEN;
+    s1_e = bitXor(bitXor(rotr32(e, 6, 26), rotr32(e, 11, 21)), rotr32(e, 25, 7));
+    ch = bitXor(g, bitAnd(e, bitXor(f, g)));
+    kr = SHA256_K[r] else #outOfBounds -> 0;
+    t1 = bitAnd(hh + s1_e + ch + kr + w0, MASK32);
+    s0_a = bitXor(bitXor(rotr32(a, 2, 30), rotr32(a, 13, 19)), rotr32(a, 22, 10));
+    maj = bitOr(bitAnd(a, b), bitAnd(c, bitOr(a, b)));
+    t2 = bitAnd(s0_a + maj, MASK32);
+    hh' = g;
+    g' = f;
+    f' = e;
+    e' = bitAnd(d + t1, MASK32);
+    d' = c;
+    c' = b;
+    b' = a;
+    a' = bitAnd(t1 + t2, MASK32);
+    ws0 = bitXor(bitXor(rotr32(w1, 7, 25), rotr32(w1, 18, 14)), shr(w1, 3));
+    ws1 = bitXor(bitXor(rotr32(w14, 17, 15), rotr32(w14, 19, 13)), shr(w14, 10));
+    wn = bitAnd(w0 + ws0 + w9 + ws1, MASK32);
+    w0' = w1;
+    w1' = w2;
+    w2' = w3;
+    w3' = w4;
+    w4' = w5;
+    w5' = w6;
+    w6' = w7;
+    w7' = w8;
+    w8' = w9;
+    w9' = w10;
+    w10' = w11;
+    w11' = w12;
+    w12' = w13;
+    w13' = w14;
+    w14' = w15;
+    w15' = wn;
+  };
+  Hash8(
+    h0: bitAnd(st.h0 + res.a, MASK32),
+    h1: bitAnd(st.h1 + res.b, MASK32),
+    h2: bitAnd(st.h2 + res.c, MASK32),
+    h3: bitAnd(st.h3 + res.d, MASK32),
+    h4: bitAnd(st.h4 + res.e, MASK32),
+    h5: bitAnd(st.h5 + res.f, MASK32),
+    h6: bitAnd(st.h6 + res.g, MASK32),
+    h7: bitAnd(st.h7 + res.hh, MASK32),
+  )
+}
+
+/// Builds a 64-byte FIPS 180-4 tail block with optional `0x80` marker and 64-bit big-endian bit length.
+local build_sha_tail(
+  buf: [int],
+  pos: int,
+  rem: int,
+  put_mark: bool,
+  put_len: bool,
+  bit_len: int,
+) -> [int] = loop i {
+  initial .out: [int] = [];
+  while i < BLOCK_LEN;
+  b = if i < rem { buf[pos + i] else #outOfBounds -> 0 } else if put_mark && i == rem { 128 } else if put_len
+    && i >= 56
+    && i <= 63 { bitAnd(shr(bit_len, (63 - i) * 8), 255) } else { 0 };
+  out' = out.push(b);
+}.out;
+
+/// Streams all bytes of [buf] through FIPS 180-4 SHA-256 and returns the 8-word digest.
+sha256_hash(buf: [int]) -> Hash8 {
+  n = buf.len;
+  full = n div BLOCK_LEN;
+  st = loop blk {
+    initial .h = IV_WORDS;
+    while blk < full;
+    h' = sha256_compress(h, buf, blk * BLOCK_LEN);
+  }.h;
+  pos = full * BLOCK_LEN;
+  rem = n - pos;
+  bit_len = n * 8;
+  if rem >= 56 {
+    t1 = build_sha_tail(buf, pos, rem, true, false, 0);
+    st1 = sha256_compress(st, t1, 0);
+    t2 = build_sha_tail(buf, pos, 0, false, true, bit_len);
+    sha256_compress(st1, t2, 0)
+  } else {
+    t1 = build_sha_tail(buf, pos, rem, true, true, bit_len);
+    sha256_compress(st, t1, 0)
+  }
+}

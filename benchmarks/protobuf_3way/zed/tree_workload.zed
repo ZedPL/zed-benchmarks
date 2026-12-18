@@ -10,6 +10,7 @@ import wire.{
   M31,
   MASK_U32,
   MASK_U42,
+  MASK_U62,
   Pos,
   U32,
   U62,
@@ -29,10 +30,14 @@ local t_mod_m31(x: U62) -> M31 {
   if u >= CHK_MOD { u - CHK_MOD } else { u }
 }
 
-/// Local tree `chk_mix` (identical Mersenne `2^31 - 1` formula).
+/// Local tree `chk_mix` (identical Mersenne `2^31 - 1` formula, unboxed `i64`).
 local t_chk_mix(acc: M31, val: I62) -> M31 {
-  v = if val >= 0 { t_mod_m31(val) } else {
-    nv = t_mod_m31(0 - val);
+  v: M31 = if val >= 0 {
+    pv: U62 = max(val, 0);
+    t_mod_m31(pv)
+  } else {
+    av: U62 = min(max(0 - val, 0), MASK_U62);
+    nv = t_mod_m31(av);
     if nv == 0 { 0 } else { CHK_MOD - nv }
   };
   t_mod_m31(acc * CHK_MUL + v + 31)
@@ -55,7 +60,7 @@ local dec_l5(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
     initial weight: I62 = 0;
     initial pkind: int[0..=2] = 0;
     initial pval: U62 = 0;
-    while pos < end;
+    while pos < end && step < 1048575;
     tb = buf[pos] else #outOfBounds -> 0;
     tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
     tg = bitAnd(tpk, MASK_U42);
@@ -97,7 +102,7 @@ local dec_l4_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
   loop cstep {
     initial pos: Pos = start;
     initial acc: M31 = h;
-    while pos < end;
+    while pos < end && cstep < 1048575;
     tpk = dec_varint_u42(buf, pos, end);
     tg = bitAnd(tpk, MASK_U42);
     p0: Pos = min(shr(tpk, 42), 1048575);
@@ -127,7 +132,7 @@ local dec_l4(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
     initial ccnt: Pos = 0;
     initial c0: U62 = 0;
     initial c1: U62 = 0;
-    while pos < end;
+    while pos < end && step < 1048575;
     tb = buf[pos] else #outOfBounds -> 0;
     tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
     tg = bitAnd(tpk, MASK_U42);
@@ -184,7 +189,7 @@ local dec_l3_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
   loop cstep {
     initial pos: Pos = start;
     initial acc: M31 = h;
-    while pos < end;
+    while pos < end && cstep < 1048575;
     tpk = dec_varint_u42(buf, pos, end);
     tg = bitAnd(tpk, MASK_U42);
     p0: Pos = min(shr(tpk, 42), 1048575);
@@ -213,7 +218,7 @@ local dec_l3(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
     initial ccnt: Pos = 0;
     initial c0: U62 = 0;
     initial c1: U62 = 0;
-    while pos < end;
+    while pos < end && step < 1048575;
     tb = buf[pos] else #outOfBounds -> 0;
     tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
     tg = bitAnd(tpk, MASK_U42);
@@ -267,7 +272,7 @@ local dec_l2_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
   loop cstep {
     initial pos: Pos = start;
     initial acc: M31 = h;
-    while pos < end;
+    while pos < end && cstep < 1048575;
     tpk = dec_varint_u42(buf, pos, end);
     tg = bitAnd(tpk, MASK_U42);
     p0: Pos = min(shr(tpk, 42), 1048575);
@@ -296,7 +301,7 @@ local dec_l2(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
     initial ccnt: Pos = 0;
     initial c0: U62 = 0;
     initial c1: U62 = 0;
-    while pos < end;
+    while pos < end && step < 1048575;
     tb = buf[pos] else #outOfBounds -> 0;
     tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
     tg = bitAnd(tpk, MASK_U42);
@@ -351,7 +356,7 @@ local dec_root_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
   loop cstep {
     initial pos: Pos = start;
     initial acc: M31 = h;
-    while pos < end;
+    while pos < end && cstep < 1048575;
     tpk = dec_varint_u42(buf, pos, end);
     tg = bitAnd(tpk, MASK_U42);
     p0: Pos = min(shr(tpk, 42), 1048575);
@@ -380,7 +385,7 @@ dec_tree(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
     initial ccnt: Pos = 0;
     initial c0: U62 = 0;
     initial c1: U62 = 0;
-    while pos < end;
+    while pos < end && step < 1048575;
     tb = buf[pos] else #outOfBounds -> 0;
     tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
     tg = bitAnd(tpk, MASK_U42);

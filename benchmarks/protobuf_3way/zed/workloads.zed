@@ -329,7 +329,7 @@ local fold_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
     initial pos: Pos = start;
     initial cnt: Pos = 0;
     initial sum: U62 = 0;
-    while pos < end;
+    while pos < end && step < 1048575;
     b0 = buf[pos] else #outOfBounds -> 0;
     if b0 < VARINT_CONT {
       sum' = min(sum + b0, 4611686018427387903);
@@ -361,7 +361,7 @@ local fold_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
               );
               initial sh: int[14..=63] = 14;
               initial done = false;
-              while !done && j < end && sh < 42;
+              while !done && j < end && sh < 42 && vi < 10;
               b = buf[j] else #outOfBounds -> 0;
               acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), sh)), MASK_U42);
               j' = min(j + 1, 1048575);
@@ -394,7 +394,7 @@ dec_packed(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
     initial dsum: U62 = 0;
     initial scnt: Pos = 0;
     initial ssum: U62 = 0;
-    while pos < end;
+    while pos < end && step < 1048575;
     tb = buf[pos] else #outOfBounds -> 0;
     tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
     tg = bitAnd(tpk, MASK_U42);
