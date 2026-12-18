@@ -40,9 +40,6 @@ local DEC_BASE = 10;
 /// ASCII `'0'`.
 local ASCII_ZERO = 48;
 
-/// ASCII `'9'`.
-local ASCII_NINE = 57;
-
 /// ASCII `':'`.
 local ASCII_COLON = 58;
 
@@ -121,8 +118,9 @@ local decode_escape_char(b: int[0..=255]) -> Utf8String = if b == ASCII_LOWER_N 
 /// Stage 1: variable-length JSON string unescaper converting `\\n`, `\\t`, `\\\"`, `\\\\`.
 local unescape_json_strings(raw: Utf8String) -> Utf8String {
   len = raw.byte_len;
-  chunks = loop step {
+  st = loop step {
     initial .pos = 0;
+    initial .seg = "";
     initial .out: [Utf8String] = [];
     while pos < len;
     b0 = raw.byte_at(pos) else #outOfBounds -> 0;
@@ -133,9 +131,16 @@ local unescape_json_strings(raw: Utf8String) -> Utf8String {
       nxt: int[0..=255] = bitAnd(n0, BYTE_MASK);
       decode_escape_char(nxt)
     } else { from_codepoint(b) };
-    out' = out.push(ch);
+    next_seg = seg ++ ch;
+    if ch == "\n" {
+      out' = out.push(next_seg);
+      seg' = "";
+    } else {
+      seg' = next_seg;
+    };
     pos' = pos + if is_esc { 2 } else { 1 };
-  }.out;
+  };
+  chunks = if st.seg.byte_len > 0 { st.out.push(st.seg) } else { st.out };
   concat_str_balanced(chunks)
 }
 
@@ -164,7 +169,7 @@ local parse_line_score(line: Utf8String) -> int {
       if b == ASCII_COLON {
         in_num' = true;
       };
-    } else if b >= ASCII_ZERO && b <= ASCII_NINE {
+    } else if b is int[48..=57] {
       acc' = acc * DEC_BASE + (b - ASCII_ZERO);
     } else {
       done' = true;
@@ -206,7 +211,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
+        if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
           saw' = true;

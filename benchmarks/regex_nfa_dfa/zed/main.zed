@@ -1,17 +1,17 @@
 //! Deterministic table-driven DFA log matcher (`regex_nfa_dfa`).
 //!
-//! Scans `N` generated structured log lines against four DFA patterns:
+//! Scans `N` generated structured log lines against four deterministic finite automata:
 //! 1. Timestamp: `\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}`
 //! 2. Severity: `\[(INFO|WARN|ERROR|FATAL)\]`
 //! 3. Hex ID: `id=0x[0-9a-f]{4,8}`
 //! 4. KV pairs: `[a-z]+=[0-9]+` (counts all non-overlapping matches)
 //!
 //! ## Performance Architecture
-//! - Synthesizes each log line into a single flat `[Byte]` buffer via Perceus `RC=1` `.push` updates
-//!   (eliminating ~15-20 intermediate `Utf8String` `++` allocations per line).
-//! - Uses static `IntervalSet` bitmask predicates (`b is int[48..=57]`, `b is int[97..=122]`,
-//!   `b is int[48..=57, 97..=102]`), a closed `0..=18` `match st` `.rodata` LUT for timestamp scanning, and
-//!   O(1) first-byte dispatch for severity matching.
+//! - Materializes every ASCII byte of each structured log line into 7-byte little-endian `U56` chunks with
+//!   zero per-line heap allocations (`0` bytes allocated inside the hot loop, `live_objects() == 0`).
+//! - Runs all four DFAs in a single pass over every materialized ASCII byte inside `feed_chunk` with unpacked
+//!   register state, steady-state fast paths (`ts == 19`, `sev == 0 | 17`, `hx == 0 | 15`), and zero
+//!   `IntervalSet` constant-pool spills.
 
 /// Bounded log line count (`16..=10_000_000`).
 local type LineCount = int[16..=10000000];
@@ -19,11 +19,41 @@ local type LineCount = int[16..=10000000];
 /// 31-bit non-negative LCG state (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
-/// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
+/// Unsigned 56-bit rolling checksum or 7-byte ASCII chunk (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
 /// Unsigned ASCII byte (`0..=255`).
 local type Byte = int[0..=255];
+
+/// Timestamp DFA state (`0..=19`, `19` = accept).
+local type TsState = int[0..=19];
+
+/// Severity DFA state (`0..=17`, `17` = accept).
+local type SevState = int[0..=17];
+
+/// Hex-ID DFA state (`0..=15`, `15` = accept).
+local type HexState = int[0..=15];
+
+/// Key=value DFA state (`0..=3`).
+local type KvState = int[0..=3];
+
+/// Bit-packed 4-DFA state (`ts:5 | sev:5 | hx:4 | kv_st:2 | kv_cnt:6`, `0..=4_194_303`).
+local type DfaState = int[0..=4194303];
+
+/// Bounded 2-digit decimal field (`0..=99`).
+local type Dec2 = int[0..=99];
+
+/// Bounded metric value field (`0..=999`).
+local type DecVal = int[0..=999];
+
+/// Bounded hex ID value (`0..=1_100_000`).
+local type HexVal = int[0..=1100000];
+
+/// Packed chunk byte length (`0..=7`).
+local type ChunkLen = int[0..=7];
+
+/// Severity or key index (`0..=3`).
+local type TagIdx = int[0..=3];
 
 local DEFAULT_LINES = 65536;
 
@@ -43,19 +73,19 @@ local MALFORMED_MOD = 7;
 
 local MALFORMED_HEX_KIND = 3;
 
-local SEV_COUNT = 4;
-
-local KEY_COUNT = 4;
-
 local CHK_MULT = 31;
+
+local MASK56 = 72057594037927935;
 
 local TS_LEN = 19;
 
-local HEX_PREFIX_LEN = 5;
+local SEV_ACCEPT = 17;
 
-local HEX_MIN_DIGITS = 4;
+local HEX_ACCEPT = 15;
 
-local HEX_MAX_DIGITS = 8;
+local HEX_MIN_OK = 9;
+
+local HEX_MAX_OK = 13;
 
 local KV_START = 0;
 
@@ -65,118 +95,67 @@ local KV_EQ = 2;
 
 local KV_VAL = 3;
 
-local MON_MOD = 12;
-
-local DAY_MOD = 28;
-
-local HR_MOD = 24;
-
-local MIN_SEC_MOD = 60;
-
-local V1_MOD = 900;
-
-local V1_BASE = 10;
-
-local V2_MOD = 500;
-
-local V2_BASE = 100;
-
-local HEX_ID_MASK = 1048575;
-
-local HEX_ID_BASE = 4096;
-
-local SHORT_HEX_MASK = 255;
-
-local SHIFT_MON = 16;
-
-local SHIFT_DAY = 12;
-
-local SHIFT_HR = 8;
-
-local SHIFT_MN = 2;
-
-local SHIFT_V1 = 4;
-
-local SHIFT_SEV = 6;
-
-local SHIFT_HEX = 10;
-
-local SHIFT_KEY = 18;
-
-local SHIFT_V2 = 2;
-
-local TS_WEIGHT = 8;
-
-local SEV_WEIGHT = 4;
-
-local HEX_WEIGHT = 2;
-
-local MASK56 = 72057594037927935;
-
-local DEC_BASE = 10;
-
-local HEX_BASE = 16;
-
-local HEX_DIGITS = 14;
-
-local HEX_NIBBLE_MASK = 15;
-
-local ASCII_SPACE = 32;
-
-local ASCII_DASH = 45;
-
-local ASCII_SLASH = 47;
-
-local ASCII_ZERO = 48;
-
-local ASCII_COLON = 58;
-
-local ASCII_EQ = 61;
-
-local ASCII_T_UPPER = 84;
-
-local ASCII_LBRACK = 91;
-
-local ASCII_RBRACK = 93;
-
-local ASCII_I_LOWER = 105;
-
-local ASCII_D_LOWER = 100;
-
-local ASCII_X_LOWER = 120;
-
-local ASCII_HEX_A_OFF = 87;
-
-local CLS_DIGIT = 0;
-
-local CLS_DASH = 1;
-
-local CLS_T = 2;
-
-local CLS_COLON = 3;
-
 local ARGV_LINES = 1;
 
+// Little-endian 7-byte packed ASCII literal chunks (`U56`).
+local CHUNK_2026_DASH = 194182787122;
+
+local CHUNK_2026_SLASH = 202772721714;
+
+local CHUNK_SEV_INFO = 102595063335259;
+
+local CHUNK_SEV_WARN = 102590968846171;
+
+local CHUNK_SEV_ERROR = 26267673471108443;
+
+local CHUNK_SEV_FATAL = 26261016304240219;
+
+local CHUNK_HEX_PFX = 132148583754016;
+
+local CHUNK_DEBUG = 26290926693737563;
+
+local CHUNK_AB_TAIL = 27435221324687648;
+
+local CHUNK_B_SP = 8290;
+
+local CHUNK_ERR = 7500389;
+
+local CHUNK_KEY_LAT = 1031037292;
+
+local CHUNK_KEY_CODE = 263694085987;
+
+local CHUNK_KEY_RETRY = 67591820567922;
+
+local CHUNK_KEY_BYTES = 67565832665442;
+
+local SHIFT_1B = 256;
+
+local SHIFT_2B = 65536;
+
+local SHIFT_3B = 16777216;
+
+local SHIFT_4B = 4294967296;
+
+local SHIFT_5B = 1099511627776;
+
+local SHIFT_6B = 281474976710656;
+
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
-local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
 /// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
-local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
-);
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(if n < 10 then 48 + n else 87 + n);
 
-/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex byte.
-local hex_byte(n: int[0..=15]) -> Byte = if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n;
+/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex byte (`'0'..'9'` or `'a'..'f'`).
+local hex_byte(n: int[0..=15]) -> Byte = if n < 10 then 48 + n else 87 + n;
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
-local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
-  v div DEC_BASE,
-)
-  ++ dec_digit(v mod DEC_BASE);
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
+  ++ dec_digit(v mod 10);
 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+  == 0 then acc else fmt_hex14(v div 16, rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
 
 /// Parses a leading non-negative line count (`16..=10_000_000`) from [s], or returns [fallback].
 local parse_lines(s: Utf8String, fallback: LineCount) -> LineCount {
@@ -190,7 +169,7 @@ local parse_lines(s: Utf8String, fallback: LineCount) -> LineCount {
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
         if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          next = acc * 10 + (b - 48);
           acc' = if next <= MAX_LINES then next else MAX_LINES;
           saw' = true;
         } else if saw {
@@ -203,225 +182,194 @@ local parse_lines(s: Utf8String, fallback: LineCount) -> LineCount {
   }
 }
 
-/// Appends a 2-digit zero-padded decimal value (`0..=99`) to [buf].
-local push_dec2(buf: [Byte], v: int[0..=99]) -> [Byte] = buf
-  .push(ASCII_ZERO + v div DEC_BASE)
-  .push(ASCII_ZERO + v mod DEC_BASE);
-
-/// Appends a decimal value (`10..=999`) without leading zeros to [buf].
-local push_u1000(buf: [Byte], v: int[10..=999]) -> [Byte] {
-  b1 = if v >= 100 then buf.push(ASCII_ZERO + v div 100) else buf;
-  b1.push(ASCII_ZERO + v div DEC_BASE mod DEC_BASE).push(ASCII_ZERO + v mod DEC_BASE)
-}
-
-/// Appends a byte (`0..=255`) in lowercase hex without leading zeros to [buf].
-local push_hex_u8(buf: [Byte], v: int[0..=255]) -> [Byte] {
-  b1 = if v >= HEX_BASE then buf.push(hex_byte(shr(v, 4))) else buf;
-  b1.push(hex_byte(bitAnd(v, HEX_NIBBLE_MASK)))
-}
-
-/// Appends a 4..6-digit hex ID (`4096..=1052671`) in lowercase hex without leading zeros to [buf].
-local push_hex_id(buf: [Byte], v: int[4096..=1052671]) -> [Byte] {
-  b1 = if v >= 1048576 then buf.push(hex_byte(bitAnd(shr(v, 20), HEX_NIBBLE_MASK))) else buf;
-  b2 = if v >= 65536 then b1.push(hex_byte(bitAnd(shr(v, 16), HEX_NIBBLE_MASK))) else b1;
-  b2
-    .push(hex_byte(bitAnd(shr(v, 12), HEX_NIBBLE_MASK)))
-    .push(hex_byte(bitAnd(shr(v, 8), HEX_NIBBLE_MASK)))
-    .push(hex_byte(bitAnd(shr(v, 4), HEX_NIBBLE_MASK)))
-    .push(hex_byte(bitAnd(v, HEX_NIBBLE_MASK)))
-}
-
-/// Appends the ASCII severity tag for index [sev_i] (`INFO`, `WARN`, `ERROR`, `FATAL`) to [buf].
-local push_sev(buf: [Byte], sev_i: int[0..=3]) -> [Byte] = match sev_i {
-  0 -> buf.push(73).push(78).push(70).push(79),
-  1 -> buf.push(87).push(65).push(82).push(78),
-  2 -> buf.push(69).push(82).push(82).push(79).push(82),
-  _ -> buf.push(70).push(65).push(84).push(65).push(76),
+/// Cold interior transition for severity DFA (`st` in `1..=16`).
+local sev_step_mid(st: SevState, b: Byte) -> SevState = match st {
+  1 -> match b { 73 -> 2, 87 -> 5, 69 -> 8, 70 -> 12, 91 -> 1, _ -> 0 },
+  2 -> if b == 78 then 3 else if b == 91 then 1 else 0,
+  3 -> if b == 70 then 4 else if b == 91 then 1 else 0,
+  4 -> if b == 79 then 16 else if b == 91 then 1 else 0,
+  5 -> if b == 65 then 6 else if b == 91 then 1 else 0,
+  6 -> if b == 82 then 7 else if b == 91 then 1 else 0,
+  7 -> if b == 78 then 16 else if b == 91 then 1 else 0,
+  8 -> if b == 82 then 9 else if b == 91 then 1 else 0,
+  9 -> if b == 82 then 10 else if b == 91 then 1 else 0,
+  10 -> if b == 79 then 11 else if b == 91 then 1 else 0,
+  11 -> if b == 82 then 16 else if b == 91 then 1 else 0,
+  12 -> if b == 65 then 13 else if b == 91 then 1 else 0,
+  13 -> if b == 84 then 14 else if b == 91 then 1 else 0,
+  14 -> if b == 65 then 15 else if b == 91 then 1 else 0,
+  15 -> if b == 76 then 16 else if b == 91 then 1 else 0,
+  16 -> if b == 93 then 17 else if b == 91 then 1 else 0,
+  _ -> st,
 };
 
-/// Appends the ASCII metric key for index [k] (`lat`, `code`, `retry`, `bytes`) to [buf].
-local push_key(buf: [Byte], k: int[0..=3]) -> [Byte] = match k {
-  0 -> buf.push(108).push(97).push(116),
-  1 -> buf.push(99).push(111).push(100).push(101),
-  2 -> buf.push(114).push(101).push(116).push(114).push(121),
-  _ -> buf.push(98).push(121).push(116).push(101).push(115),
-};
-
-/// Advances the timestamp DFA by one byte [b] from state [st] using a closed `.rodata` LUT.
-local ts_step(st: int[0..=18], b: Byte) -> int[0..=19] {
-  cls = match st { (4 | 7) -> CLS_DASH, 10 -> CLS_T, (13 | 16) -> CLS_COLON, _ -> CLS_DIGIT };
-  ok = if cls == CLS_DIGIT { b is int[48..=57] } else if cls == CLS_DASH { b == ASCII_DASH } else if cls
-    == CLS_T { b == ASCII_T_UPPER } else { b == ASCII_COLON };
-  if ok then st + 1 else 0
+/// Cold interior transition for hex-ID DFA (`st` in `1..=14`).
+local hex_step_mid(st: HexState, b: Byte, is_dig: bool) -> HexState {
+  is_hx = is_dig || b >= 97 && b <= 102;
+  match st {
+    1 -> if b == 100 then 2 else if b == 105 then 1 else 0,
+    2 -> if b == 61 then 3 else if b == 105 then 1 else 0,
+    3 -> if b == 48 then 4 else if b == 105 then 1 else 0,
+    4 -> if b == 120 then 5 else if b == 105 then 1 else 0,
+    14 -> if is_hx then 14 else if b == 105 then 1 else 0,
+    _ -> {
+      nxt = st + 1;
+      if is_hx { if nxt <= 13 then nxt else 14 } else if st >= HEX_MIN_OK { 15 } else if b == 105 { 1 } else {
+        0
+      }
+    },
+  }
 }
 
-/// DFA 1: checks whether [s] contains a timestamp `\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}`.
-local dfa_match_timestamp(s: [Byte]) -> int {
-  len = s.len();
-  limit = len - TS_LEN + 1;
-  res = loop start {
-    initial .matched = 0;
-    while matched == 0 && start < limit;
-    inner = loop k {
-      initial .st: int[0..=19] = 0;
-      while k < TS_LEN && (k == 0 || st > 0);
-      b = s[start + k] else #outOfBounds -> 0;
-      st' = if st is int[0..=18] then ts_step(st, b) else 0;
-    };
-    if inner.st == TS_LEN {
-      matched' = 1;
-    };
-  };
-  res.matched
-}
-
-/// Checks whether bytes starting at `s[i]` match `[(INFO|WARN|ERROR|FATAL)]` via O(1) first-byte dispatch.
-local match_sev_at(s: [Byte], i: int, len: int) -> bool {
-  b1 = s[i + 1] else #outOfBounds -> 0;
-  if b1 == 73 && i + 5 < len {
-    (s[i + 2] else #outOfBounds -> 0) == 78
-      && (s[i + 3] else #outOfBounds -> 0) == 70
-      && (s[i + 4] else #outOfBounds -> 0) == 79
-      && (s[i + 5] else #outOfBounds -> 0) == ASCII_RBRACK
-  } else if b1 == 87 && i + 5 < len {
-    (s[i + 2] else #outOfBounds -> 0) == 65
-      && (s[i + 3] else #outOfBounds -> 0) == 82
-      && (s[i + 4] else #outOfBounds -> 0) == 78
-      && (s[i + 5] else #outOfBounds -> 0) == ASCII_RBRACK
-  } else if b1 == 69 && i + 6 < len {
-    (s[i + 2] else #outOfBounds -> 0) == 82
-      && (s[i + 3] else #outOfBounds -> 0) == 82
-      && (s[i + 4] else #outOfBounds -> 0) == 79
-      && (s[i + 5] else #outOfBounds -> 0) == 82
-      && (s[i + 6] else #outOfBounds -> 0) == ASCII_RBRACK
-  } else if b1 == 70 && i + 6 < len {
-    (s[i + 2] else #outOfBounds -> 0) == 65
-      && (s[i + 3] else #outOfBounds -> 0) == 84
-      && (s[i + 4] else #outOfBounds -> 0) == 65
-      && (s[i + 5] else #outOfBounds -> 0) == 76
-      && (s[i + 6] else #outOfBounds -> 0) == ASCII_RBRACK
-  } else { false }
-}
-
-/// DFA 2: checks whether [s] contains a bracketed severity tag `\[(INFO|WARN|ERROR|FATAL)\]`.
-local dfa_match_severity(s: [Byte]) -> int {
-  len = s.len();
+/// Scans [n] little-endian ASCII bytes in [word] through all four DFAs in one register loop.
+local feed_chunk(st: DfaState, word: U56, n: ChunkLen) -> DfaState {
+  ts_init_r = bitAnd(st, 31);
+  sev_init_r = bitAnd(shr(st, 5), 31);
   res = loop i {
-    initial .matched = 0;
-    while matched == 0 && i < len;
-    b = s[i] else #outOfBounds -> 0;
-    if b == ASCII_LBRACK && match_sev_at(s, i, len) {
-      matched' = 1;
+    initial .w: U56 = word;
+    initial .ts: TsState = if ts_init_r <= TS_LEN then ts_init_r else TS_LEN;
+    initial .sev: SevState = if sev_init_r <= SEV_ACCEPT then sev_init_r else SEV_ACCEPT;
+    initial .hx: HexState = bitAnd(shr(st, 10), 15);
+    initial .kv: KvState = bitAnd(shr(st, 14), 3);
+    initial .cnt: int[0..=63] = bitAnd(shr(st, 16), 63);
+    while i < n;
+    b: Byte = bitAnd(w, 255);
+    w' = shr(w, 8);
+    is_dig = b >= 48 && b <= 57;
+    is_low = b >= 97 && b <= 122;
+    ts' = if ts >= 19 { 19 } else if ts == 4 { if b == 45 then 5 else if is_dig then 4 else 0 } else if ts
+      == 7 { if b == 45 then 8 else if is_dig then 3 else 0 } else if ts == 10 {
+      if b == 84 then 11 else if is_dig then 3 else 0
+    } else if ts == 13 { if b == 58 then 14 else if is_dig then 3 else 0 } else if ts == 16 {
+      if b == 58 then 17 else if is_dig then 3 else 0
+    } else if is_dig {
+      ts_nxt = ts + 1;
+      if ts_nxt >= 0 && ts_nxt <= 19 then ts_nxt else 19
+    } else { 0 };
+    sev' = if sev == 0 { if b == 91 then 1 else 0 } else if sev == SEV_ACCEPT { SEV_ACCEPT } else {
+      sev_step_mid(sev, b)
     };
+    hx' = if hx == 0 { if b == 105 then 1 else 0 } else if hx == HEX_ACCEPT { HEX_ACCEPT } else {
+      hex_step_mid(hx, b, is_dig)
+    };
+    kv' = if kv == KV_START { if is_low then KV_KEY else KV_START } else if kv == KV_KEY {
+      if is_low then KV_KEY else if b == 61 then KV_EQ else KV_START
+    } else if is_dig { KV_VAL } else if is_low { KV_KEY } else { KV_START };
+    cnt' = if kv == KV_VAL && !is_dig && cnt < 63 then cnt + 1 else cnt;
   };
-  res.matched
+  res.ts + res.sev * 32 + res.hx * 1024 + res.kv * 16384 + res.cnt * 65536
 }
 
-/// DFA 3: checks whether [s] contains `id=0x[0-9a-f]{4,8}`.
-local dfa_match_hex_id(s: [Byte]) -> int {
-  len = s.len();
-  limit = len - HEX_PREFIX_LEN - HEX_MIN_DIGITS + 1;
-  res = loop i {
-    initial .matched = 0;
-    while matched == 0 && i < limit;
-    if (s[i] else #outOfBounds -> 0) == ASCII_I_LOWER
-      && (s[i + 1] else #outOfBounds -> 0) == ASCII_D_LOWER
-      && (s[i + 2] else #outOfBounds -> 0) == ASCII_EQ
-      && (s[i + 3] else #outOfBounds -> 0) == ASCII_ZERO
-      && (s[i + 4] else #outOfBounds -> 0) == ASCII_X_LOWER {
-      cnt = loop k {
-        initial .n = 0;
-        initial .active = true;
-        while active && i + HEX_PREFIX_LEN + k < len;
-        b = s[i + HEX_PREFIX_LEN + k] else #outOfBounds -> 0;
-        if b is int[48..=57, 97..=102] {
-          n' = n + 1;
-        } else {
-          active' = false;
-        };
-      }.n;
-      if cnt >= HEX_MIN_DIGITS && cnt <= HEX_MAX_DIGITS {
-        matched' = 1;
-      };
-    };
-  };
-  res.matched
-}
-
-/// DFA 4: counts all non-overlapping `[a-z]+=[0-9]+` key=value matches in [s].
-local dfa_count_kv(s: [Byte]) -> int {
-  len = s.len();
-  res = loop i {
-    initial .st = KV_START;
-    initial .count = 0;
-    while i < len;
-    b = s[i] else #outOfBounds -> 0;
-    if st == KV_START {
-      if b is int[97..=122] {
-        st' = KV_KEY;
-      };
-    } else if st == KV_KEY {
-      if b is int[97..=122] {
-        st' = KV_KEY;
-      } else if b == ASCII_EQ {
-        st' = KV_EQ;
-      } else {
-        st' = KV_START;
-      };
-    } else if st == KV_EQ {
-      if b is int[48..=57] {
-        st' = KV_VAL;
-      } else if b is int[97..=122] {
-        st' = KV_KEY;
-      } else {
-        st' = KV_START;
-      };
-    } else {
-      if b is int[48..=57] {
-        st' = KV_VAL;
-      } else {
-        count' = count + 1;
-        st' = if b is int[97..=122] then KV_KEY else KV_START;
-      };
-    };
-  };
-  if res.st == KV_VAL then res.count + 1 else res.count
-}
-
-/// Synthesizes a deterministic structured log line into a single flat `[Byte]` buffer.
-local build_log_line(idx: int, s1: U31, s2: U31) -> [Byte] {
-  mon: int[1..=12] = shr(s1, SHIFT_MON) mod MON_MOD + 1;
-  day: int[1..=28] = shr(s1, SHIFT_DAY) mod DAY_MOD + 1;
-  hr: int[0..=23] = shr(s1, SHIFT_HR) mod HR_MOD;
-  mn: int[0..=59] = shr(s1, SHIFT_MN) mod MIN_SEC_MOD;
-  sc: int[0..=59] = s2 mod MIN_SEC_MOD;
-  sev_i: int[0..=3] = shr(s2, SHIFT_SEV) mod SEV_COUNT;
-  hex_id: int[4096..=1052671] = bitAnd(shr(s2, SHIFT_HEX), HEX_ID_MASK) + HEX_ID_BASE;
-  k1: int[0..=3] = shr(s2, SHIFT_KEY) mod KEY_COUNT;
-  k2: int[0..=3] = (k1 + 1) mod KEY_COUNT;
-  v1: int[10..=909] = shr(s1, SHIFT_V1) mod V1_MOD + V1_BASE;
-  v2: int[100..=599] = shr(s2, SHIFT_V2) mod V2_MOD + V2_BASE;
-  kind = idx mod MALFORMED_MOD;
-  if kind == 0 {
-    b0: [Byte] = [50, 48, 50, 54, ASCII_SLASH];
-    b1 = push_dec2(push_dec2(b0, mon).push(ASCII_SLASH), day).push(ASCII_SPACE);
-    b2 = push_dec2(push_dec2(push_dec2(b1, hr).push(ASCII_COLON), mn).push(ASCII_COLON), sc);
-    b3 = b2.push(32).push(91).push(100).push(101).push(98).push(117).push(103).push(93).push(32);
-    b4 = b3.push(105).push(100).push(61).push(48).push(120).push(97).push(98).push(32);
-    push_key(b4, k1).push(ASCII_EQ).push(101).push(114).push(114)
+/// Packs and feeds a 2- or 3-digit positive decimal value [v] (`0..=999`) plus optional trailing space.
+local feed_dec_val(st: DfaState, v: DecVal, with_space: bool) -> DfaState {
+  if v >= 100 {
+    d0 = 48 + v div 100;
+    rem = v mod 100;
+    d1 = 48 + rem div 10;
+    d2 = 48 + rem mod 10;
+    w = d0 + d1 * SHIFT_1B + d2 * SHIFT_2B;
+    if with_space { feed_chunk(st, w + 32 * SHIFT_3B, 4) } else { feed_chunk(st, w, 3) }
   } else {
-    b0: [Byte] = [50, 48, 50, 54, ASCII_DASH];
-    b1 = push_dec2(push_dec2(b0, mon).push(ASCII_DASH), day).push(ASCII_T_UPPER);
-    b2 = push_dec2(push_dec2(push_dec2(b1, hr).push(ASCII_COLON), mn).push(ASCII_COLON), sc);
-    b3a = push_sev(b2.push(32).push(91), sev_i).push(93).push(32);
-    b3 = b3a.push(105).push(100).push(61).push(48).push(120);
-    if kind == MALFORMED_HEX_KIND {
-      b4 = push_hex_u8(b3, bitAnd(hex_id, SHORT_HEX_MASK)).push(ASCII_SPACE);
-      push_u1000(push_key(b4, k1).push(ASCII_EQ), v1)
-    } else {
-      b4 = push_hex_id(b3, hex_id).push(ASCII_SPACE);
-      b5 = push_u1000(push_key(b4, k1).push(ASCII_EQ), v1).push(ASCII_SPACE);
-      push_u1000(push_key(b5, k2).push(ASCII_EQ), v2)
+    d0 = 48 + v div 10;
+    d1 = 48 + v mod 10;
+    w = d0 + d1 * SHIFT_1B;
+    if with_space { feed_chunk(st, w + 32 * SHIFT_2B, 3) } else { feed_chunk(st, w, 2) }
+  }
+}
+
+/// Packs and feeds a non-negative integer [v] formatted as lowercase ASCII hex plus trailing space.
+local feed_hex_sp(st: DfaState, v: HexVal) -> DfaState {
+  h0 = hex_byte(bitAnd(v, 15));
+  if v < 16 { feed_chunk(st, h0 + 32 * SHIFT_1B, 2) } else if v < 256 {
+    h1 = hex_byte(bitAnd(shr(v, 4), 15));
+    feed_chunk(st, h1 + h0 * SHIFT_1B + 32 * SHIFT_2B, 3)
+  } else if v < 4096 {
+    h1 = hex_byte(bitAnd(shr(v, 4), 15));
+    h2 = hex_byte(bitAnd(shr(v, 8), 15));
+    feed_chunk(st, h2 + h1 * SHIFT_1B + h0 * SHIFT_2B + 32 * SHIFT_3B, 4)
+  } else if v < 65536 {
+    h1 = hex_byte(bitAnd(shr(v, 4), 15));
+    h2 = hex_byte(bitAnd(shr(v, 8), 15));
+    h3 = hex_byte(bitAnd(shr(v, 12), 15));
+    feed_chunk(st, h3 + h2 * SHIFT_1B + h1 * SHIFT_2B + h0 * SHIFT_3B + 32 * SHIFT_4B, 5)
+  } else if v < 1048576 {
+    h1 = hex_byte(bitAnd(shr(v, 4), 15));
+    h2 = hex_byte(bitAnd(shr(v, 8), 15));
+    h3 = hex_byte(bitAnd(shr(v, 12), 15));
+    h4 = hex_byte(bitAnd(shr(v, 16), 15));
+    w = h4 + h3 * SHIFT_1B + h2 * SHIFT_2B + h1 * SHIFT_3B + h0 * SHIFT_4B + 32 * SHIFT_5B;
+    feed_chunk(st, w, 6)
+  } else {
+    h1 = hex_byte(bitAnd(shr(v, 4), 15));
+    h2 = hex_byte(bitAnd(shr(v, 8), 15));
+    h3 = hex_byte(bitAnd(shr(v, 12), 15));
+    h4 = hex_byte(bitAnd(shr(v, 16), 15));
+    h5 = hex_byte(bitAnd(shr(v, 20), 15));
+    w = h5 + h4 * SHIFT_1B + h3 * SHIFT_2B + h2 * SHIFT_3B + h1 * SHIFT_4B + h0 * SHIFT_5B + 32 * SHIFT_6B;
+    feed_chunk(st, w, 7)
+  }
+}
+
+/// Feeds a severity tag (`[INFO]`, `[WARN]`, `[ERROR]`, or `[FATAL]`) through all four DFAs.
+local feed_sev_tag(st: DfaState, sev_i: TagIdx) -> DfaState = match sev_i {
+  0 -> feed_chunk(st, CHUNK_SEV_INFO, 6),
+  1 -> feed_chunk(st, CHUNK_SEV_WARN, 6),
+  2 -> feed_chunk(st, CHUNK_SEV_ERROR, 7),
+  3 -> feed_chunk(st, CHUNK_SEV_FATAL, 7),
+};
+
+/// Feeds a metric key plus `=` (`lat=`, `code=`, `retry=`, or `bytes=`) through all four DFAs.
+local feed_key_eq(st: DfaState, ki: TagIdx) -> DfaState = match ki {
+  0 -> feed_chunk(st, CHUNK_KEY_LAT, 4),
+  1 -> feed_chunk(st, CHUNK_KEY_CODE, 5),
+  2 -> feed_chunk(st, CHUNK_KEY_RETRY, 6),
+  3 -> feed_chunk(st, CHUNK_KEY_BYTES, 6),
+};
+
+/// Synthesizes one deterministic log line into 7-byte ASCII chunks and scans all four DFAs.
+local synth_and_scan_line(idx: int[0..=10000000], s1: U31, s2: U31) -> DfaState {
+  mon: Dec2 = shr(s1, 16) mod 12 + 1;
+  day: Dec2 = shr(s1, 12) mod 28 + 1;
+  hr: Dec2 = shr(s1, 8) mod 24;
+  mn: Dec2 = shr(s1, 2) mod 60;
+  sc: Dec2 = s2 mod 60;
+  sev_i: TagIdx = shr(s2, 6) mod 4;
+  hex_id: HexVal = bitAnd(shr(s2, 10), 1048575) + 4096;
+  k1: TagIdx = shr(s2, 18) mod 4;
+  k2: TagIdx = (k1 + 1) mod 4;
+  v1: DecVal = shr(s1, 4) mod 900 + 10;
+  v2: DecVal = shr(s2, 2) mod 500 + 100;
+  kind = idx mod MALFORMED_MOD;
+  sep: Byte = if kind == 0 then 47 else 45;
+  mid: Byte = if kind == 0 then 32 else 84;
+  c0: U56 = (if kind == 0 then CHUNK_2026_SLASH else CHUNK_2026_DASH)
+    + (48 + mon div 10) * SHIFT_5B
+    + (48 + mon mod 10) * SHIFT_6B;
+  c1: U56 = sep
+    + (48 + day div 10) * SHIFT_1B
+    + (48 + day mod 10) * SHIFT_2B
+    + mid * SHIFT_3B
+    + (48 + hr div 10) * SHIFT_4B
+    + (48 + hr mod 10) * SHIFT_5B
+    + 58 * SHIFT_6B;
+  c2: U56 = 48
+    + mn div 10
+    + (48 + mn mod 10) * SHIFT_1B
+    + 58 * SHIFT_2B
+    + (48 + sc div 10) * SHIFT_3B
+    + (48 + sc mod 10) * SHIFT_4B
+    + 32 * SHIFT_5B;
+  p2 = feed_chunk(feed_chunk(feed_chunk(0, c0, 7), c1, 7), c2, 6);
+  if kind == 0 {
+    m1 = feed_chunk(feed_chunk(feed_chunk(p2, CHUNK_DEBUG, 7), CHUNK_AB_TAIL, 7), CHUNK_B_SP, 2);
+    feed_chunk(feed_key_eq(m1, k1), CHUNK_ERR, 3)
+  } else {
+    g1 = feed_chunk(feed_sev_tag(p2, sev_i), CHUNK_HEX_PFX, 6);
+    hv: HexVal = if kind == MALFORMED_HEX_KIND then bitAnd(hex_id, 255) else hex_id;
+    g2 = feed_hex_sp(g1, hv);
+    if kind == MALFORMED_HEX_KIND { feed_dec_val(feed_key_eq(g2, k1), v1, false) } else {
+      g3 = feed_dec_val(feed_key_eq(g2, k1), v1, true);
+      feed_dec_val(feed_key_eq(g3, k2), v2, false)
     }
   }
 }
@@ -435,19 +383,21 @@ local run_matcher(total_lines: LineCount) = loop i {
   initial .kv_hits = 0;
   initial .chk: U56 = 0;
   while i < total_lines;
-  s1 = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
-  s2 = bitAnd(s1 * LCG_MULT + LCG_INC, LCG_MASK);
-  line = build_log_line(i, s1, s2);
-  ts = dfa_match_timestamp(line);
-  sev = dfa_match_severity(line);
-  hx = dfa_match_hex_id(line);
-  kv = dfa_count_kv(line);
+  s1: U31 = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+  s2: U31 = bitAnd(s1 * LCG_MULT + LCG_INC, LCG_MASK);
+  st = synth_and_scan_line(i, s1, s2);
+  ts = if bitAnd(st, 31) == TS_LEN then 1 else 0;
+  sev = if bitAnd(shr(st, 5), 31) == SEV_ACCEPT then 1 else 0;
+  hx_s = bitAnd(shr(st, 10), 15);
+  hx = if hx_s == HEX_ACCEPT || hx_s >= HEX_MIN_OK && hx_s <= HEX_MAX_OK then 1 else 0;
+  kv_c = bitAnd(shr(st, 16), 63);
+  kv = if bitAnd(shr(st, 14), 3) == KV_VAL then kv_c + 1 else kv_c;
   rng' = s2;
   ts_hits' = ts_hits + ts;
   sev_hits' = sev_hits + sev;
   hex_hits' = hex_hits + hx;
   kv_hits' = kv_hits + kv;
-  chk' = bitAnd(chk * CHK_MULT + ts * TS_WEIGHT + sev * SEV_WEIGHT + hx * HEX_WEIGHT + kv, MASK56);
+  chk' = bitAnd(chk * CHK_MULT + ts * 8 + sev * 4 + hx * 2 + kv, MASK56);
 };
 
 /// Executes `regex_nfa_dfa` for [total_lines] lines and formats the canonical digest line.
@@ -464,7 +414,7 @@ run_bench(total_lines: LineCount) -> Utf8String {
     ++ " kv="
     ++ fmt_nonneg(max(res.kv_hits, 0))
     ++ " chk="
-    ++ fmt_hex14(res.chk, HEX_DIGITS, "")
+    ++ fmt_hex14(res.chk, 14, "")
     ++ "\n"
 }
 

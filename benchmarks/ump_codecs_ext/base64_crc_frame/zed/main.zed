@@ -77,20 +77,11 @@ local DEC_BASE = 10;
 /// ASCII `'0'`.
 local ASCII_ZERO = 48;
 
-/// ASCII `'9'`.
-local ASCII_NINE = 57;
-
 /// ASCII `'A'`.
 local ASCII_UPPER_A = 65;
 
-/// ASCII `'Z'`.
-local ASCII_UPPER_Z = 90;
-
 /// ASCII `'a'`.
 local ASCII_LOWER_A = 97;
-
-/// ASCII `'z'`.
-local ASCII_LOWER_Z = 122;
 
 /// ASCII `'+'`.
 local ASCII_PLUS = 43;
@@ -128,11 +119,11 @@ local b64_enc_byte(v: int[0..=63]) -> int[0..=255] = if v < B64_LOWER_OFF { ASCI
 } else if v == B64_PLUS_VAL { ASCII_PLUS } else { ASCII_SLASH };
 
 /// Decodes one Base64 ASCII byte to its 6-bit value (`0..=63`).
-local b64_dec_val(b: int) -> int = if b >= ASCII_UPPER_A && b <= ASCII_UPPER_Z { b - ASCII_UPPER_A } else if b
-  >= ASCII_LOWER_A
-  && b <= ASCII_LOWER_Z { b - ASCII_LOWER_A + B64_LOWER_OFF } else if b >= ASCII_ZERO && b <= ASCII_NINE {
-  b - ASCII_ZERO + B64_DIGIT_OFF
-} else if b == ASCII_PLUS { B64_PLUS_VAL } else if b == ASCII_SLASH { B64_SLASH_VAL } else { 0 };
+local b64_dec_val(b: int) -> int = if b is int[65..=90] { b - ASCII_UPPER_A } else if b is int[97..=122] {
+  b - ASCII_LOWER_A + B64_LOWER_OFF
+} else if b is int[48..=57] { b - ASCII_ZERO + B64_DIGIT_OFF } else if b == ASCII_PLUS {
+  B64_PLUS_VAL
+} else if b == ASCII_SLASH { B64_SLASH_VAL } else { 0 };
 
 /// Pairwise balanced reduction concatenating a non-empty `[Bytes]` slice in `O(N log K)`.
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
@@ -160,14 +151,26 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
   }
 }
 
-/// Encodes 3 binary bytes as 4 Base64 ASCII bytes.
-local encode_b64_triple(x0: int[0..=255], x1: int[0..=255], x2: int[0..=255]) -> Bytes {
-  w = x0 * BYTE_SHIFT * BYTE_SHIFT + x1 * BYTE_SHIFT + x2;
-  c0 = b64_enc_byte(bitAnd(w div SHIFT_18, SEXTET_MASK));
-  c1 = b64_enc_byte(bitAnd(w div SHIFT_12, SEXTET_MASK));
-  c2 = b64_enc_byte(bitAnd(w div SHIFT_6, SEXTET_MASK));
-  c3 = b64_enc_byte(bitAnd(w, SEXTET_MASK));
-  Bytes(c0, c1, c2, c3)
+/// Encodes a 6-byte binary frame directly into one 8-byte Base64 `Bytes` value.
+local encode_b64_frame6(
+  x0: int[0..=255],
+  x1: int[0..=255],
+  x2: int[0..=255],
+  x3: int[0..=255],
+  x4: int[0..=255],
+  x5: int[0..=255],
+) -> Bytes {
+  w0 = x0 * BYTE_SHIFT * BYTE_SHIFT + x1 * BYTE_SHIFT + x2;
+  w1 = x3 * BYTE_SHIFT * BYTE_SHIFT + x4 * BYTE_SHIFT + x5;
+  c0 = b64_enc_byte(bitAnd(w0 div SHIFT_18, SEXTET_MASK));
+  c1 = b64_enc_byte(bitAnd(w0 div SHIFT_12, SEXTET_MASK));
+  c2 = b64_enc_byte(bitAnd(w0 div SHIFT_6, SEXTET_MASK));
+  c3 = b64_enc_byte(bitAnd(w0, SEXTET_MASK));
+  c4 = b64_enc_byte(bitAnd(w1 div SHIFT_18, SEXTET_MASK));
+  c5 = b64_enc_byte(bitAnd(w1 div SHIFT_12, SEXTET_MASK));
+  c6 = b64_enc_byte(bitAnd(w1 div SHIFT_6, SEXTET_MASK));
+  c7 = b64_enc_byte(bitAnd(w1, SEXTET_MASK));
+  Bytes(c0, c1, c2, c3, c4, c5, c6, c7)
 }
 
 /// Producer: builds [n] deterministic 6-byte CRC frames encoded as Base64 `Bytes`.
@@ -184,9 +187,7 @@ local build_base64_frames(n: int) -> Bytes {
     crc: int[0..=255] = if i mod CORRUPT_MOD == 0 { bitAnd(bitXor(crc_ok, BYTE_MASK), BYTE_MASK) } else {
       crc_ok
     };
-    g0 = encode_b64_triple(SYNC_MAGIC, chan, hi);
-    g1 = encode_b64_triple(lo, aux, crc);
-    out' = out.push(g0.concat(g1));
+    out' = out.push(encode_b64_frame6(SYNC_MAGIC, chan, hi, lo, aux, crc));
     out'
   };
   concat_bytes_balanced(chunks)
@@ -269,7 +270,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
+        if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
           saw' = true;
