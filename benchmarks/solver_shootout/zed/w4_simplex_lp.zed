@@ -1,0 +1,186 @@
+//! Workload 4: Simplex LP solver (`w4_simplex_lp`).
+//!
+//! Solves `N` deterministic bounded feasible linear programs (`max c^T x s.t. A x <= b, x >= 0`, `M = 8`
+//! constraints, `K = 8` variables, `9 x 17` IEEE-754 `f64` tableau) using Bland's rule for guaranteed finite
+//! termination and bit-exact pivot parity with C11 `-O3 -march=native`.
+
+import util.{HASH_MASK, fmt_row, lcg_next, mix_hash};
+
+local LP_M = 8;
+
+local LP_K = 8;
+
+local LP_COLS = 17;
+
+local LP_ROWS = 9;
+
+local EPS = 1.0e-9;
+
+local MAX_PIVOTS = 64;
+
+/// Builds a flat `(M + 1) * (M + K + 1)` initial Simplex tableau for instance [inst].
+local build_tableau(inst: int) -> [f64] {
+  seed0 = bitAnd(1357911 + inst * 265443576, 2147483647);
+  // Constraint rows 0..M-1: A[i,j] in [1..9], slack identity, RHS b[i] in [20..80].
+  rows = loop r {
+    initial .s = seed0;
+    initial .tab: [f64] = [];
+    while r < LP_M;
+    row_st = loop c {
+      initial .sr = s;
+      initial .t = tab;
+      while c < LP_COLS;
+      if c < LP_K {
+        sr' = lcg_next(sr);
+        v = f64(1 + sr' div 32 mod 9);
+        t' = t.push(v);
+      } else if c < LP_K + LP_M {
+        t' = t.push(if c - LP_K == r { 1.0 } else { 0.0 });
+      } else {
+        sr' = lcg_next(sr);
+        b = f64(20 + sr' div 32 mod 61);
+        t' = t.push(b);
+      };
+    };
+    s' = row_st.sr;
+    tab' = row_st.t;
+  };
+  // Objective row M: -c[j] in [-15..-1] for j < K, 0 for slacks and RHS.
+  loop c {
+    initial .s = rows.s;
+    initial .t = rows.tab;
+    while c < LP_COLS;
+    if c < LP_K {
+      s' = lcg_next(s);
+      cj = f64(1 + s' div 32 mod 15);
+      t' = t.push(0.0 - cj);
+    } else {
+      t' = t.push(0.0);
+    };
+  }.t
+}
+
+/// Selects the entering column using Bland's rule (smallest index `c < M + K` with `obj[c] < -EPS`).
+local pick_enter(tab: [f64]) -> int {
+  obj_base = LP_M * LP_COLS;
+  loop c {
+    initial .found = -1;
+    while c < LP_M + LP_K && found < 0;
+    v = tab[obj_base + c] else #outOfBounds -> 0.0;
+    if v < 0.0 - EPS {
+      found' = c;
+    };
+  }.found
+}
+
+/// Selects the leaving row using minimum ratio `b[r] / A[r, enter]` with Bland tie-breaking.
+local pick_leave(tab: [f64], enter: int) -> int {
+  loop r {
+    initial .best_r = -1;
+    initial .best_ratio = 1.0e300;
+    while r < LP_M;
+    a = tab[r * LP_COLS + enter] else #outOfBounds -> 0.0;
+    if a > EPS {
+      b = tab[r * LP_COLS + LP_COLS - 1] else #outOfBounds -> 0.0;
+      ratio = b / a;
+      if best_r < 0 || ratio < best_ratio - 1.0e-12 {
+        best_r' = r;
+        best_ratio' = ratio;
+      };
+    };
+  }.best_r
+}
+
+/// Performs one Gauss-Jordan pivot at `(leave, enter)` on flat tableau [tab].
+local pivot(tab0: [f64], leave: int, enter: int) -> [f64] {
+  pbase = leave * LP_COLS;
+  pval = tab0[pbase + enter] else #outOfBounds -> 1.0;
+  inv_p = 1.0 / pval;
+  // Normalize pivot row first.
+  tab1 = loop c {
+    initial .t = tab0;
+    while c < LP_COLS;
+    v = t[pbase + c] else #outOfBounds -> 0.0;
+    t' = t.set(pbase + c, v * inv_p) else #outOfBounds -> t;
+  }.t;
+  // Eliminate entering column from all other rows.
+  loop r {
+    initial .t = tab1;
+    while r < LP_ROWS;
+    if r != leave {
+      rbase = r * LP_COLS;
+      factor = t[rbase + enter] else #outOfBounds -> 0.0;
+      if factor > 1.0e-15 || factor < -1.0e-15 {
+        t' = loop c {
+          initial .u = t;
+          while c < LP_COLS;
+          pv = u[pbase + c] else #outOfBounds -> 0.0;
+          rv = u[rbase + c] else #outOfBounds -> 0.0;
+          u' = u.set(rbase + c, rv - factor * pv) else #outOfBounds -> u;
+        }.u;
+      };
+    };
+  }.t
+}
+
+local BIT_F_52 = 4503599627370496.0;
+
+local BIT_I_52 = 4503599627370496;
+
+/// Truncates a finite non-negative `f64` value toward zero into an exact integer.
+local trunc_nonneg_f64(x: f64) -> int = loop bit {
+  initial .rem = if x < 0.0 { 0.0 } else { x };
+  initial .q = 0;
+  initial .bf = BIT_F_52;
+  initial .bi = BIT_I_52;
+  while bit < 53;
+  if rem >= bf {
+    rem' = rem - bf;
+    q' = q + bi;
+  };
+  bf' = bf * 0.5;
+  bi' = bi div 2;
+}.q;
+
+/// Solves one Simplex LP instance and returns `{ ok, pivots, obj_scaled }`.
+local solve_lp(inst: int) -> { ok: int, pivots: int, obj_scaled: int } {
+  st = loop {
+    initial .tab = build_tableau(inst);
+    initial .pivs = 0;
+    initial .done = false;
+    initial .ok = 0;
+    while !done && pivs < MAX_PIVOTS;
+    enter = pick_enter(tab);
+    if enter < 0 {
+      done' = true;
+      ok' = 1;
+    } else {
+      leave = pick_leave(tab, enter);
+      if leave < 0 {
+        done' = true;
+        ok' = 0;
+      } else {
+        tab' = pivot(tab, leave, enter);
+        pivs' = pivs + 1;
+      };
+    };
+  };
+  obj = st.tab[LP_M * LP_COLS + LP_COLS - 1] else #outOfBounds -> 0.0;
+  scaled = trunc_nonneg_f64(obj * 1000.0 + 0.5);
+  { ok: st.ok, pivots: st.pivs, obj_scaled: scaled }
+}
+
+/// Runs Workload 4 (Simplex LP) on `n` deterministic bounded LP instances.
+run_w4_simplex_lp(n: int) -> Utf8String {
+  agg = loop i {
+    initial .solved = 0;
+    initial .pivots = 0;
+    initial .h = 41;
+    while i < n;
+    r = solve_lp(i);
+    solved' = solved + r.ok;
+    pivots' = pivots + r.pivots;
+    h' = mix_hash(mix_hash(h, r.obj_scaled), r.pivots);
+  };
+  fmt_row("w4_simplex_lp", n, agg.solved, agg.pivots, bitAnd(agg.h, HASH_MASK))
+}

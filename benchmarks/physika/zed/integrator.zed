@@ -1,0 +1,258 @@
+//! Symplectic linear and Hurwitz-quaternion rigid-body integrator (`rc == 1` in-place SoA reuse).
+//!
+//! Tracks maximum `L_inf` displacement for Verlet Fat-AABB broadphase caching and `any_rot` so non-rotating
+//! frames skip the quaternion pass entirely.
+
+import math.{fabs, fast_inv_sqrt_near1, fmax};
+import state.{GRAVITY_Z, WorldState};
+
+local LIN_DAMP = 0.9995;
+
+local ANG_DAMP = 0.995;
+
+local SLEEP_VEL_SQ = 1.0e-4;
+
+local SLEEP_SKIP_TICKS = 16;
+
+local HALF = 0.5;
+
+/// Result of one body integration pass with maximum `L_inf` displacement for Verlet broadphase caching.
+struct IntegrateResult { world: WorldState, max_disp: f64 }
+
+local struct LinearIntegrateResult { world: WorldState, max_disp: f64, any_rot: bool }
+
+/// Returns true when body rests on floor/plate below sleep threshold with small tilt.
+local can_sleep(
+  cur_z: f64,
+  hz_i: f64,
+  has_plate: bool,
+  plate_top: f64,
+  ovx: f64,
+  ovy: f64,
+  ovz: f64,
+  owx: f64,
+  owy: f64,
+  owz: f64,
+  qy_i: f64,
+) -> bool = (cur_z <= hz_i + 0.001 || has_plate && fabs(cur_z - (plate_top + hz_i)) <= 0.001)
+  && ovx * ovx + ovy * ovy + ovz * ovz + owx * owx + owy * owy + owz * owz < SLEEP_VEL_SQ
+  && fabs(qy_i) <= 0.05;
+
+/// Computes damped angular pitch velocity including domino gravity-tilt torque when tilted near floor.
+local domino_tilt_wy(qy_i: f64, owy: f64, cur_z: f64, hz_i: f64, dt: f64) -> f64 = if qy_i == 0.0 {
+  if owy != 0.0 { owy * ANG_DAMP } else { 0.0 }
+} else {
+  owy * ANG_DAMP
+    + if fabs(qy_i) > 0.05 && cur_z <= hz_i + 0.02 { if qy_i > 0.0 { 14.0 } else { -14.0 } * dt } else { 0.0 }
+};
+
+/// Computes linear x velocity with domino tilt coupling when tilted past threshold.
+local domino_vx(qy_i: f64, tilt_wy: f64, hz_i: f64, nvx: f64) -> f64 = if qy_i != 0.0
+  && fabs(qy_i) > 0.08
+  && fabs(tilt_wy) > 0.2 { nvx + tilt_wy * hz_i * 0.25 } else { nvx };
+
+/// Rebuilds `WorldState` with updated linear positions, velocities, tilt spin, and sleep timers.
+local with_linear_world(
+  w: WorldState,
+  px: [f64],
+  py: [f64],
+  pz: [f64],
+  prev_z: [f64],
+  vx: [f64],
+  vy: [f64],
+  vz: [f64],
+  wy: [f64],
+  sleep_t: [int],
+) -> WorldState = WorldState(
+  n: w.n,
+  has_plate: w.has_plate,
+  plate_z: w.plate_z,
+  plate_hz: w.plate_hz,
+  plate_half_xy: w.plate_half_xy,
+  px:,
+  py:,
+  pz:,
+  prev_z:,
+  vx:,
+  vy:,
+  vz:,
+  qw: w.qw,
+  qx: w.qx,
+  qy: w.qy,
+  qz: w.qz,
+  wx: w.wx,
+  wy:,
+  wz: w.wz,
+  hx: w.hx,
+  hy: w.hy,
+  hz: w.hz,
+  inv_m: w.inv_m,
+  inv_i: w.inv_i,
+  shape: w.shape,
+  sleep_t:,
+  cluster_id: w.cluster_id,
+  recoveries: w.recoveries,
+  tunneled: w.tunneled,
+);
+
+/// Rebuilds `WorldState` with updated unit quaternions and damped angular velocities.
+local with_ang_world(
+  w: WorldState,
+  qw: [f64],
+  qx: [f64],
+  qy: [f64],
+  qz: [f64],
+  wx: [f64],
+  wz: [f64],
+) -> WorldState = WorldState(
+  n: w.n,
+  has_plate: w.has_plate,
+  plate_z: w.plate_z,
+  plate_hz: w.plate_hz,
+  plate_half_xy: w.plate_half_xy,
+  px: w.px,
+  py: w.py,
+  pz: w.pz,
+  prev_z: w.prev_z,
+  vx: w.vx,
+  vy: w.vy,
+  vz: w.vz,
+  qw:,
+  qx:,
+  qy:,
+  qz:,
+  wx:,
+  wy: w.wy,
+  wz:,
+  hx: w.hx,
+  hy: w.hy,
+  hz: w.hz,
+  inv_m: w.inv_m,
+  inv_i: w.inv_i,
+  shape: w.shape,
+  sleep_t: w.sleep_t,
+  cluster_id: w.cluster_id,
+  recoveries: w.recoveries,
+  tunneled: w.tunneled,
+);
+
+/// Integrates linear positions, velocities, domino tilt torque, and sleep timers in place (`rc == 1`).
+local integrate_linear(w: WorldState, dt: f64) -> LinearIntegrateResult {
+  n = w.n;
+  has_plate = w.has_plate;
+  plate_top = w.plate_z + w.plate_hz;
+  w_hz = w.hz;
+  w_wx = w.wx;
+  w_wz = w.wz;
+  w_qy = w.qy;
+  g_dt = GRAVITY_Z * dt;
+  res = loop i {
+    initial .px = w.px;
+    initial .py = w.py;
+    initial .pz = w.pz;
+    initial .prev_z = w.prev_z;
+    initial .vx = w.vx;
+    initial .vy = w.vy;
+    initial .vz = w.vz;
+    initial .wy = w.wy;
+    initial .sleep_t = w.sleep_t;
+    initial .max_v = 0.0;
+    initial .any_rot = false;
+    while i < n;
+    st = sleep_t[i] else #outOfBounds -> 0;
+    if st < SLEEP_SKIP_TICKS {
+      cur_z = pz[i] else #outOfBounds -> 0.0;
+      hz_i = w_hz[i] else #outOfBounds -> 0.0;
+      ovx = vx[i] else #outOfBounds -> 0.0;
+      ovy = vy[i] else #outOfBounds -> 0.0;
+      ovz = vz[i] else #outOfBounds -> 0.0;
+      owx = w_wx[i] else #outOfBounds -> 0.0;
+      owy = wy[i] else #outOfBounds -> 0.0;
+      owz = w_wz[i] else #outOfBounds -> 0.0;
+      qy_i = w_qy[i] else #outOfBounds -> 0.0;
+      if can_sleep(cur_z, hz_i, has_plate, plate_top, ovx, ovy, ovz, owx, owy, owz, qy_i) {
+        sleep_t' = sleep_t.set(i, st + 1) else #outOfBounds -> [];
+      } else {
+        if has_plate {
+          prev_z' = prev_z.set(i, cur_z) else #outOfBounds -> [];
+        };
+        nvx = if ovx != 0.0 { ovx * LIN_DAMP } else { 0.0 };
+        nvy = if ovy != 0.0 { ovy * LIN_DAMP } else { 0.0 };
+        nvz = (ovz + g_dt) * LIN_DAMP;
+        tilt_wy = domino_tilt_wy(qy_i, owy, cur_z, hz_i, dt);
+        dom_vx = domino_vx(qy_i, tilt_wy, hz_i, nvx);
+        if !any_rot && (owx != 0.0 || tilt_wy != 0.0 || owz != 0.0) {
+          any_rot' = true;
+        };
+        if dom_vx != 0.0 || ovx != 0.0 {
+          px' = px.set(i, (px[i] else #outOfBounds -> 0.0) + dom_vx * dt) else #outOfBounds -> [];
+          vx' = vx.set(i, dom_vx) else #outOfBounds -> [];
+        };
+        if nvy != 0.0 || ovy != 0.0 {
+          py' = py.set(i, (py[i] else #outOfBounds -> 0.0) + nvy * dt) else #outOfBounds -> [];
+          vy' = vy.set(i, nvy) else #outOfBounds -> [];
+        };
+        pz' = pz.set(i, cur_z + nvz * dt) else #outOfBounds -> [];
+        vz' = vz.set(i, nvz) else #outOfBounds -> [];
+        if tilt_wy != owy {
+          wy' = wy.set(i, tilt_wy) else #outOfBounds -> [];
+        };
+        max_v' = fmax(max_v, fmax(fabs(dom_vx), fmax(fabs(nvy), fabs(nvz))));
+        if st != 0 {
+          sleep_t' = sleep_t.set(i, 0) else #outOfBounds -> [];
+        };
+      };
+    };
+  };
+  nw = with_linear_world(w, res.px, res.py, res.pz, res.prev_z, res.vx, res.vy, res.vz, res.wy, res.sleep_t);
+  LinearIntegrateResult(world: nw, max_disp: res.max_v * dt, any_rot: res.any_rot)
+}
+
+/// Integrates Hurwitz orientation quaternions for awake rotating bodies in place (`own` `w`, `rc == 1`).
+local integrate_quats(w: WorldState, dt: f64) -> WorldState {
+  n = w.n;
+  hdt = HALF * dt;
+  w_slp = w.sleep_t;
+  w_wy = w.wy;
+  res = loop i {
+    initial .qw = w.qw;
+    initial .qx = w.qx;
+    initial .qy = w.qy;
+    initial .qz = w.qz;
+    initial .wx = w.wx;
+    initial .wz = w.wz;
+    while i < n;
+    if (w_slp[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
+      nwx = (wx[i] else #outOfBounds -> 0.0) * ANG_DAMP;
+      nwy = w_wy[i] else #outOfBounds -> 0.0;
+      nwz = (wz[i] else #outOfBounds -> 0.0) * ANG_DAMP;
+      if nwx != 0.0 || nwy != 0.0 || nwz != 0.0 {
+        qw_i = qw[i] else #outOfBounds -> 1.0;
+        qx_i = qx[i] else #outOfBounds -> 0.0;
+        qy_i = qy[i] else #outOfBounds -> 0.0;
+        qz_i = qz[i] else #outOfBounds -> 0.0;
+        rw = qw_i + (-qx_i * nwx - qy_i * nwy - qz_i * nwz) * hdt;
+        rx = qx_i + (qw_i * nwx + qy_i * nwz - qz_i * nwy) * hdt;
+        ry = qy_i + (qw_i * nwy - qx_i * nwz + qz_i * nwx) * hdt;
+        rz = qz_i + (qw_i * nwz + qx_i * nwy - qy_i * nwx) * hdt;
+        inv = fast_inv_sqrt_near1(rw * rw + rx * rx + ry * ry + rz * rz);
+        qw' = qw.set(i, rw * inv) else #outOfBounds -> [];
+        qx' = qx.set(i, rx * inv) else #outOfBounds -> [];
+        qy' = qy.set(i, ry * inv) else #outOfBounds -> [];
+        qz' = qz.set(i, rz * inv) else #outOfBounds -> [];
+        wx' = wx.set(i, nwx) else #outOfBounds -> [];
+        wz' = wz.set(i, nwz) else #outOfBounds -> [];
+      };
+    };
+  };
+  with_ang_world(w, res.qw, res.qx, res.qy, res.qz, res.wx, res.wz)
+}
+
+/// Integrates velocities, positions, and Hurwitz quaternions in place (`own` `w` with `rc == 1`).
+integrate_bodies(w: WorldState, dt: f64) -> IntegrateResult {
+  if w.n <= 0 { IntegrateResult(world: w, max_disp: 0.0) } else {
+    lin = integrate_linear(w, dt);
+    nw = if lin.any_rot { integrate_quats(lin.world, dt) } else { lin.world };
+    IntegrateResult(world: nw, max_disp: lin.max_disp)
+  }
+}

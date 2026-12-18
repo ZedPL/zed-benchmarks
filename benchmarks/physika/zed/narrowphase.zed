@@ -1,4 +1,4 @@
-//! Optimized analytic narrowphase (v7): hoisted SoA array bindings enabling fused unboxed flat-array
+//! Optimized analytic narrowphase (v8): hoisted SoA array bindings enabling fused unboxed flat-array
 //! loads/stores, inlined box-box SAT fast path (zero `PairHit` struct allocation for box-box contacts),
 //! Perceus `own` in-place `ContactArena` and `WorldState` reuse (`rc == 1`, zero per-substep CoW clones),
 //! fast-reject AABB culling, resting-contact velocity threshold, and split floor/plate handlers.
@@ -111,23 +111,40 @@ local eval_sphere_pair(
   }
 }
 
+/// Rebuilds `ContactArena` with updated contact count and SoA buffers.
+local with_contact_arena(
+  cap: int,
+  count: int,
+  ca: [int],
+  cb: [int],
+  nx: [f64],
+  ny: [f64],
+  nz: [f64],
+  pen: [f64],
+  jn: [f64],
+  color: [int],
+) -> ContactArena = ContactArena(cap:, count:, ca:, cb:, nx:, ny:, nz:, pen:, jn:, color:);
+
+/// Resets `ContactArena` count to zero without reallocating buffers.
+local clear_contact_arena(ca_in: ContactArena) -> ContactArena = if ca_in.count == 0 { ca_in } else {
+  with_contact_arena(
+    ca_in.cap,
+    0,
+    ca_in.ca,
+    ca_in.cb,
+    ca_in.nx,
+    ca_in.ny,
+    ca_in.nz,
+    ca_in.pen,
+    ca_in.jn,
+    ca_in.color,
+  )
+};
+
 /// Runs analytic narrowphase over Fat-AABB candidate pairs in place (`own` `ca_in` with `rc == 1`).
 narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> ContactArena {
   pair_count = bp.pair_count;
-  if pair_count == 0 && ca_in.count == 0 { ca_in } else if pair_count == 0 {
-    ContactArena(
-      cap: ca_in.cap,
-      count: 0,
-      ca: ca_in.ca,
-      cb: ca_in.cb,
-      nx: ca_in.nx,
-      ny: ca_in.ny,
-      nz: ca_in.nz,
-      pen: ca_in.pen,
-      jn: ca_in.jn,
-      color: ca_in.color,
-    )
-  } else {
+  if pair_count == 0 { clear_contact_arena(ca_in) } else {
     ca_cap = ca_in.cap;
     bp_pa = bp.pa;
     bp_pb = bp.pb;
@@ -169,26 +186,26 @@ narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> Con
               bny = if is_y { if dy < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
               bnz = if !is_x && !is_y { if dz < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
               bpen = if is_x { ox } else if is_y { oy } else { oz };
-              ca' = ca.set(cnt, a) else #outOfBounds -> ca;
-              cb' = cb.set(cnt, b) else #outOfBounds -> cb;
-              nx' = nx.set(cnt, bnx) else #outOfBounds -> nx;
-              ny' = ny.set(cnt, bny) else #outOfBounds -> ny;
-              nz' = nz.set(cnt, bnz) else #outOfBounds -> nz;
-              pen' = pen.set(cnt, bpen) else #outOfBounds -> pen;
-              jn' = jn.set(cnt, 0.0) else #outOfBounds -> jn;
-              color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> color;
+              ca' = ca.set(cnt, a) else #outOfBounds -> [];
+              cb' = cb.set(cnt, b) else #outOfBounds -> [];
+              nx' = nx.set(cnt, bnx) else #outOfBounds -> [];
+              ny' = ny.set(cnt, bny) else #outOfBounds -> [];
+              nz' = nz.set(cnt, bnz) else #outOfBounds -> [];
+              pen' = pen.set(cnt, bpen) else #outOfBounds -> [];
+              jn' = jn.set(cnt, 0.0) else #outOfBounds -> [];
+              color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> [];
               cnt' = cnt + 1;
             } else {
               h = eval_sphere_pair(w_px, w_py, w_pz, w_hx, w_hy, w_hz, sa, sb, a, b, dx, dy, dz);
               if h.hit {
-                ca' = ca.set(cnt, a) else #outOfBounds -> ca;
-                cb' = cb.set(cnt, b) else #outOfBounds -> cb;
-                nx' = nx.set(cnt, h.nx) else #outOfBounds -> nx;
-                ny' = ny.set(cnt, h.ny) else #outOfBounds -> ny;
-                nz' = nz.set(cnt, h.nz) else #outOfBounds -> nz;
-                pen' = pen.set(cnt, h.pen) else #outOfBounds -> pen;
-                jn' = jn.set(cnt, 0.0) else #outOfBounds -> jn;
-                color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> color;
+                ca' = ca.set(cnt, a) else #outOfBounds -> [];
+                cb' = cb.set(cnt, b) else #outOfBounds -> [];
+                nx' = nx.set(cnt, h.nx) else #outOfBounds -> [];
+                ny' = ny.set(cnt, h.ny) else #outOfBounds -> [];
+                nz' = nz.set(cnt, h.nz) else #outOfBounds -> [];
+                pen' = pen.set(cnt, h.pen) else #outOfBounds -> [];
+                jn' = jn.set(cnt, 0.0) else #outOfBounds -> [];
+                color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> [];
                 cnt' = cnt + 1;
               };
             };
@@ -196,18 +213,7 @@ narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> Con
         };
       };
     };
-    ContactArena(
-      cap: ca_in.cap,
-      count: res.cnt,
-      ca: res.ca,
-      cb: res.cb,
-      nx: res.nx,
-      ny: res.ny,
-      nz: res.nz,
-      pen: res.pen,
-      jn: res.jn,
-      color: res.color,
-    )
+    with_contact_arena(ca_in.cap, res.cnt, res.ca, res.cb, res.nx, res.ny, res.nz, res.pen, res.jn, res.color)
   }
 }
 
@@ -273,10 +279,10 @@ local resolve_floor_only(w: WorldState) -> WorldState {
         hz_i = w_hz[i] else #outOfBounds -> 0.0;
         if cur_z < hz_i {
           cur_vz = vz[i] else #outOfBounds -> 0.0;
-          pz' = pz.set(i, hz_i) else #outOfBounds -> pz;
-          vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> vz;
-          vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vx;
-          vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vy;
+          pz' = pz.set(i, hz_i) else #outOfBounds -> [];
+          vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> [];
+          vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
+          vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
         };
       };
     };
@@ -317,10 +323,10 @@ local resolve_with_plate(w: WorldState) -> WorldState {
           y_ok = fabs(pyi) <= plate_half + (w_hy[i] else #outOfBounds -> 0.0);
           if x_ok && y_ok && old_z - hz_i >= plate_bot {
             cur_vz = vz[i] else #outOfBounds -> 0.0;
-            pz' = pz.set(i, plate_top + hz_i) else #outOfBounds -> pz;
-            vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> vz;
-            vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vx;
-            vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vy;
+            pz' = pz.set(i, plate_top + hz_i) else #outOfBounds -> [];
+            vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> [];
+            vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
+            vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
             if cur_z + hz_i < plate_bot {
               rec' = rec + 1;
             };
@@ -330,10 +336,10 @@ local resolve_with_plate(w: WorldState) -> WorldState {
             };
             if cur_z < hz_i {
               cur_vz = vz[i] else #outOfBounds -> 0.0;
-              pz' = pz.set(i, hz_i) else #outOfBounds -> pz;
-              vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> vz;
-              vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vx;
-              vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> vy;
+              pz' = pz.set(i, hz_i) else #outOfBounds -> [];
+              vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> [];
+              vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
+              vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
             };
           };
         };

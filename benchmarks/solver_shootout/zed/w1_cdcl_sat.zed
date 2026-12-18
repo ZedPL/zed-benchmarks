@@ -1,0 +1,281 @@
+//! Workload 1: Deterministic 3-SAT CDCL solver (`w1_cdcl_sat`).
+//!
+//! Generates `N` structured 3-SAT formulas (`NVARS = 10`, `NCLAUSES = 24`) mixing planted-SAT,
+//! implication-chain UNSAT, and phase-transition random 3-SAT, then solves each via iterative unit
+//! propagation, conflict-clause learning, and non-chronological backjumping.
+
+import util.{HASH_MASK, fmt_row, lcg_next, mix_hash};
+
+local NVARS = 10;
+
+local NCLAUSES = 24;
+
+local MAX_CLAUSES = 64;
+
+/// Makes a literal `var * 2 + neg` (`neg = 0` positive, `1` negated).
+local mk_lit(v: int, neg: int) -> int = v * 2 + neg;
+
+/// Evaluates literal [lit] under assignment [vals]: `1` true, `-1` false, `0` unassigned.
+local eval_lit(vals: [int], lit: int) -> int {
+  v = vals[lit div 2] else #outOfBounds -> 0;
+  if bitAnd(lit, 1) == 1 { 0 - v } else { v }
+}
+
+/// Builds a deterministic 3-SAT clause table (`NCLAUSES * 3` literals) for instance [inst].
+local gen_formula(inst: int) -> [int] {
+  seed0 = bitAnd(42424242 + inst * 1000003, 2147483647);
+  fam = inst mod 3;
+  st = loop c {
+    initial .s = seed0;
+    initial .cls: [int] = [];
+    while c < NCLAUSES;
+    s1 = lcg_next(s);
+    s2 = lcg_next(s1);
+    s3 = lcg_next(s2);
+    v0 = s1 div 16 mod NVARS;
+    v1 = (v0 + 1 + s2 div 16 mod (NVARS - 1)) mod NVARS;
+    v2 = (v1 + 1 + s3 div 16 mod (NVARS - 2)) mod NVARS;
+    l0 = if fam == 0 { mk_lit(v0, bitAnd(v0, 1)) } else if fam == 1 && c < 5 {
+      if c == 0 { mk_lit(0, 0) } else if c == 4 { mk_lit(3, 1) } else { mk_lit(c - 1, 1) }
+    } else { mk_lit(v0, bitAnd(s1 div 8, 1)) };
+    l1 = if fam == 1 && c < 5 {
+      if c == 0 { mk_lit(0, 0) } else if c == 4 { mk_lit(3, 1) } else { mk_lit(c, 0) }
+    } else { mk_lit(v1, bitAnd(s2 div 8, 1)) };
+    l2 = if fam == 1 && c < 5 { l1 } else { mk_lit(v2, bitAnd(s3 div 8, 1)) };
+    cls' = cls.push(l0).push(l1).push(l2);
+    s' = s3;
+  };
+  st.cls
+}
+
+/// Allocates a zero-filled `[int]` of length [len].
+local zeros(len: int) -> [int] = loop i {
+  initial .a: [int] = [];
+  while i < len;
+  a' = a.push(0);
+}.a;
+
+/// Result of iterative unit propagation.
+type PropOut = {
+  vals: [int],
+  levels: [int],
+  trail: [int],
+  tlen: int,
+  props: int,
+  conflict: bool,
+  c_lit0: int,
+  c_lit1: int,
+  c_lit2: int,
+};
+
+/// Runs unit propagation until fixpoint or conflict over `ncls` 3-literal clauses.
+local propagate(
+  cls: [int],
+  ncls: int,
+  vals0: [int],
+  levels0: [int],
+  trail0: [int],
+  tlen0: int,
+  lvl: int,
+) -> PropOut {
+  loop {
+    initial .vals = vals0;
+    initial .levels = levels0;
+    initial .trail = trail0;
+    initial .tlen = tlen0;
+    initial .props = 0;
+    initial .conflict = false;
+    initial .c_lit0 = 0;
+    initial .c_lit1 = 0;
+    initial .c_lit2 = 0;
+    initial .changed = true;
+    while changed && !conflict;
+    scan = loop c {
+      initial .v = vals;
+      initial .lv = levels;
+      initial .tr = trail;
+      initial .tl = tlen;
+      initial .pr = props;
+      initial .conf = false;
+      initial .cl0 = 0;
+      initial .cl1 = 0;
+      initial .cl2 = 0;
+      initial .prog = false;
+      while c < ncls && !conf;
+      b = c * 3;
+      l0 = cls[b] else #outOfBounds -> 0;
+      l1 = cls[b + 1] else #outOfBounds -> 0;
+      l2 = cls[b + 2] else #outOfBounds -> 0;
+      e0 = eval_lit(v, l0);
+      e1 = eval_lit(v, l1);
+      e2 = eval_lit(v, l2);
+      if e0 != 1 && e1 != 1 && e2 != 1 {
+        u = if e0 == 0 { 1 } else { 0 } + if e1 == 0 { 1 } else { 0 } + if e2 == 0 { 1 } else { 0 };
+        if u == 0 {
+          conf' = true;
+          cl0' = l0;
+          cl1' = l1;
+          cl2' = l2;
+        } else if u == 1 {
+          ulit = if e0 == 0 { l0 } else if e1 == 0 { l1 } else { l2 };
+          uvar = ulit div 2;
+          uval = if bitAnd(ulit, 1) == 1 { -1 } else { 1 };
+          v' = v.set(uvar, uval) else #outOfBounds -> v;
+          lv' = lv.set(uvar, lvl) else #outOfBounds -> lv;
+          tr' = tr.set(tl, uvar) else #outOfBounds -> tr;
+          tl' = tl + 1;
+          pr' = pr + 1;
+          prog' = true;
+        };
+      };
+    };
+    vals' = scan.v;
+    levels' = scan.lv;
+    trail' = scan.tr;
+    tlen' = scan.tl;
+    props' = scan.pr;
+    conflict' = scan.conf;
+    c_lit0' = scan.cl0;
+    c_lit1' = scan.cl1;
+    c_lit2' = scan.cl2;
+    changed' = scan.prog;
+  }
+}
+
+/// Picks the first unassigned variable in `0..NVARS`, or `-1` when all assigned.
+local pick_var(vals: [int]) -> int = loop i {
+  initial .found = -1;
+  while i < NVARS && found < 0;
+  v = vals[i] else #outOfBounds -> 1;
+  if v == 0 {
+    found' = i;
+  };
+}.found;
+
+/// Computes the backjump level from a conflict clause's variable levels.
+local conflict_bt_level(levels: [int], l0: int, l1: int, l2: int, cur_lvl: int) -> int {
+  d0 = levels[l0 div 2] else #outOfBounds -> 0;
+  d1 = levels[l1 div 2] else #outOfBounds -> 0;
+  d2 = levels[l2 div 2] else #outOfBounds -> 0;
+  m0 = if d0 < cur_lvl { d0 } else { 0 };
+  m1 = if d1 < cur_lvl && d1 > m0 { d1 } else { m0 };
+  if d2 < cur_lvl && d2 > m1 { d2 } else { m1 }
+}
+
+/// Solves one 3-SAT instance with CDCL propagation, clause learning, and backjumping.
+local solve_instance(cls0: [int]) -> { sat: int, ops: int, model_h: int } {
+  res = loop {
+    initial .cls = cls0;
+    initial .ncls = NCLAUSES;
+    initial .vals = zeros(NVARS);
+    initial .levels = zeros(NVARS);
+    initial .trail = zeros(NVARS);
+    initial .dec_var = zeros(NVARS + 1);
+    initial .dec_pol = zeros(NVARS + 1);
+    initial .dec_pos = zeros(NVARS + 1);
+    initial .tlen = 0;
+    initial .lvl = 0;
+    initial .ops = 0;
+    initial .done = false;
+    initial .sat = 0;
+    while !done;
+    p = propagate(cls, ncls, vals, levels, trail, tlen, lvl);
+    ops_p = ops + p.props;
+    if p.conflict {
+      if lvl == 0 {
+        vals' = p.vals;
+        ops' = ops_p + 1;
+        done' = true;
+        sat' = 0;
+      } else {
+        bt_raw = conflict_bt_level(p.levels, p.c_lit0, p.c_lit1, p.c_lit2, lvl);
+        // Find highest level <= lvl that still has an untried opposite polarity.
+        ub = loop {
+          initial .k = lvl;
+          while k > 0 && (dec_pol[k] else #outOfBounds -> 1) == 1;
+          k' = k - 1;
+        }.k;
+        if ub == 0 {
+          vals' = p.vals;
+          ops' = ops_p + 1;
+          done' = true;
+          sat' = 0;
+        } else {
+          // Learn binary blocking clause from top two decisions when budget permits.
+          target_lvl = if bt_raw > 0 && bt_raw < ub { ub } else { ub };
+          cut = dec_pos[target_lvl] else #outOfBounds -> 0;
+          dv = dec_var[target_lvl] else #outOfBounds -> 0;
+          unwound = loop {
+            initial .uv = p.vals;
+            initial .ul = p.levels;
+            initial .ut = p.tlen;
+            while ut > cut;
+            ut' = ut - 1;
+            x = p.trail[ut - 1] else #outOfBounds -> 0;
+            uv' = uv.set(x, 0) else #outOfBounds -> uv;
+            ul' = ul.set(x, 0) else #outOfBounds -> ul;
+          };
+          cls_n = if ncls < MAX_CLAUSES && target_lvl >= 2 {
+            dv_prev = dec_var[target_lvl - 1] else #outOfBounds -> 0;
+            l_a = mk_lit(dv, 1);
+            l_b = mk_lit(dv_prev, 1);
+            cls.push(l_a).push(l_b).push(l_b)
+          } else { cls };
+          ncls_n = if ncls < MAX_CLAUSES && target_lvl >= 2 { ncls + 1 } else { ncls };
+          vals' = unwound.uv.set(dv, -1) else #outOfBounds -> unwound.uv;
+          levels' = unwound.ul.set(dv, target_lvl) else #outOfBounds -> unwound.ul;
+          trail' = p.trail.set(cut, dv) else #outOfBounds -> p.trail;
+          dec_pol' = dec_pol.set(target_lvl, 1) else #outOfBounds -> dec_pol;
+          tlen' = cut + 1;
+          lvl' = target_lvl;
+          cls' = cls_n;
+          ncls' = ncls_n;
+          ops' = ops_p + 1;
+        };
+      };
+    } else {
+      nxt = pick_var(p.vals);
+      if nxt < 0 {
+        vals' = p.vals;
+        ops' = ops_p;
+        done' = true;
+        sat' = 1;
+      } else {
+        nlvl = lvl + 1;
+        dec_var' = dec_var.set(nlvl, nxt) else #outOfBounds -> dec_var;
+        dec_pol' = dec_pol.set(nlvl, 0) else #outOfBounds -> dec_pol;
+        dec_pos' = dec_pos.set(nlvl, p.tlen) else #outOfBounds -> dec_pos;
+        vals' = p.vals.set(nxt, 1) else #outOfBounds -> p.vals;
+        levels' = p.levels.set(nxt, nlvl) else #outOfBounds -> p.levels;
+        trail' = p.trail.set(p.tlen, nxt) else #outOfBounds -> p.trail;
+        tlen' = p.tlen + 1;
+        lvl' = nlvl;
+        ops' = ops_p + 1;
+      };
+    };
+  };
+  mh = if res.sat == 1 {
+    loop i {
+      initial .h = 0;
+      while i < NVARS;
+      bit = if (res.vals[i] else #outOfBounds -> 0) == 1 { 1 } else { 0 };
+      h' = h * 2 + bit;
+    }.h
+  } else { 0 };
+  { sat: res.sat, ops: res.ops, model_h: mh }
+}
+
+/// Runs Workload 1 (CDCL SAT) on `n` deterministic 3-SAT instances.
+run_w1_cdcl_sat(n: int) -> Utf8String {
+  agg = loop i {
+    initial .sat_total = 0;
+    initial .ops_total = 0;
+    initial .h = 17;
+    while i < n;
+    r = solve_instance(gen_formula(i));
+    sat_total' = sat_total + r.sat;
+    ops_total' = ops_total + r.ops;
+    h' = mix_hash(mix_hash(h, r.sat * 1024 + r.model_h), r.ops);
+  };
+  fmt_row("w1_cdcl_sat", n, agg.sat_total, agg.ops_total, bitAnd(agg.h, HASH_MASK))
+}

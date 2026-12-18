@@ -1,0 +1,92 @@
+//! Shared deterministic helpers, integer formatting, and CLI parsing for `solver_shootout`.
+
+/// 56-bit polynomial rolling hash mask (`2^56 - 1`).
+HASH_MASK = 72057594037927935;
+
+/// 31-bit LCG mask (`2^31 - 1`).
+LCG_MASK = 2147483647;
+
+/// 31-bit LCG multiplier (`1103515245`).
+LCG_MUL = 1103515245;
+
+/// 31-bit LCG increment (`12345`).
+LCG_ADD = 12345;
+
+/// Decimal radix (`10`).
+local DEC_BASE = 10;
+
+/// ASCII `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII `'9'`.
+local ASCII_NINE = 57;
+
+/// Advances the deterministic 31-bit LCG state.
+lcg_next(s: int) -> int = bitAnd(s * LCG_MUL + LCG_ADD, LCG_MASK);
+
+/// Mixes [x] into 56-bit rolling hash [h] (`((h * 31) + x) & HASH_MASK`).
+mix_hash(h: int, x: int) -> int = bitAnd(h * 31 + x, HASH_MASK);
+
+/// Maps a decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats a non-negative integer in base-10 ASCII using `O(log N)` `[Utf8String]` + `.concat`.
+local fmt_nonneg(v: int[0..]) -> Utf8String {
+  if v < DEC_BASE { dec_digit(v) } else {
+    rev = loop {
+      initial .cur: int[0..] = v;
+      initial .digs: [Utf8String] = [];
+      while cur > 0;
+      d: int[0..=9] = cur mod DEC_BASE;
+      digs' = digs.push(dec_digit(d));
+      cur' = cur div DEC_BASE;
+    }.digs;
+    n = rev.len();
+    fwd = loop i {
+      initial .out: [Utf8String] = [];
+      while i < n;
+      out' = out.push(rev[n - 1 - i] else #outOfBounds -> "0");
+    }.out;
+    fwd.concat("")
+  }
+}
+
+/// Formats any signed integer in base-10 ASCII.
+fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(abs(v)) } else { fmt_nonneg(v) };
+
+/// Formats a canonical shootout summary line matching `solver_c`.
+fmt_row(tag: Utf8String, n: int, solved: int, ops: int, hash: int) -> Utf8String = [
+  tag,
+  " n=",
+  fmt_int(n),
+  " solved=",
+  fmt_int(solved),
+  " ops=",
+  fmt_int(ops),
+  " hash=",
+  fmt_int(hash),
+  "\n",
+].concat("");
+
+/// Parses a non-negative CLI integer from [s], returning [fallback] when empty or non-numeric.
+parse_uint(s: Utf8String, fallback: int) -> int {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          acc' = acc * DEC_BASE + (b - ASCII_ZERO);
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw && parsed.acc > 0 { parsed.acc } else { fallback }
+  }
+}

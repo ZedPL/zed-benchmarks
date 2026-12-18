@@ -1,0 +1,49 @@
+//! Anti-diagonal wavefront 2D Levenshtein DP using `O(min(m, n))` ring-3 buffers (`RC == 1` reuse).
+//!
+//! Sweeps anti-diagonals `d = i + j` (`0..=m+n`) where every cell `(i, j)` on anti-diagonal `d` depends
+//! strictly on `d - 1` (`diag1[j]`, `diag1[j - 1]`) and `d - 2` (`diag2[j - 1]`). Boundary cells (`i == 0`,
+//! `j == 0`) are peeled outside the inner loop so the interior wavefront kernel is branch-free and rotates
+//! three `RC == 1` buffers of length `min(m, n) + 1` in place with zero per-diagonal heap allocations.
+
+import util.{zero_row};
+
+/// Computes exact unit-cost Levenshtein distance via `O(min(m, n))` anti-diagonal ring-3 wavefront.
+lev_antidiag(a_in: [int], b_in: [int]) -> int {
+  (a, b) = if a_in.len < b_in.len then (b_in, a_in) else (a_in, b_in);
+  m = a.len;
+  n = b.len;
+  if n == 0 { m } else {
+    tot_d = m + n;
+    res = loop d {
+      initial .diag2 = zero_row(n + 1);
+      initial .diag1 = zero_row(n + 1);
+      initial .diag0 = zero_row(n + 1);
+      while d <= tot_d;
+      j_lo = if d > m then d - m else 0;
+      j_hi = if d < n then d else n;
+      c_lo: [int] = if j_lo == 0 { diag0.set(0, d) else #outOfBounds -> [] } else { diag0 };
+      c_hi: [int] = if d <= n { c_lo.set(d, d) else #outOfBounds -> [] } else { c_lo };
+      in_lo = if j_lo == 0 then 1 else j_lo;
+      in_hi = if d <= n then d - 1 else j_hi;
+      next_d = loop step {
+        initial .cur = c_hi;
+        while in_lo + step <= in_hi;
+        j = in_lo + step;
+        i = d - j;
+        up = diag1[j] else #outOfBounds -> 0;
+        left = diag1[j - 1] else #outOfBounds -> 0;
+        diag = diag2[j - 1] else #outOfBounds -> 0;
+        ai = a[i - 1] else #outOfBounds -> 0;
+        bj = b[j - 1] else #outOfBounds -> 0;
+        sub = diag + (if ai == bj then 0 else 1);
+        ins_del = (if up < left then up else left) + 1;
+        best = if sub < ins_del then sub else ins_del;
+        cur' = cur.set(j, best) else #outOfBounds -> [];
+      }.cur;
+      diag2' = diag1;
+      diag1' = next_d;
+      diag0' = diag2;
+    };
+    res.diag1[n] else #outOfBounds -> 0
+  }
+}

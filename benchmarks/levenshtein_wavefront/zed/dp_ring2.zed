@@ -1,0 +1,40 @@
+//! Staged 2D Levenshtein DP using an `O(min(m, n))` ring-2 row wavefront with `RC == 1` in-place reuse.
+//!
+//! Swaps `(a, b)` when `a.len < b.len` so both rolling row buffers have length `min(m, n) + 1`, then
+//! alternates `(prev, curr)` in place via direct `.set(...)` with zero heap allocations per row.
+
+import util.{iota_row, zero_row};
+
+/// Computes exact unit-cost Levenshtein distance using an `O(min(m, n))` ring-2 wavefront.
+lev_ring2(a_in: [int], b_in: [int]) -> int {
+  (a, b) = if a_in.len < b_in.len then (b_in, a_in) else (a_in, b_in);
+  m = a.len;
+  n = b.len;
+  if n == 0 { m } else {
+    res = loop i {
+      initial .prev = iota_row(n);
+      initial .curr = zero_row(n + 1);
+      while i < m;
+      ai = a[i] else #outOfBounds -> 0;
+      p0 = prev[0] else #outOfBounds -> 0;
+      c0: [int] = curr.set(0, i + 1) else #outOfBounds -> [];
+      next_row = loop j {
+        initial .row = c0;
+        initial .left = i + 1;
+        initial .diag = p0;
+        while j < n;
+        up = prev[j + 1] else #outOfBounds -> 0;
+        bj = b[j] else #outOfBounds -> 0;
+        sub = diag + (if ai == bj then 0 else 1);
+        ins_del = (if up < left then up else left) + 1;
+        best = if sub < ins_del then sub else ins_del;
+        row' = row.set(j + 1, best) else #outOfBounds -> [];
+        left' = best;
+        diag' = up;
+      }.row;
+      prev' = next_row;
+      curr' = prev;
+    };
+    res.prev[n] else #outOfBounds -> 0
+  }
+}

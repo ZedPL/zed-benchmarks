@@ -1,0 +1,48 @@
+//! Workload 2: Bit-Parallel N-Queens solver (`w2_nqueens`).
+//!
+//! Pure bitwise bitmask backtracking (`cols`, `diag1`, `diag2`) using LSB isolation `lsb = avail & (-avail)`
+//! and `avail ^ lsb` over `N = 11` (`2,680` solutions per board), repeated `reps` times for exact `1x -> 8x`
+//! hardware-PMU scaling.
+
+import util.{HASH_MASK, fmt_row, mix_hash};
+
+/// Board dimension (`N = 11`, `2,680` exact solutions).
+local BOARD_N = 11;
+
+/// Full 11-bit column mask (`(1 << 11) - 1 = 2047`).
+local FULL_MASK = 2047;
+
+/// Recursive bit-parallel N-Queens DFS returning `(solutions, nodes)` packed as `nodes * 65536 + solutions`.
+local nq_dfs(cols: int, d1: int, d2: int) -> int {
+  if cols == FULL_MASK { 65537 } else {
+    used = bitOr(cols, bitOr(d1, d2));
+    avail0 = bitAnd(FULL_MASK, bitXor(FULL_MASK, used));
+    loop {
+      initial .avail = avail0;
+      initial .acc = 65536;
+      while avail != 0;
+      lsb = bitAnd(avail, 0 - avail);
+      nd1 = bitAnd(FULL_MASK, shl(bitOr(d1, lsb), 1));
+      nd2 = shr(bitOr(d2, lsb), 1);
+      acc' = acc + nq_dfs(bitOr(cols, lsb), nd1, nd2);
+      avail' = bitXor(avail, lsb);
+    }.acc
+  }
+}
+
+/// Runs Workload 2 (Bit-Parallel N-Queens) for `reps` full `N = 11` board enumerations.
+run_w2_nqueens(reps: int) -> Utf8String {
+  agg = loop i {
+    initial .sols = 0;
+    initial .nodes = 0;
+    initial .h = 23;
+    while i < reps;
+    packed = nq_dfs(0, 0, 0);
+    s = bitAnd(packed, 65535);
+    nd = packed div 65536;
+    sols' = sols + s;
+    nodes' = nodes + nd;
+    h' = mix_hash(mix_hash(h, s + BOARD_N), nd);
+  };
+  fmt_row("w2_nqueens", reps, agg.sols, agg.nodes, bitAnd(agg.h, HASH_MASK))
+}

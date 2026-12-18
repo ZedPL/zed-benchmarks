@@ -101,13 +101,13 @@ make_int_arr(n: int, val: int) -> [int] = loop i {
 fget(xs: [f64], idx: int) -> f64 = xs[idx] else #outOfBounds -> 0.0;
 
 /// Safe indexed write on `[f64]` (in-place when `rc == 1`).
-fset(xs: [f64], idx: int, v: f64) -> [f64] = xs.set(idx, v) else #outOfBounds -> xs;
+fset(xs: [f64], idx: int, v: f64) -> [f64] = xs.set(idx, v) else #outOfBounds -> [];
 
 /// Safe indexed read on `[int]` returning `0` if out of bounds.
 iget(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> 0;
 
 /// Safe indexed write on `[int]` (in-place when `rc == 1`).
-iset(xs: [int], idx: int, v: int) -> [int] = xs.set(idx, v) else #outOfBounds -> xs;
+iset(xs: [int], idx: int, v: int) -> [int] = xs.set(idx, v) else #outOfBounds -> [];
 
 /// Creates an empty `GlueLinks` SoA container for scenes without glue constraints.
 empty_glue() -> GlueLinks = GlueLinks(

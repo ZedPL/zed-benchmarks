@@ -1,0 +1,83 @@
+//! Unified CLI driver & edge-case parity suite for `benchmarks/levenshtein_wavefront`.
+
+import dp_antidiag.{lev_antidiag};
+import dp_ring2.{lev_ring2};
+import util.{fmt_int, parse_uint, str_bytes, synth_pair};
+
+/// Default outer length for linear `1x -> 8x` benchmark (`4,096`).
+local DEF_M = 4096;
+
+/// Default inner bandwidth `min(m, n)` (`256`).
+local DEF_N = 256;
+
+/// Default square DP dimension (`1,024 x 1,024`).
+local DEF_SQ = 1024;
+
+/// Formats one edge-case parity line verifying both `ring2` and `antidiag` agree.
+local check_str_case(label: Utf8String, sa: Utf8String, sb: Utf8String) -> Utf8String {
+  a = str_bytes(sa);
+  b = str_bytes(sb);
+  d1 = lev_ring2(a, b);
+  d2 = lev_antidiag(a, b);
+  [label, " r2=", fmt_int(d1), " ad=", fmt_int(d2), "\n"].concat("")
+}
+
+/// Formats one synthetic asymmetric parity line (`m < n` and `m > n` swap symmetry).
+local check_synth_case(label: Utf8String, m: int, n: int, seed: int) -> Utf8String {
+  (a, b) = synth_pair(m, n, seed);
+  d1 = lev_ring2(a, b);
+  d2 = lev_antidiag(a, b);
+  [label, " r2=", fmt_int(d1), " ad=", fmt_int(d2), "\n"].concat("")
+}
+
+/// Runs 11 deterministic edge cases verifying exact distance parity across both DP formulations.
+local run_tests() -> Utf8String = [
+  check_str_case("empty_empty", "", ""),
+  check_str_case("empty_nonempty", "", "abcdef"),
+  check_str_case("nonempty_empty", "abcdef", ""),
+  check_str_case("identical", "kitten", "kitten"),
+  check_str_case("classic", "kitten", "sitting"),
+  check_str_case("single_diff", "a", "b"),
+  check_str_case("single_same", "a", "a"),
+  check_str_case("transpose", "ab", "ba"),
+  check_str_case("prefix_suffix", "algorithm", "altruistic"),
+  check_str_case("reversed", "abcdefghij", "jihgfedcba"),
+  check_synth_case("asym_lt", 17, 63, 42),
+  check_synth_case("asym_gt", 63, 17, 42),
+].concat("");
+
+/// Runs staged ring-2 DP on deterministic `(m, n)` sequences.
+local run_ring2(m: int, n: int) -> Utf8String {
+  (a, b) = synth_pair(m, n, 42);
+  d = lev_ring2(a, b);
+  ["ring2 m=", fmt_int(m), " n=", fmt_int(n), " dist=", fmt_int(d), "\n"].concat("")
+}
+
+/// Runs anti-diagonal ring-3 wavefront DP on deterministic `(m, n)` sequences.
+local run_antidiag(m: int, n: int) -> Utf8String {
+  (a, b) = synth_pair(m, n, 42);
+  d = lev_antidiag(a, b);
+  ["antidiag m=", fmt_int(m), " n=", fmt_int(n), " dist=", fmt_int(d), "\n"].concat("")
+}
+
+/// Runs both staged ring-2 and anti-diagonal wavefront on square `(n x n)`.
+local run_square(n: int) -> Utf8String {
+  (a, b) = synth_pair(n, n, 99);
+  d1 = lev_ring2(a, b);
+  d2 = lev_antidiag(a, b);
+  ["square n=", fmt_int(n), " r2=", fmt_int(d1), " ad=", fmt_int(d2), "\n"].concat("")
+}
+
+/// CLI entry point: `lev_zed [--test | ring2 [M N] | antidiag [M N] | square [N] | all]`.
+main(m: MainArgs) {
+  mode = m.args[1] else #outOfBounds -> "all";
+  arg2 = m.args[2] else #outOfBounds -> "";
+  arg3 = m.args[3] else #outOfBounds -> "";
+  out = if mode == "--test" { run_tests() } else if mode == "ring2" {
+    run_ring2(parse_uint(arg2, DEF_M), parse_uint(arg3, DEF_N))
+  } else if mode == "antidiag" { run_antidiag(parse_uint(arg2, DEF_M), parse_uint(arg3, DEF_N)) } else if mode
+    == "square" { run_square(parse_uint(arg2, DEF_SQ)) } else {
+    [run_ring2(DEF_M, DEF_N), run_antidiag(DEF_M, DEF_N), run_square(DEF_SQ)].concat("")
+  };
+  m.stdout <- out;
+}

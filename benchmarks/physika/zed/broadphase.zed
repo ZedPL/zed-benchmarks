@@ -1,4 +1,4 @@
-//! Optimized O(N) spatial-hash broadphase with Fat-AABB / Verlet pair caching (v7): hoisted SoA array
+//! Optimized O(N) spatial-hash broadphase with Fat-AABB / Verlet pair caching (v8): hoisted SoA array
 //! bindings enabling fused unboxed flat-array loads/stores, strictly descending bucket-chain early-exit when
 //! no bodies are asleep, occupied cell-bound clamping, and Perceus `own` in-place arena reuse (`rc == 1`).
 
@@ -54,6 +54,23 @@ struct BroadphaseArena {
   pb: [int],
 }
 
+local struct BpBounds {
+  inv: f64,
+  max_hx: f64,
+  max_hy: f64,
+  max_hz: f64,
+  max_pairs: int,
+  min_cx: int,
+  max_cx: int,
+  min_cy: int,
+  max_cy: int,
+  min_cz: int,
+  max_cz: int,
+  any_slp: bool,
+}
+
+local struct CellBox { x0: int, x1: int, y0: int, y1: int, z0: int, z1: int }
+
 /// Allocates a reusable `BroadphaseArena` for [w] with tuned grid spacing for Fat-AABB probing.
 make_broadphase(w: WorldState, cell_size: f64) -> BroadphaseArena {
   n = w.n;
@@ -98,31 +115,39 @@ make_broadphase(w: WorldState, cell_size: f64) -> BroadphaseArena {
   )
 }
 
+/// Rebuilds `BroadphaseArena` with updated candidate pair buffers and count.
+local with_broadphase_pairs(
+  bp: BroadphaseArena,
+  pair_count: int,
+  pa: [int],
+  pb: [int],
+) -> BroadphaseArena = BroadphaseArena(
+  cell_size: bp.cell_size,
+  inv_cell: bp.inv_cell,
+  max_hx: bp.max_hx,
+  max_hy: bp.max_hy,
+  max_hz: bp.max_hz,
+  max_pairs: bp.max_pairs,
+  pair_count:,
+  min_cx: bp.min_cx,
+  max_cx: bp.max_cx,
+  min_cy: bp.min_cy,
+  max_cy: bp.max_cy,
+  min_cz: bp.min_cz,
+  max_cz: bp.max_cz,
+  any_sleeping: bp.any_sleeping,
+  head: bp.head,
+  next: bp.next,
+  cx: bp.cx,
+  cy: bp.cy,
+  cz: bp.cz,
+  pa:,
+  pb:,
+);
+
 /// Zero-cost helper returning [bp] with `pair_count = 0` when broadphase is elided.
 clear_broadphase_pairs(bp: BroadphaseArena) -> BroadphaseArena = if bp.pair_count == 0 { bp } else {
-  BroadphaseArena(
-    cell_size: bp.cell_size,
-    inv_cell: bp.inv_cell,
-    max_hx: bp.max_hx,
-    max_hy: bp.max_hy,
-    max_hz: bp.max_hz,
-    max_pairs: bp.max_pairs,
-    pair_count: 0,
-    min_cx: bp.min_cx,
-    max_cx: bp.max_cx,
-    min_cy: bp.min_cy,
-    max_cy: bp.max_cy,
-    min_cz: bp.min_cz,
-    max_cz: bp.max_cz,
-    any_sleeping: bp.any_sleeping,
-    head: bp.head,
-    next: bp.next,
-    cx: bp.cx,
-    cy: bp.cy,
-    cz: bp.cz,
-    pa: bp.pa,
-    pb: bp.pb,
-  )
+  with_broadphase_pairs(bp, 0, bp.pa, bp.pb)
 };
 
 /// Resets hash bucket heads touched by previous rebuild in `O(N)`.
@@ -133,7 +158,7 @@ local clear_prev_buckets(head_in: [int], cx: [int], cy: [int], cz: [int], n: int
   cyi = cy[i] else #outOfBounds -> 0;
   czi = cz[i] else #outOfBounds -> 0;
   b = bitAnd(bitXor(cxi * PRIME_X, bitXor(cyi * PRIME_Y, czi * PRIME_Z)), HASH_MASK);
-  h' = h.set(b, -1) else #outOfBounds -> h;
+  h' = h.set(b, -1) else #outOfBounds -> [];
   h'
 };
 
@@ -166,11 +191,11 @@ local insert_bodies(w: WorldState, bp: BroadphaseArena) -> BroadphaseArena {
       iz = floor_cell((w_pz[i] else #outOfBounds -> 0.0) * inv);
       b = bitAnd(bitXor(ix * PRIME_X, bitXor(iy * PRIME_Y, iz * PRIME_Z)), HASH_MASK);
       prev = head[b] else #outOfBounds -> -1;
-      next' = next.set(i, prev) else #outOfBounds -> next;
-      head' = head.set(b, i) else #outOfBounds -> head;
-      cx' = cx.set(i, ix) else #outOfBounds -> cx;
-      cy' = cy.set(i, iy) else #outOfBounds -> cy;
-      cz' = cz.set(i, iz) else #outOfBounds -> cz;
+      next' = next.set(i, prev) else #outOfBounds -> [];
+      head' = head.set(b, i) else #outOfBounds -> [];
+      cx' = cx.set(i, ix) else #outOfBounds -> [];
+      cy' = cy.set(i, iy) else #outOfBounds -> [];
+      cz' = cz.set(i, iz) else #outOfBounds -> [];
       lo_x' = if ix < lo_x { ix } else { lo_x };
       hi_x' = if ix > hi_x { ix } else { hi_x };
       lo_y' = if iy < lo_y { iy } else { lo_y };
@@ -207,6 +232,27 @@ local insert_bodies(w: WorldState, bp: BroadphaseArena) -> BroadphaseArena {
   }
 }
 
+/// Clamps integer cell index [v] to `[lo, hi]`.
+local clamp_cell(v: int, lo: int, hi: int) -> int = if v < lo { lo } else if v > hi { hi } else { v };
+
+/// Computes occupied-grid-clamped cell probe range for one body's Fat-AABB.
+local body_cell_box(
+  pxi: f64,
+  pyi: f64,
+  pzi: f64,
+  pad_x: f64,
+  pad_y: f64,
+  pad_z: f64,
+  b: BpBounds,
+) -> CellBox = CellBox(
+  x0: clamp_cell(floor_cell((pxi - (pad_x + b.max_hx)) * b.inv), b.min_cx, b.max_cx),
+  x1: clamp_cell(floor_cell((pxi + pad_x + b.max_hx) * b.inv), b.min_cx, b.max_cx),
+  y0: clamp_cell(floor_cell((pyi - (pad_y + b.max_hy)) * b.inv), b.min_cy, b.max_cy),
+  y1: clamp_cell(floor_cell((pyi + pad_y + b.max_hy) * b.inv), b.min_cy, b.max_cy),
+  z0: clamp_cell(floor_cell((pzi - (pad_z + b.max_hz)) * b.inv), b.min_cz, b.max_cz),
+  z1: clamp_cell(floor_cell((pzi + pad_z + b.max_hz) * b.inv), b.min_cz, b.max_cz),
+);
+
 /// Probes the exact Fat-AABB cell range (clamped to occupied grid bounds) with descending-chain early-exit.
 local probe_body_aabb(
   w_px: [f64],
@@ -219,18 +265,7 @@ local probe_body_aabb(
   w_cid: [int],
   bp_head: [int],
   bp_next: [int],
-  inv: f64,
-  max_hx: f64,
-  max_hy: f64,
-  max_hz: f64,
-  max_pairs: int,
-  min_cx: int,
-  max_cx: int,
-  min_cy: int,
-  max_cy: int,
-  min_cz: int,
-  max_cz: int,
-  any_slp: bool,
+  b: BpBounds,
   i: int,
   cur_c: int,
   pa_in: [int],
@@ -243,38 +278,26 @@ local probe_body_aabb(
   pad_y = (w_hy[i] else #outOfBounds -> 0.0) + FAT_PAIR_PAD;
   pad_z = (w_hz[i] else #outOfBounds -> 0.0) + FAT_PAIR_PAD;
   cid_i = w_cid[i] else #outOfBounds -> 0;
-  rx0 = floor_cell((pxi - (pad_x + max_hx)) * inv);
-  rx1 = floor_cell((pxi + pad_x + max_hx) * inv);
-  ry0 = floor_cell((pyi - (pad_y + max_hy)) * inv);
-  ry1 = floor_cell((pyi + pad_y + max_hy) * inv);
-  rz0 = floor_cell((pzi - (pad_z + max_hz)) * inv);
-  rz1 = floor_cell((pzi + pad_z + max_hz) * inv);
-  x0 = if rx0 < min_cx { min_cx } else { rx0 };
-  x1 = if rx1 > max_cx { max_cx } else { rx1 };
-  y0 = if ry0 < min_cy { min_cy } else { ry0 };
-  y1 = if ry1 > max_cy { max_cy } else { ry1 };
-  z0 = if rz0 < min_cz { min_cz } else { rz0 };
-  z1 = if rz1 > max_cz { max_cz } else { rz1 };
-  stop_j = if any_slp { -1 } else { i };
+  cb = body_cell_box(pxi, pyi, pzi, pad_x, pad_y, pad_z, b);
+  stop_j = if b.any_slp { -1 } else { i };
+  max_pairs = b.max_pairs;
   z_loop = loop dz_i {
     initial .zc = cur_c;
     initial .za = pa_in;
     initial .zb = pb_in;
-    while z0 + dz_i <= z1 && zc < max_pairs;
-    hz_h = (z0 + dz_i) * PRIME_Z;
+    while cb.z0 + dz_i <= cb.z1 && zc < max_pairs;
     y_loop = loop dy_i {
       initial .yc = zc;
       initial .ya = za;
       initial .yb = zb;
-      while y0 + dy_i <= y1 && yc < max_pairs;
-      hyz_h = bitXor((y0 + dy_i) * PRIME_Y, hz_h);
+      while cb.y0 + dy_i <= cb.y1 && yc < max_pairs;
+      hyz_h = bitXor((cb.y0 + dy_i) * PRIME_Y, (cb.z0 + dz_i) * PRIME_Z);
       x_loop = loop dx_i {
         initial .xc = yc;
         initial .xa = ya;
         initial .xb = yb;
-        while x0 + dx_i <= x1 && xc < max_pairs;
-        bkt = bitAnd(bitXor((x0 + dx_i) * PRIME_X, hyz_h), HASH_MASK);
-        first_j = bp_head[bkt] else #outOfBounds -> -1;
+        while cb.x0 + dx_i <= cb.x1 && xc < max_pairs;
+        first_j = bp_head[bitAnd(bitXor((cb.x0 + dx_i) * PRIME_X, hyz_h), HASH_MASK)] else #outOfBounds -> -1;
         if first_j > stop_j {
           walk = loop step {
             initial .cur = first_j;
@@ -284,21 +307,15 @@ local probe_body_aabb(
             while cur > stop_j && step < MAX_BUCKET_CHAIN && wc < max_pairs;
             j = cur;
             cur' = bp_next[j] else #outOfBounds -> -1;
-            if j > i || j != i && (w_slp[j] else #outOfBounds -> 0) >= SLEEP_SKIP_TICKS {
-              if cid_i == 0 || cid_i != (w_cid[j] else #outOfBounds -> 0) {
-                if fabs(pxi - (w_px[j] else #outOfBounds -> 0.0))
-                  <= pad_x + (w_hx[j] else #outOfBounds -> 0.0) {
-                  if fabs(pyi - (w_py[j] else #outOfBounds -> 0.0))
-                    <= pad_y + (w_hy[j] else #outOfBounds -> 0.0) {
-                    if fabs(pzi - (w_pz[j] else #outOfBounds -> 0.0))
-                      <= pad_z + (w_hz[j] else #outOfBounds -> 0.0) {
-                      wa' = wa.set(wc, i) else #outOfBounds -> wa;
-                      wb' = wb.set(wc, j) else #outOfBounds -> wb;
-                      wc' = wc + 1;
-                    };
-                  };
-                };
-              };
+            if (j > i || j != i && (w_slp[j] else #outOfBounds -> 0) >= SLEEP_SKIP_TICKS)
+              && (cid_i == 0 || cid_i != (w_cid[j] else #outOfBounds -> 0))
+              && fabs(pxi - (w_px[j] else #outOfBounds -> 0.0)) <= pad_x + (w_hx[j] else #outOfBounds -> 0.0)
+              && fabs(pyi - (w_py[j] else #outOfBounds -> 0.0)) <= pad_y + (w_hy[j] else #outOfBounds -> 0.0)
+              && fabs(pzi - (w_pz[j] else #outOfBounds -> 0.0))
+                <= pad_z + (w_hz[j] else #outOfBounds -> 0.0) {
+              wa' = wa.set(wc, i) else #outOfBounds -> [];
+              wb' = wb.set(wc, j) else #outOfBounds -> [];
+              wc' = wc + 1;
             };
           };
           xc' = walk.wc;
@@ -332,18 +349,22 @@ broadphase_step(w: WorldState, bp_in: BroadphaseArena, skip_all: bool) -> Broadp
     w_cid = w.cluster_id;
     bp_head = bp.head;
     bp_next = bp.next;
-    inv = bp.inv_cell;
-    max_hx = bp.max_hx;
-    max_hy = bp.max_hy;
-    max_hz = bp.max_hz;
     max_pairs = bp.max_pairs;
-    min_cx = bp.min_cx;
-    max_cx = bp.max_cx;
-    min_cy = bp.min_cy;
-    max_cy = bp.max_cy;
-    min_cz = bp.min_cz;
-    max_cz = bp.max_cz;
     any_slp = bp.any_sleeping;
+    b = BpBounds(
+      inv: bp.inv_cell,
+      max_hx: bp.max_hx,
+      max_hy: bp.max_hy,
+      max_hz: bp.max_hz,
+      max_pairs:,
+      min_cx: bp.min_cx,
+      max_cx: bp.max_cx,
+      min_cy: bp.min_cy,
+      max_cy: bp.max_cy,
+      min_cz: bp.min_cz,
+      max_cz: bp.max_cz,
+      any_slp:,
+    );
     fin = loop i {
       initial .count = 0;
       initial .pa = bp.pa;
@@ -361,18 +382,7 @@ broadphase_step(w: WorldState, bp_in: BroadphaseArena, skip_all: bool) -> Broadp
           w_cid,
           bp_head,
           bp_next,
-          inv,
-          max_hx,
-          max_hy,
-          max_hz,
-          max_pairs,
-          min_cx,
-          max_cx,
-          min_cy,
-          max_cy,
-          min_cz,
-          max_cz,
-          any_slp,
+          b,
           i,
           count,
           pa,
@@ -383,28 +393,6 @@ broadphase_step(w: WorldState, bp_in: BroadphaseArena, skip_all: bool) -> Broadp
         pb' = p.pb;
       };
     };
-    BroadphaseArena(
-      cell_size: bp.cell_size,
-      inv_cell: bp.inv_cell,
-      max_hx: bp.max_hx,
-      max_hy: bp.max_hy,
-      max_hz: bp.max_hz,
-      max_pairs: bp.max_pairs,
-      pair_count: fin.count,
-      min_cx: bp.min_cx,
-      max_cx: bp.max_cx,
-      min_cy: bp.min_cy,
-      max_cy: bp.max_cy,
-      min_cz: bp.min_cz,
-      max_cz: bp.max_cz,
-      any_sleeping: bp.any_sleeping,
-      head: bp.head,
-      next: bp.next,
-      cx: bp.cx,
-      cy: bp.cy,
-      cz: bp.cz,
-      pa: fin.pa,
-      pb: fin.pb,
-    )
+    with_broadphase_pairs(bp, fin.count, fin.pa, fin.pb)
   }
 }

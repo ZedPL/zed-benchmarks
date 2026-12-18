@@ -1,4 +1,4 @@
-//! Zero-sag glued-cluster constraint solver and impulse-threshold fracture (v6) with hoisted SoA array
+//! Zero-sag glued-cluster constraint solver and impulse-threshold fracture (v7) with hoisted SoA array
 //! bindings enabling fused unboxed flat-array loads/stores, Perceus `rc == 1` (`own`) in-place array reuse,
 //! and Cauchy-Schwarz squared-threshold `sqrt` guards.
 
@@ -21,14 +21,14 @@ struct GlueStepResult { world: WorldState, glue: GlueLinks }
 
 /// Updates two indices of an `f64` array sequentially without aliasing the original array (`rc == 1`).
 local fset2(arr: [f64], a: int, va: f64, b: int, vb: f64) -> [f64] {
-  a1 = arr.set(a, va) else #outOfBounds -> arr;
-  a1.set(b, vb) else #outOfBounds -> a1
+  a1: [f64] = arr.set(a, va) else #outOfBounds -> [];
+  a1.set(b, vb) else #outOfBounds -> []
 }
 
 /// Updates two indices of an `int` array sequentially without aliasing the original array (`rc == 1`).
 local iset2(arr: [int], a: int, va: int, b: int, vb: int) -> [int] {
-  a1 = arr.set(a, va) else #outOfBounds -> arr;
-  a1.set(b, vb) else #outOfBounds -> a1
+  a1: [int] = arr.set(a, va) else #outOfBounds -> [];
+  a1.set(b, vb) else #outOfBounds -> []
 }
 
 /// Checks whether any body in [w] has reached floor height for glued-cluster impact activation.
@@ -158,7 +158,7 @@ solve_glue_and_fracture(w: WorldState, g: GlueLinks) -> GlueStepResult {
             may_break = dv_sq + err_sq * GLUE_ERR_SCALE_SQ > th * th * 0.49;
             does_break = if may_break { sqrt(dv_sq) + sqrt(err_sq) * GLUE_ERR_SCALE > th } else { false };
             if does_break {
-              broken' = broken.set(k, 1) else #outOfBounds -> broken;
+              broken' = broken.set(k, 1) else #outOfBounds -> [];
               cid' = iset2(cid, a, 0, b, 0);
               bcnt' = bcnt + 1;
             } else {
