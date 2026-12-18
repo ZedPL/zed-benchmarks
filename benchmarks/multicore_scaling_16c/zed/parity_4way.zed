@@ -1,0 +1,22 @@
+//! `parity_4way` — 4-way differential parity driver (`--interp == --opt off == --opt release == AOT ELF`)
+//! over all 4 multicore scaling workloads (`mandelbrot_tile`, `par_mergesort`, `par_dijkstra`,
+//! `par_mapreduce_hash`).
+
+import zed.mandelbrot_tile.{run_mandelbrot};
+import zed.par_dijkstra.{run_dijkstra};
+import zed.par_mapreduce_hash.{run_mapreduce};
+import zed.par_mergesort.{run_mergesort};
+
+/// Small deterministic sizes for 4-way differential parity across all 4 workloads.
+PARITY_N = { #mandelbrot -> 32, #mergesort -> 256, #dijkstra -> 32, #mapreduce -> 128 };
+
+/// Pure zero-argument entry point for 4-way differential parity (`zedc run --interp` vs JIT vs AOT ELF).
+main() -> Utf8String {
+  parts: [Utf8String] = [
+    run_mandelbrot(PARITY_N[#mandelbrot], PARITY_N[#mandelbrot]),
+    run_mergesort(PARITY_N[#mergesort]),
+    run_dijkstra(PARITY_N[#dijkstra]),
+    run_mapreduce(PARITY_N[#mapreduce]),
+  ];
+  parts.concat("")
+}

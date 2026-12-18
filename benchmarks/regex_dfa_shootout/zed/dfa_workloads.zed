@@ -1,0 +1,242 @@
+//! Compiled linear-time ReDoS-free DFA matchers:
+//! 1. `dfa_log_parse`: `[A-Z]{3,6} /[a-z0-9/_-]+ [1-5][0-9]{2} [0-9]+ms` (branchless `U62` masks)
+//! 2. `dfa_email_url`: combined RFC-style email + `http(s)://` URL tokenizer (`U62` masks)
+//! 3. `dfa_redos_ab`: minimal 2-state DFA for adversarial `(a+)+b` with 7-byte `U56` fast-skip
+//!
+//! All matchers return an unboxed `PackedRes` (`(matches << 48) | hash`) with `0 B/op` heap.
+
+import dfa_core.{Byte, ByteBuf, ChunkBuf, HASH_SEED, MASK48, Pos, State, U48, U56, U62, mix_span};
+
+type PackedRes = int[0..=4611686018427387903];
+
+local struct StepState { s: State, ms: Pos, mc: Pos, hh: U48 }
+
+local SEVEN_A: U56 = 27410143614427489;
+
+local PATH_LO: U62 = 288124823035445248;
+
+local PATH_HI: U62 = 288230372930486272;
+
+local LOCAL_LO: U62 = 288063250384289792;
+
+local LOCAL_HI: U62 = 288230372930486272;
+
+local DOM_LO: U62 = 287984085547089920;
+
+local DOM_HI: U62 = 288230371856744448;
+
+local HOST_LO: U62 = 288054454291267584;
+
+local HOST_HI: U62 = 288230371856744448;
+
+local URL_LO: U62 = 288195191779622912;
+
+local URL_HI: U62 = 2594073382144180224;
+
+/// Packs `(matches, hash)` into an unboxed `U62` (`matches` in bits `48..61`).
+pack_res(matches: Pos, h: U48) -> PackedRes {
+  m_clamped: int[0..=16383] = min(matches, 16383);
+  bitOr(shl(m_clamped, 48), h)
+}
+
+/// Extracts `matches` from a `PackedRes`.
+res_matches(r: PackedRes) -> Pos = min(shr(r, 48), 1048575);
+
+/// Extracts the 48-bit `span_hash` from a `PackedRes`.
+res_hash(r: PackedRes) -> U48 = bitAnd(r, MASK48);
+
+/// Branchless ASCII bitmask test (`0..61` in `lo`, `65..126` in `hi`).
+local in_cls(b: Byte, lo: U62, hi: U62) -> bool {
+  if b < 62 { bitAnd(shr(lo, b), 1) != 0 } else if b >= 65 && b <= 126 {
+    bitAnd(shr(hi, max(b - 65, 0)), 1) != 0
+  } else { false }
+}
+
+local is_upper(b: Byte) -> bool = b >= 65 && b <= 90;
+
+local is_digit(b: Byte) -> bool = b >= 48 && b <= 57;
+
+/// Single-pass compiled DFA for structured HTTP access logs.
+dfa_log_parse(buf: ByteBuf) -> PackedRes {
+  n: Pos = min(max(buf.len, 0), 1048575);
+  loop i {
+    initial st: State = 0;
+    initial mstart: Pos = 0;
+    initial matches: Pos = 0;
+    initial h: U48 = HASH_SEED;
+    while i < n;
+    b: Byte = buf[i] else #outOfBounds -> 0;
+    if st == 8 {
+      if in_cls(b, PATH_LO, PATH_HI) {
+        st' = 8;
+      } else if b == 32 {
+        st' = 9;
+      } else {
+        st' = 0;
+      };
+    } else if st == 0 {
+      if is_upper(b) {
+        st' = 1;
+        mstart' = i;
+      };
+    } else if st <= 5 {
+      if is_upper(b) {
+        st' = bitAnd(st + 1, 31);
+      } else if b == 32 && st >= 3 {
+        st' = 7;
+      } else {
+        st' = 0;
+      };
+    } else if st == 6 {
+      st' = if b == 32 { 7 } else { 0 };
+    } else if st == 7 {
+      st' = if b == 47 { 8 } else { 0 };
+    } else if st == 9 {
+      st' = if b >= 49 && b <= 53 { 10 } else { 0 };
+    } else if st == 10 || st == 11 {
+      st' = if is_digit(b) { bitAnd(st + 1, 31) } else { 0 };
+    } else if st == 12 {
+      st' = if b == 32 { 13 } else { 0 };
+    } else if st == 13 {
+      st' = if is_digit(b) { 14 } else { 0 };
+    } else if st == 14 {
+      if is_digit(b) {
+        st' = 14;
+      } else if b == 109 {
+        st' = 15;
+      } else {
+        st' = 0;
+      };
+    } else {
+      if b == 115 {
+        matches' = min(matches + 1, 1048575);
+        h' = mix_span(h, mstart, min(i + 1, 1048575), 1);
+      };
+      st' = 0;
+    };
+    pack_res(matches', h')
+  }
+}
+
+/// Transition helper for the `http(s)://` URL prefix states (`10..=17`).
+local step_eu_pfx(st: State, b: Byte) -> State {
+  if st == 10 {
+    if b == 116 { 11 } else if b == 64 { 2 } else if in_cls(b, LOCAL_LO, LOCAL_HI) { 1 } else { 0 }
+  } else if st == 11 {
+    if b == 116 { 12 } else if b == 64 { 2 } else if in_cls(b, LOCAL_LO, LOCAL_HI) { 1 } else { 0 }
+  } else if st == 12 {
+    if b == 112 { 13 } else if b == 64 { 2 } else if in_cls(b, LOCAL_LO, LOCAL_HI) { 1 } else { 0 }
+  } else if st == 13 {
+    if b == 115 { 14 } else if b == 58 { 15 } else if b == 64 { 2 } else if in_cls(b, LOCAL_LO, LOCAL_HI) {
+      1
+    } else { 0 }
+  } else if st == 14 {
+    if b == 58 { 15 } else if b == 64 { 2 } else if in_cls(b, LOCAL_LO, LOCAL_HI) { 1 } else { 0 }
+  } else if st == 15 { if b == 47 { 16 } else { 0 } } else if st == 16 { if b == 47 { 17 } else { 0 } } else {
+    if in_cls(b, HOST_LO, HOST_HI) { 18 } else { 0 }
+  }
+}
+
+/// Single-pass compiled DFA tokenizing RFC-style emails and `http(s)://` URLs.
+dfa_email_url(buf: ByteBuf) -> PackedRes {
+  n: Pos = min(max(buf.len, 0), 1048574);
+  lim: Pos = min(n + 1, 1048575);
+  loop i {
+    initial st: State = 0;
+    initial mstart: Pos = 0;
+    initial matches: Pos = 0;
+    initial h: U48 = HASH_SEED;
+    while i < lim;
+    b: Byte = if i < n { buf[i] else #outOfBounds -> 0 } else { 0 };
+    if st == 1 {
+      st' = if in_cls(b, LOCAL_LO, LOCAL_HI) { 1 } else if b == 64 { 2 } else { 0 };
+    } else if st == 18 {
+      if in_cls(b, URL_LO, URL_HI) {
+        st' = 18;
+      } else {
+        matches' = min(matches + 1, 1048575);
+        h' = mix_span(h, mstart, i, 2);
+        st' = 0;
+      };
+    } else if st == 0 {
+      if b == 104 {
+        st' = 10;
+        mstart' = i;
+      } else if in_cls(b, LOCAL_LO, LOCAL_HI) {
+        st' = 1;
+        mstart' = i;
+      };
+    } else if st == 3 {
+      st' = if in_cls(b, DOM_LO, DOM_HI) { 3 } else if b == 46 { 4 } else { 0 };
+    } else if st == 5 {
+      if in_cls(b, DOM_LO, DOM_HI) {
+        st' = 5;
+      } else if b == 46 {
+        st' = 4;
+      } else {
+        matches' = min(matches + 1, 1048575);
+        h' = mix_span(h, mstart, i, 1);
+        st' = 0;
+      };
+    } else if st == 2 {
+      st' = if in_cls(b, DOM_LO, DOM_HI) { 3 } else { 0 };
+    } else if st == 4 {
+      st' = if in_cls(b, DOM_LO, DOM_HI) { 5 } else { 0 };
+    } else {
+      st' = step_eu_pfx(st, b);
+    };
+    pack_res(matches', h')
+  }
+}
+
+/// Minimal 2-state compiled DFA for adversarial `(a+)+b` with 7-byte `'a'` fast-skip.
+dfa_redos_ab(chunks: ChunkBuf, nbytes: Pos) -> PackedRes {
+  nwords: Pos = min(max(chunks.len, 0), 149797);
+  full_words: Pos = min(nbytes / 7, nwords);
+  loop w {
+    initial st: State = 0;
+    initial mstart: Pos = 0;
+    initial matches: Pos = 0;
+    initial h: U48 = HASH_SEED;
+    while w < nwords;
+    word: U56 = chunks[w] else #outOfBounds -> 0;
+    if w < full_words && word == SEVEN_A {
+      if st == 0 {
+        st' = 1;
+        mstart' = min(w * 7, 1048575);
+      };
+    } else {
+      base: Pos = min(w * 7, 1048575);
+      rem: int[0..=7] = min(max(nbytes - base, 0), 7);
+      inner = loop k {
+        initial cur: U56 = word;
+        initial s: State = st;
+        initial ms: Pos = mstart;
+        initial mc: Pos = matches;
+        initial hh: U48 = h;
+        while k < rem;
+        b: Byte = bitAnd(cur, 255);
+        pos: Pos = min(base + k, 1048575);
+        if b == 97 {
+          if s == 0 {
+            s' = 1;
+            ms' = pos;
+          };
+        } else if s == 1 {
+          if b == 98 {
+            mc' = min(mc + 1, 1048575);
+            hh' = mix_span(hh, ms, min(pos + 1, 1048575), 3);
+          };
+          s' = 0;
+        };
+        cur' = shr(cur, 8);
+        StepState(s: s', ms: ms', mc: mc', hh: hh')
+      };
+      st' = inner.s;
+      mstart' = inner.ms;
+      matches' = inner.mc;
+      h' = inner.hh;
+    };
+    pack_res(matches', h')
+  }
+}

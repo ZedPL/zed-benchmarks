@@ -1,0 +1,78 @@
+//! Shared formatting, CLI parsing, and `@cryptosafe` constant-time primitives.
+
+U32_MASK = 0xFFFF_FFFF;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+local MAX_N = 1000000;
+
+@cryptosafe
+add32(a: int, b: int) -> int = bitAnd(a + b, U32_MASK);
+
+@cryptosafe
+rotl32(x: int, n: int[1..=31]) -> int {
+  m = bitAnd(x, U32_MASK);
+  bitAnd(bitOr(shl(m, n), shr(m, 32 - n)), U32_MASK)
+}
+
+@cryptosafe
+rotr32(x: int, n: int[1..=31]) -> int {
+  m = bitAnd(x, U32_MASK);
+  bitAnd(bitOr(shr(m, n), shl(m, 32 - n)), U32_MASK)
+}
+
+@cryptosafe
+ct_select(mask: int, a: int, b: int) -> int = bitXor(b, bitAnd(mask, bitXor(a, b)));
+
+@cryptosafe
+u32_le4(b0: int, b1: int, b2: int, b3: int) -> int = bitOr(
+  bitOr(bitAnd(b0, 255), shl(bitAnd(b1, 255), 8)),
+  bitOr(shl(bitAnd(b2, 255), 16), shl(bitAnd(b3, 255), 24)),
+);
+
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+local hex_nib(n: int[0..=15]) -> Utf8String = if n < 10 { from_codepoint(ASCII_ZERO + n) } else {
+  from_codepoint(87 + n)
+};
+
+fmt_hex8(b: int) -> Utf8String {
+  m = bitAnd(b, 255);
+  hex_nib(shr(m, 4)) ++ hex_nib(bitAnd(m, 15))
+}
+
+fmt_hex32_le(w: int) -> Utf8String {
+  u = bitAnd(w, U32_MASK);
+  fmt_hex8(u) ++ fmt_hex8(shr(u, 8)) ++ fmt_hex8(shr(u, 16)) ++ fmt_hex8(shr(u, 24))
+}
+
+parse_uint(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=1000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next > MAX_N { MAX_N } else { next };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    if parsed.saw { parsed.acc } else { fallback }
+  }
+}

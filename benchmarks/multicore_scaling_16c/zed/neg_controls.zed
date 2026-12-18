@@ -1,0 +1,93 @@
+//! `neg_controls` — Fail-closed negative controls for Core-0 PMU scaling (`1x -> 8x`) verification.
+//!
+//! Deliberate `O(n^2)` (`quad`, must fail `< 10.5x`) and `O(n)` (`non_o1`, must fail `<= 1.5x`) kernels
+//! proving the hardware-PMU harness rejects complexity regressions fail-closed.
+
+local DEFAULT_N = 512;
+
+local MAX_N = 100000;
+
+local MIX_A = 17;
+
+local MIX_B = 3;
+
+local MIX_MOD = 97;
+
+local HASH_MOD = 1000000007;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+/// Maps decimal digit `0..=9` to ASCII.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats any non-negative integer [v] in canonical base-10 ASCII.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
+  v div DEC_BASE,
+)
+  ++ dec_digit(v mod DEC_BASE);
+
+/// Parses a leading non-negative integer from [s], clamped to `1..=MAX_N`.
+local parse_clamped(s: Utf8String, fallback: int[1..=100000]) -> int[1..=100000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=100000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next > MAX_N { MAX_N } else { next };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    v = parsed.acc;
+    if !parsed.saw { fallback } else if v < 1 { 1 } else { v }
+  }
+}
+
+/// Deliberate `O(n^2)` bad-scaling control (~64x instruction growth on `1x -> 8x`).
+local run_quad(n: int[1..=100000]) -> int = loop i {
+  initial .acc = 0;
+  while i < n;
+  inner = loop j {
+    initial .sub = 0;
+    while j < n;
+    sub' = (sub + (i * MIX_A + j + MIX_B) mod MIX_MOD) mod HASH_MOD;
+  }.sub;
+  acc' = (acc + inner) mod HASH_MOD;
+}.acc;
+
+/// Deliberate `O(n)` control failing an `O(1)` `<= 1.5x` gate on `1x -> 8x`.
+local run_non_o1(n: int[1..=100000]) -> int = loop i {
+  initial .acc = 0;
+  while i < n;
+  acc' = (acc + (i * MIX_A + MIX_B) mod MIX_MOD) mod HASH_MOD;
+}.acc;
+
+/// Executes negative control [kind] (`#quad` or `#nonO1`) for size [n].
+run_control(kind: #quad | #nonO1, n: int[1..=100000]) -> Utf8String {
+  val = match kind { #quad -> run_quad(n), #nonO1 -> run_non_o1(n) };
+  tag = match kind { #quad -> "quad", #nonO1 -> "non_o1" };
+  safe_val: int[0..] = if val < 0 { 0 } else { val };
+  parts: [Utf8String] = ["control=", tag, " n=", fmt_nonneg(n), " val=", fmt_nonneg(safe_val), "\n"];
+  parts.concat("")
+}
+
+/// CLI entry point: `neg_controls [quad|non_o1] [N]`.
+main(m: MainArgs) {
+  arg1 = m.args[1] else #outOfBounds -> "quad";
+  arg2 = m.args[2] else #outOfBounds -> "512";
+  kind: #quad | #nonO1 = if arg1 == "non_o1" { #nonO1 } else { #quad };
+  n = parse_clamped(arg2, DEFAULT_N);
+  m.stdout <- run_control(kind, n);
+}

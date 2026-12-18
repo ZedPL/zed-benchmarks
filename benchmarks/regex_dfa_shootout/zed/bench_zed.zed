@@ -1,0 +1,100 @@
+//! Pure-Zed compiled DFA regex benchmark CLI.
+//!
+//! Mirrors `c/bench_c11.c` CLI (`<mode> <scale> <iters>`) for apples-to-apples Core-0 Hardware-PMU
+//! measurement and bit-identical span checksum verification.
+
+import dfa_core.{
+  Pos,
+  build_email_url_corpus,
+  build_log_corpus,
+  build_redos_corpus,
+  int_to_str,
+  pack_bytes_u56,
+};
+import dfa_workloads.{PackedRes, dfa_email_url, dfa_log_parse, dfa_redos_ab, res_hash, res_matches};
+
+/// Parses a positive integer CLI argument, returning `fallback` on empty/invalid input.
+local parse_pos(s: Utf8String, fallback: int) -> int {
+  n = s.byte_len;
+  if n <= 0 { fallback } else {
+    res = loop i {
+      initial acc = 0;
+      initial ok = true;
+      while i < n && ok;
+      b = s.byte_at(i) else #outOfBounds -> 0;
+      if b >= 48 && b <= 57 {
+        acc' = acc * 10 + (b - 48);
+      } else {
+        ok' = false;
+      };
+      if ok' { acc' } else { -1 }
+    };
+    if res > 0 { res } else { fallback }
+  }
+}
+
+/// Formats one `CHECK` verification line matching `bench_c11`.
+local fmt_check(name: Utf8String, nbytes: int, r: PackedRes) -> Utf8String {
+  "CHECK\t"
+    ++ name
+    ++ "\tbytes="
+    ++ int_to_str(nbytes)
+    ++ "\tmatches="
+    ++ int_to_str(res_matches(r))
+    ++ "\tspan_hash="
+    ++ int_to_str(res_hash(r))
+    ++ "\n"
+}
+
+local run_log(scale: Pos, iters: int) -> Utf8String {
+  raw = build_log_corpus(min(1024 * scale, 65536));
+  nbytes: Pos = min(max(raw.len, 0), 1048575);
+  res = loop i {
+    initial r: PackedRes = 0;
+    while i < iters;
+    r' = dfa_log_parse(raw);
+    r'
+  };
+  fmt_check("log_parse", nbytes, res)
+}
+
+local run_email_url(scale: Pos, iters: int) -> Utf8String {
+  raw = build_email_url_corpus(min(512 * scale, 32768));
+  nbytes: Pos = min(max(raw.len, 0), 1048575);
+  res = loop i {
+    initial r: PackedRes = 0;
+    while i < iters;
+    r' = dfa_email_url(raw);
+    r'
+  };
+  fmt_check("email_url", nbytes, res)
+}
+
+local run_redos(scale: Pos, iters: int) -> Utf8String {
+  raw = build_redos_corpus(min(8192 * scale, 524288));
+  nbytes: Pos = min(max(raw.len, 0), 1048575);
+  chunks = pack_bytes_u56(raw);
+  res = loop i {
+    initial r: PackedRes = 0;
+    while i < iters;
+    r' = dfa_redos_ab(chunks, nbytes);
+    r'
+  };
+  fmt_check("redos_ab", nbytes, res)
+}
+
+main(m: MainArgs) -> int {
+  mode = m.args[1] else #outOfBounds -> "all";
+  scale: Pos = min(max(parse_pos(m.args[2] else #outOfBounds -> "1", 1), 1), 16);
+  iters = parse_pos(m.args[3] else #outOfBounds -> "1", 1);
+  if mode == "log_parse" || mode == "all" {
+    m.stdout <- run_log(scale, iters);
+  };
+  if mode == "email_url" || mode == "all" {
+    m.stdout <- run_email_url(scale, iters);
+  };
+  if mode == "redos_ab" || mode == "all" {
+    m.stdout <- run_redos(scale, iters);
+  };
+  0
+}

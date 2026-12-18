@@ -1,0 +1,117 @@
+//! Workload 3: `@cryptosafe` Constant-Time RFC 7748 X25519 (Curve25519 ECDH).
+//!
+//! Uses 10-limb Ref10 field arithmetic (`fe25519`), branchless bitmask `fe_cswap`, and the 255-step
+//! Montgomery ladder. Verifies the official RFC 7748 Section 6.1 Alice public-key test vector on every run
+//! (`vec_ok=1`).
+
+import fe25519.{Fe, W8, fe_add, fe_cswap, fe_from_w8, fe_invert, fe_mul, fe_mul_a24, fe_sq, fe_sub, fe_to_w8};
+import util.{fmt_hex32_le, fmt_nonneg};
+
+@cryptosafe
+local scalar_bit(k: W8, pos: int[0..=255]) -> int {
+  wi = shr(pos, 5);
+  bi: int[0..=31] = bitAnd(pos, 31);
+  w = match wi { 0 -> k.w0, 1 -> k.w1, 2 -> k.w2, 3 -> k.w3, 4 -> k.w4, 5 -> k.w5, 6 -> k.w6, _ -> k.w7 };
+  bitAnd(shr(w, bi), 1)
+}
+
+@cryptosafe
+local x25519(k_in: W8, u_in: W8) -> W8 {
+  k = W8(
+    w0: bitAnd(k_in.w0, 0xFFFF_FFF8),
+    w1: k_in.w1,
+    w2: k_in.w2,
+    w3: k_in.w3,
+    w4: k_in.w4,
+    w5: k_in.w5,
+    w6: k_in.w6,
+    w7: bitOr(bitAnd(k_in.w7, 0x7FFF_FFFF), 0x4000_0000),
+  );
+  x1 = fe_from_w8(u_in);
+  one = Fe(f0: 1, f1: 0, f2: 0, f3: 0, f4: 0, f5: 0, f6: 0, f7: 0, f8: 0, f9: 0);
+  zero = Fe(f0: 0, f1: 0, f2: 0, f3: 0, f4: 0, f5: 0, f6: 0, f7: 0, f8: 0, f9: 0);
+  st = loop step {
+    initial .x2 = one;
+    initial .z2 = zero;
+    initial .x3 = x1;
+    initial .z3 = one;
+    initial .swap = 0;
+    while step < 255;
+    pos: int[0..=255] = bitAnd(254 - step, 255);
+    kt = scalar_bit(k, pos);
+    sw = bitXor(swap, kt);
+    px = fe_cswap(x2, x3, sw);
+    pz = fe_cswap(z2, z3, sw);
+    a = fe_add(px.a, pz.a);
+    aa = fe_sq(a);
+    b = fe_sub(px.a, pz.a);
+    bb = fe_sq(b);
+    e = fe_sub(aa, bb);
+    c = fe_add(px.b, pz.b);
+    d = fe_sub(px.b, pz.b);
+    da = fe_mul(d, a);
+    cb = fe_mul(c, b);
+    x3' = fe_sq(fe_add(da, cb));
+    z3' = fe_mul(x1, fe_sq(fe_sub(da, cb)));
+    x2' = fe_mul(aa, bb);
+    z2' = fe_mul(e, fe_add(aa, fe_mul_a24(e)));
+    swap' = kt;
+  };
+  fx = fe_cswap(st.x2, st.x3, st.swap);
+  fz = fe_cswap(st.z2, st.z3, st.swap);
+  fe_to_w8(fe_mul(fx.a, fe_invert(fz.a)))
+}
+
+@cryptosafe
+local verify_rfc7748_vec() -> int[0..=1] {
+  alice = W8(
+    w0: 0x0A6D_0777,
+    w1: 0x7DA5_1873,
+    w2: 0x72C1_163C,
+    w3: 0x4566_B251,
+    w4: 0x872F_4CDF,
+    w5: 0x2A99_C0EB,
+    w6: 0xA5FB_77B1,
+    w7: 0x2A2C_B91D,
+  );
+  base9 = W8(w0: 9, w1: 0, w2: 0, w3: 0, w4: 0, w5: 0, w6: 0, w7: 0);
+  pub = x25519(alice, base9);
+  diff = bitOr(
+    bitOr(
+      bitOr(bitXor(pub.w0, 0x09F0_2085), bitXor(pub.w1, 0x54A7_3089)),
+      bitOr(bitXor(pub.w2, 0xDC7D_8B74), bitXor(pub.w3, 0x5AF7_3EB4)),
+    ),
+    bitOr(
+      bitOr(bitXor(pub.w4, 0x0D3A_BF0D), bitXor(pub.w5, 0xF41A_3826)),
+      bitOr(bitXor(pub.w6, 0x8EA9_A4EB), bitXor(pub.w7, 0x6A4E_9BAA)),
+    ),
+  );
+  if diff == 0 { 1 } else { 0 }
+}
+
+run_w3_x25519(n: int[0..=1000000]) -> Utf8String {
+  vec_ok = verify_rfc7748_vec();
+  base9 = W8(w0: 9, w1: 0, w2: 0, w3: 0, w4: 0, w5: 0, w6: 0, w7: 0);
+  res = loop i {
+    initial .k = base9;
+    initial .u = base9;
+    while i < n;
+    nxt = x25519(k, u);
+    u' = k;
+    k' = nxt;
+  }.k;
+  "w3_x25519 n="
+    ++ fmt_nonneg(n)
+    ++ " vec_ok="
+    ++ fmt_nonneg(vec_ok)
+    ++ " pub="
+    ++ fmt_hex32_le(res.w0)
+    ++ fmt_hex32_le(res.w1)
+    ++ fmt_hex32_le(res.w2)
+    ++ fmt_hex32_le(res.w3)
+    ++ fmt_hex32_le(res.w4)
+    ++ fmt_hex32_le(res.w5)
+    ++ fmt_hex32_le(res.w6)
+    ++ fmt_hex32_le(res.w7)
+    ++ "\n"
+}

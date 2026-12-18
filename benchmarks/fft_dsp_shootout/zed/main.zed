@@ -1,0 +1,456 @@
+//! Iterative Split-Radix Complex FFT (`N = 4096 -> 32768`) + 2D 5-Point Jacobi Heat Stencil (`RC == 1`
+//! double-buffered grids) strict-IEEE shootout (`benchmarks/fft_dsp_shootout/zed/main.zed`).
+
+local DEFAULT_N = 4096;
+
+local MIN_N = 16;
+
+local MAX_N = 65536;
+
+local STENCIL_STEPS = 40;
+
+local LCG_SEED = 20261218;
+
+local LCG_MUL = 1103515245;
+
+local LCG_INC = 12345;
+
+local LCG_MASK = 0x7FFF_FFFF;
+
+local TWO_PI = 6.283185307179586476925286766559;
+
+local HALF_PI = 1.5707963267948966192313216916398;
+
+local QUARTER_PI = 0.7853981633974483096156608458199;
+
+local FNV_OFFSET = 0x811C_9DC5;
+
+local FNV_PRIME = 0x0100_0193;
+
+local U32_MASK = 0xFFFF_FFFF;
+
+local BIT_LOOP_53 = 53;
+
+local BIT_F_52 = 4503599627370496.0;
+
+local BIT_I_52 = 4503599627370496;
+
+local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
+
+local fnv_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, 0xFF)) * FNV_PRIME, U32_MASK);
+
+local fnv_fold_i64(h0: int, v: int) -> int {
+  h1 = fnv_step(h0, v);
+  h2 = fnv_step(h1, v div 256);
+  h3 = fnv_step(h2, v div 65536);
+  fnv_step(h3, v div 16777216)
+}
+
+local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
+
+local set_f(xs: [f64], i: int, v: f64) -> [f64] = xs.set(i, v) else #outOfBounds -> [];
+
+/// Truncates a finite `f64` toward zero into an exact signed integer.
+local trunc_f64(x: f64) -> int {
+  neg = x < 0.0;
+  ax = if neg then 0.0 - x else x;
+  ext = loop bit {
+    initial .rem = ax;
+    initial .q = 0;
+    initial .bf = BIT_F_52;
+    initial .bi = BIT_I_52;
+    while bit < BIT_LOOP_53;
+    if rem >= bf {
+      rem' = rem - bf;
+      q' = q + bi;
+    };
+    bf' = bf * 0.5;
+    bi' = bi div 2;
+  };
+  if neg then 0 - ext.q else ext.q
+}
+
+/// Degree-11 odd Taylor polynomial for `sin(x)` on `[-pi/4, pi/4]`.
+local poly_sin(x: f64) -> f64 {
+  x2 = x * x;
+  t5 = -1.0 / 39916800.0;
+  t4 = 1.0 / 362880.0 + x2 * t5;
+  t3 = -1.0 / 5040.0 + x2 * t4;
+  t2 = 1.0 / 120.0 + x2 * t3;
+  t1 = -1.0 / 6.0 + x2 * t2;
+  x * (1.0 + x2 * t1)
+}
+
+/// Degree-12 even Taylor polynomial for `cos(x)` on `[-pi/4, pi/4]`.
+local poly_cos(x: f64) -> f64 {
+  x2 = x * x;
+  t6 = 1.0 / 479001600.0;
+  t5 = -1.0 / 3628800.0 + x2 * t6;
+  t4 = 1.0 / 40320.0 + x2 * t5;
+  t3 = -1.0 / 720.0 + x2 * t4;
+  t2 = 1.0 / 24.0 + x2 * t3;
+  1.0 - 0.5 * x2 + x2 * x2 * t2
+}
+
+/// Strict-IEEE `(cos(theta), sin(theta))` identical to the C11 reference.
+local sincos_pair(theta: f64) -> (f64, f64) {
+  k = trunc_f64(theta / HALF_PI);
+  r = theta - f64(k) * HALF_PI;
+  (r2, q0) = if r > QUARTER_PI { (r - HALF_PI, k + 1) } else if r < -QUARTER_PI {
+    (r + HALF_PI, k - 1)
+  } else { (r, k) };
+  c = poly_cos(r2);
+  s = poly_sin(r2);
+  q = q0 mod 4;
+  if q == 0 { (c, s) } else if q == 1 { (-s, c) } else if q == 2 { (-c, -s) } else { (s, -c) }
+}
+
+local clamp_pow2(raw: int) -> int[16..=65536] {
+  c = if raw < MIN_N { MIN_N } else if raw > MAX_N { MAX_N } else { raw };
+  p = loop {
+    initial .v = MIN_N;
+    while v * 2 <= c;
+    v' = v * 2;
+  }.v;
+  if p is int[16..=65536] then p else MIN_N
+}
+
+local calc_bits(n: int[16..=65536]) -> int = loop {
+  initial .x = n;
+  initial .k = 0;
+  while x > 1;
+  x' = x div 2;
+  k' = k + 1;
+}.k;
+
+/// Generates deterministic complex signal `(re, im)` of length [n].
+local gen_signal(n: int[16..=65536]) -> ([f64], [f64]) {
+  lp = loop i {
+    initial .s = LCG_SEED;
+    initial .re: [f64] = [];
+    initial .im: [f64] = [];
+    while i < n;
+    s1 = next_rng(s);
+    s2 = next_rng(s1);
+    vr = f64(s1 mod 2001 - 1000) * 0.001;
+    vi = f64(s2 mod 2001 - 1000) * 0.001;
+    re' = re.push(vr);
+    im' = im.push(vi);
+    s' = s2;
+  };
+  (lp.re, lp.im)
+}
+
+/// Precomputes `cos(-2*pi*k/n)` and `sin(-2*pi*k/n)` for `0 <= k < n`.
+local gen_twiddles(n: int[16..=65536]) -> ([f64], [f64]) {
+  step = (0.0 - TWO_PI) / f64(n);
+  lp = loop k {
+    initial .c_arr: [f64] = [];
+    initial .s_arr: [f64] = [];
+    while k < n;
+    (c, s) = sincos_pair(step * f64(k));
+    c_arr' = c_arr.push(c);
+    s_arr' = s_arr.push(s);
+  };
+  (lp.c_arr, lp.s_arr)
+}
+
+/// Performs one Split-Radix DIF L-shaped butterfly stage of length `n2` (`n2 >= 4`).
+local split_radix_stage(
+  re0: [f64],
+  im0: [f64],
+  tw_c: [f64],
+  tw_s: [f64],
+  n: int[16..=65536],
+  n2: int[4..=65536],
+) -> ([f64], [f64]) {
+  n4 = n2 div 4;
+  stride = n div n2;
+  lp = loop j {
+    initial .re = re0;
+    initial .im = im0;
+    while j < n4;
+    a1 = j * stride;
+    a3 = 3 * a1 mod n;
+    cc1 = get_f(tw_c, a1);
+    ss1 = get_f(tw_s, a1);
+    cc3 = get_f(tw_c, a3);
+    ss3 = get_f(tw_s, a3);
+    inner = loop {
+      initial .is_idx = j;
+      initial .id = 2 * n2;
+      initial .r = re;
+      initial .m = im;
+      while is_idx < n;
+      blk = loop {
+        initial .i0 = is_idx;
+        initial .rr = r;
+        initial .mm = m;
+        while i0 < n;
+        i1 = i0 + n4;
+        i2 = i1 + n4;
+        i3 = i2 + n4;
+        x0r = get_f(rr, i0);
+        x0i = get_f(mm, i0);
+        x1r = get_f(rr, i1);
+        x1i = get_f(mm, i1);
+        x2r = get_f(rr, i2);
+        x2i = get_f(mm, i2);
+        x3r = get_f(rr, i3);
+        x3i = get_f(mm, i3);
+        r1 = x0r - x2r;
+        t1 = x0i - x2i;
+        r2 = x1r - x3r;
+        t2 = x1i - x3i;
+        rr1 = set_f(rr, i0, x0r + x2r);
+        mm1 = set_f(mm, i0, x0i + x2i);
+        rr2 = set_f(rr1, i1, x1r + x3r);
+        mm2 = set_f(mm1, i1, x1i + x3i);
+        u2r = r1 + t2;
+        u2i = t1 - r2;
+        u3r = r1 - t2;
+        u3i = t1 + r2;
+        rr3 = set_f(rr2, i2, u2r * cc1 - u2i * ss1);
+        mm3 = set_f(mm2, i2, u2r * ss1 + u2i * cc1);
+        rr' = set_f(rr3, i3, u3r * cc3 - u3i * ss3);
+        mm' = set_f(mm3, i3, u3r * ss3 + u3i * cc3);
+        i0' = i0 + id;
+      };
+      r' = blk.rr;
+      m' = blk.mm;
+      is_idx' = 2 * id - n2 + j;
+      id' = 4 * id;
+    };
+    re' = inner.r;
+    im' = inner.m;
+  };
+  (lp.re, lp.im)
+}
+
+/// Final length-2 butterfly pass of iterative Split-Radix DIF FFT.
+local split_radix_len2(re0: [f64], im0: [f64], n: int[16..=65536]) -> ([f64], [f64]) {
+  lp = loop {
+    initial .is_idx = 0;
+    initial .id = 4;
+    initial .re = re0;
+    initial .im = im0;
+    while is_idx < n;
+    blk = loop {
+      initial .i0 = is_idx;
+      initial .r = re;
+      initial .m = im;
+      while i0 < n;
+      i1 = i0 + 1;
+      x0r = get_f(r, i0);
+      x0i = get_f(m, i0);
+      x1r = get_f(r, i1);
+      x1i = get_f(m, i1);
+      r1 = set_f(r, i0, x0r + x1r);
+      m1 = set_f(m, i0, x0i + x1i);
+      r' = set_f(r1, i1, x0r - x1r);
+      m' = set_f(m1, i1, x0i - x1i);
+      i0' = i0 + id;
+    };
+    re' = blk.r;
+    im' = blk.m;
+    is_idx' = 2 * id - 2;
+    id' = 4 * id;
+  };
+  (lp.re, lp.im)
+}
+
+/// Bit-reversal permutation over split `(re, im)` arrays in place (`RC == 1`).
+local bit_reverse(re0: [f64], im0: [f64], n: int[16..=65536]) -> ([f64], [f64]) {
+  bits = calc_bits(n);
+  lp = loop i {
+    initial .re = re0;
+    initial .im = im0;
+    while i < n;
+    rev = loop b {
+      initial .x = i;
+      initial .r = 0;
+      while b < bits;
+      r' = r * 2 + x mod 2;
+      x' = x div 2;
+    }.r;
+    if i < rev {
+      ar = get_f(re, i);
+      ai = get_f(im, i);
+      br = get_f(re, rev);
+      bi = get_f(im, rev);
+      re1 = set_f(re, i, br);
+      im1 = set_f(im, i, bi);
+      re' = set_f(re1, rev, ar);
+      im' = set_f(im1, rev, ai);
+    };
+  };
+  (lp.re, lp.im)
+}
+
+/// Executes iterative Split-Radix FFT on length [n], returning `(energy, fnv32)`.
+local run_split_radix_fft(n: int[16..=65536]) -> (f64, int) {
+  (re0, im0) = gen_signal(n);
+  (tw_c, tw_s) = gen_twiddles(n);
+  stages = loop {
+    initial .n2: int = n;
+    initial .re = re0;
+    initial .im = im0;
+    while n2 >= 4;
+    n2_r: int[4..=65536] = if n2 is int[4..=65536] then n2 else 4;
+    (re1, im1) = split_radix_stage(re, im, tw_c, tw_s, n, n2_r);
+    re' = re1;
+    im' = im1;
+    n2' = n2 div 2;
+  };
+  (re2, im2) = split_radix_len2(stages.re, stages.im, n);
+  (re3, im3) = bit_reverse(re2, im2, n);
+  res = loop i {
+    initial .e = 0.0;
+    initial .h = FNV_OFFSET;
+    while i < n;
+    xr = get_f(re3, i);
+    xi = get_f(im3, i);
+    e' = e + xr * xr + xi * xi;
+    qr = trunc_f64(xr * 1000000.0);
+    qi = trunc_f64(xi * 1000000.0);
+    h' = fnv_fold_i64(fnv_fold_i64(h, qr), qi);
+  };
+  (res.e / f64(n), res.h)
+}
+
+/// Initializes a `w * h` 2D heat grid with hot top boundary (`100.0`).
+local init_heat_grid(w: int, h: int) -> [f64] = loop idx {
+  initial .g: [f64] = [];
+  while idx < w * h;
+  v = if idx < w then 100.0 else 0.0;
+  g' = g.push(v);
+}.g;
+
+/// Performs one 2D 5-point Jacobi sweep from [cur] into unique `RC == 1` [nxt].
+local stencil_step(cur: [f64], nxt0: [f64], w: int, h: int) -> [f64] = loop r {
+  initial .nxt = nxt0;
+  while r < h - 1;
+  if r >= 1 {
+    row = r * w;
+    row_u = (r - 1) * w;
+    row_d = (r + 1) * w;
+    nxt' = loop c {
+      initial .g = nxt;
+      while c < w - 1;
+      if c >= 1 {
+        v = 0.25
+          * (get_f(cur, row_u + c)
+            + get_f(cur, row_d + c)
+            + get_f(cur, row + c - 1)
+            + get_f(cur, row + c + 1));
+        g' = set_f(g, row + c, v);
+      };
+    }.g;
+  };
+}.nxt;
+
+/// Executes double-buffered `RC == 1` 2D 5-point Jacobi heat stencil for `n` cells.
+local run_heat_stencil(n: int[16..=65536]) -> (f64, int) {
+  (w, h) = if n <= 4096 { (64, 64) } else if n <= 16384 { (128, 128) } else { (128, 256) };
+  cur0 = init_heat_grid(w, h);
+  nxt0 = init_heat_grid(w, h);
+  final_g = loop step {
+    initial .cur = cur0;
+    initial .nxt = nxt0;
+    while step < STENCIL_STEPS;
+    nxt1 = stencil_step(cur, nxt, w, h);
+    cur' = nxt1;
+    nxt' = cur;
+  }.cur;
+  res = loop i {
+    initial .sum = 0.0;
+    initial .chk = FNV_OFFSET;
+    while i < w * h;
+    v = get_f(final_g, i);
+    sum' = sum + v;
+    chk' = fnv_fold_i64(chk, trunc_f64(v * 1000000.0));
+  };
+  (res.sum, res.chk)
+}
+
+local fmt_int(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_int(-n) } else {
+  loop {
+    initial .x = n;
+    initial .s = "";
+    while x > 0;
+    s' = from_codepoint(48 + x mod 10) ++ s;
+    x' = x div 10;
+  }.s
+};
+
+local fmt_f6(v: f64) -> Utf8String {
+  neg = v < 0.0;
+  av = if neg then -v else v;
+  q = trunc_f64(av * 1000000.0 + 0.5);
+  ip = q div 1000000;
+  fp = q mod 1000000;
+  pad = loop k {
+    initial .r = fp;
+    initial .s = "";
+    while k < 6;
+    s' = from_codepoint(48 + r mod 10) ++ s;
+    r' = r div 10;
+  }.s;
+  (if neg && q > 0 then "-" else "") ++ fmt_int(ip) ++ "." ++ pad
+}
+
+local fmt_hex8(v: int) -> Utf8String = loop k {
+  initial .x = bitAnd(v, U32_MASK);
+  initial .s = "";
+  while k < 8;
+  d = x mod 16;
+  ch = from_codepoint(if d < 10 then 48 + d else 87 + d);
+  s' = ch ++ s;
+  x' = x div 16;
+}.s;
+
+local parse_int_arg(s: Utf8String, fallback: int) -> int {
+  if s.byte_len <= 0 { fallback } else {
+    lp = loop i {
+      initial .acc = 0;
+      initial .saw = false;
+      while i < s.byte_len;
+      b = s.byte_at(i) else #outOfBounds -> 0;
+      if b >= 48 && b <= 57 {
+        acc' = acc * 10 + (b - 48);
+        saw' = true;
+      };
+    };
+    if lp.saw then lp.acc else fallback
+  }
+}
+
+/// CLI entry point: `main <mode: fft|stencil|both> <n: 4096|32768>`.
+main(m: MainArgs) {
+  mode = m.args[1] else #outOfBounds -> "both";
+  raw_n = m.args[2] else #outOfBounds -> "4096";
+  n = clamp_pow2(parse_int_arg(raw_n, DEFAULT_N));
+  b0 = mode.byte_at(0) else #outOfBounds -> 98;
+  out = if b0 == 102 {
+    (fe, fh) = run_split_radix_fft(n);
+    "mode=fft n=" ++ fmt_int(n) ++ " fft_e=" ++ fmt_f6(fe) ++ " fft_chk=" ++ fmt_hex8(fh) ++ "\n"
+  } else if b0 == 115 {
+    (ss, sh) = run_heat_stencil(n);
+    "mode=stencil n=" ++ fmt_int(n) ++ " st_sum=" ++ fmt_f6(ss) ++ " st_chk=" ++ fmt_hex8(sh) ++ "\n"
+  } else {
+    (fe, fh) = run_split_radix_fft(n);
+    (ss, sh) = run_heat_stencil(n);
+    "mode=both n="
+      ++ fmt_int(n)
+      ++ " fft_e="
+      ++ fmt_f6(fe)
+      ++ " fft_chk="
+      ++ fmt_hex8(fh)
+      ++ " st_sum="
+      ++ fmt_f6(ss)
+      ++ " st_chk="
+      ++ fmt_hex8(sh)
+      ++ "\n"
+  };
+  m.stdout <- out;
+}

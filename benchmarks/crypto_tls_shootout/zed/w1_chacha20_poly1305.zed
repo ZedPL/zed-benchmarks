@@ -1,0 +1,447 @@
+//! Workload 1: `@cryptosafe` Constant-Time RFC 8439 ChaCha20-Poly1305 AEAD.
+//!
+//! Uses unboxed 16-word `CcState` and 5x26-bit Donna-style `PolyAcc` limbs (zero inner heap allocations, zero
+//! secret-dependent branches or divisions). Verifies the official RFC 8439 Section 2.8.2 AEAD test vector on
+//! every run (`vec_ok=1`).
+
+import util.{U32_MASK, add32, ct_select, fmt_hex32_le, fmt_nonneg, rotl32};
+
+struct CcState {
+  s0: int,
+  s1: int,
+  s2: int,
+  s3: int,
+  s4: int,
+  s5: int,
+  s6: int,
+  s7: int,
+  s8: int,
+  s9: int,
+  s10: int,
+  s11: int,
+  s12: int,
+  s13: int,
+  s14: int,
+  s15: int,
+}
+
+local struct Qr4 { a: int, b: int, c: int, d: int }
+
+local struct PolyKey {
+  r0: int,
+  r1: int,
+  r2: int,
+  r3: int,
+  r4: int,
+  s1: int,
+  s2: int,
+  s3: int,
+  s4: int,
+  p0: int,
+  p1: int,
+  p2: int,
+  p3: int,
+}
+
+local struct PolyAcc { h0: int, h1: int, h2: int, h3: int, h4: int }
+
+struct Tag128 { t0: int, t1: int, t2: int, t3: int }
+
+local C0 = 0x6170_7865;
+
+local C1 = 0x3320_646E;
+
+local C2 = 0x7962_2D32;
+
+local C3 = 0x6B20_6574;
+
+local M26 = 0x03FF_FFFF;
+
+@cryptosafe
+local cc_qr(a0: int, b0: int, c0: int, d0: int) -> Qr4 {
+  a1 = add32(a0, b0);
+  d1 = rotl32(bitXor(d0, a1), 16);
+  c1 = add32(c0, d1);
+  b1 = rotl32(bitXor(b0, c1), 12);
+  a2 = add32(a1, b1);
+  d2 = rotl32(bitXor(d1, a2), 8);
+  c2 = add32(c1, d2);
+  b2 = rotl32(bitXor(b1, c2), 7);
+  Qr4(a: a2, b: b2, c: c2, d: d2)
+}
+
+@cryptosafe
+local cc_dbl_round(x: CcState) -> CcState {
+  q0 = cc_qr(x.s0, x.s4, x.s8, x.s12);
+  q1 = cc_qr(x.s1, x.s5, x.s9, x.s13);
+  q2 = cc_qr(x.s2, x.s6, x.s10, x.s14);
+  q3 = cc_qr(x.s3, x.s7, x.s11, x.s15);
+  r0 = cc_qr(q0.a, q1.b, q2.c, q3.d);
+  r1 = cc_qr(q1.a, q2.b, q3.c, q0.d);
+  r2 = cc_qr(q2.a, q3.b, q0.c, q1.d);
+  r3 = cc_qr(q3.a, q0.b, q1.c, q2.d);
+  CcState(
+    s0: r0.a,
+    s1: r1.a,
+    s2: r2.a,
+    s3: r3.a,
+    s4: r3.b,
+    s5: r0.b,
+    s6: r1.b,
+    s7: r2.b,
+    s8: r2.c,
+    s9: r3.c,
+    s10: r0.c,
+    s11: r1.c,
+    s12: r1.d,
+    s13: r2.d,
+    s14: r3.d,
+    s15: r0.d,
+  )
+}
+
+@cryptosafe
+local cc_block(init: CcState) -> CcState {
+  w = loop i {
+    initial .st = init;
+    while i < 10;
+    st' = cc_dbl_round(st);
+  }.st;
+  CcState(
+    s0: add32(w.s0, init.s0),
+    s1: add32(w.s1, init.s1),
+    s2: add32(w.s2, init.s2),
+    s3: add32(w.s3, init.s3),
+    s4: add32(w.s4, init.s4),
+    s5: add32(w.s5, init.s5),
+    s6: add32(w.s6, init.s6),
+    s7: add32(w.s7, init.s7),
+    s8: add32(w.s8, init.s8),
+    s9: add32(w.s9, init.s9),
+    s10: add32(w.s10, init.s10),
+    s11: add32(w.s11, init.s11),
+    s12: add32(w.s12, init.s12),
+    s13: add32(w.s13, init.s13),
+    s14: add32(w.s14, init.s14),
+    s15: add32(w.s15, init.s15),
+  )
+}
+
+@cryptosafe
+local poly_key_from_block(b: CcState) -> PolyKey {
+  t0 = bitAnd(b.s0, 0x0FFF_FFFF);
+  t1 = bitAnd(b.s1, 0x0FFF_FFFC);
+  t2 = bitAnd(b.s2, 0x0FFF_FFFC);
+  t3 = bitAnd(b.s3, 0x0FFF_FFFC);
+  r0 = bitAnd(t0, M26);
+  r1 = bitAnd(bitOr(shr(t0, 26), shl(t1, 6)), M26);
+  r2 = bitAnd(bitOr(shr(t1, 20), shl(t2, 12)), M26);
+  r3 = bitAnd(bitOr(shr(t2, 14), shl(t3, 18)), M26);
+  r4 = shr(t3, 8);
+  PolyKey(
+    r0:,
+    r1:,
+    r2:,
+    r3:,
+    r4:,
+    s1: r1 * 5,
+    s2: r2 * 5,
+    s3: r3 * 5,
+    s4: r4 * 5,
+    p0: b.s4,
+    p1: b.s5,
+    p2: b.s6,
+    p3: b.s7,
+  )
+}
+
+@cryptosafe
+local poly_block(acc: PolyAcc, pk: PolyKey, w0: int, w1: int, w2: int, w3: int, hibit: int) -> PolyAcc {
+  h0 = acc.h0 + bitAnd(w0, M26);
+  h1 = acc.h1 + bitAnd(bitOr(shr(w0, 26), shl(w1, 6)), M26);
+  h2 = acc.h2 + bitAnd(bitOr(shr(w1, 20), shl(w2, 12)), M26);
+  h3 = acc.h3 + bitAnd(bitOr(shr(w2, 14), shl(w3, 18)), M26);
+  h4 = acc.h4 + bitOr(shr(w3, 8), hibit);
+  d0 = h0 * pk.r0 + h1 * pk.s4 + h2 * pk.s3 + h3 * pk.s2 + h4 * pk.s1;
+  d1 = h0 * pk.r1 + h1 * pk.r0 + h2 * pk.s4 + h3 * pk.s3 + h4 * pk.s2;
+  d2 = h0 * pk.r2 + h1 * pk.r1 + h2 * pk.r0 + h3 * pk.s4 + h4 * pk.s3;
+  d3 = h0 * pk.r3 + h1 * pk.r2 + h2 * pk.r1 + h3 * pk.r0 + h4 * pk.s4;
+  d4 = h0 * pk.r4 + h1 * pk.r3 + h2 * pk.r2 + h3 * pk.r1 + h4 * pk.r0;
+  c0 = shr(d0, 26);
+  n0 = bitAnd(d0, M26);
+  d1b = d1 + c0;
+  c1 = shr(d1b, 26);
+  n1 = bitAnd(d1b, M26);
+  d2b = d2 + c1;
+  c2 = shr(d2b, 26);
+  n2 = bitAnd(d2b, M26);
+  d3b = d3 + c2;
+  c3 = shr(d3b, 26);
+  n3 = bitAnd(d3b, M26);
+  d4b = d4 + c3;
+  c4 = shr(d4b, 26);
+  n4 = bitAnd(d4b, M26);
+  n0b = n0 + c4 * 5;
+  c5 = shr(n0b, 26);
+  PolyAcc(h0: bitAnd(n0b, M26), h1: n1 + c5, h2: n2, h3: n3, h4: n4)
+}
+
+@cryptosafe
+local poly_finish(acc: PolyAcc, pk: PolyKey) -> Tag128 {
+  c1 = shr(acc.h1, 26);
+  h1 = bitAnd(acc.h1, M26);
+  h2a = acc.h2 + c1;
+  c2 = shr(h2a, 26);
+  h2 = bitAnd(h2a, M26);
+  h3a = acc.h3 + c2;
+  c3 = shr(h3a, 26);
+  h3 = bitAnd(h3a, M26);
+  h4a = acc.h4 + c3;
+  c4 = shr(h4a, 26);
+  h4 = bitAnd(h4a, M26);
+  h0a = acc.h0 + c4 * 5;
+  c0 = shr(h0a, 26);
+  h0 = bitAnd(h0a, M26);
+  h1b = h1 + c0;
+  g0 = h0 + 5;
+  gc0 = shr(g0, 26);
+  g0m = bitAnd(g0, M26);
+  g1 = h1b + gc0;
+  gc1 = shr(g1, 26);
+  g1m = bitAnd(g1, M26);
+  g2 = h2 + gc1;
+  gc2 = shr(g2, 26);
+  g2m = bitAnd(g2, M26);
+  g3 = h3 + gc2;
+  gc3 = shr(g3, 26);
+  g3m = bitAnd(g3, M26);
+  g4 = h4 + gc3 - shl(1, 26);
+  mask = 0 - bitXor(shr(bitAnd(g4, U32_MASK), 31), 1);
+  f0 = ct_select(mask, g0m, h0);
+  f1 = ct_select(mask, g1m, h1b);
+  f2 = ct_select(mask, g2m, h2);
+  f3 = ct_select(mask, g3m, h3);
+  f4 = ct_select(mask, g4, h4);
+  w0 = bitAnd(bitOr(f0, shl(f1, 26)), U32_MASK);
+  w1 = bitAnd(bitOr(shr(f1, 6), shl(f2, 20)), U32_MASK);
+  w2 = bitAnd(bitOr(shr(f2, 12), shl(f3, 14)), U32_MASK);
+  w3 = bitAnd(bitOr(shr(f3, 18), shl(f4, 8)), U32_MASK);
+  t0s = w0 + pk.p0;
+  t1s = w1 + pk.p1 + shr(t0s, 32);
+  t2s = w2 + pk.p2 + shr(t1s, 32);
+  t3s = w3 + pk.p3 + shr(t2s, 32);
+  Tag128(
+    t0: bitAnd(t0s, U32_MASK),
+    t1: bitAnd(t1s, U32_MASK),
+    t2: bitAnd(t2s, U32_MASK),
+    t3: bitAnd(t3s, U32_MASK),
+  )
+}
+
+@cryptosafe
+local rfc8439_mac_blk1(a0: PolyAcc, pk: PolyKey, ks1: CcState, hb: int) -> PolyAcc {
+  a1 = poly_block(
+    a0,
+    pk,
+    bitXor(ks1.s0, 0x6964_614C),
+    bitXor(ks1.s1, 0x6120_7365),
+    bitXor(ks1.s2, 0x4720_646E),
+    bitXor(ks1.s3, 0x6C74_6E65),
+    hb,
+  );
+  a2 = poly_block(
+    a1,
+    pk,
+    bitXor(ks1.s4, 0x6E65_6D65),
+    bitXor(ks1.s5, 0x2066_6F20),
+    bitXor(ks1.s6, 0x2065_6874),
+    bitXor(ks1.s7, 0x7361_6C63),
+    hb,
+  );
+  a3 = poly_block(
+    a2,
+    pk,
+    bitXor(ks1.s8, 0x666F_2073),
+    bitXor(ks1.s9, 0x3939_2720),
+    bitXor(ks1.s10, 0x6649_203A),
+    bitXor(ks1.s11, 0x6320_4920),
+    hb,
+  );
+  poly_block(
+    a3,
+    pk,
+    bitXor(ks1.s12, 0x646C_756F),
+    bitXor(ks1.s13, 0x6666_6F20),
+    bitXor(ks1.s14, 0x7920_7265),
+    bitXor(ks1.s15, 0x6F20_756F),
+    hb,
+  )
+}
+
+@cryptosafe
+local rfc8439_mac_blk2(a4: PolyAcc, pk: PolyKey, ks2: CcState, hb: int) -> PolyAcc {
+  a5 = poly_block(
+    a4,
+    pk,
+    bitXor(ks2.s0, 0x2079_6C6E),
+    bitXor(ks2.s1, 0x2065_6E6F),
+    bitXor(ks2.s2, 0x2070_6974),
+    bitXor(ks2.s3, 0x2072_6F66),
+    hb,
+  );
+  a6 = poly_block(
+    a5,
+    pk,
+    bitXor(ks2.s4, 0x2065_6874),
+    bitXor(ks2.s5, 0x7574_7566),
+    bitXor(ks2.s6, 0x202C_6572),
+    bitXor(ks2.s7, 0x736E_7573),
+    hb,
+  );
+  a7 = poly_block(
+    a6,
+    pk,
+    bitXor(ks2.s8, 0x6565_7263),
+    bitXor(ks2.s9, 0x6F77_206E),
+    bitXor(ks2.s10, 0x2064_6C75),
+    bitXor(ks2.s11, 0x6920_6562),
+    hb,
+  );
+  c_last = bitAnd(bitXor(ks2.s12, 0x0000_2E74), 0x0000_FFFF);
+  a8 = poly_block(a7, pk, c_last, 0, 0, 0, hb);
+  poly_block(a8, pk, 12, 0, 114, 0, hb)
+}
+
+@cryptosafe
+local verify_rfc8439_vec() -> int[0..=1] {
+  base = CcState(
+    s0: C0,
+    s1: C1,
+    s2: C2,
+    s3: C3,
+    s4: 0x8382_8180,
+    s5: 0x8786_8584,
+    s6: 0x8B8A_8988,
+    s7: 0x8F8E_8D8C,
+    s8: 0x9392_9190,
+    s9: 0x9796_9594,
+    s10: 0x9B9A_9998,
+    s11: 0x9F9E_9D9C,
+    s12: 0,
+    s13: 0x0000_0007,
+    s14: 0x4342_4140,
+    s15: 0x4746_4544,
+  );
+  pk = poly_key_from_block(cc_block(base));
+  ks1 = cc_block(base with { s12 = 1 });
+  ks2 = cc_block(base with { s12 = 2 });
+  hb = shl(1, 24);
+  z = PolyAcc(h0: 0, h1: 0, h2: 0, h3: 0, h4: 0);
+  a0 = poly_block(z, pk, 0x5352_5150, 0xC3C2_C1C0, 0xC7C6_C5C4, 0, hb);
+  a4 = rfc8439_mac_blk1(a0, pk, ks1, hb);
+  a9 = rfc8439_mac_blk2(a4, pk, ks2, hb);
+  tag = poly_finish(a9, pk);
+  diff = bitOr(
+    bitOr(bitXor(tag.t0, 0x590B_E11A), bitXor(tag.t1, 0x6AE2_094F)),
+    bitOr(bitXor(tag.t2, 0xCB2E_907E), bitXor(tag.t3, 0x9106_60D0)),
+  );
+  if diff == 0 { 1 } else { 0 }
+}
+
+@cryptosafe
+local aead_step(st: CcState, i: int) -> Tag128 {
+  pk = poly_key_from_block(cc_block(st));
+  ks = cc_block(st with { s12 = 1 });
+  hb = shl(1, 24);
+  a0 = poly_block(
+    PolyAcc(h0: 0, h1: 0, h2: 0, h3: 0, h4: 0),
+    pk,
+    add32(i, 0x1122_3344),
+    0x5566_7788,
+    0x99AA_BBCC,
+    0xDDEE_FF00,
+    hb,
+  );
+  a1 = poly_block(
+    a0,
+    pk,
+    bitXor(ks.s0, add32(i, 1)),
+    bitXor(ks.s1, add32(i, 2)),
+    bitXor(ks.s2, add32(i, 3)),
+    bitXor(ks.s3, add32(i, 4)),
+    hb,
+  );
+  a2 = poly_block(
+    a1,
+    pk,
+    bitXor(ks.s4, add32(i, 5)),
+    bitXor(ks.s5, add32(i, 6)),
+    bitXor(ks.s6, add32(i, 7)),
+    bitXor(ks.s7, add32(i, 8)),
+    hb,
+  );
+  a3 = poly_block(
+    a2,
+    pk,
+    bitXor(ks.s8, add32(i, 9)),
+    bitXor(ks.s9, add32(i, 10)),
+    bitXor(ks.s10, add32(i, 11)),
+    bitXor(ks.s11, add32(i, 12)),
+    hb,
+  );
+  a4 = poly_block(
+    a3,
+    pk,
+    bitXor(ks.s12, add32(i, 13)),
+    bitXor(ks.s13, add32(i, 14)),
+    bitXor(ks.s14, add32(i, 15)),
+    bitXor(ks.s15, add32(i, 16)),
+    hb,
+  );
+  a5 = poly_block(a4, pk, 16, 0, 64, 0, hb);
+  poly_finish(a5, pk)
+}
+
+run_w1_chacha_poly(n: int[0..=1000000]) -> Utf8String {
+  vec_ok = verify_rfc8439_vec();
+  res = loop i {
+    initial .t0 = 0x1020_3040;
+    initial .t1 = 0x5060_7080;
+    initial .t2 = 0x90A0_B0C0;
+    initial .t3 = 0xD0E0_F001;
+    while i < n;
+    st = CcState(
+      s0: C0,
+      s1: C1,
+      s2: C2,
+      s3: C3,
+      s4: t0,
+      s5: t1,
+      s6: t2,
+      s7: t3,
+      s8: bitXor(t0, 0xA5A5_5A5A),
+      s9: bitXor(t1, 0x3C3C_C3C3),
+      s10: bitXor(t2, 0xF0F0_0F0F),
+      s11: bitXor(t3, 0x1357_9BDF),
+      s12: 0,
+      s13: i,
+      s14: t0,
+      s15: t1,
+    );
+    tag = aead_step(st, i);
+    t0' = bitXor(t0, tag.t0);
+    t1' = bitXor(t1, tag.t1);
+    t2' = bitXor(t2, tag.t2);
+    t3' = bitXor(t3, tag.t3);
+  };
+  "w1_chacha20_poly1305 n="
+    ++ fmt_nonneg(n)
+    ++ " vec_ok="
+    ++ fmt_nonneg(vec_ok)
+    ++ " tag="
+    ++ fmt_hex32_le(res.t0)
+    ++ fmt_hex32_le(res.t1)
+    ++ fmt_hex32_le(res.t2)
+    ++ fmt_hex32_le(res.t3)
+    ++ "\n"
+}

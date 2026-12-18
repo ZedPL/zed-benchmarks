@@ -1,0 +1,20 @@
+//! 4-way differential parity entrypoint (`--interp == --opt off == --opt release == AOT`).
+//!
+//! Runs all 3 compiled DFA matchers (`log_parse`, `email_url`, `redos_ab`) on bounded corpora and returns a
+//! combined deterministic span checksum (`live_objects() == 0`).
+
+import dfa_core.{MASK48, Pos, build_email_url_corpus, build_log_corpus, build_redos_corpus, pack_bytes_u56};
+import dfa_workloads.{dfa_email_url, dfa_log_parse, dfa_redos_ab, res_hash, res_matches};
+
+main() -> int {
+  b_log = build_log_corpus(128);
+  r_log = dfa_log_parse(b_log);
+  b_eu = build_email_url_corpus(64);
+  r_eu = dfa_email_url(b_eu);
+  b_re = build_redos_corpus(1024);
+  n_re: Pos = min(max(b_re.len, 0), 1048575);
+  r_re = dfa_redos_ab(pack_bytes_u56(b_re), n_re);
+  c1 = bitAnd(res_hash(r_log) + res_matches(r_log) * 17, MASK48);
+  c2 = bitAnd(c1 * 31 + res_hash(r_eu) + res_matches(r_eu) * 29, MASK48);
+  bitAnd(c2 * 31 + res_hash(r_re) + res_matches(r_re) * 43, MASK48)
+}

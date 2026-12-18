@@ -1,0 +1,52 @@
+{
+  "suite": "regex_dfa_shootout",
+  "pinned_core": 0,
+  "pmu_required": true,
+  "iters": 500,
+  "c11_flags": "gcc -O3 -march=native -flto -ffp-contract=off -std=c11",
+  "zed_flags": "zedc build --opt release --strip --dot-assign",
+  "stripped_elf_bytes": {
+    "bench_zed": 284960,
+    "kernel_parity": 256288,
+    "pmu_scaling": 371096,
+    "neg_redos": 317848,
+    "neg_alloc": 289176
+  },
+  "pmu_scaling": {
+    "log_parse_ratio": 8.0,
+    "email_url_ratio": 8.0,
+    "redos_ab_ratio": 7.85,
+    "hot_loop_heap_bytes": 0,
+    "neg_redos_quad_rejected": true,
+    "neg_alloc_rejected": true
+  },
+  "workloads": [
+    {
+      "name": "log_parse",
+      "bytes": 33792,
+      "matches": 768,
+      "span_hash": 118942052003269,
+      "c11": {"insns": 201496903, "cycles": 50304361, "wall_ns": 608829348},
+      "zed_before": {"insns": 721926805, "cycles": 131942350, "wall_ns": 172914399},
+      "zed_after": {"insns": 587902217, "cycles": 160145611, "wall_ns": 213888793, "heap_b": 0}
+    },
+    {
+      "name": "email_url",
+      "bytes": 32768,
+      "matches": 768,
+      "span_hash": 268581081152837,
+      "c11": {"insns": 197782999, "cycles": 46007320, "wall_ns": 49058469},
+      "zed_before": {"insns": 1000804392, "cycles": 215576812, "wall_ns": 232442171},
+      "zed_after": {"insns": 943613219, "cycles": 261079745, "wall_ns": 220302971, "heap_b": 0}
+    },
+    {
+      "name": "redos_ab",
+      "bytes": 8192,
+      "matches": 64,
+      "span_hash": 120275729828037,
+      "c11": {"insns": 37668087, "cycles": 6730662, "wall_ns": 15231753},
+      "zed_before": {"insns": 95678312, "cycles": 20476276, "wall_ns": 33788176},
+      "zed_after": {"insns": 21837438, "cycles": 4693841, "wall_ns": 4350473, "heap_b": 0}
+    }
+  ]
+}

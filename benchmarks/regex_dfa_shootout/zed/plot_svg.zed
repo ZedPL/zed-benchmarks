@@ -1,0 +1,138 @@
+//! Pure-Zed Okabe-Ito SVG chart generator for `regex_dfa_shootout`.
+//!
+//! Visualizes Core-0 Hardware-PMU Retired Instructions (M insns, 500 iters) comparing C11
+//! `-O3 -march=native -flto` vs Pure Zed BEFORE vs Pure Zed AFTER across `log_parse`, `email_url`, and
+//! adversarial `(a+)+b` (`redos_ab`).
+
+import dfa_core.{int_to_str};
+
+/// Maps millions of instructions (`m_insns`) to bar width in `[16, 460]` (linear scale).
+local bar_w(val_k: int, max_k: int) -> int {
+  scaled = if max_k > 0 { val_k * 460 / max_k } else { 16 };
+  max(min(scaled, 460), 16)
+}
+
+/// Renders one horizontal bar + monospace label.
+local svg_bar(y: int, val_k: int, max_k: int, color: Utf8String, lbl: Utf8String) -> Utf8String {
+  w = bar_w(val_k, max_k);
+  tx = 220 + w + 10;
+  "<rect x=\"220\" y=\""
+    ++ int_to_str(y)
+    ++ "\" width=\""
+    ++ int_to_str(w)
+    ++ "\" height=\"18\" rx=\"3\" fill=\""
+    ++ color
+    ++ "\"/>\n"
+    ++ "<text x=\""
+    ++ int_to_str(tx)
+    ++ "\" y=\""
+    ++ int_to_str(y + 13)
+    ++ "\" font-family=\"monospace\" font-size=\"12\" fill=\"#222\">\n"
+    ++ lbl
+    ++ "</text>\n"
+}
+
+/// Renders one left-margin row label.
+local svg_row(y: int, text: Utf8String) -> Utf8String {
+  "<text x=\"24\" y=\""
+    ++ int_to_str(y + 13)
+    ++ "\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#444\">"
+    ++ text
+    ++ "</text>\n"
+}
+
+/// Renders a bold heading text element.
+local svg_hdr(x: int, y: int, sz: int, fill: Utf8String, text: Utf8String) -> Utf8String {
+  "<text x=\""
+    ++ int_to_str(x)
+    ++ "\" y=\""
+    ++ int_to_str(y)
+    ++ "\" font-family=\"sans-serif\" font-size=\""
+    ++ int_to_str(sz)
+    ++ "\" font-weight=\"bold\" fill=\""
+    ++ fill
+    ++ "\">\n"
+    ++ text
+    ++ "</text>\n"
+}
+
+/// Renders one legend swatch + label at `(x, 428)`.
+local svg_leg(x: int, color: Utf8String, label: Utf8String) -> Utf8String {
+  "<rect x=\""
+    ++ int_to_str(x)
+    ++ "\" y=\"428\" width=\"14\" height=\"14\" rx=\"2\" fill=\""
+    ++ color
+    ++ "\"/>\n"
+    ++ "<text x=\""
+    ++ int_to_str(x + 20)
+    ++ "\" y=\"440\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#111\">"
+    ++ label
+    ++ "</text>\n"
+}
+
+/// Renders one workload group (C11 -O3, Zed BEFORE, Zed AFTER).
+local svg_group(
+  y0: int,
+  title: Utf8String,
+  c11_k: int,
+  zb_k: int,
+  za_k: int,
+  max_k: int,
+  c11_lbl: Utf8String,
+  zb_lbl: Utf8String,
+  za_lbl: Utf8String,
+) -> Utf8String {
+  svg_hdr(20, y0 + 16, 13, "#111", title)
+    ++ svg_row(y0 + 26, "C11 -O3 -march=native")
+    ++ svg_row(y0 + 50, "Zed AOT (Before)")
+    ++ svg_row(y0 + 74, "Zed AOT (After, 0 B)")
+    ++ svg_bar(y0 + 26, c11_k, max_k, "#0072B2", c11_lbl)
+    ++ svg_bar(y0 + 50, zb_k, max_k, "#E69F00", zb_lbl)
+    ++ svg_bar(y0 + 74, za_k, max_k, "#009E73", za_lbl)
+}
+
+main(m: MainArgs) -> int {
+  title = "Linear-Time ReDoS-Free Regex DFA Shootout (Core-0 PMU Retired Insns, 500 iters)";
+  head = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"860\" height=\"468\""
+    ++ " viewBox=\"0 0 860 468\">\n"
+    ++ "<rect width=\"860\" height=\"468\" fill=\"#ffffff\"/>\n"
+    ++ svg_hdr(20, 30, 16, "#111", title)
+    ++ svg_leg(20, "#0072B2", "C11 -O3 -march=native")
+    ++ svg_leg(230, "#E69F00", "Zed AOT (Before)")
+    ++ svg_leg(410, "#009E73", "Zed AOT (After, 0 B heap)");
+  g1 = svg_group(
+    54,
+    "1. log_parse (33,792 B, 768 matches)",
+    201497,
+    721927,
+    587902,
+    1005000,
+    "201.5M insns (50.3M cyc)",
+    "721.9M insns (131.9M cyc)",
+    "587.9M insns (160.1M cyc, -18.6%)",
+  );
+  g2 = svg_group(
+    174,
+    "2. email_url (32,768 B, 768 matches)",
+    197783,
+    1000804,
+    943613,
+    1005000,
+    "197.8M insns (46.0M cyc)",
+    "1000.8M insns (215.6M cyc)",
+    "943.6M insns (261.1M cyc, -5.7%)",
+  );
+  g3 = svg_group(
+    294,
+    "3. redos_ab (a+)+b adversarial (8,192 B, 64 matches)",
+    37668,
+    95678,
+    21837,
+    100000,
+    "37.7M insns (6.7M cyc)",
+    "95.7M insns (20.5M cyc)",
+    "21.8M insns (4.7M cyc, 1.72x faster than C11!)",
+  );
+  m.stdout <- head ++ g1 ++ g2 ++ g3 ++ "</svg>\n";
+  0
+}

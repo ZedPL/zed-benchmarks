@@ -1,0 +1,232 @@
+//! Pure-Zed Okabe-Ito SVG chart generator for the JSON SWAR/SIMD Shootout vs C11 `-O3 -march=native`.
+//!
+//! Emits a standalone, strict-XML SVG (`json_simd_shootout.svg`) with zero Python/Seaborn dependencies.
+
+local W = 1120;
+
+local H = 640;
+
+local FONT_SANS = "Inter,system-ui,-apple-system,sans-serif";
+
+local FONT_MONO = "ui-monospace,SFMono-Regular,Menlo,monospace";
+
+local COL_ZED = "#0072B2";
+
+local COL_C11 = "#E69F00";
+
+local COL_OK = "#009E73";
+
+local COL_ELF = "#334155";
+
+local COL_INK = "#0F172A";
+
+local COL_MUTED = "#475569";
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+/// Formats a non-negative integer as decimal ASCII.
+local fmt_u(v: int[0..]) -> Utf8String = if v < DEC_BASE { from_codepoint(ASCII_ZERO + v) } else {
+  fmt_u(v div DEC_BASE) ++ from_codepoint(ASCII_ZERO + v mod DEC_BASE)
+};
+
+/// Formats any signed integer as decimal ASCII.
+local fmt_i(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_u(-v) } else { fmt_u(v) };
+
+/// Emits an SVG `<rect>` element.
+local rect(x: int, y: int, w: int, h: int, fill: Utf8String, rx: int, stroke: Utf8String) -> Utf8String {
+  st = if stroke == "" then "" else " stroke=\"" ++ stroke ++ "\"";
+  "<rect x=\""
+    ++ fmt_i(x)
+    ++ "\" y=\""
+    ++ fmt_i(y)
+    ++ "\" width=\""
+    ++ fmt_i(w)
+    ++ "\" height=\""
+    ++ fmt_i(h)
+    ++ "\" fill=\""
+    ++ fill
+    ++ "\" rx=\""
+    ++ fmt_i(rx)
+    ++ "\""
+    ++ st
+    ++ "/>\n"
+}
+
+/// Emits an SVG `<text>` element.
+local txt(
+  x: int,
+  y: int,
+  sz: int,
+  wt: Utf8String,
+  fill: Utf8String,
+  font: Utf8String,
+  anc: Utf8String,
+  body: Utf8String,
+) -> Utf8String {
+  a = if anc == "" then "" else " text-anchor=\"" ++ anc ++ "\"";
+  "<text x=\""
+    ++ fmt_i(x)
+    ++ "\" y=\""
+    ++ fmt_i(y)
+    ++ "\""
+    ++ a
+    ++ " font-family=\""
+    ++ font
+    ++ "\" font-size=\""
+    ++ fmt_i(sz)
+    ++ "\" font-weight=\""
+    ++ wt
+    ++ "\" fill=\""
+    ++ fill
+    ++ "\">"
+    ++ body
+    ++ "</text>\n"
+}
+
+/// Renders one paired Zed vs C11 horizontal bar row.
+local pair_row(
+  y: int,
+  label: Utf8String,
+  zed_w: int,
+  zed_lbl: Utf8String,
+  c11_w: int,
+  c11_lbl: Utf8String,
+) -> Utf8String {
+  bx = 220;
+  rect(36, y, 520, 68, "#F8FAFC", 6, "#E2E8F0")
+    ++ txt(bx - 14, y + 38, 13, "700", COL_INK, FONT_MONO, "end", label)
+    ++ rect(bx, y + 12, zed_w, 18, COL_ZED, 4, "")
+    ++ txt(bx + zed_w + 8, y + 26, 12, "600", COL_ZED, FONT_SANS, "", zed_lbl)
+    ++ rect(bx, y + 38, c11_w, 18, COL_C11, 4, "")
+    ++ txt(bx + c11_w + 8, y + 52, 12, "600", "#9A5B00", FONT_SANS, "", c11_lbl)
+}
+
+/// Renders one right-hand metric card (scaling, IPC, ELF size, parity).
+local metric_card(
+  y: int,
+  title: Utf8String,
+  bar_w: int,
+  bar_col: Utf8String,
+  val_lbl: Utf8String,
+  sub_lbl: Utf8String,
+) -> Utf8String {
+  x0 = 584;
+  rect(x0, y, 500, 74, "#F8FAFC", 6, "#E2E8F0")
+    ++ txt(x0 + 16, y + 24, 13, "700", COL_INK, FONT_SANS, "", title)
+    ++ txt(x0 + 484, y + 24, 13, "700", bar_col, FONT_MONO, "end", val_lbl)
+    ++ rect(x0 + 16, y + 34, 468, 12, "#E2E8F0", 4, "")
+    ++ rect(x0 + 16, y + 34, bar_w, 12, bar_col, 4, "")
+    ++ txt(x0 + 16, y + 63, 11, "500", COL_MUTED, FONT_SANS, "", sub_lbl)
+}
+
+/// Renders legend pills and header block.
+local render_header() -> Utf8String = rect(0, 0, W, H, "#FFFFFF", 0, "")
+  ++ txt(36, 44, 22, "800", COL_INK, FONT_SANS, "", "ZedPL vs C11 -O3: SWAR JSON Structural-Index Shootout")
+  ++ txt(
+    36,
+    68,
+    13,
+    "500",
+    COL_MUTED,
+    FONT_SANS,
+    "",
+    "Core-0 Hardware PMU (median of 5 runs, ZED_BENCH_REQUIRE_PMU=1)"
+      ++ " | 4-Way Parity &amp; 10/10 Fail-Closed Controls",
+  )
+  ++ rect(36, 86, 210, 26, "#EFF6FF", 6, "#BFDBFE")
+  ++ rect(46, 93, 12, 12, COL_ZED, 3, "")
+  ++ txt(66, 104, 12, "600", COL_INK, FONT_SANS, "", "ZedPL AOT (--opt release)")
+  ++ rect(258, 86, 224, 26, "#FFFBEB", 6, "#FDE68A")
+  ++ rect(268, 93, 12, 12, COL_C11, 3, "")
+  ++ txt(288, 104, 12, "600", COL_INK, FONT_SANS, "", "C11 (gcc -O3 -march=native)")
+  ++ rect(494, 86, 216, 26, "#ECFDF5", 6, "#A7F3D0")
+  ++ rect(504, 93, 12, 12, COL_OK, 3, "")
+  ++ txt(524, 104, 12, "600", COL_INK, FONT_SANS, "", "Linear PMU Scaling (&lt;= 9.0x)")
+  ++ rect(722, 86, 216, 26, "#F1F5F9", 6, "#CBD5E1")
+  ++ rect(732, 93, 12, 12, COL_ELF, 3, "")
+  ++ txt(752, 104, 12, "600", COL_INK, FONT_SANS, "", "Stripped ELF (446 KB &lt; 1 MB)");
+
+/// Builds the complete standalone SVG document.
+local build_svg() -> Utf8String {
+  left_hdr = txt(36, 146, 14, "700", COL_INK, FONT_SANS, "", "A. Core-0 Hardware-PMU Cost (Lower Is Better)");
+  right_hdr = txt(584, 146, 14, "700", COL_INK, FONT_SANS, "", "B. Scaling, IPC &amp; Binary Discipline");
+  rows = pair_row(160, "1x Insns (1024x25)", 200, "1,555M (8.02x)", 25, "193.8M")
+    ++ pair_row(240, "1x Cycles (1024x25)", 200, "311.8M (8.32x)", 24, "37.5M")
+    ++ pair_row(320, "8x Insns (8192x25)", 200, "12,437M (8.03x)", 25, "1,550M")
+    ++ pair_row(400, "8x Cycles (8192x25)", 200, "2,540M (8.56x)", 23, "296.7M")
+    ++ pair_row(480, "1x Wall (ms)", 200, "369.7 ms (8.95x)", 22, "41.3 ms");
+  cards = metric_card(
+    160,
+    "ZedPL 1x -&gt; 8x PMU Insns Scaling",
+    374,
+    COL_OK,
+    "7.999x (PASS &lt;= 9.0x)",
+    "12,436.7M / 1,554.8M insns | C11: 7.998x | Exact O(N) tape reuse",
+  )
+    ++ metric_card(
+      248,
+      "ZedPL 1x -&gt; 8x PMU Cycles Scaling",
+      381,
+      COL_OK,
+      "8.144x (PASS &lt;= 9.0x)",
+      "2,539.7M / 311.8M cycles | C11: 7.914x | RC==1 zero-alloc passes",
+    )
+    ++ metric_card(
+      336,
+      "Core-0 Execution IPC (1x / 8x)",
+      446,
+      COL_ZED,
+      "4.99 / 4.90 IPC",
+      "Matches C11 -O3 (5.17 / 5.22 IPC) | Zero branch-mispredict cliff",
+    )
+    ++ metric_card(
+      424,
+      "Stripped AOT ELF Binary Size",
+      204,
+      COL_ELF,
+      "446 KB / 1,024 KB",
+      "456,992 B stripped, 0 DWARF lines, 0 compiler syms, 0 RPATHs",
+    )
+    ++ metric_card(
+      512,
+      "Differential Parity &amp; Negative Controls",
+      468,
+      COL_OK,
+      "4-Way + 10/10 PASS",
+      "interp == opt-off == opt-rel == AOT == C11 | ZED_RT_ASSERT_UNIQUE=1",
+    );
+  footer = txt(
+    36,
+    614,
+    11,
+    "500",
+    COL_MUTED,
+    FONT_MONO,
+    "",
+    "chk(1x)=05afe972 | chk(8x)=2f9620f0 | Gap: bounds_elided=0 on Bytes[i],"
+      ++ " 4B vs 8B SWAR, Bytes.slice RC",
+  );
+  "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""
+    ++ fmt_i(W)
+    ++ "\" height=\""
+    ++ fmt_i(H)
+    ++ "\" viewBox=\"0 0 "
+    ++ fmt_i(W)
+    ++ " "
+    ++ fmt_i(H)
+    ++ "\">\n"
+    ++ render_header()
+    ++ left_hdr
+    ++ right_hdr
+    ++ rows
+    ++ cards
+    ++ footer
+    ++ "</svg>\n"
+}
+
+/// Emits the Okabe-Ito SVG document to stdout.
+main(m: MainArgs) {
+  m.stdout <- build_svg();
+}

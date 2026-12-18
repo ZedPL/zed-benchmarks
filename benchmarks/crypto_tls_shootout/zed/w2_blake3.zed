@@ -1,0 +1,250 @@
+//! Workload 2: `@cryptosafe` Constant-Time BLAKE3 Cryptographic Hash.
+//!
+//! Unboxed 16-word state + 16-word message block, 7 rounds with exact BLAKE3 IV and message permutation.
+//! Verifies the official BLAKE3 empty-input test vector (`af1349b9...41f3262`) on every run (`vec_ok=1`).
+
+import util.{add32, fmt_hex32_le, fmt_nonneg, rotr32};
+
+struct B3Cv { v0: int, v1: int, v2: int, v3: int, v4: int, v5: int, v6: int, v7: int }
+
+local struct B3State {
+  s0: int,
+  s1: int,
+  s2: int,
+  s3: int,
+  s4: int,
+  s5: int,
+  s6: int,
+  s7: int,
+  s8: int,
+  s9: int,
+  s10: int,
+  s11: int,
+  s12: int,
+  s13: int,
+  s14: int,
+  s15: int,
+}
+
+local struct B3Msg {
+  m0: int,
+  m1: int,
+  m2: int,
+  m3: int,
+  m4: int,
+  m5: int,
+  m6: int,
+  m7: int,
+  m8: int,
+  m9: int,
+  m10: int,
+  m11: int,
+  m12: int,
+  m13: int,
+  m14: int,
+  m15: int,
+}
+
+local struct G4 { a: int, b: int, c: int, d: int }
+
+local IV0 = 0x6A09_E667;
+
+local IV1 = 0xBB67_AE85;
+
+local IV2 = 0x3C6E_F372;
+
+local IV3 = 0xA54F_F53A;
+
+local IV4 = 0x510E_527F;
+
+local IV5 = 0x9B05_688C;
+
+local IV6 = 0x1F83_D9AB;
+
+local IV7 = 0x5BE0_CD19;
+
+local FLAGS_SINGLE_ROOT = 11;
+
+@cryptosafe
+local b3_g(a0: int, b0: int, c0: int, d0: int, mx: int, my: int) -> G4 {
+  a1 = add32(add32(a0, b0), mx);
+  d1 = rotr32(bitXor(d0, a1), 16);
+  c1 = add32(c0, d1);
+  b1 = rotr32(bitXor(b0, c1), 12);
+  a2 = add32(add32(a1, b1), my);
+  d2 = rotr32(bitXor(d1, a2), 8);
+  c2 = add32(c1, d2);
+  b2 = rotr32(bitXor(b1, c2), 7);
+  G4(a: a2, b: b2, c: c2, d: d2)
+}
+
+@cryptosafe
+local b3_round(x: B3State, m: B3Msg) -> B3State {
+  q0 = b3_g(x.s0, x.s4, x.s8, x.s12, m.m0, m.m1);
+  q1 = b3_g(x.s1, x.s5, x.s9, x.s13, m.m2, m.m3);
+  q2 = b3_g(x.s2, x.s6, x.s10, x.s14, m.m4, m.m5);
+  q3 = b3_g(x.s3, x.s7, x.s11, x.s15, m.m6, m.m7);
+  r0 = b3_g(q0.a, q1.b, q2.c, q3.d, m.m8, m.m9);
+  r1 = b3_g(q1.a, q2.b, q3.c, q0.d, m.m10, m.m11);
+  r2 = b3_g(q2.a, q3.b, q0.c, q1.d, m.m12, m.m13);
+  r3 = b3_g(q3.a, q0.b, q1.c, q2.d, m.m14, m.m15);
+  B3State(
+    s0: r0.a,
+    s1: r1.a,
+    s2: r2.a,
+    s3: r3.a,
+    s4: r3.b,
+    s5: r0.b,
+    s6: r1.b,
+    s7: r2.b,
+    s8: r2.c,
+    s9: r3.c,
+    s10: r0.c,
+    s11: r1.c,
+    s12: r1.d,
+    s13: r2.d,
+    s14: r3.d,
+    s15: r0.d,
+  )
+}
+
+@cryptosafe
+local b3_permute(m: B3Msg) -> B3Msg = B3Msg(
+  m0: m.m2,
+  m1: m.m6,
+  m2: m.m3,
+  m3: m.m10,
+  m4: m.m7,
+  m5: m.m0,
+  m6: m.m4,
+  m7: m.m13,
+  m8: m.m1,
+  m9: m.m11,
+  m10: m.m12,
+  m11: m.m5,
+  m12: m.m9,
+  m13: m.m14,
+  m14: m.m15,
+  m15: m.m8,
+);
+
+@cryptosafe
+local b3_compress(cv: B3Cv, msg: B3Msg, ctr_lo: int, ctr_hi: int, blen: int, fl: int) -> B3Cv {
+  st0 = B3State(
+    s0: cv.v0,
+    s1: cv.v1,
+    s2: cv.v2,
+    s3: cv.v3,
+    s4: cv.v4,
+    s5: cv.v5,
+    s6: cv.v6,
+    s7: cv.v7,
+    s8: IV0,
+    s9: IV1,
+    s10: IV2,
+    s11: IV3,
+    s12: ctr_lo,
+    s13: ctr_hi,
+    s14: blen,
+    s15: fl,
+  );
+  st1 = b3_round(st0, msg);
+  m1 = b3_permute(msg);
+  st2 = b3_round(st1, m1);
+  m2 = b3_permute(m1);
+  st3 = b3_round(st2, m2);
+  m3 = b3_permute(m2);
+  st4 = b3_round(st3, m3);
+  m4 = b3_permute(m3);
+  st5 = b3_round(st4, m4);
+  m5 = b3_permute(m4);
+  st6 = b3_round(st5, m5);
+  m6 = b3_permute(m5);
+  st7 = b3_round(st6, m6);
+  B3Cv(
+    v0: bitXor(st7.s0, st7.s8),
+    v1: bitXor(st7.s1, st7.s9),
+    v2: bitXor(st7.s2, st7.s10),
+    v3: bitXor(st7.s3, st7.s11),
+    v4: bitXor(st7.s4, st7.s12),
+    v5: bitXor(st7.s5, st7.s13),
+    v6: bitXor(st7.s6, st7.s14),
+    v7: bitXor(st7.s7, st7.s15),
+  )
+}
+
+@cryptosafe
+local verify_blake3_vec() -> int[0..=1] {
+  iv = B3Cv(v0: IV0, v1: IV1, v2: IV2, v3: IV3, v4: IV4, v5: IV5, v6: IV6, v7: IV7);
+  z = B3Msg(
+    m0: 0,
+    m1: 0,
+    m2: 0,
+    m3: 0,
+    m4: 0,
+    m5: 0,
+    m6: 0,
+    m7: 0,
+    m8: 0,
+    m9: 0,
+    m10: 0,
+    m11: 0,
+    m12: 0,
+    m13: 0,
+    m14: 0,
+    m15: 0,
+  );
+  d = b3_compress(iv, z, 0, 0, 0, FLAGS_SINGLE_ROOT);
+  diff = bitOr(
+    bitOr(
+      bitOr(bitXor(d.v0, 0xB949_13AF), bitXor(d.v1, 0xA6A1_F9F5)),
+      bitOr(bitXor(d.v2, 0xEA4D_40A0), bitXor(d.v3, 0x49C9_DC36)),
+    ),
+    bitOr(
+      bitOr(bitXor(d.v4, 0xC925_CB9B), bitXor(d.v5, 0xB712_C1AD)),
+      bitOr(bitXor(d.v6, 0xCA93_9ACC), bitXor(d.v7, 0x6232_1FE4)),
+    ),
+  );
+  if diff == 0 { 1 } else { 0 }
+}
+
+run_w2_blake3(n: int[0..=1000000]) -> Utf8String {
+  vec_ok = verify_blake3_vec();
+  res = loop i {
+    initial .cv = B3Cv(v0: IV0, v1: IV1, v2: IV2, v3: IV3, v4: IV4, v5: IV5, v6: IV6, v7: IV7);
+    while i < n;
+    msg = B3Msg(
+      m0: cv.v0,
+      m1: cv.v1,
+      m2: cv.v2,
+      m3: cv.v3,
+      m4: cv.v4,
+      m5: cv.v5,
+      m6: cv.v6,
+      m7: cv.v7,
+      m8: add32(i, 0x0102_0304),
+      m9: add32(i, 0x0506_0708),
+      m10: add32(i, 0x090A_0B0C),
+      m11: add32(i, 0x0D0E_0F10),
+      m12: bitXor(cv.v0, i),
+      m13: bitXor(cv.v1, i),
+      m14: bitXor(cv.v2, i),
+      m15: bitXor(cv.v3, i),
+    );
+    cv' = b3_compress(cv, msg, i, 0, 64, FLAGS_SINGLE_ROOT);
+  }.cv;
+  "w2_blake3 n="
+    ++ fmt_nonneg(n)
+    ++ " vec_ok="
+    ++ fmt_nonneg(vec_ok)
+    ++ " hash="
+    ++ fmt_hex32_le(res.v0)
+    ++ fmt_hex32_le(res.v1)
+    ++ fmt_hex32_le(res.v2)
+    ++ fmt_hex32_le(res.v3)
+    ++ fmt_hex32_le(res.v4)
+    ++ fmt_hex32_le(res.v5)
+    ++ fmt_hex32_le(res.v6)
+    ++ fmt_hex32_le(res.v7)
+    ++ "\n"
+}

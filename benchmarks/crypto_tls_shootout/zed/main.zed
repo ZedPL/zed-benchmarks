@@ -1,0 +1,21 @@
+//! `crypto_tls_shootout` — `@cryptosafe` Pure-Zed Constant-Time Crypto Shootout.
+//!
+//! Benchmarks RFC 8439 ChaCha20-Poly1305 (`w1`), BLAKE3 (`w2`), and RFC 7748 X25519 (`w3`) against idiomatic
+//! C11 `-O3 -march=native` under Core-0 hardware PMU.
+
+import util.{parse_uint};
+import w1_chacha20_poly1305.{run_w1_chacha_poly};
+import w2_blake3.{run_w2_blake3};
+import w3_x25519.{run_w3_x25519};
+
+main(m: MainArgs) {
+  mode = m.args[1] else #outOfBounds -> "all";
+  arg2 = m.args[2] else #outOfBounds -> "";
+  out = if mode == "--test" { run_w1_chacha_poly(8) ++ run_w2_blake3(16) ++ run_w3_x25519(1) } else if mode
+    == "w1" { run_w1_chacha_poly(parse_uint(arg2, 2048)) } else if mode == "w2" {
+    run_w2_blake3(parse_uint(arg2, 4096))
+  } else if mode == "w3" { run_w3_x25519(parse_uint(arg2, 64)) } else {
+    run_w1_chacha_poly(2048) ++ run_w2_blake3(4096) ++ run_w3_x25519(64)
+  };
+  m.stdout <- out;
+}

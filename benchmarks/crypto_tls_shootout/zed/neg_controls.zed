@@ -1,0 +1,43 @@
+//! Fail-closed negative controls for `benchmarks/crypto_tls_shootout`.
+//!
+//! Deliberate regressions (`quad` = O(N^2) loop; `alloc` = per-step O(N) heap allocation inside O(N) loop)
+//! that MUST be rejected (`> 10.5x` on `1x -> 8x` Core-0 PMU scaling).
+
+import util.{fmt_nonneg, parse_uint};
+
+local run_quad(n: int) -> int = loop i {
+  initial .acc = 0;
+  while i < n;
+  inner = loop j {
+    initial .s = 0;
+    while j < n;
+    s' = s + bitXor(i * 31 + j, 17);
+  };
+  acc' = acc + inner.s;
+}.acc;
+
+local run_alloc(n: int) -> int = loop step {
+  initial .acc = 0;
+  while step < n;
+  buf = loop k {
+    initial out: [int] = [];
+    while k < n;
+    out' = out.push((step + k) mod 251);
+    out'
+  };
+  sum = loop k {
+    initial .tot = 0;
+    while k < n;
+    tot' = tot + (buf[k] else #outOfBounds -> 0);
+  };
+  acc' = acc + sum.tot;
+}.acc;
+
+main(m: MainArgs) {
+  mode = m.args[1] else #outOfBounds -> "quad";
+  arg_n = m.args[2] else #outOfBounds -> "128";
+  n = parse_uint(arg_n, 128);
+  v = if mode == "alloc" { run_alloc(n) } else { run_quad(n) };
+  safe_v: int[0..] = if v < 0 { 0 } else { v };
+  m.stdout <- "mode=" ++ mode ++ " n=" ++ fmt_nonneg(n) ++ " val=" ++ fmt_nonneg(safe_v) ++ "\n";
+}

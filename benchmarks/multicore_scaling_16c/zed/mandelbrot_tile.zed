@@ -1,0 +1,166 @@
+//! `mandelbrot_tile` — Pure-Zed Q16.16 deterministic 16-tile Mandelbrot parallel reduction.
+//!
+//! Matches `benchmarks/multicore_scaling_16c/c/mandelbrot_tile.c` bit-for-bit across all core counts
+//! (`1..16`) and all 4 execution tiers (`--interp`, `--opt off`, `--opt release`, stripped AOT ELF).
+
+/// Grid dimension (`16..=8192`).
+local type Dim = int[16..=8192];
+
+local DEFAULT_DIM = 512;
+
+local TEST_DIM = 64;
+
+local MIN_DIM = 16;
+
+local MAX_DIM = 8192;
+
+local NUM_TILES = 16;
+
+local MAX_ITER = 50;
+
+local SCALE = 65536;
+
+local ESCAPE_SQ = 262144;
+
+local CR_MIN = -131072;
+
+local CR_SPAN = 196608;
+
+local CI_MIN = -81920;
+
+local CI_SPAN = 163840;
+
+local DEC_BASE = 10;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+/// Per-tile reduction counters (`inside` pixel count and total escape `iters`).
+struct TileOut { inside: int, iters: int }
+
+/// Maps decimal digit `0..=9` to ASCII.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Formats any non-negative integer [v] in canonical base-10 ASCII.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
+  v div DEC_BASE,
+)
+  ++ dec_digit(v mod DEC_BASE);
+
+/// Parses a leading CLI dimension (`16..=8192`) from [s], returning [fallback] if empty.
+local parse_dim(s: Utf8String, fallback: Dim) -> Dim {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=8192] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_DIM then next else MAX_DIM;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    v = parsed.acc;
+    if !parsed.saw then fallback else if v < MIN_DIM then MIN_DIM else v
+  }
+}
+
+/// Truncating signed integer division matching C11 `/` semantics for positive divisor [b].
+local div_trunc(a: int, b: int[1..]) -> int = if a < 0 { 0 - (0 - a) div b } else { a div b };
+
+/// Evaluates escape iterations for one Q16.16 pixel `(cr, ci)`.
+local pixel_iters(cr: int, ci: int) -> int = loop it {
+  initial zr = 0;
+  initial zi = 0;
+  initial escaped = false;
+  initial .cnt = 0;
+  while it < MAX_ITER && !escaped;
+  zr2 = div_trunc(zr * zr, SCALE);
+  zi2 = div_trunc(zi * zi, SCALE);
+  if zr2 + zi2 > ESCAPE_SQ {
+    escaped' = true;
+  } else {
+    nzi = div_trunc(2 * zr * zi, SCALE) + ci;
+    zr' = zr2 - zi2 + cr;
+    zi' = nzi;
+    cnt' = cnt + 1;
+  };
+}.cnt;
+
+/// Evaluates one horizontal tile [tid] (`0..NUM_TILES - 1`) of the [rows] x [cols] grid.
+local run_tile(tid: int, rows: Dim, cols: Dim) -> TileOut {
+  r0 = tid * rows div NUM_TILES;
+  r1 = (tid + 1) * rows div NUM_TILES;
+  st = loop {
+    initial r = r0;
+    initial .loc_in = 0;
+    initial .loc_it = 0;
+    while r < r1;
+    ci = CI_MIN + div_trunc(r * CI_SPAN, rows);
+    row_res = loop c {
+      initial .rin = 0;
+      initial .rit = 0;
+      while c < cols;
+      cr = CR_MIN + div_trunc(c * CR_SPAN, cols);
+      it = pixel_iters(cr, ci);
+      rit' = rit + it;
+      rin' = if it == MAX_ITER { rin + 1 } else { rin };
+    };
+    loc_in' = loc_in + row_res.rin;
+    loc_it' = loc_it + row_res.rit;
+    r' = r + 1;
+  };
+  TileOut(inside: st.loc_in, iters: st.loc_it)
+}
+
+/// Builds `[0, 1, ..., NUM_TILES - 1]` for parallel tile fan-out.
+local make_tile_ids() -> [int] = loop i {
+  initial .out: [int] = [];
+  while i < NUM_TILES;
+  out' = out.push(i);
+}.out;
+
+/// Executes `mandelbrot_tile` for [rows] x [cols] and formats canonical stdout.
+run_mandelbrot(rows: Dim, cols: Dim) -> Utf8String {
+  tiles = for tid in make_tile_ids() { run_tile(tid, rows, cols) };
+  ins_arr = for t in tiles { t.inside };
+  its_arr = for t in tiles { t.iters };
+  total_in = ins_arr >< (+) else #empty -> 0;
+  total_it = its_arr >< (+) else #empty -> 0;
+  safe_in: int[0..] = if total_in < 0 { 0 } else { total_in };
+  safe_it: int[0..] = if total_it < 0 { 0 } else { total_it };
+  parts: [Utf8String] = [
+    "rows=",
+    fmt_nonneg(rows),
+    " cols=",
+    fmt_nonneg(cols),
+    " tiles=",
+    fmt_nonneg(NUM_TILES),
+    " inside=",
+    fmt_nonneg(safe_in),
+    " iter_sum=",
+    fmt_nonneg(safe_it),
+    "\n",
+  ];
+  parts.concat("")
+}
+
+/// CLI entry point: `mandelbrot_tile [--test | ROWS [COLS]]`.
+main(m: MainArgs) {
+  arg1 = m.args[1] else #outOfBounds -> "512";
+  arg2 = m.args[2] else #outOfBounds -> "";
+  (rows, cols) = if arg1 == "--test" { (TEST_DIM, TEST_DIM) } else {
+    r = parse_dim(arg1, DEFAULT_DIM);
+    c = parse_dim(arg2, r);
+    (r, c)
+  };
+  m.stdout <- run_mandelbrot(rows, cols);
+}

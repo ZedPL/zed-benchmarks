@@ -1,0 +1,234 @@
+//! Stage 1 SWAR JSON Structural-Index Scanner & Whitespace Primitives (Pure Zed).
+//!
+//! Exploits 4-byte SWAR word-parallel scanning over `Bytes` and `RC == 1` in-place `[int]` tape writes (zero
+//! per-pass heap allocations, zero tuple allocations in hot loops).
+
+ERR_OK = 0;
+
+ERR_UNCLOSED_STR = 1;
+
+ERR_BAD_ESCAPE = 2;
+
+ERR_CTRL_IN_STR = 3;
+
+ERR_TRAILING_COMMA = 4;
+
+ERR_MISMATCH_BRACKET = 5;
+
+ERR_UNQUOTED_KEY = 6;
+
+ERR_MISSING_COLON = 7;
+
+ERR_BAD_LITERAL = 8;
+
+ERR_BAD_NUMBER = 9;
+
+ERR_TRAILING_GARBAGE = 10;
+
+ERR_DEPTH_OVERFLOW = 11;
+
+TOK_LBRACE = 1;
+
+TOK_RBRACE = 2;
+
+TOK_LBRACK = 3;
+
+TOK_RBRACK = 4;
+
+TOK_COLON = 5;
+
+TOK_COMMA = 6;
+
+TOK_STR_START = 7;
+
+TOK_STR_END = 8;
+
+local SWAR_LO = 0x0101_0101;
+
+local SWAR_HI = 0x8080_8080;
+
+local SWAR_QUOTE = 0x2222_2222;
+
+local SWAR_BSLASH = 0x5C5C_5C5C;
+
+local SWAR_CTRL_SUB = 0x2020_2020;
+
+local U32_MASK = 0xFFFF_FFFF;
+
+/// Returns true iff byte [b] is JSON whitespace (` `, `\t`, `\n`, `\r`).
+is_ws(b: int) -> bool = b == 32 || b == 9 || b == 10 || b == 13;
+
+/// Returns true iff byte [b] is an ASCII hex digit.
+local is_hex(b: int) -> bool = b >= 48 && b <= 57 || b >= 65 && b <= 70 || b >= 97 && b <= 102;
+
+/// Maps a structural ASCII byte to its token kind, or `0` if non-structural.
+struct_kind(b: int) -> int = if b == 123 { TOK_LBRACE } else if b == 125 { TOK_RBRACE } else if b == 91 {
+  TOK_LBRACK
+} else if b == 93 { TOK_RBRACK } else if b == 58 { TOK_COLON } else if b == 44 { TOK_COMMA } else { 0 };
+
+/// Validates a backslash escape sequence starting at [i], returning next index or `-1`.
+local check_escape(bs: Bytes, i: int, n: int) -> int {
+  if i + 1 >= n { -1 } else {
+    c = bs[i + 1] else #outOfBounds -> 0;
+    if c == 34 || c == 92 || c == 47 || c == 98 || c == 102 || c == 110 || c == 114 || c == 116 {
+      i + 2
+    } else if c == 117 && i + 5 < n {
+      h0 = bs[i + 2] else #outOfBounds -> 0;
+      h1 = bs[i + 3] else #outOfBounds -> 0;
+      h2 = bs[i + 4] else #outOfBounds -> 0;
+      h3 = bs[i + 5] else #outOfBounds -> 0;
+      if is_hex(h0) && is_hex(h1) && is_hex(h2) && is_hex(h3) { i + 6 } else { -1 }
+    } else { -1 }
+  }
+}
+
+/// Scans a JSON string starting after opening `"` at [start] using 4-byte SWAR fast-skip. Returns
+/// `end_pos >= 0` on success, or `-err_code < 0` on malformed string (zero tuple alloc).
+scan_string_swar(bs: Bytes, start: int, n: int) -> int {
+  r = loop {
+    initial .i = start;
+    initial .res = -ERR_UNCLOSED_STR;
+    initial .done = false;
+    while !done && i < n;
+    if i + 4 <= n {
+      b0 = bs[i] else #outOfBounds -> 0;
+      b1 = bs[i + 1] else #outOfBounds -> 0;
+      b2 = bs[i + 2] else #outOfBounds -> 0;
+      b3 = bs[i + 3] else #outOfBounds -> 0;
+      w = bitOr(bitOr(b0, shl(b1, 8)), bitOr(shl(b2, 16), shl(b3, 24)));
+      xq = bitXor(w, SWAR_QUOTE);
+      xb = bitXor(w, SWAR_BSLASH);
+      mq = bitAnd(bitAnd(xq - SWAR_LO, bitXor(xq, U32_MASK)), SWAR_HI);
+      mb = bitAnd(bitAnd(xb - SWAR_LO, bitXor(xb, U32_MASK)), SWAR_HI);
+      mc = bitAnd(bitAnd(w - SWAR_CTRL_SUB, bitXor(w, U32_MASK)), SWAR_HI);
+      if bitOr(bitOr(mq, mb), mc) == 0 {
+        i' = i + 4;
+      } else if b0 == 34 {
+        res' = i;
+        done' = true;
+      } else if b0 == 92 {
+        nxt = check_escape(bs, i, n);
+        if nxt < 0 {
+          res' = -ERR_BAD_ESCAPE;
+          done' = true;
+        } else {
+          i' = nxt;
+        };
+      } else if b0 < 32 {
+        res' = -ERR_CTRL_IN_STR;
+        done' = true;
+      } else {
+        i' = i + 1;
+      };
+    } else {
+      b = bs[i] else #outOfBounds -> 0;
+      if b == 34 {
+        res' = i;
+        done' = true;
+      } else if b == 92 {
+        nxt = check_escape(bs, i, n);
+        if nxt < 0 {
+          res' = -ERR_BAD_ESCAPE;
+          done' = true;
+        } else {
+          i' = nxt;
+        };
+      } else if b < 32 {
+        res' = -ERR_CTRL_IN_STR;
+        done' = true;
+      } else {
+        i' = i + 1;
+      };
+    };
+  };
+  r.res
+}
+
+/// Stage 1: Scans [bs] into preallocated `RC == 1` [tape] in-place, returning `(tape, tlen, err)`.
+scan_stage1_swar(bs: Bytes, tape_in: [int]) -> ([int], int, int) {
+  n = bs.len;
+  cap = tape_in.len;
+  r = loop {
+    initial .i = 0;
+    initial .tlen = 0;
+    initial .err = ERR_OK;
+    initial .tape = tape_in;
+    while i < n && err == ERR_OK;
+    b = bs[i] else #outOfBounds -> 0;
+    if b == 34 {
+      end_res = scan_string_swar(bs, i + 1, n);
+      if end_res < 0 {
+        err' = -end_res;
+      } else {
+        e1 = bitOr(shl(i, 8), TOK_STR_START);
+        e2 = bitOr(shl(end_res, 8), TOK_STR_END);
+        t1 = if tlen < cap { tape.set(tlen, e1) else #outOfBounds -> tape } else { tape.push(e1) };
+        tape' = if tlen + 1 < t1.len { t1.set(tlen + 1, e2) else #outOfBounds -> t1 } else { t1.push(e2) };
+        tlen' = tlen + 2;
+        i' = end_res + 1;
+      };
+    } else {
+      k = struct_kind(b);
+      if k != 0 {
+        entry = bitOr(shl(i, 8), k);
+        tape' = if tlen < cap { tape.set(tlen, entry) else #outOfBounds -> tape } else { tape.push(entry) };
+        tlen' = tlen + 1;
+      };
+      i' = i + 1;
+    };
+  };
+  (r.tape, r.tlen, r.err)
+}
+
+/// Skips JSON whitespace in `[lo, hi)`, returning the first non-whitespace index.
+skip_ws(bs: Bytes, lo: int, hi: int) -> int {
+  if lo >= hi { lo } else {
+    r = loop {
+      initial .i = lo;
+      while i < hi && is_ws(bs[i] else #outOfBounds -> 0);
+      i' = i + 1;
+    };
+    r.i
+  }
+}
+
+/// Trims trailing JSON whitespace in `[lo, hi)`, returning exclusive end index.
+trim_ws_end(bs: Bytes, lo: int, hi: int) -> int {
+  if hi <= lo { lo } else {
+    r = loop {
+      initial .i = hi;
+      while i > lo && is_ws(bs[i - 1] else #outOfBounds -> 0);
+      i' = i - 1;
+    };
+    r.i
+  }
+}
+
+/// Returns true iff `[lo, hi)` is strictly whitespace (fast-paths empty spans in O(1)).
+all_ws(bs: Bytes, lo: int, hi: int) -> bool = if lo >= hi { true } else { skip_ws(bs, lo, hi) >= hi };
+
+FNV_OFFSET = 0x811C_9DC5;
+
+local FNV_PRIME = 0x0100_0193;
+
+/// Folds one byte into the 32-bit FNV-1a digest.
+local fnv_step(h: int, b: int) -> int = bitAnd(bitXor(h, bitAnd(b, 0xFF)) * FNV_PRIME, U32_MASK);
+
+/// Folds the low 32 bits of an integer into the FNV-1a digest.
+fnv_i64(h: int, v: int) -> int {
+  u = bitAnd(v, U32_MASK);
+  h1 = fnv_step(h, u);
+  h2 = fnv_step(h1, shr(u, 8));
+  h3 = fnv_step(h2, shr(u, 16));
+  fnv_step(h3, shr(u, 24))
+}
+
+/// Allocates a zero-initialized `[int]` array of length [cap] for `RC == 1` in-place reuse.
+make_buf(cap: int) -> [int] {
+  r = loop i {
+    initial .buf: [int] = [];
+    while i < cap;
+    buf' = buf.push(0);
+  };
+  r.buf
+}

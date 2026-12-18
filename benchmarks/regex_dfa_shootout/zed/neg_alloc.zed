@@ -1,0 +1,33 @@
+//! Fail-closed negative control #2: hot-loop heap allocation detection.
+//!
+//! Deliberately allocates a `ByteBuf` inside the scan loop, proving the `0 B` heap gate catches per-op
+//! allocations (`heap_bytes > 0`, exits non-zero).
+
+import dfa_core.{Byte, ByteBuf, Pos, int_to_str};
+
+local cur_heap() -> int = heap_alloc_bytes() else #pmuUnavailable -> 0;
+
+local bad_alloc_scan(n: Pos) -> int {
+  buf = loop i {
+    initial b: ByteBuf = [];
+    while i < n;
+    ch: Byte = bitAnd(i, 127);
+    b' = b.push(ch);
+    b'
+  };
+  buf.len
+}
+
+main(m: MainArgs) -> int {
+  h0 = cur_heap();
+  _ = bad_alloc_scan(512);
+  h1 = cur_heap();
+  delta = h1 - h0;
+  if delta == 0 {
+    m.stdout <- "NEG_ALLOC\tUNEXPECTED_PASS\n";
+    0
+  } else {
+    m.stdout <- "NEG_ALLOC\theap_bytes=" ++ int_to_str(delta) ++ "\tREJECTED_FAIL_CLOSED\n";
+    1
+  }
+}
