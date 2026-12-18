@@ -185,10 +185,10 @@ local run_poses_loop(n: int, dq: Quat, qt0: Quat, qt1: Quat) -> PoseSums {
     qbx = bx * inv2;
     qby = by * inv2;
     qbz = bz * inv2;
-    cw = qbw * 0.0 - qbx * v1x - qby * v1y - qbz * v1z;
-    cx = qbw * v1x + qbx * 0.0 + qby * v1z - qbz * v1y;
-    cy = qbw * v1y - qbx * v1z + qby * 0.0 + qbz * v1x;
-    cz = qbw * v1z + qbx * v1y - qby * v1x + qbz * 0.0;
+    cw = -qbx * v1x - qby * v1y - qbz * v1z;
+    cx = qbw * v1x + qby * v1z - qbz * v1y;
+    cy = qbw * v1y - qbx * v1z + qbz * v1x;
+    cz = qbw * v1z + qbx * v1y - qby * v1x;
     v2x = cw * -qbx + cx * qbw + cy * -qbz - cz * -qby;
     v2y = cw * -qby - cx * -qbz + cy * qbw + cz * -qbx;
     v2z = cw * -qbz + cx * -qby - cy * -qbx + cz * qbw;

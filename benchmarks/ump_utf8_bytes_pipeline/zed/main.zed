@@ -28,18 +28,6 @@ local GEN_ADD = 11;
 /// Slice trim margin divisor (`n div 16` trimmed from each end).
 local TRIM_DIV = 16;
 
-/// Lower bound of kept ASCII byte range (`'0'`, 48).
-local KEEP_MIN = 48;
-
-/// Upper bound of kept ASCII byte range (`'z'`, 122).
-local KEEP_MAX = 122;
-
-/// Lowercase `'a'` ASCII code.
-local ASCII_LOWER_A = 97;
-
-/// Lowercase `'z'` ASCII code.
-local ASCII_LOWER_Z = 122;
-
 /// Case delta (`'a' - 'A' = 32`).
 local ASCII_CASE_DELTA = 32;
 
@@ -67,9 +55,6 @@ local HEX32_DIGITS = 8;
 /// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
-/// ASCII code for `'9'`.
-local ASCII_NINE = 57;
-
 /// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_ALPHA_BIAS = 87;
 
@@ -81,13 +66,14 @@ local build_ascii_bytes(n: int) -> [int] = loop i {
   out'
 };
 
-/// Slices the interior window, filters with `.where`, and uppercases lowercase ASCII bytes.
+/// Slices the interior window, filters with `.where`, and uppercases lowercase ASCII bytes via `IntervalSet`
+/// predicates.
 local transform_bytes(raw: [int]) -> [int] {
   n = raw.len;
   trim = n div TRIM_DIV;
   window = raw.slice(trim, n - trim);
-  kept = window.where(b -> b >= KEEP_MIN && b <= KEEP_MAX);
-  for b in kept { if b >= ASCII_LOWER_A && b <= ASCII_LOWER_Z { b - ASCII_CASE_DELTA } else { b } }
+  kept = window.where(b -> b is int[48..=122]);
+  for b in kept { if b is int[97..=122] { b - ASCII_CASE_DELTA } else { b } }
 }
 
 /// Folds a 32-bit FNV-1a checksum over [bs].
@@ -138,7 +124,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
+        if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
           saw' = true;

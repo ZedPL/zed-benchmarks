@@ -1,8 +1,9 @@
 //! Lightweight pure-Zed PyTorch-style 2-layer MLP forward + reverse-mode VJP/AD + AdamW benchmark
 //! (`ml_torch_autograd`).
 //!
-//! Exercises dependent-shape Linear -> SiLU -> Linear forward pass, MSE loss, analytic reverse-mode VJP, and
-//! decoupled-weight-decay AdamW updates using pure `DotAssign` loops with Perceus `RC=1` reuse.
+//! Exercises dependent-shape Linear -> SiLU -> Linear forward pass, MSE loss, analytic reverse-mode VJP
+//! (reusing cached forward SiLU `sigmoid` activations), and decoupled-weight-decay AdamW updates using pure
+//! `DotAssign` loops with Perceus `RC=1` reuse.
 
 local BATCH = 16;
 
@@ -140,33 +141,37 @@ local linear_fwd(
   rows: int,
   in_d: int[1..],
   out_d: int[1..],
-) -> [f64] = loop idx {
+) -> [f64] = loop b {
   initial .out: [f64] = [];
-  while idx < rows * out_d;
-  b = idx div out_d;
-  o = idx mod out_d;
+  while b < rows;
   x_off = b * in_d;
-  w_off = o * in_d;
-  acc = loop k {
-    initial .s = bias[o] else #outOfBounds -> 0.0;
-    while k < in_d;
-    s' = s + (x[x_off + k] else #outOfBounds -> 0.0) * (w[w_off + k] else #outOfBounds -> 0.0);
-  }.s;
-  out' = out.push(acc);
+  out' = loop o {
+    initial .cur = out;
+    while o < out_d;
+    w_off = o * in_d;
+    acc = loop k {
+      initial .s = bias[o] else #outOfBounds -> 0.0;
+      while k < in_d;
+      s' = s + (x[x_off + k] else #outOfBounds -> 0.0) * (w[w_off + k] else #outOfBounds -> 0.0);
+    }.s;
+    cur' = cur.push(acc);
+  }.cur;
 }.out;
 
 /// Reverse-mode VJP for linear weights: `dW[o, k] = sum_b dY[b, o] * X[b, k]`.
-local linear_dw(x: [f64], dy: [f64], rows: int, in_d: int[1..], out_d: int[1..]) -> [f64] = loop idx {
+local linear_dw(x: [f64], dy: [f64], rows: int, in_d: int[1..], out_d: int[1..]) -> [f64] = loop o {
   initial .out: [f64] = [];
-  while idx < out_d * in_d;
-  o = idx div in_d;
-  k = idx mod in_d;
-  acc = loop b {
-    initial .s = 0.0;
-    while b < rows;
-    s' = s + (dy[b * out_d + o] else #outOfBounds -> 0.0) * (x[b * in_d + k] else #outOfBounds -> 0.0);
-  }.s;
-  out' = out.push(acc);
+  while o < out_d;
+  out' = loop k {
+    initial .cur = out;
+    while k < in_d;
+    acc = loop b {
+      initial .s = 0.0;
+      while b < rows;
+      s' = s + (dy[b * out_d + o] else #outOfBounds -> 0.0) * (x[b * in_d + k] else #outOfBounds -> 0.0);
+    }.s;
+    cur' = cur.push(acc);
+  }.cur;
 }.out;
 
 /// Reverse-mode VJP for linear bias: `db[o] = sum_b dY[b, o]`.
@@ -182,18 +187,20 @@ local linear_db(dy: [f64], rows: int, out_d: int) -> [f64] = loop o {
 }.out;
 
 /// Reverse-mode VJP for linear input: `dX[b, k] = sum_o dY[b, o] * W[o, k]`.
-local linear_dx(dy: [f64], w: [f64], rows: int, in_d: int[1..], out_d: int[1..]) -> [f64] = loop idx {
+local linear_dx(dy: [f64], w: [f64], rows: int, in_d: int[1..], out_d: int[1..]) -> [f64] = loop b {
   initial .out: [f64] = [];
-  while idx < rows * in_d;
-  b = idx div in_d;
-  k = idx mod in_d;
+  while b < rows;
   dy_off = b * out_d;
-  acc = loop o {
-    initial .s = 0.0;
-    while o < out_d;
-    s' = s + (dy[dy_off + o] else #outOfBounds -> 0.0) * (w[o * in_d + k] else #outOfBounds -> 0.0);
-  }.s;
-  out' = out.push(acc);
+  out' = loop k {
+    initial .cur = out;
+    while k < in_d;
+    acc = loop o {
+      initial .s = 0.0;
+      while o < out_d;
+      s' = s + (dy[dy_off + o] else #outOfBounds -> 0.0) * (w[o * in_d + k] else #outOfBounds -> 0.0);
+    }.s;
+    cur' = cur.push(acc);
+  }.cur;
 }.out;
 
 /// Decoupled-weight-decay AdamW update for one parameter tensor at 1-based [step].
@@ -201,18 +208,21 @@ local adamw_update(po: ParamOpt, grad: [f64], step: int) -> ParamOpt {
   bc1 = 1.0 - pow_i_f(BETA1, step);
   bc2 = 1.0 - pow_i_f(BETA2, step);
   decay = 1.0 - LR * WD;
-  n = po.w.len;
+  pw = po.w;
+  pm = po.m;
+  pv = po.v;
+  n = pw.len;
   lp = loop i {
     initial .nw: [f64] = [];
     initial .nm: [f64] = [];
     initial .nv: [f64] = [];
     while i < n;
     g = grad[i] else #outOfBounds -> 0.0;
-    m1 = BETA1 * (po.m[i] else #outOfBounds -> 0.0) + (1.0 - BETA1) * g;
-    v1 = BETA2 * (po.v[i] else #outOfBounds -> 0.0) + (1.0 - BETA2) * g * g;
+    m1 = BETA1 * (pm[i] else #outOfBounds -> 0.0) + (1.0 - BETA1) * g;
+    v1 = BETA2 * (pv[i] else #outOfBounds -> 0.0) + (1.0 - BETA2) * g * g;
     mh = m1 / bc1;
     vh = v1 / bc2;
-    w1 = (po.w[i] else #outOfBounds -> 0.0) * decay - LR * mh / (sqrt(vh) + EPS);
+    w1 = (pw[i] else #outOfBounds -> 0.0) * decay - LR * mh / (sqrt(vh) + EPS);
     nw' = nw.push(w1);
     nm' = nm.push(m1);
     nv' = nv.push(v1);
@@ -323,13 +333,16 @@ main(m: MainArgs) {
     initial .loss_n = 0.0;
     while step < n_steps;
     h1 = linear_fwd(x_in, st.w1.w, st.b1.w, BATCH, D_IN, D_H);
-    a1 = loop i {
-      initial .o: [f64] = [];
+    silu = loop i {
+      initial .a1: [f64] = [];
+      initial .sig1: [f64] = [];
       while i < BATCH * D_H;
       v = h1[i] else #outOfBounds -> 0.0;
-      o' = o.push(v * sigmoid_f(v));
-    }.o;
-    logits = linear_fwd(a1, st.w2.w, st.b2.w, BATCH, D_H, D_OUT);
+      sg = sigmoid_f(v);
+      a1' = a1.push(v * sg);
+      sig1' = sig1.push(sg);
+    };
+    logits = linear_fwd(silu.a1, st.w2.w, st.b2.w, BATCH, D_H, D_OUT);
     ls = loop i {
       initial .l = 0.0;
       initial .dl: [f64] = [];
@@ -339,14 +352,14 @@ main(m: MainArgs) {
       dl' = dl.push(2.0 * diff * inv_n);
     };
     cur_loss = ls.l * inv_n;
-    dw2 = linear_dw(a1, ls.dl, BATCH, D_H, D_OUT);
+    dw2 = linear_dw(silu.a1, ls.dl, BATCH, D_H, D_OUT);
     db2 = linear_db(ls.dl, BATCH, D_OUT);
     da1 = linear_dx(ls.dl, st.w2.w, BATCH, D_H, D_OUT);
     dh1 = loop i {
       initial .o: [f64] = [];
       while i < BATCH * D_H;
       v = h1[i] else #outOfBounds -> 0.0;
-      sg = sigmoid_f(v);
+      sg = silu.sig1[i] else #outOfBounds -> 0.0;
       deriv = sg * (1.0 + v * (1.0 - sg));
       o' = o.push((da1[i] else #outOfBounds -> 0.0) * deriv);
     }.o;

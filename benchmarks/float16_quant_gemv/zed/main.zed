@@ -140,25 +140,32 @@ local get_i(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> 0;
 /// Reads a float element from [xs] with fail-closed `#outOfBounds` fallback.
 local get_f(xs: [f64], idx: int) -> f64 = xs[idx] else #outOfBounds -> 0.0;
 
-/// Computes exact `2^e` in `f64` for bounded integer exponent [e].
-local pow2_f64(e: int) -> f64 {
-  if e >= 0 {
-    res = loop i {
+/// Computes exact `2^e` in `f64` with an `O(1)` fast-path for active `f16` exponents (`-5..=3`).
+local pow2_f64(e: int) -> f64 = match e {
+  -5 -> 0.03125,
+  -4 -> 0.0625,
+  -3 -> 0.125,
+  -2 -> 0.25,
+  -1 -> 0.5,
+  0 -> 1.0,
+  1 -> 2.0,
+  2 -> 4.0,
+  3 -> 8.0,
+  _ -> if e > 0 {
+    loop i {
       initial .p = 1.0;
       while i < e;
       p' = p * 2.0;
-    };
-    res.p
+    }.p
   } else {
     neg_e = -e;
-    res = loop i {
+    loop i {
       initial .p = 1.0;
       while i < neg_e;
       p' = p * 0.5;
-    };
-    res.p
-  }
-}
+    }.p
+  },
+};
 
 /// Decodes a normal IEEE-754 binary16 (`f16`) bit pattern into its exact `f64` value.
 local decode_f16(bits: int) -> f64 {
