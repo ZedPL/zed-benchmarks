@@ -224,29 +224,20 @@ local render_guides() -> Utf8String {
 local render_core_rows() -> Utf8String = render_row(
   CORE_Y0 + ROW_H * 0,
   0,
-  "binary_trees (N=18)",
-  504,
-  3246756,
-  6446534,
-  555,
-  " | 0.66x Inst",
+  "mandelbrot (N=4000)",
+  419,
+  965379,
+  2305172,
+  238,
+  " | 0.63x Cyc",
 )
-  ++ render_row(CORE_Y0 + ROW_H * 1, 1, "mandelbrot (N=4000)", 574, 3180976, 5545497, 525, " | 4-way PASS")
-  ++ render_row(
-    CORE_Y0 + ROW_H * 2,
-    2,
-    "fannkuch_redux (N=11)",
-    719,
-    13500624,
-    18768863,
-    553,
-    " | 4-way PASS",
-  )
-  ++ render_row(CORE_Y0 + ROW_H * 3, 3, "spectral_norm (N=2000)", 744, 808338, 1086160, 556, " | 4-way PASS")
-  ++ render_row(CORE_Y0 + ROW_H * 4, 4, "nbody (N=5M)", 806, 1690787, 2097971, 605, " | 7.97x PMU")
-  ++ render_row(CORE_Y0 + ROW_H * 5, 5, "graph_dijkstra (N=100k)", 817, 112133, 137283, 564, " | 6.67x PMU")
-  ++ render_row(CORE_Y0 + ROW_H * 6, 6, "json_escape_scan (1M)", 891, 1403957, 1575482, 574, " | 7.23x PMU")
-  ++ render_row(CORE_Y0 + ROW_H * 7, 7, "word_freq_hash (100k)", 1077, 67744, 62898, 553, " | 5.82x PMU");
+  ++ render_row(CORE_Y0 + ROW_H * 1, 1, "binary_trees (N=18)", 470, 894916, 1904481, 262, " | 0.51x Cyc")
+  ++ render_row(CORE_Y0 + ROW_H * 2, 2, "graph_dijkstra (N=100k)", 555, 18877, 33994, 274, " | 3.27x PMU")
+  ++ render_row(CORE_Y0 + ROW_H * 3, 3, "spectral_norm (N=2000)", 657, 211139, 321177, 262, " | 0.72x Cyc")
+  ++ render_row(CORE_Y0 + ROW_H * 4, 4, "nbody (N=5M)", 739, 438168, 593225, 274, " | 7.97x PMU")
+  ++ render_row(CORE_Y0 + ROW_H * 5, 5, "json_escape_scan (1M)", 817, 307495, 376401, 286, " | 4.20x PMU")
+  ++ render_row(CORE_Y0 + ROW_H * 6, 6, "fannkuch_redux (N=11)", 826, 4594230, 5562840, 262, " | 0.72x Cyc")
+  ++ render_row(CORE_Y0 + ROW_H * 7, 7, "word_freq_hash (100k)", 1415, 9815, 6934, 262, " | 5.66x PMU");
 
 /// Renders Language Coverage Suite 6 benchmark rows.
 local render_lang_rows() -> Utf8String = render_row(
@@ -298,7 +289,7 @@ build_svg() -> Utf8String {
     "#0F172A",
     FONT_SANS,
     "",
-    "A. Core 8 C-Parity Benchmarks (7/8 Beat C11, 0.75x Geomean vs gcc -O3)",
+    "A. Core 8 C-Parity Benchmarks (7/8 Beat C11, 0.69x Geomean vs gcc -O3)",
   )
     ++ svg_text(
       870,
