@@ -16,7 +16,7 @@ Standalone cross-language benchmark suite comparing single-threaded performance,
 
 ![Standalone stripped native executable sizes](charts/binary_size.svg)
 
-Full per-benchmark 3-panel SVG charts (Wall Time, Retired Instructions, and Peak RSS across all 8 languages, rendered in pure Zed via `libzed.charting`) and raw tables live in **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** and the static visual gallery in **[`docs/index.html`](docs/index.html)**, and are regenerated automatically on every `scripts/run_bench.zed`, `scripts/run_scaling_1to16.zed`, `scripts/run_multicore_scaling.zed`, or `make charts` / `scripts/run_all.sh` run.
+Full per-benchmark 3-panel SVG charts (Wall Time, Retired Instructions, and Peak RSS across all 8 languages, rendered in pure Zed via `libzed.charting`) and raw tables live in **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** and the static visual gallery in **[`docs/index.html`](docs/index.html)**, and are regenerated automatically in pure Zed (`libzed.charting`, zero `.py` charting scripts) on every `scripts/run_bench.zed`, `scripts/run_scaling_1to16.zed`, `scripts/run_multicore_scaling.zed`, or `make charts` / `scripts/run_all.sh` run. All **27/27** SVGs in `charts/*.svg` and `docs/charts/*.svg` pass the fail-closed pure-Zed SVG auditor (`scripts/charting/svg_overlap_audit.zed`: light `#FFFFFF` canvas, `>= 12px` typography, `tabular-nums`, uniform equal-width legends, zero `0.00 ms` placeholders, and zero overlapping text bounding boxes).
 
 ## HttpArena Multi-Protocol Web Stack Suite (Pure-Zed `libzed.charting`)
 
@@ -71,6 +71,50 @@ Interleaved Core-0 hardware-PMU measurements (`ZED_BENCH_REQUIRE_PMU=1 ZED_RT_AS
 | `nbody` | `5,000,000` | `438.61` | `404.42` | **`0.922x`** | **`0.891x`** | `275.9 KB` | 4-way SHA-256 |
 | `word_freq_hash` | `500,000` | `24.11` | `38.99` | `1.617x` | `1.607x` | `223.6 KB` | 4-way SHA-256 |
 | **Geomean (11 workloads)** | — | — | — | **`0.327x`** | **`0.159x`** | **all `< 280 KB`** | **11/11 PASS** |
+
+### Post-Wave `#72`–`#82` Live Core-0 Hardware-PMU Refresh (`zedc 286bda3da`, 16 Suites)
+
+Fresh 5-sample median Core-0 hardware-PMU measurements (`ZED_BENCH_REQUIRE_PMU=1 ZED_RT_ASSERT_UNIQUE=1`, `gcc -O3 -march=native -flto -ffp-contract=off -std=c11` vs. `zedc build --dot-assign --strip --no-dwarf --opt release`, recorded in [`results/post_wave82_pmu_refresh.json`](results/post_wave82_pmu_refresh.json)) including Wave P2B SoA BCE, `#73` symbolic loop BCE, `#77` linalg/quant SIMD, `#78` ParFork, `#79` Tarjan SCC, `#81` HW `vsqrtsd`/`floor`/`ceil`/`trunc`, and `#82` UMP-3A loop-carried record SROA:
+
+| Benchmark | Group | `bench_n` | C11 `-O3` (ms) | Zed AOT (ms) | Wall Ratio (Zed/C) | Cycle Ratio (Zed/C) | Insn Ratio (Zed/C) | Stripped ELF | Parity |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `graph_dijkstra` | Core 8 | `100,000` | `98.96` | `51.37` | **`0.519x`** | **`0.615x`** | **`0.980x`** | `222.2 KiB` | SHA-256 PASS |
+| `binary_trees` | Core 8 | `18` | `4,807.89` | `2,647.79` | **`0.551x`** | **`0.536x`** | **`0.741x`** | `207.0 KiB` | 4-way PASS |
+| `mandelbrot` | Core 8 | `4,000` | `3,960.15` | `2,384.43` | **`0.602x`** | **`0.626x`** | `1.055x` | `189.0 KiB` | 4-way PASS |
+| `spectral_norm` | Core 8 | `2,000` | `873.73` | `624.16` | **`0.714x`** | **`0.715x`** | **`0.767x`** | `213.4 KiB` | 4-way PASS |
+| `json_escape_scan` | Core 8 | `1,000,000` | `1,108.23` | `848.14` | **`0.765x`** | **`0.727x`** | `1.733x` | `234.7 KiB` | SHA-256 PASS |
+| `fannkuch_redux` | Core 8 | `11` | `10,707.20` | `8,827.45` | **`0.824x`** | **`0.749x`** | **`0.938x`** | `214.7 KiB` | SHA-256 PASS |
+| `nbody` | Core 8 | `5,000,000` | `1,332.43` | `1,192.85` | **`0.895x`** | **`0.881x`** | `1.581x` | `266.1 KiB` | 4-way PASS |
+| `word_freq_hash` | Core 8 | `500,000` | `93.85` | `160.45` | `1.710x` | `1.580x` | `1.741x` | `213.8 KiB` | SHA-256 PASS |
+| **Core-8 Geomean** | **7/8 beat C** | — | — | — | **`0.766x`** (`1.31x` faster) | **`0.760x`** | `1.128x` | **`220.1 KiB`** mean | **8/8 PASS** |
+| `codec_packet_roundtrip` | Wave `#72`–`#82` | `10,000` | `130.95` | `109.50` | **`0.836x`** | **`0.763x`** | `4.552x` | `186.6 KiB` | 4-way PASS |
+| `hurwitz_quat_rotate` | Wave `#72`–`#82` | `200,000` | `25.62` | `30.32` | `1.184x` | `1.200x` | `1.635x` | `181.4 KiB` | SHA-256 PASS |
+| `ad_grad_rosenbrock` | Wave `#72`–`#82` | `4,096` | `11.38` | `21.73` | `1.909x` | `4.387x` | `7.628x` | `216.9 KiB` | 4-way PASS |
+| `ump_record_sroa_pipeline` | Wave `#72`–`#82` | `100,000` | `15.61` | `83.36` | `5.340x` | `6.757x` | `5.348x` | `238.0 KiB` | 4-way PASS |
+| `ump_interproc_sroa_records` | Wave `#72`–`#82` | `100,000` | `4.81` | `47.40` | `9.847x` | `15.365x` | `19.079x` | `211.2 KiB` | SHA-256 PASS |
+| `text_rope_utf8_pipeline` | Wave `#72`–`#82` | `8,192` | `9.13` | `163.83` | `17.944x` | `17.532x` | `14.488x` | `239.3 KiB` | SHA-256 PASS |
+| `parallel_shortcircuit_predicates` | Wave `#72`–`#82` | `65,536` | `5.20` | `120.37` | `23.157x` | `54.099x` | `59.025x` | `285.8 KiB` | SHA-256 PASS |
+| `grammar_binary_protocol_codec` | Wave `#72`–`#82` | `65,536` | `3.10` | `80.49` | `25.955x` | `71.777x` | `133.233x` | `279.7 KiB` | SHA-256 PASS |
+| **All-16 Geomean** | **16/16 `< 300 KB`** | — | — | — | **`2.085x`** | **`2.549x`** | `3.780x` | **max `285.8 KiB`** | **16/16 PASS** |
+
+Core-0 PMU `1x -> 8x` scaling passed across all 6 tested suites (`7.27x`–`7.95x`), while fail-closed negative controls (`benchmarks/c_parity_dashboard/neg_controls.zed`) were cleanly rejected (`quad = 63.51x`, `alloc = 59.30x`, both `> 10.5x`).
+
+## 4-Way Protobuf Shootout (Google C++ vs. Wolaz C++ vs. `anthropics/buffa v0.9.2` Rust vs. Zed AOT)
+
+`benchmarks/protobuf_3way/` benchmarks 4 independent Protobuf implementations (**Google C++ `libprotobuf`** Heap & Arena, **Wolaz C++** Warm/Lazy, **`anthropics/buffa` v0.9.2** Rust Owned/View/Lazy, and **Zed AOT**) across 5 wire-compatible workloads with **60/60** cross-implementation wire interop PASS, 4-way Zed parity PASS (`1462395538`), and all stripped ELFs `< 1 MB` (`bench_wolaz` `105,120 B`, `bench_google` `193,000 B`, `bench_zed` `478,696 B`, `bench_buffa` `608,992 B`). Full tables, charts, and optimization analysis live in **[`benchmarks/protobuf_3way/README.md`](benchmarks/protobuf_3way/README.md)**.
+
+| Workload | Op | Google Heap (`insns` / `ns`) | Google Arena (`insns` / `ns`) | Wolaz (`insns` / `ns`) | Buffa Owned (`insns` / `ns`) | Buffa View (`insns` / `ns`) | Buffa Lazy (`insns` / `ns`) | Zed AOT (`insns` / `ns`, `0 B` heap) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `telemetry_flat` | Ser | `1,959` / `387` | `2,181` / `550` | `619` / `287` | `1,216` / `376` | `879` / `239` | — | `7,860` / `2,162` |
+| `telemetry_flat` | Deser | `3,229` / `909` | `3,454` / `924` | `3,126` / `879` | `2,626` / `648` | `2,134` / `532` | `2,101` / `870` | `32,738` / `8,533` |
+| `packed_varints` | Ser | `82,088` / `13,042` | `80,903` / `13,099` | `25,900` / `3,573` | `50,394` / `9,358` | `33,577` / `6,028` | — | `152,250` / `21,914` |
+| `packed_varints` | Deser | `43,699` / `8,047` | `42,515` / `9,473` | `98,265` / `20,277` | `32,448` / `6,435` | `35,403` / `6,296` | `35,415` / `6,359` | **`83,061` / `11,124`** (beats Wolaz `1.18x`) |
+| `deep_nested_tree` | Ser | `28,185` / `7,415` | `19,150` / `4,668` | `3,785` / `1,065` | `12,298` / `3,118` | `5,638` / `896` | — | `35,761` / `6,166` |
+| `deep_nested_tree` | Deser | `32,387` / `8,299` | `23,360` / `5,878` | `16,196` / `3,382` | `18,771` / `4,886` | `17,500` / `4,789` | `16,112` / `3,490` | `37,752` / `5,465` |
+| `wide_selective_route` | Ser | `11,091` / `2,478` | `10,044` / `2,133` | `2,043` / `564` | `4,149` / `920` | `2,464` / `318` | — | `31,129` / `6,351` |
+| `wide_selective_route` | Deser | `9,337` / `2,326` | `8,300` / `2,153` | `6,472` / `1,263` | `5,675` / `1,189` | `3,778` / `629` | `3,675` / `593` | **`8,200` / `1,190`** (beats Google Heap & Arena) |
+| `map_and_strings` | Ser | `29,235` / `8,957` | `26,967` / `7,945` | `1,997` / `524` | `15,676` / `4,104` | `1,974` / `314` | — | `43,762` / `8,836` |
+| `map_and_strings` | Deser | `25,061` / `8,986` | `22,689` / `7,093` | `14,311` / `4,528` | `16,250` / `5,264` | `10,657` / `3,656` | `10,527` / `3,752` | `33,071` / `5,323` |
 
 ## Lightweight Pure-Zed ML Benchmarks (3 Workloads — Zed vs. GCC `-O3` C)
 

@@ -5,16 +5,7 @@ import libzed.charting.audit.{SceneAudit, audit_scene};
 import libzed.charting.scale.{f64_floor_int, fmt_f64, log10_safe, pow10_f64};
 import libzed.charting.scene.{Scene2D, SceneNode, Style, scene_new, scene_push_group};
 import libzed.charting.svg.{render_svg};
-import libzed.charting.theme.{
-  THEME_LABEL_SIZE,
-  THEME_LEGEND_SIZE,
-  THEME_SUBTITLE_SIZE,
-  THEME_TICK_SIZE,
-  THEME_TITLE_SIZE,
-  Theme,
-  palette_color,
-  theme_default,
-};
+import libzed.charting.theme.{THEME_F64, Theme, palette_color, theme_default};
 import libzed.math.num.{int_to_f64};
 
 /// Result of fail-closed SVG serialization after geometric & typographic auditing.
@@ -27,22 +18,22 @@ AUDIT_MIN_FONT = 11.5;
 AUDIT_MIN_PAD = 1.5;
 
 /// Chart title font size (`18px` bold).
-FONT_TITLE = THEME_TITLE_SIZE;
+FONT_TITLE = THEME_F64[#themeTitleSize];
 
 /// Chart subtitle font size (`13px` secondary slate).
-FONT_SUBTITLE = THEME_SUBTITLE_SIZE;
+FONT_SUBTITLE = THEME_F64[#themeSubtitleSize];
 
 /// Subplot panel title font size (`14px` bold).
 FONT_PANEL_TITLE = 14.0;
 
 /// Axis title font size (`13.5px` bold).
-FONT_AXIS_LABEL = THEME_LABEL_SIZE;
+FONT_AXIS_LABEL = THEME_F64[#themeLabelSize];
 
 /// Axis tick label font size (`12px` legibility floor).
-FONT_TICK = THEME_TICK_SIZE;
+FONT_TICK = THEME_F64[#themeTickSize];
 
 /// Legend label font size (`12px` legibility floor).
-FONT_LEGEND = THEME_LEGEND_SIZE;
+FONT_LEGEND = THEME_F64[#themeLegendSize];
 
 /// Data value annotation font size (`12px` legibility floor).
 FONT_VALUE = 12.0;

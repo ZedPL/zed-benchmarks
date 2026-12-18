@@ -27,7 +27,7 @@ ELF_BUDGET_KB: int = 1024;
 
 MILLI_ONE: int = 1000;
 
-FONT_SANS: Utf8String = "system-ui,-apple-system,sans-serif";
+FONT_SANS: Utf8String = "Inter,system-ui,-apple-system,sans-serif";
 
 FONT_MONO: Utf8String = "ui-monospace,SFMono-Regular,Menlo,monospace";
 
@@ -137,9 +137,9 @@ local ratio_bar_w(milli: int) -> int {
 }
 
 /// Colorblind-safe Okabe-Ito bar fill by wall-time ratio (milli-units).
-local ratio_color(milli: int) -> Utf8String = if milli <= 1000 { "#0072B2" } else if milli <= 2000 {
-  "#009E73"
-} else if milli <= 10000 { "#E69F00" } else { "#D55E00" };
+local ratio_color(milli: int) -> Utf8String = if milli <= 1000 { "#2563EB" } else if milli <= 2000 {
+  "#059669"
+} else if milli <= 10000 { "#D97706" } else { "#DC2626" };
 
 /// Renders one benchmark row across Panel A (wall ratio) and Panel B (ELF size).
 local render_row(
@@ -184,11 +184,11 @@ local legend_pill(
 /// Renders equal-width colorblind-safe legend swatches.
 local render_legend() -> Utf8String {
   y = 92;
-  legend_pill(40, y, 210, "#EFF6FF", "#BFDBFE", "#0072B2", "&lt;= 1.00x (Beats C11)")
-    ++ legend_pill(262, y, 210, "#ECFDF5", "#A7F3D0", "#009E73", "1.01x - 2.00x (Near C11)")
-    ++ legend_pill(484, y, 210, "#FFFBEB", "#FDE68A", "#E69F00", "2.01x - 10.0x (Moderate)")
-    ++ legend_pill(706, y, 210, "#FEF2F2", "#FECACA", "#D55E00", "&gt; 10.0x (Compiler Target)")
-    ++ legend_pill(928, y, 272, "#F1F5F9", "#CBD5E1", "#334155", "Stripped ELF (&lt; 1,024 KB)")
+  legend_pill(40, y, 224, "#EFF6FF", "#BFDBFE", "#2563EB", "&lt;= 1.00x (Beats C11)")
+    ++ legend_pill(274, y, 224, "#ECFDF5", "#A7F3D0", "#059669", "1.01x - 2.00x (Near C11)")
+    ++ legend_pill(508, y, 224, "#FFFBEB", "#FDE68A", "#D97706", "2.01x - 10.0x (Moderate)")
+    ++ legend_pill(742, y, 224, "#FEF2F2", "#FECACA", "#DC2626", "&gt; 10.0x (Compiler Target)")
+    ++ legend_pill(976, y, 224, "#F1F5F9", "#CBD5E1", "#475569", "Stripped ELF (&lt; 1 MB)")
 }
 
 /// Renders vertical reference guide lines for 1.0x parity and 1 MB ELF cap.
@@ -268,7 +268,7 @@ build_svg() -> Utf8String {
     ++ fmt_i(CANVAS_W)
     ++ "\" height=\""
     ++ fmt_i(CANVAS_H)
-    ++ "\">\n"
+    ++ "\">\n<style>text{font-variant-numeric:tabular-nums}</style>\n"
     ++ svg_rect(0, 0, CANVAS_W, CANVAS_H, "#FFFFFF", 0, "")
     ++ svg_text(
       40,

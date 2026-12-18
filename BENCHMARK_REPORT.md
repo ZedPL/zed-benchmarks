@@ -18,7 +18,48 @@
 | `python` | `Python 3.15.2` |
 | `zed` | `zedc 0.1.0` |
 
-## Summary Comparison (Zed vs. GCC -O3 C)
+## Post-Wave `#72`–`#82` Live Core-0 Hardware-PMU Refresh (`zedc 286bda3da`)
+
+- **Timestamp (UTC):** `2026-12-18T04:15:44Z`
+- **Compiler:** `zedc 286bda3da24abb72be42a358d807b773f736bb86` (`--dot-assign --strip --no-dwarf --opt release`) vs. `gcc -O3 -march=native -flto -ffp-contract=off -std=c11`
+- **Harness:** Core-0 pinned (`ZED_BENCH_REQUIRE_PMU=1 ZED_RT_ASSERT_UNIQUE=1`), 5-sample median, raw metrics saved in [`results/post_wave82_pmu_refresh.json`](results/post_wave82_pmu_refresh.json)
+- **SVG Chart Audit:** **27/27** pure-Zed SVGs in `charts/*.svg` and `docs/charts/*.svg` pass `scripts/charting/svg_overlap_audit.zed` (`failed=0`, light `#FFFFFF` canvas, `>= 12px` typography, zero overlapping labels, zero `.py` charting scripts)
+
+| Benchmark | Group | `bench_n` | Zed Wall (ms) | C11 Wall (ms) | Zed / C Wall | Zed / C Cycles | Zed / C Insns | Zed Stripped ELF | Parity |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `graph_dijkstra` | Core 8 | `100,000` | `51.37` | `98.96` | **`0.519×`** | **`0.615×`** | **`0.980×`** | `222.2 KiB` (`227,528 B`) | SHA-256 PASS |
+| `binary_trees` | Core 8 | `18` | `2,647.79` | `4,807.89` | **`0.551×`** | **`0.536×`** | **`0.741×`** | `207.0 KiB` (`211,984 B`) | 4-way PASS |
+| `mandelbrot` | Core 8 | `4,000` | `2,384.43` | `3,960.15` | **`0.602×`** | **`0.626×`** | `1.055×` | `189.0 KiB` (`193,536 B`) | 4-way PASS |
+| `spectral_norm` | Core 8 | `2,000` | `624.16` | `873.73` | **`0.714×`** | **`0.715×`** | **`0.767×`** | `213.4 KiB` (`218,512 B`) | 4-way PASS |
+| `json_escape_scan` | Core 8 | `1,000,000` | `848.14` | `1,108.23` | **`0.765×`** | **`0.727×`** | `1.733×` | `234.7 KiB` (`240,296 B`) | SHA-256 PASS |
+| `fannkuch_redux` | Core 8 | `11` | `8,827.45` | `10,707.20` | **`0.824×`** | **`0.749×`** | **`0.938×`** | `214.7 KiB` (`219,864 B`) | SHA-256 PASS |
+| `nbody` | Core 8 | `5,000,000` | `1,192.85` | `1,332.43` | **`0.895×`** | **`0.881×`** | `1.581×` | `266.1 KiB` (`272,488 B`) | 4-way PASS |
+| `word_freq_hash` | Core 8 | `500,000` | `160.45` | `93.85` | `1.710×` | `1.580×` | `1.741×` | `213.8 KiB` (`218,960 B`) | SHA-256 PASS |
+| **Core-8 Geomean** | **7/8 beat C** | — | — | — | **`0.766×`** (`1.31×` faster) | **`0.760×`** | `1.128×` | **`220.1 KiB`** mean | **8/8 PASS** |
+| `codec_packet_roundtrip` | Wave `#72`–`#82` | `10,000` | `109.50` | `130.95` | **`0.836×`** | **`0.763×`** | `4.552×` | `186.6 KiB` (`191,048 B`) | 4-way PASS |
+| `hurwitz_quat_rotate` | Wave `#72`–`#82` | `200,000` | `30.32` | `25.62` | `1.184×` | `1.200×` | `1.635×` | `181.4 KiB` (`185,704 B`) | SHA-256 PASS |
+| `ad_grad_rosenbrock` | Wave `#72`–`#82` | `4,096` | `21.73` | `11.38` | `1.909×` | `4.387×` | `7.628×` | `216.9 KiB` (`222,072 B`) | 4-way PASS |
+| `ump_record_sroa_pipeline` | Wave `#72`–`#82` | `100,000` | `83.36` | `15.61` | `5.340×` | `6.757×` | `5.348×` | `238.0 KiB` (`243,760 B`) | 4-way PASS |
+| `ump_interproc_sroa_records` | Wave `#72`–`#82` | `100,000` | `47.40` | `4.81` | `9.847×` | `15.365×` | `19.079×` | `211.2 KiB` (`216,224 B`) | SHA-256 PASS |
+| `text_rope_utf8_pipeline` | Wave `#72`–`#82` | `8,192` | `163.83` | `9.13` | `17.944×` | `17.532×` | `14.488×` | `239.3 KiB` (`245,080 B`) | SHA-256 PASS |
+| `parallel_shortcircuit_predicates` | Wave `#72`–`#82` | `65,536` | `120.37` | `5.20` | `23.157×` | `54.099×` | `59.025×` | `285.8 KiB` (`292,624 B`) | SHA-256 PASS |
+| `grammar_binary_protocol_codec` | Wave `#72`–`#82` | `65,536` | `80.49` | `3.10` | `25.955×` | `71.777×` | `133.233×` | `279.7 KiB` (`286,384 B`) | SHA-256 PASS |
+| **All-16 Geomean** | **16/16 `< 300 KB`** | — | — | — | **`2.085×`** | **`2.549×`** | `3.780×` | **max `285.8 KiB`** | **16/16 PASS** |
+
+### Core-0 Hardware-PMU `1x -> 8x` Scaling & Negative Controls
+
+| Workload | `N1 -> N8` | Retired Insns (`1x -> 8x`) | Scaling Ratio | Gate Result |
+| --- | --- | ---: | ---: | --- |
+| `nbody` | `50,000 -> 400,000` | `32,900,049 -> 261,450,117` | `7.947×` | PASS (`O(N)`) |
+| `ump_record_sroa_pipeline` | `10,000 -> 80,000` | `25,318,011 -> 201,208,943` | `7.947×` | PASS (`O(N)`) |
+| `ump_interproc_sroa_records` | `10,000 -> 80,000` | `13,964,031 -> 110,214,087` | `7.893×` | PASS (`O(N)`) |
+| `ad_grad_rosenbrock` | `512 -> 4,096` | `9,802,755 -> 76,605,954` | `7.815×` | PASS (`O(N)`) |
+| `codec_packet_roundtrip` | `1,000 -> 8,000` | `27,973,054 -> 222,211,907` | `7.944×` | PASS (`O(N)`) |
+| `json_escape_scan` | `50,000 -> 400,000` | `146,855,727 -> 1,067,075,095` | `7.266×` | PASS (`O(N)`) |
+| `neg_controls` (`quad`) | `512 -> 4,096` | `32,240,919 -> 2,047,531,534` | `63.51×` | REJECTED (`> 10.5×`) |
+| `neg_controls` (`alloc`) | `512 -> 4,096` | `44,882,036 -> 2,661,333,703` | `59.30×` | REJECTED (`> 10.5×`) |
+
+## Historical 8-Language Baseline (`2026-12-13`, `results/bench_full.json`)
 
 | Benchmark | Zed Wall (Median) | C Wall (Median) | Zed / C Wall | Python / Zed Speedup | Zed / C Insns | Peak RSS (Zed vs C) | Zed Stripped ELF |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
