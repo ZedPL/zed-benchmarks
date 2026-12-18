@@ -1,0 +1,449 @@
+//! DBSP Reactive & Incremental Streaming Shootout (`dbsp_reactive_shootout`).
+//!
+//! Pure-Zed incremental DBSP Z-set circuits maintaining exact `O(|delta|)` updates per tick using Perceus
+//! `RC == 1` in-place `.set` over unboxed `FlatI64` arrays (zero `RC=2` fallback captures and zero heap
+//! allocations per tick):
+//!   1. `w1_altneu_join` : Bilinear `AltNeu` join `d(A * B) = dA * B_old + A_new * dB`
+//!   2. `w2_distinct` : Non-linear incremental `distinct` (`H(z^-1(I), dI)`)
+//!   3. `w3_rolling_window` : Rolling window `I_W = integral(d - z^-W(d))` + incremental active count
+
+local STATE_S = 16384;
+
+local STATE_MASK = 16383;
+
+local TICKS_T = 512;
+
+local WIN_W = 64;
+
+local MIN_D = 1;
+
+local MAX_D = 64;
+
+local DEFAULT_D = 16;
+
+local LCG_MUL = 1103515245;
+
+local LCG_INC = 12345;
+
+local LCG_MASK = 0x7FFF_FFFF;
+
+local FNV_OFFSET = 0x811C_9DC5;
+
+local FNV_PRIME = 0x0100_0193;
+
+local U32_MASK = 0xFFFF_FFFF;
+
+local BYTE_MASK = 0xFF;
+
+local DEC_RADIX = 10;
+
+local HEX_RADIX = 16;
+
+local HEX_NIBBLE_MASK = 0xF;
+
+local HEX32_DIGITS = 8;
+
+local ASCII_ZERO = 48;
+
+local ASCII_NINE = 57;
+
+local ASCII_HEX_ALPHA_BIAS = 87;
+
+/// Advances the deterministic 31-bit LCG state by one step.
+local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
+
+/// Folds one byte into the 32-bit FNV-1a digest.
+local fnv_step(h: int, b: int) -> int = bitAnd(bitXor(h, bitAnd(b, BYTE_MASK)) * FNV_PRIME, U32_MASK);
+
+/// Folds the low 32 bits of [v] (two's complement) into the 32-bit FNV-1a digest.
+local fnv_i64(h: int, v: int) -> int {
+  u = bitAnd(v, U32_MASK);
+  h1 = fnv_step(h, u);
+  h2 = fnv_step(h1, u div 256);
+  h3 = fnv_step(h2, u div 65536);
+  fnv_step(h3, u div 16777216)
+}
+
+/// Tail-recursive seeding of initial Z-sets `A` and `B` and their initial join aggregates.
+local init_w1_tco(k: int[0..=16384], a: [int], b: [int], rng: int, jsum: int, jwsum: int) -> (
+  [int],
+  [int],
+  int,
+  int,
+  int,
+) = if k >= STATE_S { (a, b, rng, jsum, jwsum) } else {
+  r1 = next_rng(rng);
+  ak = r1 mod 7 - 3;
+  r2 = next_rng(r1);
+  bk = r2 mod 7 - 3;
+  prod = ak * bk;
+  init_w1_tco(min(k + 1, STATE_S), a.push(ak), b.push(bk), r2, jsum + prod, jwsum + prod * (k + 1))
+};
+
+/// Tail-recursive `O(|delta|)` AltNeu Z-set join delta step: `dA * B_old + A_new * dB`.
+local w1_delta_tco(j: int[0..=64], d: int[1..=64], a: [int], b: [int], rng: int, jsum: int, jwsum: int) -> (
+  [int],
+  [int],
+  int,
+  int,
+  int,
+) = if j >= d { (a, b, rng, jsum, jwsum) } else {
+  r1 = next_rng(rng);
+  ka_raw = bitAnd(r1 div 256, STATE_MASK);
+  ka: int[0..=16383] = if ka_raw is int[0..=16383] then ka_raw else 0;
+  da = r1 div 1048576 mod 5 - 2;
+  a_old = a[ka] else #outOfBounds -> 0;
+  b_old = b[ka] else #outOfBounds -> 0;
+  dj1 = da * b_old;
+  a1: [int] = a.set(ka, a_old + da) else #outOfBounds -> [];
+  r2 = next_rng(r1);
+  kb_raw = bitAnd(r2 div 256, STATE_MASK);
+  kb: int[0..=16383] = if kb_raw is int[0..=16383] then kb_raw else 0;
+  db = r2 div 1048576 mod 5 - 2;
+  a_new = a1[kb] else #outOfBounds -> 0;
+  b_prev = b[kb] else #outOfBounds -> 0;
+  dj2 = a_new * db;
+  b1: [int] = b.set(kb, b_prev + db) else #outOfBounds -> [];
+  nsum = jsum + dj1 + dj2;
+  nwsum = jwsum + dj1 * (ka + 1) + dj2 * (kb + 1);
+  w1_delta_tco(min(j + 1, MAX_D), d, a1, b1, r2, nsum, nwsum)
+};
+
+/// Tail-recursive tick loop for Circuit 1 (`w1_altneu_join`).
+local w1_ticks_tco(
+  t: int[0..=512],
+  d: int[1..=64],
+  a: [int],
+  b: [int],
+  rng: int,
+  jsum: int,
+  jwsum: int,
+  chk: int,
+) -> (int, int, int) = if t >= TICKS_T { (jsum, jwsum, chk) } else {
+  (a1, b1, r1, s1, ws1) = w1_delta_tco(0, d, a, b, rng, jsum, jwsum);
+  c1 = fnv_i64(fnv_i64(chk, s1), ws1);
+  w1_ticks_tco(min(t + 1, TICKS_T), d, a1, b1, r1, s1, ws1, c1)
+};
+
+/// Executes Circuit 1: incremental DBSP `AltNeu` Z-set equi-join.
+local run_w1_altneu_join(d: int[1..=64]) -> (int, int, int) {
+  r1 = next_rng(20261218);
+  a0 = r1 mod 7 - 3;
+  r2 = next_rng(r1);
+  b0 = r2 mod 7 - 3;
+  p0 = a0 * b0;
+  (a, b, rng, jsum, jwsum) = init_w1_tco(1, [a0], [b0], r2, p0, p0);
+  w1_ticks_tco(0, d, a, b, rng, jsum, jwsum, FNV_OFFSET)
+}
+
+/// Tail-recursive seeding of initial Z-set `wt` and initial `distinct` aggregates.
+local init_w2_tco(k: int[0..=16384], wt: [int], rng: int, cnt: int, ksum: int) -> (
+  [int],
+  int,
+  int,
+  int,
+) = if k >= STATE_S { (wt, rng, cnt, ksum) } else {
+  r1 = next_rng(rng);
+  w = r1 mod 5 - 2;
+  nc = if w > 0 then cnt + 1 else cnt;
+  nks = if w > 0 then ksum + (k + 1) else ksum;
+  init_w2_tco(min(k + 1, STATE_S), wt.push(w), r1, nc, nks)
+};
+
+/// Tail-recursive `O(|delta|)` DBSP incremental `distinct` operator `H(z^-1(I), dI)`.
+local w2_delta_tco(j: int[0..=64], d: int[1..=64], wt: [int], rng: int, cnt: int, ksum: int) -> (
+  [int],
+  int,
+  int,
+  int,
+) = if j >= d { (wt, rng, cnt, ksum) } else {
+  r1 = next_rng(rng);
+  k_raw = bitAnd(r1 div 256, STATE_MASK);
+  k: int[0..=16383] = if k_raw is int[0..=16383] then k_raw else 0;
+  dw = r1 div 1048576 mod 5 - 2;
+  w_old = wt[k] else #outOfBounds -> 0;
+  w_new = w_old + dw;
+  d_old = if w_old > 0 then 1 else 0;
+  d_new = if w_new > 0 then 1 else 0;
+  dd = d_new - d_old;
+  wt1: [int] = wt.set(k, w_new) else #outOfBounds -> [];
+  w2_delta_tco(min(j + 1, MAX_D), d, wt1, r1, cnt + dd, ksum + dd * (k + 1))
+};
+
+/// Tail-recursive tick loop for Circuit 2 (`w2_distinct`).
+local w2_ticks_tco(t: int[0..=512], d: int[1..=64], wt: [int], rng: int, cnt: int, ksum: int, chk: int) -> (
+  int,
+  int,
+  int,
+) = if t >= TICKS_T { (cnt, ksum, chk) } else {
+  (wt1, r1, c1, ks1) = w2_delta_tco(0, d, wt, rng, cnt, ksum);
+  h1 = fnv_i64(fnv_i64(chk, c1), ks1);
+  w2_ticks_tco(min(t + 1, TICKS_T), d, wt1, r1, c1, ks1, h1)
+};
+
+/// Executes Circuit 2: incremental DBSP non-linear `distinct`.
+local run_w2_distinct(d: int[1..=64]) -> (int, int, int) {
+  r1 = next_rng(31415926);
+  w0 = r1 mod 5 - 2;
+  c0 = if w0 > 0 then 1 else 0;
+  (wt, rng, cnt, ksum) = init_w2_tco(1, [w0], r1, c0, c0);
+  w2_ticks_tco(0, d, wt, rng, cnt, ksum, FNV_OFFSET)
+}
+
+/// Tail-recursive zero-filled `FlatI64` array initializer of length [len].
+local init_zeros_tco(i: int[0..=16384], len: int[1..=16384], acc: [int]) -> [int] = if i
+  >= len then acc else init_zeros_tco(min(i + 1, STATE_S), len, acc.push(0));
+
+/// Tail-recursive zero-filled bounded-key `FlatI64` ring initializer of length [len].
+local init_keys_tco(i: int[0..=4096], len: int[1..=4096], acc: [int[0..=16383]]) -> [int[0..=16383]] = if i
+  >= len then acc else init_keys_tco(min(i + 1, 4096), len, acc.push(0));
+
+/// Tail-recursive `O(|delta|)` rolling-window warm-up step (`t < WIN_W`, insert only, `RC == 1`).
+local w3_delta_fill_tco(
+  j: int[0..=64],
+  d: int[1..=64],
+  base: int[0..=4096],
+  rk: [int[0..=16383]],
+  rv: [int],
+  rw: [int],
+  aw: [int],
+  rng: int,
+  vsum: int,
+  act: int,
+) -> ([int[0..=16383]], [int], [int], [int], int, int, int) = if j >= d {
+  (rk, rv, rw, aw, rng, vsum, act)
+} else {
+  slot_raw = base + j;
+  slot: int[0..=4095] = if slot_raw is int[0..=4095] then slot_raw else 0;
+  r1 = next_rng(rng);
+  k_raw = bitAnd(r1 div 256, STATE_MASK);
+  k: int[0..=16383] = if k_raw is int[0..=16383] then k_raw else 0;
+  v = r1 div 65536 mod 21 - 10;
+  w = if bitAnd(r1 div 16777216, 1) == 1 then 1 else -1;
+  rk1: [int[0..=16383]] = rk.set(slot, k) else #outOfBounds -> [];
+  rv1: [int] = rv.set(slot, v) else #outOfBounds -> [];
+  rw1: [int] = rw.set(slot, w) else #outOfBounds -> [];
+  w_cur = aw[k] else #outOfBounds -> 0;
+  w_nxt = w_cur + w;
+  dd_in = (if w_nxt > 0 then 1 else 0) - (if w_cur > 0 then 1 else 0);
+  aw1: [int] = aw.set(k, w_nxt) else #outOfBounds -> [];
+  w3_delta_fill_tco(min(j + 1, MAX_D), d, base, rk1, rv1, rw1, aw1, r1, vsum + v, act + dd_in)
+};
+
+/// Tail-recursive `O(|delta|)` rolling-window slide step (`t >= WIN_W`, retract `z^-W(d)` + insert `d`).
+local w3_delta_slide_tco(
+  j: int[0..=64],
+  d: int[1..=64],
+  base: int[0..=4096],
+  rk: [int[0..=16383]],
+  rv: [int],
+  rw: [int],
+  aw: [int],
+  rng: int,
+  vsum: int,
+  act: int,
+) -> ([int[0..=16383]], [int], [int], [int], int, int, int) = if j >= d {
+  (rk, rv, rw, aw, rng, vsum, act)
+} else {
+  slot_raw = base + j;
+  slot: int[0..=4095] = if slot_raw is int[0..=4095] then slot_raw else 0;
+  ok = rk[slot] else #outOfBounds -> 0;
+  ov = rv[slot] else #outOfBounds -> 0;
+  ow = rw[slot] else #outOfBounds -> 0;
+  w_prev = aw[ok] else #outOfBounds -> 0;
+  w_after = w_prev - ow;
+  dd_ev = (if w_after > 0 then 1 else 0) - (if w_prev > 0 then 1 else 0);
+  aw1: [int] = aw.set(ok, w_after) else #outOfBounds -> [];
+  r1 = next_rng(rng);
+  k_raw = bitAnd(r1 div 256, STATE_MASK);
+  k: int[0..=16383] = if k_raw is int[0..=16383] then k_raw else 0;
+  v = r1 div 65536 mod 21 - 10;
+  w = if bitAnd(r1 div 16777216, 1) == 1 then 1 else -1;
+  rk1: [int[0..=16383]] = rk.set(slot, k) else #outOfBounds -> [];
+  rv1: [int] = rv.set(slot, v) else #outOfBounds -> [];
+  rw1: [int] = rw.set(slot, w) else #outOfBounds -> [];
+  w_cur = aw1[k] else #outOfBounds -> 0;
+  w_nxt = w_cur + w;
+  dd_in = (if w_nxt > 0 then 1 else 0) - (if w_cur > 0 then 1 else 0);
+  aw2: [int] = aw1.set(k, w_nxt) else #outOfBounds -> [];
+  w3_delta_slide_tco(min(j + 1, MAX_D), d, base, rk1, rv1, rw1, aw2, r1, vsum - ov + v, act + dd_ev + dd_in)
+};
+
+/// Tail-recursive warm-up tick loop for Circuit 3 (`t = 0 .. WIN_W - 1`).
+local w3_fill_ticks_tco(
+  t: int[0..=64],
+  d: int[1..=64],
+  rk: [int[0..=16383]],
+  rv: [int],
+  rw: [int],
+  aw: [int],
+  rng: int,
+  vsum: int,
+  act: int,
+  chk: int,
+) -> ([int[0..=16383]], [int], [int], [int], int, int, int, int) = if t >= WIN_W {
+  (rk, rv, rw, aw, rng, vsum, act, chk)
+} else {
+  base_raw = t * d;
+  base: int[0..=4096] = if base_raw is int[0..=4096] then base_raw else 0;
+  (rk1, rv1, rw1, aw1, r1, vs1, ac1) = w3_delta_fill_tco(0, d, base, rk, rv, rw, aw, rng, vsum, act);
+  h1 = fnv_i64(fnv_i64(chk, vs1), ac1);
+  w3_fill_ticks_tco(min(t + 1, WIN_W), d, rk1, rv1, rw1, aw1, r1, vs1, ac1, h1)
+};
+
+/// Tail-recursive steady-state tick loop for Circuit 3 (`t = WIN_W .. TICKS_T - 1`).
+local w3_slide_ticks_tco(
+  t: int[0..=512],
+  d: int[1..=64],
+  rk: [int[0..=16383]],
+  rv: [int],
+  rw: [int],
+  aw: [int],
+  rng: int,
+  vsum: int,
+  act: int,
+  chk: int,
+) -> (int, int, int) = if t >= TICKS_T { (vsum, act, chk) } else {
+  base_raw = t mod WIN_W * d;
+  base: int[0..=4096] = if base_raw is int[0..=4096] then base_raw else 0;
+  (rk1, rv1, rw1, aw1, r1, vs1, ac1) = w3_delta_slide_tco(0, d, base, rk, rv, rw, aw, rng, vsum, act);
+  h1 = fnv_i64(fnv_i64(chk, vs1), ac1);
+  w3_slide_ticks_tco(min(t + 1, TICKS_T), d, rk1, rv1, rw1, aw1, r1, vs1, ac1, h1)
+};
+
+/// Executes Circuit 3: incremental DBSP rolling-window keyed sum + active distinct key count.
+local run_w3_rolling_window(d: int[1..=64]) -> (int, int, int) {
+  cap_raw = WIN_W * d;
+  cap: int[1..=4096] = if cap_raw is int[1..=4096] then cap_raw else 1;
+  rk = init_keys_tco(1, cap, [0]);
+  rv = init_zeros_tco(1, cap, [0]);
+  rw = init_zeros_tco(1, cap, [0]);
+  aw = init_zeros_tco(1, STATE_S, [0]);
+  (rk1, rv1, rw1, aw1, r1, vs1, ac1, h1) = w3_fill_ticks_tco(
+    0,
+    d,
+    rk,
+    rv,
+    rw,
+    aw,
+    27182818,
+    0,
+    0,
+    FNV_OFFSET,
+  );
+  w3_slide_ticks_tco(WIN_W, d, rk1, rv1, rw1, aw1, r1, vs1, ac1, h1)
+}
+
+/// Maps a decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
+  if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
+);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_RADIX then dec_digit(v) else fmt_uint(v div DEC_RADIX)
+  ++ dec_digit(v mod DEC_RADIX);
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
+
+/// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
+local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
+  == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+
+/// Formats Circuit 1 output line.
+local fmt_w1(d: int[1..=64]) -> Utf8String {
+  (jsum, jwsum, chk) = run_w1_altneu_join(d);
+  chk_u: int[0..] = if chk >= 0 then chk else 0;
+  "w1_altneu_join s="
+    ++ fmt_int(STATE_S)
+    ++ " t="
+    ++ fmt_int(TICKS_T)
+    ++ " d="
+    ++ fmt_int(d)
+    ++ " sum="
+    ++ fmt_int(jsum)
+    ++ " wsum="
+    ++ fmt_int(jwsum)
+    ++ " chk="
+    ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
+    ++ "\n"
+}
+
+/// Formats Circuit 2 output line.
+local fmt_w2(d: int[1..=64]) -> Utf8String {
+  (cnt, ksum, chk) = run_w2_distinct(d);
+  chk_u: int[0..] = if chk >= 0 then chk else 0;
+  "w2_distinct s="
+    ++ fmt_int(STATE_S)
+    ++ " t="
+    ++ fmt_int(TICKS_T)
+    ++ " d="
+    ++ fmt_int(d)
+    ++ " cnt="
+    ++ fmt_int(cnt)
+    ++ " ksum="
+    ++ fmt_int(ksum)
+    ++ " chk="
+    ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
+    ++ "\n"
+}
+
+/// Formats Circuit 3 output line.
+local fmt_w3(d: int[1..=64]) -> Utf8String {
+  (vsum, act, chk) = run_w3_rolling_window(d);
+  chk_u: int[0..] = if chk >= 0 then chk else 0;
+  "w3_rolling_window s="
+    ++ fmt_int(STATE_S)
+    ++ " t="
+    ++ fmt_int(TICKS_T)
+    ++ " w="
+    ++ fmt_int(WIN_W)
+    ++ " d="
+    ++ fmt_int(d)
+    ++ " vsum="
+    ++ fmt_int(vsum)
+    ++ " act="
+    ++ fmt_int(act)
+    ++ " chk="
+    ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
+    ++ "\n"
+}
+
+/// Parses delta batch size `D` clamped to `[MIN_D, MAX_D]`, returning [fallback] if empty.
+local parse_d(s: Utf8String, fallback: int[1..=64]) -> int[1..=64] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=64] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_RADIX + (b - ASCII_ZERO);
+          acc' = if next <= MAX_D then next else MAX_D;
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    v = parsed.acc;
+    if !parsed.saw then fallback else if v < MIN_D then MIN_D else v
+  }
+}
+
+/// CLI entry point reading `D` (`m.args[1]`, default `16`) and mode (`m.args[2]`: `all|w1|w2|w3`).
+main(m: MainArgs) {
+  raw_d = m.args[1] else #outOfBounds -> "16";
+  mode = m.args[2] else #outOfBounds -> "all";
+  d = parse_d(raw_d, DEFAULT_D);
+  out = if mode == "w1" { fmt_w1(d) } else if mode == "w2" { fmt_w2(d) } else if mode == "w3" {
+    fmt_w3(d)
+  } else { fmt_w1(d) ++ fmt_w2(d) ++ fmt_w3(d) };
+  m.stdout <- out;
+}

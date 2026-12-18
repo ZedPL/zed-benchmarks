@@ -1,0 +1,97 @@
+//! Workload 4 (`w4`): Second-order Newton-CG curvature on a coupled 4D Hurwitz quaternion potential using
+//! built-in Hessian-vector product `hvp` + reverse-mode `grad` (`0 B` inner heap).
+
+import util.{abs_f64, fmt_hex14, fmt_nonneg, fmt_signed, mix_chk, quantize_f64};
+
+/// Regularization floor for Rayleigh denominator.
+local EPS = 1e-12;
+
+/// Base damped Newton step scale.
+local STEP_SCALE = 0.001;
+
+/// Direction-update curvature blending weight.
+local H_BLEND = 0.05;
+
+/// Gentle symplectic drive cosine/sine keeping the trajectory on a non-degenerate orbit.
+local ROT_C = 0.9995;
+
+local ROT_S = 0.0316;
+
+/// Coupled 4D Hurwitz-Rosenbrock potential differentiated by both `grad` and `hvp`.
+local hurwitz_pot(w: f64, x: f64, y: f64, z: f64) -> f64 {
+  d = w * w + x * x + y * y + z * z - 1.0;
+  r1 = x - w * w;
+  r2 = z - y * y;
+  cross = w * z - x * y;
+  0.5 * d * d + 10.0 * r1 * r1 + 10.0 * r2 * r2 + 0.25 * cross * cross
+}
+
+/// Runs [n] steps of second-order curvature stepping via built-in `hvp` and `grad`.
+run_w4_hurwitz_hvp(n: int[1..=10000000]) -> Utf8String {
+  fin = loop i {
+    initial .w = 0.85;
+    initial .x = 0.45;
+    initial .y = -0.35;
+    initial .z = 0.25;
+    initial .vw = 0.5;
+    initial .vx = -0.5;
+    initial .vy = 0.5;
+    initial .vz = -0.5;
+    initial .ray_sum = 0.0;
+    initial .hnorm_sum = 0.0;
+    while i < n;
+    w0 = ROT_C * w - ROT_S * x;
+    x0 = ROT_S * w + ROT_C * x;
+    y0 = ROT_C * y + ROT_S * z;
+    z0 = -ROT_S * y + ROT_C * z;
+    (gw, gx, gy, gz) = grad(hurwitz_pot, w0, x0, y0, z0);
+    (hw, hx, hy, hz) = hvp(hurwitz_pot, w0, x0, y0, z0, vw, vx, vy, vz);
+    v_dot_h = vw * hw + vx * hx + vy * hy + vz * hz;
+    v_n2 = vw * vw + vx * vx + vy * vy + vz * vz + EPS;
+    ray = v_dot_h / v_n2;
+    alpha = STEP_SCALE / (1.0 + abs_f64(ray));
+    w1 = w0 - alpha * gw;
+    x1 = x0 - alpha * gx;
+    y1 = y0 - alpha * gy;
+    z1 = z0 - alpha * gz;
+    inv_q = 1.0 / sqrt(w1 * w1 + x1 * x1 + y1 * y1 + z1 * z1);
+    nw = -gw - H_BLEND * hw;
+    nx = -gx - H_BLEND * hx;
+    ny = -gy - H_BLEND * hy;
+    nz = -gz - H_BLEND * hz;
+    inv_v = 1.0 / sqrt(nw * nw + nx * nx + ny * ny + nz * nz + EPS);
+    w' = w1 * inv_q;
+    x' = x1 * inv_q;
+    y' = y1 * inv_q;
+    z' = z1 * inv_q;
+    vw' = nw * inv_v;
+    vx' = nx * inv_v;
+    vy' = ny * inv_v;
+    vz' = nz * inv_v;
+    ray_sum' = ray_sum + ray;
+    hnorm_sum' = hnorm_sum + sqrt(hw * hw + hx * hx + hy * hy + hz * hz);
+  };
+  qr = quantize_f64(fin.ray_sum);
+  qh = quantize_f64(fin.hnorm_sum);
+  qw = quantize_f64(fin.w);
+  qz = quantize_f64(fin.z);
+  c1 = mix_chk(0, qr);
+  c2 = mix_chk(c1, qh);
+  c3 = mix_chk(c2, qw);
+  c4 = mix_chk(c3, qz);
+  [
+    "w4 n=",
+    fmt_nonneg(n),
+    " ray_u6=",
+    fmt_signed(qr),
+    " hnorm_u6=",
+    fmt_signed(qh),
+    " w_u6=",
+    fmt_signed(qw),
+    " z_u6=",
+    fmt_signed(qz),
+    " chk=",
+    fmt_hex14(c4),
+    "\n",
+  ].concat("")
+}

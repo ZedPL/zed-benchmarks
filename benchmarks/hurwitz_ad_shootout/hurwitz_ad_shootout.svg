@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="520" viewBox="0 0 1120 520">
+<defs><style>
+  .bg { fill: #FFFFFF; }
+  .title { font: 700 20px 'Inter','Segoe UI',system-ui,sans-serif; fill: #0F172A; }
+  .sub { font: 400 13px 'Inter','Segoe UI',system-ui,sans-serif; fill: #475569; }
+  .pt { font: 700 14px 'Inter','Segoe UI',system-ui,sans-serif; fill: #1E293B; }
+  .ax { font: 600 13px 'Inter','Segoe UI',system-ui,sans-serif; fill: #334155; }
+  .tk { font: 400 12px 'JetBrains Mono','Fira Code',monospace; fill: #475569; }
+  .vl { font: 600 12px 'JetBrains Mono','Fira Code',monospace; fill: #0F172A; }
+  .lg { font: 600 12px 'Inter','Segoe UI',system-ui,sans-serif; fill: #1E293B; }
+  .grid { stroke: #E5E7EB; stroke-width: 1; }
+  .axis { stroke: #94A3B8; stroke-width: 1.2; }
+</style></defs>
+<rect class="bg" x="0" y="0" width="1120" height="520" rx="8"/>
+<text class="title" x="32" y="38">Hurwitz Algebras + Built-In AD Shootout (Core-0 Hardware PMU)</text>
+<text class="sub" x="32" y="60">Pure Zed (complex/quat4/oct8 + jvp/vjp/grad/hvp, 0 B inner heap, 827 KB stripped ELF) vs C11 (gcc -O3 -march=native)</text>
+<g transform="translate(32,76)">
+  <rect x="0" y="0" width="152" height="26" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <rect x="10" y="7" width="12" height="12" rx="2" fill="#0072B2"/>
+  <text class="lg" x="30" y="17">Pure Zed (AOT)</text>
+  <rect x="164" y="0" width="152" height="26" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <rect x="174" y="7" width="12" height="12" rx="2" fill="#475569"/>
+  <text class="lg" x="194" y="17">C11 (-O3 native)</text>
+  <rect x="328" y="0" width="172" height="26" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <rect x="338" y="7" width="12" height="12" rx="2" fill="#D55E00"/>
+  <text class="lg" x="358" y="17">Neg. Control (O(N^2))</text>
+</g>
+<g>
+  <text class="pt" x="32" y="132">A. Cycles per Step (Log10 Scale, Lower is Faster)</text>
+  <line class="grid" x1="150" y1="150" x2="150" y2="438"/>
+  <line class="grid" x1="222" y1="150" x2="222" y2="438"/>
+  <line class="grid" x1="294" y1="150" x2="294" y2="438"/>
+  <line class="grid" x1="366" y1="150" x2="366" y2="438"/>
+  <line class="grid" x1="438" y1="150" x2="438" y2="438"/>
+  <line class="grid" x1="510" y1="150" x2="510" y2="438"/>
+  <line class="axis" x1="150" y1="438" x2="510" y2="438"/>
+  <text class="tk" x="150" y="458" text-anchor="middle">10^1</text>
+  <text class="tk" x="222" y="458" text-anchor="middle">10^2</text>
+  <text class="tk" x="294" y="458" text-anchor="middle">10^3</text>
+  <text class="tk" x="366" y="458" text-anchor="middle">10^4</text>
+  <text class="tk" x="438" y="458" text-anchor="middle">10^5</text>
+  <text class="tk" x="510" y="458" text-anchor="middle">10^6</text>
+  <text class="ax" x="330" y="484" text-anchor="middle">Core-0 PMU Cycles / Step</text>
+  <text class="ax" x="140" y="182" text-anchor="end">w1 complex+jvp</text>
+  <rect x="150" y="164" width="54" height="16" rx="3" fill="#475569"/>
+  <text class="vl" x="212" y="177">56 cyc</text>
+  <rect x="150" y="184" width="60" height="16" rx="3" fill="#0072B2"/>
+  <text class="vl" x="218" y="197">68 cyc (1.23x)</text>
+  <text class="ax" x="140" y="250" text-anchor="end">w4 hurwitz+hvp</text>
+  <rect x="150" y="232" width="87" height="16" rx="3" fill="#475569"/>
+  <text class="vl" x="245" y="245">164 cyc</text>
+  <rect x="150" y="252" width="136" height="16" rx="3" fill="#0072B2"/>
+  <text class="vl" x="294" y="265">770 cyc (4.69x)</text>
+  <text class="ax" x="140" y="318" text-anchor="end">w2 quat4+vjp</text>
+  <rect x="150" y="300" width="99" height="16" rx="3" fill="#475569"/>
+  <text class="vl" x="257" y="313">234 cyc</text>
+  <rect x="150" y="320" width="283" height="16" rx="3" fill="#0072B2"/>
+  <text class="vl" x="441" y="333">86.5k cyc</text>
+  <text class="ax" x="140" y="386" text-anchor="end">w3 oct8+grad</text>
+  <rect x="150" y="368" width="121" height="16" rx="3" fill="#475569"/>
+  <text class="vl" x="279" y="381">476 cyc</text>
+  <rect x="150" y="388" width="359" height="16" rx="3" fill="#0072B2"/>
+  <text class="vl" x="517" y="401">964.5k cyc</text>
+</g>
+<g>
+  <text class="pt" x="608" y="132">B. 1x -&gt; 8x PMU Instruction Scaling (O(N) Gate)</text>
+  <line class="grid" x1="700" y1="150" x2="700" y2="438"/>
+  <line class="grid" x1="796" y1="150" x2="796" y2="438"/>
+  <line class="grid" x1="892" y1="150" x2="892" y2="438"/>
+  <line class="grid" x1="988" y1="150" x2="988" y2="438"/>
+  <line class="grid" x1="1084" y1="150" x2="1084" y2="438"/>
+  <line x1="808" y1="150" x2="808" y2="438" stroke="#009E73" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <text class="tk" x="814" y="164" fill="#009E73">9.0x cap</text>
+  <line class="axis" x1="700" y1="438" x2="1084" y2="438"/>
+  <text class="tk" x="700" y="458" text-anchor="middle">0x</text>
+  <text class="tk" x="796" y="458" text-anchor="middle">8x</text>
+  <text class="tk" x="892" y="458" text-anchor="middle">16x</text>
+  <text class="tk" x="988" y="458" text-anchor="middle">24x</text>
+  <text class="tk" x="1084" y="458" text-anchor="middle">32x</text>
+  <text class="ax" x="892" y="484" text-anchor="middle">Instruction Ratio (8x N / 1x N)</text>
+  <text class="ax" x="690" y="192" text-anchor="end">w1 complex+jvp</text>
+  <rect x="700" y="178" width="92" height="20" rx="3" fill="#0072B2"/>
+  <text class="vl" x="800" y="193">7.67x PASS</text>
+  <text class="ax" x="690" y="244" text-anchor="end">w2 quat4+vjp</text>
+  <rect x="700" y="230" width="96" height="20" rx="3" fill="#0072B2"/>
+  <text class="vl" x="804" y="245">8.00x PASS</text>
+  <text class="ax" x="690" y="296" text-anchor="end">w3 oct8+grad</text>
+  <rect x="700" y="282" width="96" height="20" rx="3" fill="#0072B2"/>
+  <text class="vl" x="804" y="297">8.00x PASS</text>
+  <text class="ax" x="690" y="348" text-anchor="end">w4 hurwitz+hvp</text>
+  <rect x="700" y="334" width="96" height="20" rx="3" fill="#0072B2"/>
+  <text class="vl" x="804" y="349">7.97x PASS</text>
+  <text class="ax" x="690" y="400" text-anchor="end">neg quad O(N^2)</text>
+  <rect x="700" y="386" width="312" height="20" rx="3" fill="#D55E00"/>
+  <text class="vl" x="1020" y="401">26.01x FAIL</text>
+</g>
+</svg>

@@ -1,0 +1,110 @@
+//! Shared formatting, quantization, CLI integer parsing, and 56-bit checksum helpers for
+//! `benchmarks/hurwitz_ad_shootout`.
+
+/// 56-bit unsigned mask for portable exact checksums matching C11.
+HASH_MASK = 72057594037927935;
+
+/// Multiplicative checksum step constant matching C11.
+local CHK_MUL = 31;
+
+/// Quantization multiplier (`1e6`, 6 fractional decimal digits).
+local QUANT_SCALE = 1000000.0;
+
+/// Quantization bias to keep checksum inputs non-negative.
+local QUANT_BIAS = 1000000000;
+
+/// Base-10 radix.
+local DEC_BASE = 10;
+
+/// Base-16 radix.
+local HEX_BASE = 16;
+
+/// Fixed 14-hex-digit width for 56-bit checksums.
+local HEX_DIGITS = 14;
+
+/// ASCII codepoint for `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII codepoint for `'9'`.
+local ASCII_NINE = 57;
+
+/// ASCII offset so `10..=15` maps to `'a'..'f'`.
+local ASCII_HEX_A = 87;
+
+/// Maximum accepted CLI iteration count.
+local MAX_N = 10000000;
+
+/// Half unit for round-half-away-from-zero quantization.
+local HALF = 0.5;
+
+/// Zero constant.
+local ZERO = 0.0;
+
+/// Returns `|x|` for `f64`.
+abs_f64(x: f64) -> f64 = if x < ZERO { -x } else { x };
+
+/// Quantizes `v` to micro-units (`round(v * 1e6)`), matching the C11 reference `quantize_f64`.
+quantize_f64(v: f64) -> int {
+  scaled = v * QUANT_SCALE;
+  if scaled >= ZERO { trunc(scaled + HALF) } else { trunc(scaled - HALF) }
+}
+
+/// Mixes a signed quantized integer into a 56-bit checksum accumulator.
+mix_chk(chk: int[0..=72057594037927935], v: int) -> int[0..=72057594037927935] = bitAnd(
+  chk * CHK_MUL + bitAnd(v + QUANT_BIAS, HASH_MASK),
+  HASH_MASK,
+);
+
+/// Mixes a plain non-negative integer into a 56-bit hash accumulator (used by negative controls).
+mix_hash(h: int, x: int) -> int[0..=72057594037927935] = bitAnd(
+  h * CHK_MUL + bitAnd(x, HASH_MASK),
+  HASH_MASK,
+);
+
+/// Maps a bounded decimal digit `0..=9` to its ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character.
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
+  if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_A + n },
+);
+
+/// Formats a non-negative integer in canonical base-10 decimal notation.
+fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
+  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+};
+
+/// Formats a signed integer in canonical base-10 decimal notation.
+fmt_signed(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(0 - v) } else { fmt_nonneg(v) };
+
+/// Formats a 56-bit checksum as 14 lowercase hexadecimal digits.
+local fmt_hex14_rec(v: int[0..=72057594037927935], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
+  == 0 { acc } else { fmt_hex14_rec(v div HEX_BASE, rem - 1, hex_nibble(v mod HEX_BASE) ++ acc) };
+
+/// Formats a 56-bit checksum as 14 lowercase hexadecimal digits.
+fmt_hex14(v: int[0..=72057594037927935]) -> Utf8String = fmt_hex14_rec(v, HEX_DIGITS, "");
+
+/// Parses a positive integer from [s] clamped to `1..=MAX_N`, returning [fallback] if empty.
+parse_uint(s: Utf8String, fallback: int[1..=10000000]) -> int[1..=10000000] {
+  len = s.byte_len;
+  if len <= 0 { fallback } else {
+    parsed = loop i {
+      initial .acc: int[0..=10000000] = 0;
+      initial .saw = false;
+      initial .done = false;
+      while i < len;
+      if !done {
+        b = s.byte_at(i) else #outOfBounds -> 0;
+        if b >= ASCII_ZERO && b <= ASCII_NINE {
+          next = acc * DEC_BASE + (b - ASCII_ZERO);
+          acc' = if next <= MAX_N { next } else { MAX_N };
+          saw' = true;
+        } else if saw {
+          done' = true;
+        };
+      };
+    };
+    v = parsed.acc;
+    if !parsed.saw || v < 1 { fallback } else { v }
+  }
+}

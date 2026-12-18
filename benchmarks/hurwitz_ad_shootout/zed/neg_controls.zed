@@ -1,0 +1,48 @@
+//! Fail-closed negative controls for `benchmarks/hurwitz_ad_shootout`.
+//!
+//! - `quad N`: intentional `O(N^2)` nested loop (`1x -> 8x` MUST exceed `10.5x`, proving Core-0 PMU catches
+//!   quadratic regressions).
+//! - `alloc N`: intentional `O(N)` per-iteration heap allocation (`1x -> 8x` MUST exceed `1.5x` `O(1)`
+//!   bound).
+
+import util.{HASH_MASK, fmt_nonneg, mix_hash, parse_uint};
+
+/// Intentional `O(N^2)` quadratic scan used as a fail-closed PMU scaling negative control.
+local run_quad(n: int[1..=10000000]) -> int[0..] = loop i {
+  initial .acc: int[0..] = 17;
+  while i < n;
+  inner = loop j {
+    initial .h: int[0..] = acc;
+    while j < n;
+    h' = mix_hash(h, bitXor(i, j));
+  }.h;
+  acc' = bitAnd(inner + i, HASH_MASK);
+}.acc;
+
+/// Intentional `O(N)` heap-allocating matrix builder used as a fail-closed `O(1)` negative control.
+local run_alloc(n: int[1..=10000000]) -> int[0..] {
+  chunks = loop i {
+    initial .acc: [[int]] = [];
+    while i < n;
+    row = loop j {
+      initial .r: [int] = [];
+      while j < 64;
+      r' = r.push(bitAnd(i * 13 + j * 7, 255));
+    }.r;
+    acc' = acc.push(row);
+  }.acc;
+  loop i {
+    initial .sum: int[0..] = 0;
+    while i < chunks.len();
+    row = chunks[i] else #outOfBounds -> [];
+    sum' = sum + row.len();
+  }.sum
+}
+
+/// CLI entry point: `neg_controls <quad|alloc> <N>`.
+main(m: MainArgs) {
+  mode = m.args[1] else #outOfBounds -> "quad";
+  n = parse_uint(m.args[2] else #outOfBounds -> "", 64);
+  res = if mode == "alloc" { run_alloc(n) } else { run_quad(n) };
+  m.stdout <- [mode, " n=", fmt_nonneg(n), " res=", fmt_nonneg(res), "\n"].concat("");
+}
