@@ -1,8 +1,9 @@
 //! Deterministic dense `f64` matrix multiplication (`linalg_dense_matmul`).
 //!
 //! Computes square `N x N` dense `f64` matrix multiplication `C = A * B` over flat `[f64]` arrays with exact
-//! dyadic rational entries (multiples of `1/16`), emitting a canonical diagonal trace and weighted checksum
-//! (`PortCaps = []`, zero magic numbers).
+//! dyadic rational entries (multiples of `1/16`), pre-transposing `B` (`B^T`) in `O(N^2)` so the `O(N^3)`
+//! inner dot product streams both `A` and `B^T` at unit stride (`+1`), emitting a canonical diagonal trace
+//! and weighted checksum (`PortCaps = []`, zero magic numbers).
 
 local MIN_N = 1;
 
@@ -127,24 +128,25 @@ local fill_a(rows: int[0..], inner: int[1..]) -> [f64] {
   fin.arr
 }
 
-/// Builds flat row-major matrix `B` of shape `inner x cols` with exact dyadic entries.
-local fill_b(inner: int[1..], cols: int[1..]) -> [f64] {
-  total = inner * cols;
+/// Builds pre-transposed flat row-major matrix `B^T` of shape `cols x inner` (`bt[j * inner + k] = B[k, j]`)
+/// so the `O(N^3)` inner dot product streams both `A` and `B^T` sequentially at unit stride.
+local fill_bt(inner: int[1..], cols: int[1..]) -> [f64] {
+  total = cols * inner;
   fin = loop idx {
     initial .arr: [f64] = [];
     while idx < total;
-    k = idx div cols;
-    j = idx mod cols;
+    j = idx div inner;
+    k = idx mod inner;
     v = (k * B_ROW_MUL + j * B_COL_MUL + B_BIAS) mod B_MOD - B_CENTER;
     arr' = arr.push(f64(v) * ENTRY_SCALE);
   };
   fin.arr
 }
 
-/// Computes `C = A * B` (`rows x inner` by `inner x cols`) and returns trace and weighted checksum.
+/// Computes `C = A * B` (`rows x inner` by `inner x cols`) via unit-stride `A` x `B^T` dot products.
 local matmul_digest(rows: int[0..], inner: int[1..], cols: int[1..]) -> MatDigest {
   a = fill_a(rows, inner);
-  b = fill_b(inner, cols);
+  bt = fill_bt(inner, cols);
   fin = loop i {
     initial .trace = 0.0;
     initial .checksum = 0.0;
@@ -154,11 +156,12 @@ local matmul_digest(rows: int[0..], inner: int[1..], cols: int[1..]) -> MatDiges
       initial .r_trace = 0.0;
       initial .r_chk = 0.0;
       while j < cols;
+      col_base = j * inner;
       dot = loop k {
         initial .acc = 0.0;
         while k < inner;
         av = a[row_base + k] else #outOfBounds -> 0.0;
-        bv = b[k * cols + j] else #outOfBounds -> 0.0;
+        bv = bt[col_base + k] else #outOfBounds -> 0.0;
         acc' = acc + av * bv;
       };
       val = dot.acc;

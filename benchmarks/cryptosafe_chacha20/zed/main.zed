@@ -121,7 +121,8 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=5000000]) -> int[0..=500
   }
 }
 
-/// Folds one 32-bit word into the 56-bit rolling digest.
+/// Folds one 32-bit word into the 56-bit rolling digest in constant time.
+@cryptosafe
 local fold_word(chk: int[0..=72057594037927935], w: int) -> int[0..=72057594037927935] = bitAnd(
   chk * CHK_MUL + bitAnd(w, MASK32),
   MASK56,
@@ -190,7 +191,11 @@ local fold_block(
 
 /// Executes all 20 RFC 8439 ChaCha20 rounds for block counter [ctr] and folds the 16 output words.
 @cryptosafe
-local chacha_20rounds(chk: int[0..=72057594037927935], ctr: int) -> BlockFold {
+local chacha_20rounds(chk: int[0..=72057594037927935], ctr: int) -> (
+  int[0..=72057594037927935],
+  int[0..=4294967295],
+  int[0..=4294967295],
+) {
   st = loop r {
     initial .x0 = C0;
     initial .x1 = C1;
@@ -240,18 +245,24 @@ local chacha_20rounds(chk: int[0..=72057594037927935], ctr: int) -> BlockFold {
     st.x14,
     st.x15,
   );
-  BlockFold(chk: nxt_chk, w0: bw0, w1: bw1)
+  (nxt_chk, bw0, bw1)
 }
 
-/// Constant-time RFC 8439 §2.3 20-round ChaCha20 block stream over [n] blocks with zero heap allocations per
-/// block.
+/// Constant-time RFC 8439 §2.3 20-round ChaCha20 block stream over [n] blocks carrying flat scalar
+/// accumulators in registers (avoids loop-carried `BlockFold` struct allocation under `@cryptosafe`).
 @cryptosafe
 local run_blocks(n: int) -> BlockFold {
-  loop blk {
-    initial .acc = BlockFold(chk: 0, w0: 0, w1: 0);
+  res = loop blk {
+    initial .chk: int[0..=72057594037927935] = 0;
+    initial .w0: int[0..=4294967295] = 0;
+    initial .w1: int[0..=4294967295] = 0;
     while blk < n;
-    acc' = chacha_20rounds(acc.chk, bitAnd(blk + 1, MASK32));
-  }.acc
+    (nxt_chk, bw0, bw1) = chacha_20rounds(chk, bitAnd(blk + 1, MASK32));
+    chk' = nxt_chk;
+    w0' = bw0;
+    w1' = bw1;
+  };
+  BlockFold(chk: res.chk, w0: res.w0, w1: res.w1)
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) mixing [n] ChaCha20 blocks.

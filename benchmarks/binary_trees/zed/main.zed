@@ -58,7 +58,7 @@ local check_tree_with_stack(nodes: [int], stack_in: [int], acc: int[0..]) -> ([i
         };
       } else {
         rc = nodes[cur * 2 + 1] else #outOfBounds -> LEAF_IDX;
-        stack' = stack.set(sp, rc) else #outOfBounds -> stack;
+        stack' = stack.set(sp, rc) else #outOfBounds -> [];
         sp' = sp + 1;
         cur' = lc;
         sum' = sum + 1;
@@ -117,9 +117,9 @@ run_bench(n: int[0..=28]) -> Utf8String {
 
   long_lived = make_tree(max_depth);
 
-  body = loop _k {
+  parts = loop _k {
     initial depth: int[0..=30] = min_depth;
-    initial .out = head;
+    initial .acc: [Utf8String] = [head];
     while depth <= max_depth;
     raw_sh = max_depth - depth + 4;
     shift: int[0..=30] = if raw_sh >= 0 && raw_sh <= 30 then raw_sh else 0;
@@ -131,17 +131,17 @@ run_bench(n: int[0..=28]) -> Utf8String {
       ++ "\t check: "
       ++ int_to_dec(chk)
       ++ "\n";
-    out' = out ++ line;
+    acc' = acc.push(line);
     depth' = if depth <= 28 then depth + 2 else 30;
-  }.out;
+  }.acc;
 
   (_, long_check) = check_tree_with_stack(long_lived, s1, 0);
-  body
-    ++ "long lived tree of depth "
+  tail = "long lived tree of depth "
     ++ int_to_dec(max_depth)
     ++ "\t check: "
     ++ int_to_dec(long_check)
-    ++ "\n"
+    ++ "\n";
+  parts.push(tail).concat("")
 }
 
 main(m: MainArgs) {

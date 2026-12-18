@@ -44,8 +44,6 @@ local CHK_SCC_MUL = 131;
 
 local ASCII_ZERO = 48;
 
-local ASCII_NINE = 57;
-
 local ASCII_HEX_A = 87;
 
 local DEC_BASE = 10;
@@ -54,29 +52,34 @@ local HEX_BASE = 16;
 
 local HEX_DIGITS = 14;
 
-/// Builds the deterministic CSR edge array of length `4 * v` (`seed = 42`).
+/// Advances the deterministic LCG and computes one directed CSR edge destination for vertex [u].
+local next_csr_edge(st: int[0..=2147483647], u: int[0..=4000000], v: int[3..=4000000]) -> (
+  int[0..=2147483647],
+  VIdx,
+) {
+  nst = bitAnd(st * LCG_MUL + LCG_INC, LCG_MASK);
+  shifted = shr(nst, 3);
+  raw_dst = if bitAnd(nst, GLOBAL_JUMP_MASK) == 0 { shifted mod v } else {
+    off = shifted mod LOCAL_WINDOW - LOCAL_HALF;
+    cand = u + off;
+    if cand < 0 then (cand + v) mod v else cand mod v
+  };
+  dst = if raw_dst == u then (u + 1) mod v else raw_dst;
+  (nst, min(dst, MAX_V))
+}
+
+/// Builds the deterministic CSR edge array of length `4 * v` (`seed = 42`) with unrolled 4-edge pushes.
 local build_csr_graph(v: int[3..=4000000]) -> [VIdx] {
   res = loop u {
     initial .state: int[0..=2147483647] = LCG_SEED;
     initial .edges: [VIdx] = [];
     while u < v;
-    inner = loop k {
-      initial .st: int[0..=2147483647] = state;
-      initial .es = edges;
-      while k < OUT_DEGREE;
-      nst = bitAnd(st * LCG_MUL + LCG_INC, LCG_MASK);
-      shifted = shr(nst, 3);
-      raw_dst = if bitAnd(nst, GLOBAL_JUMP_MASK) == 0 { shifted mod v } else {
-        off = shifted mod LOCAL_WINDOW - LOCAL_HALF;
-        cand = u + off;
-        if cand < 0 then (cand + v) mod v else cand mod v
-      };
-      dst = if raw_dst == u then (u + 1) mod v else raw_dst;
-      st' = nst;
-      es' = es.push(min(dst, MAX_V));
-    };
-    state' = inner.st;
-    edges' = inner.es;
+    (s1, d0) = next_csr_edge(state, u, v);
+    (s2, d1) = next_csr_edge(s1, u, v);
+    (s3, d2) = next_csr_edge(s2, u, v);
+    (s4, d3) = next_csr_edge(s3, u, v);
+    state' = s4;
+    edges' = edges.push(d0).push(d1).push(d2).push(d3);
   };
   res.edges
 }
@@ -190,10 +193,10 @@ local tarjan_dfs(
       ncl: VIdx = if cl > 0 then cl - 1 else 0;
       lu = l[u] else #outOfBounds -> 0;
       du = d[u] else #outOfBounds -> UNVISITED;
-      (pos1, ptl1, psz1, pck1) = if lu == du { pop_scc(u, os, ts, tl, ck) } else { (os, tl, 0, ck) };
-      os' = pos1;
-      tl' = ptl1;
       if lu == du {
+        (pos1, ptl1, psz1, pck1) = pop_scc(u, os, ts, tl, ck);
+        os' = pos1;
+        tl' = ptl1;
         sc' = min(sc + 1, MAX_V);
         ms' = if psz1 > ms then psz1 else ms;
         ck' = bitAnd(pck1 * CHK_SCC_MUL + psz1, MASK56);
@@ -294,7 +297,7 @@ local parse_v(s: Utf8String, fallback: int[3..=4000000]) -> int[3..=4000000] {
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
+        if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_V then next else MAX_V;
           saw' = true;

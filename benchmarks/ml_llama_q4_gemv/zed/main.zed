@@ -1,8 +1,8 @@
 //! Lightweight pure-Zed Llama quantized Q4_0 x Q8_0 GGUF token-decode benchmark (`ml_llama_q4_gemv`).
 //!
 //! Exercises RMSNorm, activation Q8_0 block quantization, fused integer-domain Q4_0 x Q8_0 GEMV, Rotary
-//! Position Embeddings (RoPE), rolling KV-cache causal attention, and SwiGLU MLP using clean `DotAssign`
-//! recurrences so `zedc` owns fusion, SIMD lowering, and Perceus `RC=1` reuse.
+//! Position Embeddings (RoPE with hoisted `inv_freq` and per-step `sin`/`cos` tables), rolling KV-cache
+//! causal attention (flat `RC == 1` `kv_k`/`kv_v` buffers without struct-extraction CoW), and SwiGLU MLP.
 
 local D = 128;
 
@@ -25,6 +25,8 @@ local TWO_PI = 6.283185307179586;
 local LN2 = 0.6931471805599453;
 
 local INV_LN2 = 1.4426950408889634;
+
+local ROPE_LN_BASE = 9.210340371976184;
 
 local XXH_PRIME1 = 2654435761;
 
@@ -55,16 +57,11 @@ struct Q4Matrix { rows: int, cols: int, scales: [f64], qs: [int] }
 /// Activation quantized to GGUF Q8_0 (`[n / 32]` block scales + `[n]` signed integers in `-127..=127`).
 struct Q8Vec { scales: [f64], qs: [int] }
 
-/// Rolling KV-cache for a single transformer layer (`[KV_WIN * D]` keys and values).
-struct KvCache { k: [f64], v: [f64] }
-
 local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
 
 local get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> 0;
 
-local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len {
-  xs.set(i, v) else #outOfBounds -> []
-} else { xs };
+local set_f(xs: [f64], i: int, v: f64) -> [f64] = xs.set(i, v) else #outOfBounds -> [];
 
 local fill_f(n: int, v: f64) -> [f64] = loop i {
   initial .out: [f64] = [];
@@ -163,15 +160,61 @@ local sin_cos_f(ang: f64) -> (f64, f64) {
 
 local silu_f(x: f64) -> f64 = x / (1.0 + exp_f(0.0 - x));
 
+/// Precomputes constant RoPE inverse-frequency table (`HEAD_DIM / 2` entries) once before decoding.
+local mk_rope_inv_freq() -> [f64] {
+  half = HEAD_DIM div 2;
+  loop i {
+    initial .out: [f64] = [];
+    while i < half;
+    out' = out.push(exp_f(0.0 - ROPE_LN_BASE * f64(2 * i) / f64(HEAD_DIM)));
+  }.out
+}
+
+/// Computes per-step `(sin_tab, cos_tab)` once per token [pos] for reuse across all heads and `q`/`k`.
+local mk_rope_sincos(inv_freq: [f64], pos: int) -> ([f64], [f64]) {
+  half = HEAD_DIM div 2;
+  pf = f64(pos);
+  res = loop i {
+    initial .st: [f64] = [];
+    initial .ct: [f64] = [];
+    while i < half;
+    (s, c) = sin_cos_f(pf * get_f(inv_freq, i));
+    st' = st.push(s);
+    ct' = ct.push(c);
+  };
+  (res.st, res.ct)
+}
+
+/// Applies precomputed `(sin_tab, cos_tab)` RoPE rotation across all `N_HEADS` via sequential `.push`.
+local rope_apply_tab(vec: [f64], st: [f64], ct: [f64]) -> [f64] {
+  half = HEAD_DIM div 2;
+  loop h {
+    initial .out: [f64] = [];
+    while h < N_HEADS;
+    base = h * HEAD_DIM;
+    out' = loop i {
+      initial .cur = out;
+      while i < half;
+      s = get_f(st, i);
+      c = get_f(ct, i);
+      i0 = base + 2 * i;
+      x0 = get_f(vec, i0);
+      x1 = get_f(vec, i0 + 1);
+      cur' = cur.push(x0 * c - x1 * s).push(x0 * s + x1 * c);
+    }.cur;
+  }.out
+}
+
 /// Builds a deterministic packed `Q4_0` matrix of shape `[rows, cols]` (`cols` multiple of 32).
 local mk_q4_matrix(rows: int, cols: int, seed: int) -> Q4Matrix {
   nb_row = cols div QK32;
   tot_b = rows * nb_row;
+  inv_sq = 1.0 / sqrt(f64(cols));
   scales = loop b {
     initial .sc: [f64] = [];
     while b < tot_b;
     h = bitAnd((seed + b * XXH_PRIME1) * XXH_PRIME2, 1023);
-    sc' = sc.push((0.02 + f64(h) * 0.00004) / sqrt(f64(cols)));
+    sc' = sc.push((0.02 + f64(h) * 0.00004) * inv_sq);
   }.sc;
   tot_bytes = rows * (cols div 2);
   qs = loop idx {
@@ -257,27 +300,7 @@ local rms_norm(x: [f64], w: [f64]) -> [f64] {
   }.out
 }
 
-local rope_apply(vec: [f64], pos: int) -> [f64] {
-  half = HEAD_DIM div 2;
-  loop h {
-    initial .out = vec;
-    while h < N_HEADS;
-    base = h * HEAD_DIM;
-    out' = loop i {
-      initial .cur = out;
-      while i < half;
-      ang = f64(pos) * exp_f(0.0 - 9.210340371976184 * f64(2 * i) / f64(HEAD_DIM));
-      (s, c) = sin_cos_f(ang);
-      i0 = base + 2 * i;
-      i1 = i0 + 1;
-      x0 = get_f(cur, i0);
-      x1 = get_f(cur, i1);
-      cur' = set_f(set_f(cur, i0, x0 * c - x1 * s), i1, x0 * s + x1 * c);
-    }.cur;
-  }.out
-}
-
-local attn_step(q: [f64], kv: KvCache, win_len: int) -> [f64] {
+local attn_step(q: [f64], kv_k: [f64], kv_v: [f64], win_len: int) -> [f64] {
   scale = 1.0 / sqrt(f64(HEAD_DIM));
   loop h {
     initial .out: [f64] = [];
@@ -291,7 +314,7 @@ local attn_step(q: [f64], kv: KvCache, win_len: int) -> [f64] {
       dot = loop d {
         initial .s = 0.0;
         while d < HEAD_DIM;
-        s' = s + get_f(q, ho + d) * get_f(kv.k, ko + d);
+        s' = s + get_f(q, ho + d) * get_f(kv_k, ko + d);
       }.s
         * scale;
       sc' = sc.push(dot);
@@ -312,7 +335,7 @@ local attn_step(q: [f64], kv: KvCache, win_len: int) -> [f64] {
       val = loop t {
         initial .s = 0.0;
         while t < win_len;
-        s' = s + get_f(ex_lp.ex, t) * inv_es * get_f(kv.v, t * D + ho + d);
+        s' = s + get_f(ex_lp.ex, t) * inv_es * get_f(kv_v, t * D + ho + d);
       }.s;
       acc' = acc.push(val);
     }.acc;
@@ -401,6 +424,7 @@ main(m: MainArgs) {
   wgate = mk_q4_matrix(H, D, 505);
   wup = mk_q4_matrix(H, D, 606);
   wdown = mk_q4_matrix(D, H, 707);
+  inv_freq = mk_rope_inv_freq();
   rms_w1 = loop i {
     initial .w: [f64] = [];
     while i < D;
@@ -416,27 +440,31 @@ main(m: MainArgs) {
     while i < D;
     v' = v.push(f64((i * 17 + 5) mod 29 - 14) * 0.05);
   }.v;
-  kv0 = KvCache(k: fill_f(KV_WIN * D, 0.0), v: fill_f(KV_WIN * D, 0.0));
+  kv_k0 = fill_f(KV_WIN * D, 0.0);
+  kv_v0 = fill_f(KV_WIN * D, 0.0);
   final = loop pos {
     initial .x = x0;
-    initial .kv = kv0;
+    initial .kv_k = kv_k0;
+    initial .kv_v = kv_v0;
     while pos < n_steps;
     xn = rms_norm(x, rms_w1);
     xq = quantize_q8(xn);
-    q = rope_apply(gemv_q4_q8(wq, xq), pos);
-    k = rope_apply(gemv_q4_q8(wk, xq), pos);
+    (st, ct) = mk_rope_sincos(inv_freq, pos);
+    q = rope_apply_tab(gemv_q4_q8(wq, xq), st, ct);
+    k = rope_apply_tab(gemv_q4_q8(wk, xq), st, ct);
     v = gemv_q4_q8(wv, xq);
-    slot = pos mod KV_WIN;
+    slot_base = pos mod KV_WIN * D;
     kv_next = loop i {
-      initial .kd = kv.k;
-      initial .vd = kv.v;
+      initial .kd = kv_k;
+      initial .vd = kv_v;
       while i < D;
-      kd' = set_f(kd, slot * D + i, get_f(k, i));
-      vd' = set_f(vd, slot * D + i, get_f(v, i));
+      kd' = set_f(kd, slot_base + i, get_f(k, i));
+      vd' = set_f(vd, slot_base + i, get_f(v, i));
     };
-    kv' = KvCache(k: kv_next.kd, v: kv_next.vd);
+    kv_k' = kv_next.kd;
+    kv_v' = kv_next.vd;
     win_len = if pos + 1 < KV_WIN then pos + 1 else KV_WIN;
-    ao = gemv_q4_q8(wo, quantize_q8(attn_step(q, kv', win_len)));
+    ao = gemv_q4_q8(wo, quantize_q8(attn_step(q, kv_k', kv_v', win_len)));
     x1 = loop i {
       initial .o: [f64] = [];
       while i < D;

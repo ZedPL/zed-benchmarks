@@ -5,6 +5,13 @@
 //! 2. Severity: `\[(INFO|WARN|ERROR|FATAL)\]`
 //! 3. Hex ID: `id=0x[0-9a-f]{4,8}`
 //! 4. KV pairs: `[a-z]+=[0-9]+` (counts all non-overlapping matches)
+//!
+//! ## Performance Architecture
+//! - Synthesizes each log line into a single flat `[Byte]` buffer via Perceus `RC=1` `.push` updates
+//!   (eliminating ~15-20 intermediate `Utf8String` `++` allocations per line).
+//! - Uses static `IntervalSet` bitmask predicates (`b is int[48..=57]`, `b is int[97..=122]`,
+//!   `b is int[48..=57, 97..=102]`), a closed `0..=18` `match st` `.rodata` LUT for timestamp scanning, and
+//!   O(1) first-byte dispatch for severity matching.
 
 /// Bounded log line count (`16..=10_000_000`).
 local type LineCount = int[16..=10000000];
@@ -14,6 +21,9 @@ local type U31 = int[0..=2147483647];
 
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
+
+/// Unsigned ASCII byte (`0..=255`).
+local type Byte = int[0..=255];
 
 local DEFAULT_LINES = 65536;
 
@@ -111,11 +121,13 @@ local HEX_DIGITS = 14;
 
 local HEX_NIBBLE_MASK = 15;
 
-local ASCII_ZERO = 48;
-
-local ASCII_NINE = 57;
+local ASCII_SPACE = 32;
 
 local ASCII_DASH = 45;
+
+local ASCII_SLASH = 47;
+
+local ASCII_ZERO = 48;
 
 local ASCII_COLON = 58;
 
@@ -127,17 +139,11 @@ local ASCII_LBRACK = 91;
 
 local ASCII_RBRACK = 93;
 
-local ASCII_A_LOWER = 97;
-
-local ASCII_F_LOWER = 102;
-
 local ASCII_I_LOWER = 105;
 
 local ASCII_D_LOWER = 100;
 
 local ASCII_X_LOWER = 120;
-
-local ASCII_Z_LOWER = 122;
 
 local ASCII_HEX_A_OFF = 87;
 
@@ -151,35 +157,6 @@ local CLS_COLON = 3;
 
 local ARGV_LINES = 1;
 
-/// Auto-total `S0` constant map for timestamp DFA expected character classes.
-local TS_EXPECT = {
-  0 -> 0,
-  1 -> 0,
-  2 -> 0,
-  3 -> 0,
-  4 -> 1,
-  5 -> 0,
-  6 -> 0,
-  7 -> 1,
-  8 -> 0,
-  9 -> 0,
-  10 -> 2,
-  11 -> 0,
-  12 -> 0,
-  13 -> 3,
-  14 -> 0,
-  15 -> 0,
-  16 -> 3,
-  17 -> 0,
-  18 -> 0,
-};
-
-/// Auto-total `S0` constant map of log severity tags.
-local SEVS = { 0 -> "INFO", 1 -> "WARN", 2 -> "ERROR", 3 -> "FATAL" };
-
-/// Auto-total `S0` constant map of structured metric keys.
-local KEYS = { 0 -> "lat", 1 -> "code", 2 -> "retry", 3 -> "bytes" };
-
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
@@ -188,18 +165,14 @@ local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
   if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
 );
 
+/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex byte.
+local hex_byte(n: int[0..=15]) -> Byte = if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n;
+
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
   v div DEC_BASE,
 )
   ++ dec_digit(v mod DEC_BASE);
-
-/// Formats a non-negative integer as at least 2 zero-padded decimal digits.
-local fmt_dec2(v: int[0..=99]) -> Utf8String = dec_digit(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE);
-
-/// Formats a non-negative integer in lowercase hexadecimal without leading zeros.
-local fmt_hex(v: int[0..]) -> Utf8String = if v < HEX_BASE then hex_nibble(v) else fmt_hex(v div HEX_BASE)
-  ++ hex_nibble(v mod HEX_BASE);
 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
@@ -230,53 +203,69 @@ local parse_lines(s: Utf8String, fallback: LineCount) -> LineCount {
   }
 }
 
-/// Checks whether ASCII byte [b] is a decimal digit `'0'..'9'`.
-local is_digit(b: int) -> bool = b >= ASCII_ZERO && b <= ASCII_NINE;
+/// Appends a 2-digit zero-padded decimal value (`0..=99`) to [buf].
+local push_dec2(buf: [Byte], v: int[0..=99]) -> [Byte] = buf
+  .push(ASCII_ZERO + v div DEC_BASE)
+  .push(ASCII_ZERO + v mod DEC_BASE);
 
-/// Checks whether ASCII byte [b] is a lowercase letter `'a'..'z'`.
-local is_lower(b: int) -> bool = b >= ASCII_A_LOWER && b <= ASCII_Z_LOWER;
-
-/// Checks whether ASCII byte [b] is a lowercase hexadecimal digit `'0'..'9'` or `'a'..'f'`.
-local is_hex_lower(b: int) -> bool = is_digit(b) || b >= ASCII_A_LOWER && b <= ASCII_F_LOWER;
-
-/// Checks whether bytes `s[start..start + lit.byte_len]` equal literal [lit].
-local bytes_eq_at(s: Utf8String, start: int, lit: Utf8String) -> bool {
-  n = lit.byte_len;
-  if start + n > s.byte_len { false } else {
-    res = loop k {
-      initial .ok = true;
-      while ok && k < n;
-      b1 = s.byte_at(start + k) else #outOfBounds -> 0;
-      b2 = lit.byte_at(k) else #outOfBounds -> 0;
-      if b1 != b2 {
-        ok' = false;
-      };
-    };
-    res.ok
-  }
+/// Appends a decimal value (`10..=999`) without leading zeros to [buf].
+local push_u1000(buf: [Byte], v: int[10..=999]) -> [Byte] {
+  b1 = if v >= 100 then buf.push(ASCII_ZERO + v div 100) else buf;
+  b1.push(ASCII_ZERO + v div DEC_BASE mod DEC_BASE).push(ASCII_ZERO + v mod DEC_BASE)
 }
 
-/// Advances the timestamp DFA by one byte [b] from state [st].
-local ts_step(st: int[0..=18], b: int) -> int {
-  exp = TS_EXPECT[st];
-  ok = exp == CLS_DIGIT && is_digit(b)
-    || exp == CLS_DASH && b == ASCII_DASH
-    || exp == CLS_T && b == ASCII_T_UPPER
-    || exp == CLS_COLON && b == ASCII_COLON;
+/// Appends a byte (`0..=255`) in lowercase hex without leading zeros to [buf].
+local push_hex_u8(buf: [Byte], v: int[0..=255]) -> [Byte] {
+  b1 = if v >= HEX_BASE then buf.push(hex_byte(shr(v, 4))) else buf;
+  b1.push(hex_byte(bitAnd(v, HEX_NIBBLE_MASK)))
+}
+
+/// Appends a 4..6-digit hex ID (`4096..=1052671`) in lowercase hex without leading zeros to [buf].
+local push_hex_id(buf: [Byte], v: int[4096..=1052671]) -> [Byte] {
+  b1 = if v >= 1048576 then buf.push(hex_byte(bitAnd(shr(v, 20), HEX_NIBBLE_MASK))) else buf;
+  b2 = if v >= 65536 then b1.push(hex_byte(bitAnd(shr(v, 16), HEX_NIBBLE_MASK))) else b1;
+  b2
+    .push(hex_byte(bitAnd(shr(v, 12), HEX_NIBBLE_MASK)))
+    .push(hex_byte(bitAnd(shr(v, 8), HEX_NIBBLE_MASK)))
+    .push(hex_byte(bitAnd(shr(v, 4), HEX_NIBBLE_MASK)))
+    .push(hex_byte(bitAnd(v, HEX_NIBBLE_MASK)))
+}
+
+/// Appends the ASCII severity tag for index [sev_i] (`INFO`, `WARN`, `ERROR`, `FATAL`) to [buf].
+local push_sev(buf: [Byte], sev_i: int[0..=3]) -> [Byte] = match sev_i {
+  0 -> buf.push(73).push(78).push(70).push(79),
+  1 -> buf.push(87).push(65).push(82).push(78),
+  2 -> buf.push(69).push(82).push(82).push(79).push(82),
+  _ -> buf.push(70).push(65).push(84).push(65).push(76),
+};
+
+/// Appends the ASCII metric key for index [k] (`lat`, `code`, `retry`, `bytes`) to [buf].
+local push_key(buf: [Byte], k: int[0..=3]) -> [Byte] = match k {
+  0 -> buf.push(108).push(97).push(116),
+  1 -> buf.push(99).push(111).push(100).push(101),
+  2 -> buf.push(114).push(101).push(116).push(114).push(121),
+  _ -> buf.push(98).push(121).push(116).push(101).push(115),
+};
+
+/// Advances the timestamp DFA by one byte [b] from state [st] using a closed `.rodata` LUT.
+local ts_step(st: int[0..=18], b: Byte) -> int[0..=19] {
+  cls = match st { (4 | 7) -> CLS_DASH, 10 -> CLS_T, (13 | 16) -> CLS_COLON, _ -> CLS_DIGIT };
+  ok = if cls == CLS_DIGIT { b is int[48..=57] } else if cls == CLS_DASH { b == ASCII_DASH } else if cls
+    == CLS_T { b == ASCII_T_UPPER } else { b == ASCII_COLON };
   if ok then st + 1 else 0
 }
 
 /// DFA 1: checks whether [s] contains a timestamp `\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}`.
-local dfa_match_timestamp(s: Utf8String) -> int {
-  len = s.byte_len;
+local dfa_match_timestamp(s: [Byte]) -> int {
+  len = s.len();
   limit = len - TS_LEN + 1;
   res = loop start {
     initial .matched = 0;
     while matched == 0 && start < limit;
     inner = loop k {
-      initial .st = 0;
+      initial .st: int[0..=19] = 0;
       while k < TS_LEN && (k == 0 || st > 0);
-      b = s.byte_at(start + k) else #outOfBounds -> 0;
+      b = s[start + k] else #outOfBounds -> 0;
       st' = if st is int[0..=18] then ts_step(st, b) else 0;
     };
     if inner.st == TS_LEN {
@@ -286,51 +275,66 @@ local dfa_match_timestamp(s: Utf8String) -> int {
   res.matched
 }
 
+/// Checks whether bytes starting at `s[i]` match `[(INFO|WARN|ERROR|FATAL)]` via O(1) first-byte dispatch.
+local match_sev_at(s: [Byte], i: int, len: int) -> bool {
+  b1 = s[i + 1] else #outOfBounds -> 0;
+  if b1 == 73 && i + 5 < len {
+    (s[i + 2] else #outOfBounds -> 0) == 78
+      && (s[i + 3] else #outOfBounds -> 0) == 70
+      && (s[i + 4] else #outOfBounds -> 0) == 79
+      && (s[i + 5] else #outOfBounds -> 0) == ASCII_RBRACK
+  } else if b1 == 87 && i + 5 < len {
+    (s[i + 2] else #outOfBounds -> 0) == 65
+      && (s[i + 3] else #outOfBounds -> 0) == 82
+      && (s[i + 4] else #outOfBounds -> 0) == 78
+      && (s[i + 5] else #outOfBounds -> 0) == ASCII_RBRACK
+  } else if b1 == 69 && i + 6 < len {
+    (s[i + 2] else #outOfBounds -> 0) == 82
+      && (s[i + 3] else #outOfBounds -> 0) == 82
+      && (s[i + 4] else #outOfBounds -> 0) == 79
+      && (s[i + 5] else #outOfBounds -> 0) == 82
+      && (s[i + 6] else #outOfBounds -> 0) == ASCII_RBRACK
+  } else if b1 == 70 && i + 6 < len {
+    (s[i + 2] else #outOfBounds -> 0) == 65
+      && (s[i + 3] else #outOfBounds -> 0) == 84
+      && (s[i + 4] else #outOfBounds -> 0) == 65
+      && (s[i + 5] else #outOfBounds -> 0) == 76
+      && (s[i + 6] else #outOfBounds -> 0) == ASCII_RBRACK
+  } else { false }
+}
+
 /// DFA 2: checks whether [s] contains a bracketed severity tag `\[(INFO|WARN|ERROR|FATAL)\]`.
-local dfa_match_severity(s: Utf8String) -> int {
-  len = s.byte_len;
+local dfa_match_severity(s: [Byte]) -> int {
+  len = s.len();
   res = loop i {
     initial .matched = 0;
     while matched == 0 && i < len;
-    b = s.byte_at(i) else #outOfBounds -> 0;
-    if b == ASCII_LBRACK {
-      inner = loop k {
-        initial .hit = 0;
-        while hit == 0 && k < SEV_COUNT;
-        tag = SEVS[if k is int[0..=3] then k else 0];
-        tlen = tag.byte_len;
-        if i + 1 + tlen < len
-          && bytes_eq_at(s, i + 1, tag)
-          && (s.byte_at(i + 1 + tlen) else #outOfBounds -> 0) == ASCII_RBRACK {
-          hit' = 1;
-        };
-      };
-      if inner.hit == 1 {
-        matched' = 1;
-      };
+    b = s[i] else #outOfBounds -> 0;
+    if b == ASCII_LBRACK && match_sev_at(s, i, len) {
+      matched' = 1;
     };
   };
   res.matched
 }
 
 /// DFA 3: checks whether [s] contains `id=0x[0-9a-f]{4,8}`.
-local dfa_match_hex_id(s: Utf8String) -> int {
-  len = s.byte_len;
+local dfa_match_hex_id(s: [Byte]) -> int {
+  len = s.len();
   limit = len - HEX_PREFIX_LEN - HEX_MIN_DIGITS + 1;
   res = loop i {
     initial .matched = 0;
     while matched == 0 && i < limit;
-    if (s.byte_at(i) else #outOfBounds -> 0) == ASCII_I_LOWER
-      && (s.byte_at(i + 1) else #outOfBounds -> 0) == ASCII_D_LOWER
-      && (s.byte_at(i + 2) else #outOfBounds -> 0) == ASCII_EQ
-      && (s.byte_at(i + 3) else #outOfBounds -> 0) == ASCII_ZERO
-      && (s.byte_at(i + 4) else #outOfBounds -> 0) == ASCII_X_LOWER {
+    if (s[i] else #outOfBounds -> 0) == ASCII_I_LOWER
+      && (s[i + 1] else #outOfBounds -> 0) == ASCII_D_LOWER
+      && (s[i + 2] else #outOfBounds -> 0) == ASCII_EQ
+      && (s[i + 3] else #outOfBounds -> 0) == ASCII_ZERO
+      && (s[i + 4] else #outOfBounds -> 0) == ASCII_X_LOWER {
       cnt = loop k {
         initial .n = 0;
         initial .active = true;
         while active && i + HEX_PREFIX_LEN + k < len;
-        b = s.byte_at(i + HEX_PREFIX_LEN + k) else #outOfBounds -> 0;
-        if is_hex_lower(b) {
+        b = s[i + HEX_PREFIX_LEN + k] else #outOfBounds -> 0;
+        if b is int[48..=57, 97..=102] {
           n' = n + 1;
         } else {
           active' = false;
@@ -345,19 +349,19 @@ local dfa_match_hex_id(s: Utf8String) -> int {
 }
 
 /// DFA 4: counts all non-overlapping `[a-z]+=[0-9]+` key=value matches in [s].
-local dfa_count_kv(s: Utf8String) -> int {
-  len = s.byte_len;
+local dfa_count_kv(s: [Byte]) -> int {
+  len = s.len();
   res = loop i {
     initial .st = KV_START;
     initial .count = 0;
     while i < len;
-    b = s.byte_at(i) else #outOfBounds -> 0;
+    b = s[i] else #outOfBounds -> 0;
     if st == KV_START {
-      if is_lower(b) {
+      if b is int[97..=122] {
         st' = KV_KEY;
       };
     } else if st == KV_KEY {
-      if is_lower(b) {
+      if b is int[97..=122] {
         st' = KV_KEY;
       } else if b == ASCII_EQ {
         st' = KV_EQ;
@@ -365,58 +369,59 @@ local dfa_count_kv(s: Utf8String) -> int {
         st' = KV_START;
       };
     } else if st == KV_EQ {
-      if is_digit(b) {
+      if b is int[48..=57] {
         st' = KV_VAL;
-      } else if is_lower(b) {
+      } else if b is int[97..=122] {
         st' = KV_KEY;
       } else {
         st' = KV_START;
       };
     } else {
-      if is_digit(b) {
+      if b is int[48..=57] {
         st' = KV_VAL;
       } else {
         count' = count + 1;
-        st' = if is_lower(b) then KV_KEY else KV_START;
+        st' = if b is int[97..=122] then KV_KEY else KV_START;
       };
     };
   };
   if res.st == KV_VAL then res.count + 1 else res.count
 }
 
-/// Synthesizes a deterministic structured log line for index [idx] and LCG pair `(s1, s2)`.
-local build_log_line(idx: int, s1: U31, s2: U31) -> Utf8String {
-  mon = shr(s1, SHIFT_MON) mod MON_MOD + 1;
-  day = shr(s1, SHIFT_DAY) mod DAY_MOD + 1;
-  hr = shr(s1, SHIFT_HR) mod HR_MOD;
-  mn = shr(s1, SHIFT_MN) mod MIN_SEC_MOD;
-  sc = s2 mod MIN_SEC_MOD;
+/// Synthesizes a deterministic structured log line into a single flat `[Byte]` buffer.
+local build_log_line(idx: int, s1: U31, s2: U31) -> [Byte] {
+  mon: int[1..=12] = shr(s1, SHIFT_MON) mod MON_MOD + 1;
+  day: int[1..=28] = shr(s1, SHIFT_DAY) mod DAY_MOD + 1;
+  hr: int[0..=23] = shr(s1, SHIFT_HR) mod HR_MOD;
+  mn: int[0..=59] = shr(s1, SHIFT_MN) mod MIN_SEC_MOD;
+  sc: int[0..=59] = s2 mod MIN_SEC_MOD;
   sev_i: int[0..=3] = shr(s2, SHIFT_SEV) mod SEV_COUNT;
-  hex_id = bitAnd(shr(s2, SHIFT_HEX), HEX_ID_MASK) + HEX_ID_BASE;
+  hex_id: int[4096..=1052671] = bitAnd(shr(s2, SHIFT_HEX), HEX_ID_MASK) + HEX_ID_BASE;
   k1: int[0..=3] = shr(s2, SHIFT_KEY) mod KEY_COUNT;
   k2: int[0..=3] = (k1 + 1) mod KEY_COUNT;
-  v1 = shr(s1, SHIFT_V1) mod V1_MOD + V1_BASE;
-  v2 = shr(s2, SHIFT_V2) mod V2_MOD + V2_BASE;
+  v1: int[10..=909] = shr(s1, SHIFT_V1) mod V1_MOD + V1_BASE;
+  v2: int[100..=599] = shr(s2, SHIFT_V2) mod V2_MOD + V2_BASE;
   kind = idx mod MALFORMED_MOD;
-  hm = fmt_dec2(hr) ++ ":" ++ fmt_dec2(mn) ++ ":" ++ fmt_dec2(sc);
-  md = fmt_dec2(mon) ++ "-" ++ fmt_dec2(day);
   if kind == 0 {
-    "2026/" ++ fmt_dec2(mon) ++ "/" ++ fmt_dec2(day) ++ " " ++ hm ++ " [debug] id=0xab " ++ KEYS[k1] ++ "=err"
+    b0: [Byte] = [50, 48, 50, 54, ASCII_SLASH];
+    b1 = push_dec2(push_dec2(b0, mon).push(ASCII_SLASH), day).push(ASCII_SPACE);
+    b2 = push_dec2(push_dec2(push_dec2(b1, hr).push(ASCII_COLON), mn).push(ASCII_COLON), sc);
+    b3 = b2.push(32).push(91).push(100).push(101).push(98).push(117).push(103).push(93).push(32);
+    b4 = b3.push(105).push(100).push(61).push(48).push(120).push(97).push(98).push(32);
+    push_key(b4, k1).push(ASCII_EQ).push(101).push(114).push(114)
   } else {
-    hdr = "2026-" ++ md ++ "T" ++ hm ++ " [" ++ SEVS[sev_i] ++ "] id=0x";
+    b0: [Byte] = [50, 48, 50, 54, ASCII_DASH];
+    b1 = push_dec2(push_dec2(b0, mon).push(ASCII_DASH), day).push(ASCII_T_UPPER);
+    b2 = push_dec2(push_dec2(push_dec2(b1, hr).push(ASCII_COLON), mn).push(ASCII_COLON), sc);
+    b3a = push_sev(b2.push(32).push(91), sev_i).push(93).push(32);
+    b3 = b3a.push(105).push(100).push(61).push(48).push(120);
     if kind == MALFORMED_HEX_KIND {
-      hdr ++ fmt_hex(bitAnd(hex_id, SHORT_HEX_MASK)) ++ " " ++ KEYS[k1] ++ "=" ++ fmt_nonneg(v1)
+      b4 = push_hex_u8(b3, bitAnd(hex_id, SHORT_HEX_MASK)).push(ASCII_SPACE);
+      push_u1000(push_key(b4, k1).push(ASCII_EQ), v1)
     } else {
-      hdr
-        ++ fmt_hex(hex_id)
-        ++ " "
-        ++ KEYS[k1]
-        ++ "="
-        ++ fmt_nonneg(v1)
-        ++ " "
-        ++ KEYS[k2]
-        ++ "="
-        ++ fmt_nonneg(v2)
+      b4 = push_hex_id(b3, hex_id).push(ASCII_SPACE);
+      b5 = push_u1000(push_key(b4, k1).push(ASCII_EQ), v1).push(ASCII_SPACE);
+      push_u1000(push_key(b5, k2).push(ASCII_EQ), v2)
     }
   }
 }

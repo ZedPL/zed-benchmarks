@@ -6,12 +6,11 @@
 //! 56-bit rolling checksum.
 //!
 //! ## Performance Architecture
-//! - Synthesizes the 2,048-record pool via zero-non-tail-call mutual tail recursion (`[build_pool_rec]` <->
-//!   `[build_pool_msg]` <-> `[build_pool_pack]`), storing every raw byte chunk-aligned at 7 bytes per `[U56]`
-//!   word (`~6-7x` fewer array loads per scanned record, zero `Theta`/`pvec_set` setup overhead, zero
-//!   `proof_taint`).
-//! - Scans records via zero-frame mutual tail calls (`[scan_rec_next]` <-> `[scan_byte]` <->
-//!   `[scan_rec_commit]`), eliminating 1,000,000 per-record 6-tuple heap allocations.
+//! - Synthesizes the 2,048-record pool in `[build_pool]` via `DotAssign` loops with Perceus `RC=1` `.push`
+//!   updates, storing every raw byte chunk-aligned at 7 bytes per `[U56]` word (`~6-7x` fewer array loads per
+//!   scanned record).
+//! - Scans records in `[scan_all_records]` via nested `DotAssign` loops carrying all totals directly in
+//!   registers with zero per-record heap tuple allocations.
 //! - Uses a closed `0..=255` `.rodata` LUT (`match b`) plus a static `IntervalSet` bitmask fast path
 //!   (`b is not int[0..=31, 34, 92]`) to skip escape/integer work on plain string bytes.
 

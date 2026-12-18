@@ -2,8 +2,9 @@
 //!
 //! Evaluates the N-variable Rosenbrock function
 //! `f(x) = sum_{i=0}^{N-2} [100 * (x[i+1] - x[i]^2)^2 + (1 - x[i])^2]` and its exact gradient via Zed's
-//! built-in reverse-mode `vjp` over `STEPS = 100` gradient descent iterations, then emits a canonical
-//! quantized digest matching the C reference baseline.
+//! built-in reverse-mode `vjp` over `STEPS = 100` gradient descent iterations, using single-pass scalar carry
+//! accumulation (`1` `.set` and `0` `g` reads per element, eliminating the `g_zero` pass) and emitting a
+//! canonical quantized digest matching the C reference baseline.
 
 local DEFAULT_N = 4096;
 
@@ -60,28 +61,27 @@ local rosen_term(a: f64, b: f64) -> f64 {
   ROSEN_SCALE * diff_sq * diff_sq + one_minus_a * one_minus_a
 }
 
-/// Evaluates objective value and reverse-mode gradient via built-in `vjp(rosen_term, ...)`.
+/// Evaluates objective value and reverse-mode gradient via `vjp(rosen_term, ...)` in a single pass. Carries
+/// `db` from term `i - 1` and `x[i]` in scalar registers so each gradient slot is written once with zero
+/// `g_zero` pass and zero reads from [g0].
 local rosen_eval_and_grad(x: [f64], g0: [f64], n: int[2..=1000000]) -> (f64, [f64]) {
-  g_zero = loop i {
-    initial .g = g0;
-    while i < n;
-    g' = g.set(i, ZERO) else #outOfBounds -> [];
-  }.g;
+  x_first = x[0] else #outOfBounds -> ZERO;
   res = loop i {
     initial .loss = ZERO;
-    initial .g = g_zero;
+    initial .carry = ZERO;
+    initial .xi = x_first;
+    initial .g = g0;
     while i + 1 < n;
-    xi = x[i] else #outOfBounds -> ZERO;
     xn = x[i + 1] else #outOfBounds -> ZERO;
     (val, gpair) = vjp(rosen_term, xi, xn, ONE);
     (da, db) = gpair;
-    gi = g[i] else #outOfBounds -> ZERO;
-    gn = g[i + 1] else #outOfBounds -> ZERO;
-    g1: [f64] = g.set(i, gi + da) else #outOfBounds -> [];
-    g' = g1.set(i + 1, gn + db) else #outOfBounds -> [];
+    g' = g.set(i, carry + da) else #outOfBounds -> [];
+    carry' = db;
+    xi' = xn;
     loss' = loss + val;
   };
-  (res.loss, res.g)
+  g_fin = res.g.set(n - 1, res.carry) else #outOfBounds -> [];
+  (res.loss, g_fin)
 }
 
 /// Truncates a finite `f64` toward zero into a signed integer using exact binary decomposition.
