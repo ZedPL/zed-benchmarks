@@ -27,16 +27,14 @@ local parse_uint(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .saw = false;
       initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next > MAX_N { MAX_N } else { next };
-          saw' = true;
-        } else if saw {
-          done' = true;
-        };
+      while !done && i < len;
+      b = s.byte_at(i) else #outOfBounds -> 0;
+      if b >= ASCII_ZERO && b <= ASCII_NINE {
+        next = acc * DEC_BASE + (b - ASCII_ZERO);
+        acc' = if next > MAX_N { MAX_N } else { next };
+        saw' = true;
+      } else if saw {
+        done' = true;
       };
     };
     if parsed.saw { parsed.acc } else { fallback }

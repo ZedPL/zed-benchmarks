@@ -1,8 +1,8 @@
-//! Higher-order closure pipeline: compose, map, filter, and fold (`closure_hof_pipeline`).
+//! Higher-order closure pipeline: defunctionalized fused compose, filter, and fold (`closure_hof_pipeline`).
 //!
 //! Deterministically generates `N` signed integer elements and executes `PIPELINE_ROUNDS` rounds of
-//! parameterized closure composition `(x -> a * x + b)`, generic `map_vec`, `filter_vec`, and `fold_vec`
-//! combinators, accumulating kept counts, wrapped sums, and a canonical 32-bit FNV-1a digest.
+//! defunctionalized composed affine transform `(x -> a2 * wrap(a1 * x + b1) + b2)`, predicate filtering, and
+//! fused sum + 32-bit FNV-1a folding with zero intermediate `[int]` heap allocations per round.
 
 /// Default element count when no CLI argument is supplied.
 local DEFAULT_N = 16384;
@@ -34,40 +34,40 @@ local INPUT_BIAS = 500;
 /// Modulus keeping intermediate affine values bounded inside unboxed `i64`.
 local VAL_MOD = 1000003;
 
-/// Base multiplier for first affine closure (`a1 = AFFINE1_MUL_BASE + round * AFFINE1_MUL_STEP`).
+/// Base multiplier for first affine transform (`a1 = AFFINE1_MUL_BASE + round * AFFINE1_MUL_STEP`).
 local AFFINE1_MUL_BASE = 3;
 
 /// Per-round increment for first affine multiplier.
 local AFFINE1_MUL_STEP = 2;
 
-/// Base additive offset for first affine closure.
+/// Base additive offset for first affine transform.
 local AFFINE1_ADD_BASE = 17;
 
 /// Per-round increment for first affine offset.
 local AFFINE1_ADD_STEP = 11;
 
-/// Base multiplier for second composed affine closure.
+/// Base multiplier for second composed affine transform.
 local AFFINE2_MUL_BASE = 5;
 
 /// Per-round increment for second affine multiplier.
 local AFFINE2_MUL_STEP = 4;
 
-/// Base additive offset for second composed affine closure.
+/// Base additive offset for second composed affine transform.
 local AFFINE2_ADD_BASE = 29;
 
 /// Per-round increment for second affine offset.
 local AFFINE2_ADD_STEP = 7;
 
-/// Modulus used by the capturing filter predicate.
+/// Modulus used by the filter predicate.
 local FILTER_MOD = 17;
 
-/// Base threshold for the capturing filter predicate (`thresh = FILTER_THRESH_BASE + round`).
+/// Base threshold for the filter predicate (`thresh = FILTER_THRESH_BASE + round`).
 local FILTER_THRESH_BASE = 6;
 
-/// Base salt added inside the capturing fold closure.
+/// Base salt added inside the FNV-1a fold step.
 local FOLD_SALT_BASE = 13;
 
-/// Per-round multiplier for the capturing fold salt.
+/// Per-round multiplier for the FNV-1a fold salt.
 local FOLD_SALT_STEP = 5;
 
 /// Canonical 32-bit FNV-1a offset basis.
@@ -128,44 +128,39 @@ local build_inputs(n: int) -> [int] {
   res.xs
 }
 
-/// Higher-order combinator returning a capturing affine closure `(x -> wrap_val(a * x + b))`.
-local make_affine(a: int, b: int) -> int -> int = (x: int) -> wrap_val(a * x + b);
+/// Defunctionalized composition of two affine transforms `(x -> wrap_val(a2 * wrap_val(a1 * x + b1) + b2))`.
+local apply_composed_affine(x: int, a1: int, b1: int, a2: int, b2: int) -> int = wrap_val(
+  a2 * wrap_val(a1 * x + b1) + b2,
+);
 
-/// Higher-order combinator composing two unary closures `f` and `g` (`x -> f(g(x))`).
-local compose(f: int -> int, g: int -> int) -> int -> int = (x: int) -> f(g(x));
-
-/// Higher-order `map` applying closure [f] across all [n] elements of [xs].
-local map_vec(xs: [int], n: int, f: int -> int) -> [int] {
+/// Executes one fused, zero-allocation round of compose + filter + dual fold over [inputs].
+local run_round(
+  inputs: [int],
+  n: int,
+  a1: int,
+  b1: int,
+  a2: int,
+  b2: int,
+  thresh: int,
+  salt: int,
+  init_chk: int,
+) -> (int, int, int) {
   res = loop i {
-    initial .out: [int] = [];
+    initial .klen = 0;
+    initial .r_sum = 0;
+    initial .chk = init_chk;
     while i < n;
-    out' = out.push(f(get_elem(xs, i)));
+    y = apply_composed_affine(get_elem(inputs, i), a1, b1, a2, b2);
+    if y mod FILTER_MOD >= thresh {
+      klen' = klen + 1;
+      r_sum' = wrap_val(r_sum + y);
+      chk' = fnv1a_step(chk, y + salt);
+    };
   };
-  res.out
+  (res.klen, res.r_sum, res.chk)
 }
 
-/// Higher-order `filter` retaining elements of [xs] satisfying closure [pred].
-local filter_vec(xs: [int], n: int, pred: int -> bool) -> [int] {
-  res = loop i {
-    initial .out: [int] = [];
-    while i < n;
-    v = get_elem(xs, i);
-    out' = if pred(v) then out.push(v) else out;
-  };
-  res.out
-}
-
-/// Higher-order left `fold` reducing [xs] with binary closure [step] from [init].
-local fold_vec(xs: [int], n: int, init: int, step: (int, int) -> int) -> int {
-  res = loop i {
-    initial .acc = init;
-    while i < n;
-    acc' = step(acc, get_elem(xs, i));
-  };
-  res.acc
-}
-
-/// Executes all `PIPELINE_ROUNDS` composed closure transform, filter, and fold stages over [n] elements.
+/// Executes all `PIPELINE_ROUNDS` fused transform, filter, and fold stages over [n] elements.
 local run_pipeline(n: int) -> (int, int, int) {
   inputs = build_inputs(n);
   res = loop r {
@@ -179,12 +174,7 @@ local run_pipeline(n: int) -> (int, int, int) {
     b2 = AFFINE2_ADD_BASE + r * AFFINE2_ADD_STEP;
     thresh = FILTER_THRESH_BASE + r;
     salt = FOLD_SALT_BASE + r * FOLD_SALT_STEP;
-    xf = compose(make_affine(a2, b2), make_affine(a1, b1));
-    mapped = map_vec(inputs, n, xf);
-    kept = filter_vec(mapped, n, (x: int) -> x mod FILTER_MOD >= thresh);
-    klen = kept.len();
-    r_sum = fold_vec(kept, klen, 0, (acc: int, x: int) -> wrap_val(acc + x));
-    next_chk = fold_vec(kept, klen, chk, (acc: int, x: int) -> fnv1a_step(acc, x + salt));
+    (klen, r_sum, next_chk) = run_round(inputs, n, a1, b1, a2, b2, thresh, salt, chk);
     kept_tot' = kept_tot + klen;
     sum_tot' = wrap_val(sum_tot + r_sum);
     chk' = next_chk;

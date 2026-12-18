@@ -10,10 +10,7 @@ local DEFAULT_N = 65536;
 /// Upper bound on byte length accepted from CLI.
 local MAX_N = 4000000;
 
-/// Fixed line width in bytes before emitting a newline.
-local LINE_WIDTH = 64;
-
-/// Remainder within [LINE_WIDTH] triggering a newline byte (`LINE_WIDTH - 1`).
+/// Bitmask for fixed 64-byte line width triggering a newline byte (`64 - 1`).
 local LINE_BREAK_MOD = 63;
 
 /// Byte-distribution threshold below which a space (`' '`) is emitted.
@@ -73,8 +70,8 @@ local BYTE_MASK = 0xFF;
 /// Decimal radix (`10`).
 local DEC_RADIX = 10;
 
-/// Hexadecimal radix (`16`).
-local HEX_RADIX = 16;
+/// Hexadecimal nibble bit shift (`4`).
+local HEX_NIBBLE_SHIFT = 4;
 
 /// Hexadecimal nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 0xF;
@@ -90,7 +87,7 @@ local fnv1a_byte(h: int, b: int) -> int = bitAnd(bitXor(h, bitAnd(b, BYTE_MASK))
 
 /// Synthesizes byte [idx] of the deterministic multi-line ASCII stream from [rng].
 local gen_byte(idx: int, rng: int) -> int {
-  if idx mod LINE_WIDTH == LINE_BREAK_MOD { ASCII_LF } else {
+  if bitAnd(idx, LINE_BREAK_MOD) == LINE_BREAK_MOD { ASCII_LF } else {
     r = bitAnd(rng, BYTE_MASK);
     if r < SPACE_THRESH { ASCII_SPACE } else if r < TAB_THRESH { ASCII_TAB } else {
       ASCII_LOWER_A + r mod ALPHA_COUNT
@@ -139,7 +136,11 @@ local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else
 
 /// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
 local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+  == 0 then acc else fmt_hex8(
+  shr(v, HEX_NIBBLE_SHIFT),
+  rem - 1,
+  hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc,
+);
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=4000000]) -> int[0..=4000000] {
@@ -149,16 +150,14 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=4000000]) -> int[0..=400
       initial .acc: int[0..=4000000] = 0;
       initial .saw = false;
       initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_RADIX + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N then next else MAX_N;
-          saw' = true;
-        } else if saw {
-          done' = true;
-        };
+      while !done && i < len;
+      b = s.byte_at(i) else #outOfBounds -> 0;
+      if b >= ASCII_ZERO && b <= ASCII_NINE {
+        next = acc * DEC_RADIX + (b - ASCII_ZERO);
+        acc' = if next <= MAX_N then next else MAX_N;
+        saw' = true;
+      } else if saw {
+        done' = true;
       };
     };
     if parsed.saw then parsed.acc else fallback

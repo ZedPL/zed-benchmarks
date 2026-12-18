@@ -1,6 +1,6 @@
 //! `bimap_and_queries` — Total singleton-key bijective maps, collection quantifiers, and query combinators.
 //!
-//! Exercises total forward/inverse singleton-key maps, `.any`/`.all`/`.none`, `.where`, `.whereMap`,
+//! Exercises first-class `BiMap` (`K <-> V` + `.inv`), `.any`/`.all`/`.none`, `.where`, `.whereMap`,
 //! `for ... where match`, `.partition`, `.chunks(4)`, and `.windows(3)` with bit-for-bit parity against the
 //! idiomatic C11 reference implementation.
 
@@ -36,9 +36,17 @@ type OpCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 type TaggedEvent = #ok(int) | #err(int) | #skip;
 
-local OP_TO_CODE = { #add -> 0, #sub -> 1, #mul -> 2, #div -> 3, #and -> 4, #or -> 5, #xor -> 6, #shl -> 7 };
-
-local CODE_TO_OP = { 0 -> #add, 1 -> #sub, 2 -> #mul, 3 -> #div, 4 -> #and, 5 -> #or, 6 -> #xor, 7 -> #shl };
+/// First-class total `BiMap` (`OpKind <-> OpCode`) with compile-time bijection and `.inv` reverse lookup.
+local OP_BM: OpKind <-> OpCode = {
+  #add <-> 0,
+  #sub <-> 1,
+  #mul <-> 2,
+  #div <-> 3,
+  #and <-> 4,
+  #or <-> 5,
+  #xor <-> 6,
+  #shl <-> 7,
+};
 
 local CODE_WEIGHT = { 0 -> 10, 1 -> 25, 2 -> 40, 3 -> 60, 4 -> 85, 5 -> 110, 6 -> 150, 7 -> 200 };
 
@@ -50,18 +58,16 @@ local pick_op(i: int) -> OpKind {
   } else if r == 5 { #or } else if r == 6 { #xor } else { #shl }
 }
 
-/// Runs [n] total forward/inverse bijective map round-trips with zero heap allocation.
+/// Runs [n] total `BiMap` forward and `.inv` reverse round-trips with zero heap allocation.
 local run_bimap_lookups(n: int) -> int {
-  fwd = OP_TO_CODE;
-  inv = CODE_TO_OP;
   wts = CODE_WEIGHT;
   loop i {
     initial .acc = 0;
     while i < n;
     op = pick_op(i);
-    c: OpCode = fwd[op];
-    back = inv[c];
-    c2: OpCode = fwd[back];
+    c: OpCode = OP_BM[op];
+    back = OP_BM.inv[c];
+    c2: OpCode = OP_BM[back];
     w = wts[c2];
     acc' = acc + (c2 + 1) * w;
   }.acc

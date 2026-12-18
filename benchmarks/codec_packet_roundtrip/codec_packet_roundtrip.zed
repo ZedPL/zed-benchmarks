@@ -247,9 +247,9 @@ local copy_payload(j: PayloadLen, payload_len: PayloadLen, raw: [Byte], dst: [By
   copy_payload(j + 1, payload_len, raw, set_byte(dst, j, b))
 };
 
-/// Parses and validates wire frame [raw] of length [frame_len] into a typed [ParseOutcome].
-local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) -> ParseOutcome {
-  empty_pkt = {
+/// Builds a failed [ParseOutcome] while returning ownership of [payload_buf] without aliasing the hot path.
+local fail_outcome(payload_buf: [Byte]) -> ParseOutcome {
+  empty_pkt: Packet = {
     .version = 0;
     .msg_type = 0;
     .payload_len = 0;
@@ -257,11 +257,16 @@ local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) 
     .timestamp_ms = 0;
     .payload = payload_buf;
   };
+  {
+    .ok = false;
+    .pkt = empty_pkt;
+  }
+}
+
+/// Parses and validates wire frame [raw] of length [frame_len] into a typed [ParseOutcome] with `RC=1` reuse.
+local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) -> ParseOutcome {
   if frame_len < MIN_FRAME_LEN || get_byte(raw, 0) != MAGIC_HI || get_byte(raw, 1) != MAGIC_LO {
-    {
-      .ok = false;
-      .pkt = empty_pkt;
-    }
+    fail_outcome(payload_buf)
   } else {
     version = get_byte(raw, 2);
     raw_type = get_byte(raw, 3);
@@ -270,32 +275,19 @@ local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) 
       && raw_type <= MAX_MSG_TYPE
       && raw_plen >= MIN_PAYLOAD_LEN
       && raw_plen <= MAX_PAYLOAD_LEN;
-    if !valid_hdr {
-      {
-        .ok = false;
-        .pkt = empty_pkt;
-      }
-    } else {
+    if !valid_hdr { fail_outcome(payload_buf) } else {
       plen: PayloadLen = if raw_plen is PayloadLen { raw_plen } else { 0 };
       msg_type: MsgType = if raw_type is MsgType { raw_type } else { 0 };
       body_len = HEADER_LEN + plen;
-      if body_len + TRAILER_LEN != frame_len {
-        {
-          .ok = false;
-          .pkt = empty_pkt;
-        }
-      } else {
+      if body_len + TRAILER_LEN != frame_len { fail_outcome(payload_buf) } else {
         (xor_sum, crc) = compute_checks(0, body_len, raw, 0, 0);
         if xor_sum != get_byte(raw, body_len) || crc != get_byte(raw, body_len + 1) {
-          {
-            .ok = false;
-            .pkt = empty_pkt;
-          }
+          fail_outcome(payload_buf)
         } else {
           seq_id = read_u16_le(raw, 6);
           ts_ms = read_u32_le(raw, 8);
           copied = copy_payload(0, plen, raw, payload_buf);
-          pkt = {
+          pkt: Packet = {
             .version = version;
             .msg_type = msg_type;
             .payload_len = plen;
@@ -303,10 +295,11 @@ local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) 
             .timestamp_ms = ts_ms;
             .payload = copied;
           };
-          {
+          out = {
             .ok = true;
             .pkt = pkt;
-          }
+          };
+          out
         }
       }
     }

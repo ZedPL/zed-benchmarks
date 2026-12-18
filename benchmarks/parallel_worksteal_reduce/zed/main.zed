@@ -12,7 +12,7 @@ local DEFAULT_N = 200000;
 
 local COLLATZ_OFFSET = 100000;
 
-local COLLATZ_SPAN = 65536;
+local COLLATZ_SPAN_MASK = 65535;
 
 local COLLATZ_MAX_STEPS = 512;
 
@@ -20,7 +20,9 @@ local COLLATZ_MUL = 3;
 
 local COLLATZ_ADD = 1;
 
-local EVEN_DIV = 2;
+local EVEN_MASK = 1;
+
+local HALF_SHIFT = 1;
 
 local HORNER_A = 131;
 
@@ -67,13 +69,13 @@ local parse_nonneg_int(s: Utf8String, fallback: int[1..=5000000]) -> int[0..=500
 
 /// Computes the deterministic Collatz + Horner modular work value for item [idx].
 local collatz_item_work(idx: int) -> int {
-  start = COLLATZ_OFFSET + idx mod COLLATZ_SPAN;
+  start = COLLATZ_OFFSET + bitAnd(idx, COLLATZ_SPAN_MASK);
   fin = loop step {
     initial v: int = start;
     initial .peak: int = start;
     initial .steps: int = 0;
     while v > 1 && step < COLLATZ_MAX_STEPS;
-    nv = if v mod EVEN_DIV == 0 { v div EVEN_DIV } else { COLLATZ_MUL * v + COLLATZ_ADD };
+    nv = if bitAnd(v, EVEN_MASK) == 0 { shr(v, HALF_SHIFT) } else { COLLATZ_MUL * v + COLLATZ_ADD };
     v' = nv;
     peak' = if nv > peak { nv } else { peak };
     steps' = steps + 1;

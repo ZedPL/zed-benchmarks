@@ -153,107 +153,110 @@ local bar_row(
   ++ svg_rect(x + 132, y + 2, bar_w, 18, color, 4, "")
   ++ svg_text(x + 340, y + 15, 12, "600", COL_MUTED, FONT_MONO, "", val_str);
 
+/// Renders the SVG header, title banner, and legend pills.
+local svg_header() -> Utf8String = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""
+  ++ fmt_i(CANVAS_W)
+  ++ "\" height=\""
+  ++ fmt_i(CANVAS_H)
+  ++ "\" viewBox=\"0 0 "
+  ++ fmt_i(CANVAS_W)
+  ++ " "
+  ++ fmt_i(CANVAS_H)
+  ++ "\">\n"
+  ++ svg_rect(0, 0, CANVAS_W, CANVAS_H, COL_BG, 0, "")
+  ++ svg_text(
+    32,
+    40,
+    20,
+    "700",
+    COL_TEXT,
+    FONT_SANS,
+    "",
+    "bimap_and_queries — Core-0 Hardware PMU &amp; C11 -O3 Parity (N=16,384)",
+  )
+  ++ svg_text(
+    32,
+    62,
+    13,
+    "400",
+    COL_MUTED,
+    FONT_SANS,
+    "",
+    "Paired Total-Map BiMap + Quantifiers + Query Combinators | Bit-for-Bit Checksum = 34,833,811",
+  )
+  ++ legend_pill(32, 76, 170, COL_GREEN, "C11 (-O3 -march=native)")
+  ++ legend_pill(214, 76, 145, COL_BLUE, "Zed AOT (zedc)")
+  ++ legend_pill(371, 76, 165, COL_AMBER, "1x -> 8x Scaling Gate")
+  ++ legend_pill(548, 76, 185, COL_VERM, "Fail-Closed Neg Controls");
+
+/// Renders Panel A: Core-0 head-to-head instructions and cycles.
+local svg_panel_a() -> Utf8String = svg_rect(32, 118, 438, 224, COL_CARD, 10, COL_BORDER)
+  ++ svg_text(50, 146, 15, "700", COL_TEXT, FONT_SANS, "", "Core-0 PMU Head-to-Head (N = 16,384)")
+  ++ svg_text(
+    50,
+    166,
+    12,
+    "400",
+    COL_MUTED,
+    FONT_SANS,
+    "",
+    "Lower is better; unfused .where/.chunks boxing gap visible",
+  )
+  ++ bar_row(50, 186, 4, COL_GREEN, "C11 Insns", "2.15M")
+  ++ bar_row(50, 220, 200, COL_BLUE, "Zed Insns", "246.26M")
+  ++ bar_row(50, 258, 4, COL_GREEN, "C11 Cycles", "1.26M")
+  ++ bar_row(50, 292, 164, COL_BLUE, "Zed Cycles", "71.47M");
+
+/// Renders Panel B: 1x -> 8x scaling gate and fail-closed negative controls.
+local svg_panel_b() -> Utf8String = svg_rect(490, 118, 438, 224, COL_CARD, 10, COL_BORDER)
+  ++ svg_text(508, 146, 15, "700", COL_TEXT, FONT_SANS, "", "1x -> 8x Scaling &amp; Fail-Closed Controls")
+  ++ svg_text(
+    508,
+    166,
+    12,
+    "400",
+    COL_MUTED,
+    FONT_SANS,
+    "",
+    "Preferred <= 9.0x | Hard cap < 10.5x (dashed line)",
+  )
+  ++ bar_row(508, 186, 35, COL_AMBER, "Zed 4K->32K", "8.13x PASS")
+  ++ bar_row(508, 226, 200, COL_VERM, "Neg: quad", "46.11x REJECT")
+  ++ bar_row(508, 266, 111, COL_VERM, "Neg: alloc", "25.60x REJECT")
+  ++ svg_line(685, 182, 685, 310, COL_MUTED, "4,4")
+  ++ svg_text(685, 326, 12, "600", COL_MUTED, FONT_MONO, "middle", "10.5x cap");
+
+/// Renders Panel C: binary footprint, memory, IPC, and parity summary cards.
+local svg_panel_c() -> Utf8String = svg_rect(32, 362, 896, 168, COL_CARD, 10, COL_BORDER)
+  ++ svg_text(
+    50,
+    390,
+    15,
+    "700",
+    COL_TEXT,
+    FONT_SANS,
+    "",
+    "Binary Footprint, Memory &amp; Parity Verification",
+  )
+  ++ svg_rect(50, 408, 270, 102, COL_BG, 8, COL_BORDER)
+  ++ svg_text(66, 432, 13, "700", COL_BLUE, FONT_SANS, "", "Stripped Zed ELF")
+  ++ svg_text(66, 464, 22, "700", COL_TEXT, FONT_MONO, "", "367.9 KB")
+  ++ svg_text(66, 492, 12, "400", COL_MUTED, FONT_SANS, "", "Budget < 1,024 KB (35.9% used)")
+  ++ svg_rect(344, 408, 270, 102, COL_BG, 8, COL_BORDER)
+  ++ svg_text(360, 432, 13, "700", COL_GREEN, FONT_SANS, "", "Core-0 IPC &amp; Peak RSS")
+  ++ svg_text(360, 464, 22, "700", COL_TEXT, FONT_MONO, "", "3.45 IPC")
+  ++ svg_text(360, 492, 12, "400", COL_MUTED, FONT_SANS, "", "Zed 11.5 MB vs C11 0.77 MB RSS")
+  ++ svg_rect(638, 408, 270, 102, COL_BG, 8, COL_BORDER)
+  ++ svg_text(654, 432, 13, "700", COL_AMBER, FONT_SANS, "", "Differential Parity")
+  ++ svg_text(654, 464, 22, "700", COL_TEXT, FONT_MONO, "", "EXACT 1:1")
+  ++ svg_text(654, 492, 12, "400", COL_MUTED, FONT_SANS, "", "ZED_RT_ASSERT_UNIQUE=1 PASS");
+
 /// Renders the full `bimap_and_queries` benchmark SVG.
-local render_svg() -> Utf8String {
-  hdr = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""
-    ++ fmt_i(CANVAS_W)
-    ++ "\" height=\""
-    ++ fmt_i(CANVAS_H)
-    ++ "\" viewBox=\"0 0 "
-    ++ fmt_i(CANVAS_W)
-    ++ " "
-    ++ fmt_i(CANVAS_H)
-    ++ "\">\n"
-    ++ svg_rect(0, 0, CANVAS_W, CANVAS_H, COL_BG, 0, "")
-    ++ svg_text(
-      32,
-      40,
-      20,
-      "700",
-      COL_TEXT,
-      FONT_SANS,
-      "",
-      "bimap_and_queries — Core-0 Hardware PMU &amp; C11 -O3 Parity (N=16,384)",
-    )
-    ++ svg_text(
-      32,
-      62,
-      13,
-      "400",
-      COL_MUTED,
-      FONT_SANS,
-      "",
-      "Paired Total-Map BiMap + Quantifiers + Query Combinators | Bit-for-Bit Checksum = 34,833,811",
-    )
-    ++ legend_pill(32, 76, 170, COL_GREEN, "C11 (-O3 -march=native)")
-    ++ legend_pill(214, 76, 145, COL_BLUE, "Zed AOT (zedc)")
-    ++ legend_pill(371, 76, 165, COL_AMBER, "1x -> 8x Scaling Gate")
-    ++ legend_pill(548, 76, 185, COL_VERM, "Fail-Closed Neg Controls");
-
-  // Panel A: Core-0 Head-to-Head (N=16384)
-  panel_a = svg_rect(32, 118, 438, 224, COL_CARD, 10, COL_BORDER)
-    ++ svg_text(50, 146, 15, "700", COL_TEXT, FONT_SANS, "", "Core-0 PMU Head-to-Head (N = 16,384)")
-    ++ svg_text(
-      50,
-      166,
-      12,
-      "400",
-      COL_MUTED,
-      FONT_SANS,
-      "",
-      "Lower is better; unfused .where/.chunks boxing gap visible",
-    )
-    ++ bar_row(50, 186, 4, COL_GREEN, "C11 Insns", "2.15M")
-    ++ bar_row(50, 220, 200, COL_BLUE, "Zed Insns", "246.26M")
-    ++ bar_row(50, 258, 4, COL_GREEN, "C11 Cycles", "1.26M")
-    ++ bar_row(50, 292, 164, COL_BLUE, "Zed Cycles", "71.47M");
-
-  // Panel B: 1x -> 8x Scaling & Negative Controls
-  panel_b = svg_rect(490, 118, 438, 224, COL_CARD, 10, COL_BORDER)
-    ++ svg_text(508, 146, 15, "700", COL_TEXT, FONT_SANS, "", "1x -> 8x Scaling &amp; Fail-Closed Controls")
-    ++ svg_text(
-      508,
-      166,
-      12,
-      "400",
-      COL_MUTED,
-      FONT_SANS,
-      "",
-      "Preferred <= 9.0x | Hard cap < 10.5x (dashed line)",
-    )
-    ++ bar_row(508, 186, 35, COL_AMBER, "Zed 4K->32K", "8.13x PASS")
-    ++ bar_row(508, 226, 200, COL_VERM, "Neg: quad", "46.11x REJECT")
-    ++ bar_row(508, 266, 111, COL_VERM, "Neg: alloc", "25.60x REJECT")
-    ++ svg_line(685, 182, 685, 310, COL_MUTED, "4,4")
-    ++ svg_text(685, 326, 12, "600", COL_MUTED, FONT_MONO, "middle", "10.5x cap");
-
-  // Panel C: Binary Size, Memory, IPC & Parity Summary
-  panel_c = svg_rect(32, 362, 896, 168, COL_CARD, 10, COL_BORDER)
-    ++ svg_text(
-      50,
-      390,
-      15,
-      "700",
-      COL_TEXT,
-      FONT_SANS,
-      "",
-      "Binary Footprint, Memory &amp; Parity Verification",
-    )
-    ++ svg_rect(50, 408, 270, 102, COL_BG, 8, COL_BORDER)
-    ++ svg_text(66, 432, 13, "700", COL_BLUE, FONT_SANS, "", "Stripped Zed ELF")
-    ++ svg_text(66, 464, 22, "700", COL_TEXT, FONT_MONO, "", "367.9 KB")
-    ++ svg_text(66, 492, 12, "400", COL_MUTED, FONT_SANS, "", "Budget < 1,024 KB (35.9% used)")
-    ++ svg_rect(344, 408, 270, 102, COL_BG, 8, COL_BORDER)
-    ++ svg_text(360, 432, 13, "700", COL_GREEN, FONT_SANS, "", "Core-0 IPC &amp; Peak RSS")
-    ++ svg_text(360, 464, 22, "700", COL_TEXT, FONT_MONO, "", "3.45 IPC")
-    ++ svg_text(360, 492, 12, "400", COL_MUTED, FONT_SANS, "", "Zed 11.5 MB vs C11 0.77 MB RSS")
-    ++ svg_rect(638, 408, 270, 102, COL_BG, 8, COL_BORDER)
-    ++ svg_text(654, 432, 13, "700", COL_AMBER, FONT_SANS, "", "Differential Parity")
-    ++ svg_text(654, 464, 22, "700", COL_TEXT, FONT_MONO, "", "EXACT 1:1")
-    ++ svg_text(654, 492, 12, "400", COL_MUTED, FONT_SANS, "", "ZED_RT_ASSERT_UNIQUE=1 PASS");
-
-  hdr ++ panel_a ++ panel_b ++ panel_c ++ "</svg>\n"
-}
+local render_svg() -> Utf8String = svg_header()
+  ++ svg_panel_a()
+  ++ svg_panel_b()
+  ++ svg_panel_c()
+  ++ "</svg>\n";
 
 /// Emits the SVG document to stdout.
 main(m: MainArgs) {
