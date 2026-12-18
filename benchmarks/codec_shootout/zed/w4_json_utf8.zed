@@ -1,0 +1,137 @@
+//! Workload 4: JSON string escaping & strict RFC 3629 UTF-8 validation on a 256 KB corpus.
+
+import util.{fmt_row, lcg_next, mix_hash};
+
+/// Deterministic LCG seed matching `codec_c`.
+local CORPUS_SEED = 135792468;
+
+/// JSON escape table for kind == 16 (`"`, `\`, `\n`, `\t`, `\r`, `0x07`).
+local ESC_SAMPLES = [34, 92, 10, 9, 13, 7];
+
+/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex byte.
+local hex_nib(n: int) -> int = if n < 10 { 48 + n } else { 87 + n };
+
+/// Generates the deterministic [n]-byte valid UTF-8 JSON corpus matching `codec_c`.
+local build_utf8_corpus(n: int) -> [int] = loop {
+  initial .p = 0;
+  initial .rng = CORPUS_SEED;
+  initial .buf: [int] = [];
+  while p < n;
+  nr = lcg_next(rng);
+  kind = nr mod 20;
+  rng' = nr;
+  if kind < 16 {
+    buf' = buf.push(32 + nr mod 94);
+    p' = p + 1;
+  } else if kind == 16 {
+    eb = ESC_SAMPLES[shr(nr, 4) mod 6];
+    buf' = buf.push(eb);
+    p' = p + 1;
+  } else if kind == 17 && p + 2 <= n {
+    buf' = buf.push(0xC3).push(0x80 + nr mod 48);
+    p' = p + 2;
+  } else if kind == 18 && p + 3 <= n {
+    buf' = buf.push(0xE2).push(0x82).push(0x80 + nr mod 48);
+    p' = p + 3;
+  } else if p + 4 <= n {
+    buf' = buf.push(0xF0).push(0x9F).push(0x98).push(0x80 + nr mod 48);
+    p' = p + 4;
+  } else {
+    buf' = buf.push(97);
+    p' = p + 1;
+  };
+}.buf;
+
+/// Strict RFC 3629 UTF-8 validator returning total codepoint count (or `0` on invalid UTF-8).
+local validate_utf8(buf: [int], n: int) -> int {
+  fin = loop {
+    initial .i = 0;
+    initial .cp = 0;
+    initial .ok = true;
+    while i < n && ok;
+    b0 = buf[i] else #outOfBounds -> 255;
+    if b0 < 0x80 {
+      i' = i + 1;
+      cp' = cp + 1;
+    } else if b0 >= 0xC2 && b0 <= 0xDF {
+      b1 = buf[i + 1] else #outOfBounds -> 0;
+      if i + 1 < n && bitAnd(b1, 0xC0) == 0x80 {
+        i' = i + 2;
+        cp' = cp + 1;
+      } else {
+        ok' = false;
+      };
+    } else if b0 >= 0xE0 && b0 <= 0xEF {
+      b1 = buf[i + 1] else #outOfBounds -> 0;
+      b2 = buf[i + 2] else #outOfBounds -> 0;
+      v = i + 2 < n
+        && bitAnd(b1, 0xC0) == 0x80
+        && bitAnd(b2, 0xC0) == 0x80
+        && !(b0 == 0xE0 && b1 < 0xA0)
+        && !(b0 == 0xED && b1 >= 0xA0);
+      if v {
+        i' = i + 3;
+        cp' = cp + 1;
+      } else {
+        ok' = false;
+      };
+    } else if b0 >= 0xF0 && b0 <= 0xF4 {
+      b1 = buf[i + 1] else #outOfBounds -> 0;
+      b2 = buf[i + 2] else #outOfBounds -> 0;
+      b3 = buf[i + 3] else #outOfBounds -> 0;
+      v = i + 3 < n
+        && bitAnd(b1, 0xC0) == 0x80
+        && bitAnd(b2, 0xC0) == 0x80
+        && bitAnd(b3, 0xC0) == 0x80
+        && !(b0 == 0xF0 && b1 < 0x90)
+        && !(b0 == 0xF4 && b1 >= 0x90);
+      if v {
+        i' = i + 4;
+        cp' = cp + 1;
+      } else {
+        ok' = false;
+      };
+    } else {
+      ok' = false;
+    };
+  };
+  if fin.ok { fin.cp } else { 0 }
+}
+
+/// Escapes [src] into JSON string bytes with a fast-path plain-byte check.
+local escape_json(src: [int], n: int) -> [int] = loop i {
+  initial .out: [int] = [];
+  while i < n;
+  b = src[i] else #outOfBounds -> 0;
+  if b >= 32 && b != 34 && b != 92 {
+    out' = out.push(b);
+  } else if b == 34 {
+    out' = out.push(92).push(34);
+  } else if b == 92 {
+    out' = out.push(92).push(92);
+  } else if b == 10 {
+    out' = out.push(92).push(110);
+  } else if b == 9 {
+    out' = out.push(92).push(116);
+  } else if b == 13 {
+    out' = out.push(92).push(114);
+  } else {
+    out' = out.push(92).push(117).push(48).push(48).push(hex_nib(shr(b, 4))).push(hex_nib(bitAnd(b, 15)));
+  };
+}.out;
+
+/// Runs Workload 4 on an [n]-byte corpus and returns the formatted result row.
+run_w4_json_utf8(n: int) -> Utf8String {
+  src = build_utf8_corpus(n);
+  cp = validate_utf8(src, n);
+  esc = escape_json(src, n);
+  o = esc.len();
+  h = loop {
+    initial .i = 0;
+    initial .acc = 29;
+    while i < o;
+    acc' = mix_hash(acc, esc[i] else #outOfBounds -> 0);
+    i' = i + 5;
+  }.acc;
+  if cp > 0 { fmt_row("w4", n, o, cp, h) } else { "w4 FAIL\n" }
+}

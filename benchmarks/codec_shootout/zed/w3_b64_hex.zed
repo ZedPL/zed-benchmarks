@@ -1,0 +1,142 @@
+//! Workload 3: Base64 & Hex encode/decode roundtrip on a 256 KB binary buffer.
+
+import util.{BYTE_MASK, fmt_row, mix_hash};
+
+/// 6-bit Base64 sextet mask (`0x3F`).
+local SEXTET_MASK = 63;
+
+/// 4-bit hex nibble mask (`0x0F`).
+local NIBBLE_MASK = 15;
+
+/// ASCII `'='` padding byte.
+local ASCII_EQ = 61;
+
+/// Maps a 6-bit Base64 index `0..=63` to its ASCII byte.
+local b64_enc_byte(v: int) -> int = if v < 26 { 65 + v } else if v < 52 { 71 + v } else if v < 62 {
+  v - 4
+} else if v == 62 { 43 } else { 47 };
+
+/// Maps a Base64 ASCII byte to its 6-bit value `0..=63`.
+local b64_dec_byte(c: int) -> int = if c >= 65 && c <= 90 { c - 65 } else if c >= 97 && c <= 122 {
+  c - 71
+} else if c >= 48 && c <= 57 { c + 4 } else if c == 43 { 62 } else if c == 47 { 63 } else { 0 };
+
+/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex byte.
+local hex_enc_byte(n: int) -> int = if n < 10 { 48 + n } else { 87 + n };
+
+/// Maps a lowercase ASCII hex byte to its 4-bit nibble `0..=15`.
+local hex_dec_byte(c: int) -> int = if c >= 48 && c <= 57 { c - 48 } else if c >= 97 && c <= 102 {
+  c - 87
+} else { 0 };
+
+/// Builds the deterministic [n]-byte binary input buffer matching `codec_c`.
+local build_b64_src(n: int) -> [int] = loop i {
+  initial .buf: [int] = [];
+  while i < n;
+  buf' = buf.push(bitAnd(i * 131 + shr(i, 3) * 17 + 7, BYTE_MASK));
+}.buf;
+
+/// Encodes [src] into RFC 4648 Base64 bytes with `=` padding.
+local encode_b64(src: [int], n: int) -> [int] {
+  full = loop {
+    initial .i = 0;
+    initial .out: [int] = [];
+    while i + 3 <= n;
+    b0 = src[i] else #outOfBounds -> 0;
+    b1 = src[i + 1] else #outOfBounds -> 0;
+    b2 = src[i + 2] else #outOfBounds -> 0;
+    v = bitOr(bitOr(shl(b0, 16), shl(b1, 8)), b2);
+    out' = out
+      .push(b64_enc_byte(bitAnd(shr(v, 18), SEXTET_MASK)))
+      .push(b64_enc_byte(bitAnd(shr(v, 12), SEXTET_MASK)))
+      .push(b64_enc_byte(bitAnd(shr(v, 6), SEXTET_MASK)))
+      .push(b64_enc_byte(bitAnd(v, SEXTET_MASK)));
+    i' = i + 3;
+  };
+  if full.i >= n { full.out } else {
+    rem = n - full.i;
+    b0 = src[full.i] else #outOfBounds -> 0;
+    b1 = if rem == 2 { src[full.i + 1] else #outOfBounds -> 0 } else { 0 };
+    v = bitOr(shl(b0, 16), shl(b1, 8));
+    c2 = if rem == 2 { b64_enc_byte(bitAnd(shr(v, 6), SEXTET_MASK)) } else { ASCII_EQ };
+    full.out
+      .push(b64_enc_byte(bitAnd(shr(v, 18), SEXTET_MASK)))
+      .push(b64_enc_byte(bitAnd(shr(v, 12), SEXTET_MASK)))
+      .push(c2)
+      .push(ASCII_EQ)
+  }
+}
+
+/// Decodes RFC 4648 Base64 bytes [b64] back to raw binary bytes.
+local decode_b64(b64: [int], bo: int) -> [int] = loop {
+  initial .p = 0;
+  initial .out: [int] = [];
+  while p + 4 <= bo;
+  r0 = b64[p] else #outOfBounds -> 0;
+  r1 = b64[p + 1] else #outOfBounds -> 0;
+  r2 = b64[p + 2] else #outOfBounds -> ASCII_EQ;
+  r3 = b64[p + 3] else #outOfBounds -> ASCII_EQ;
+  c0 = b64_dec_byte(r0);
+  c1 = b64_dec_byte(r1);
+  c2 = if r2 == ASCII_EQ { 0 } else { b64_dec_byte(r2) };
+  c3 = if r3 == ASCII_EQ { 0 } else { b64_dec_byte(r3) };
+  v = bitOr(bitOr(shl(c0, 18), shl(c1, 12)), bitOr(shl(c2, 6), c3));
+  o1 = out.push(bitAnd(shr(v, 16), BYTE_MASK));
+  o2 = if r2 != ASCII_EQ { o1.push(bitAnd(shr(v, 8), BYTE_MASK)) } else { o1 };
+  out' = if r3 != ASCII_EQ { o2.push(bitAnd(v, BYTE_MASK)) } else { o2 };
+  p' = p + 4;
+}.out;
+
+/// Encodes [src] into lowercase ASCII hex bytes (`2 * n` bytes).
+local encode_hex(src: [int], n: int) -> [int] = loop i {
+  initial .out: [int] = [];
+  while i < n;
+  b = src[i] else #outOfBounds -> 0;
+  out' = out.push(hex_enc_byte(shr(b, 4))).push(hex_enc_byte(bitAnd(b, NIBBLE_MASK)));
+}.out;
+
+/// Decodes lowercase ASCII hex bytes [hex] back to raw binary bytes.
+local decode_hex(hex: [int], ho: int) -> [int] = loop {
+  initial .k = 0;
+  initial .out: [int] = [];
+  while k + 2 <= ho;
+  hi = hex_dec_byte(hex[k] else #outOfBounds -> 48);
+  lo = hex_dec_byte(hex[k + 1] else #outOfBounds -> 48);
+  out' = out.push(bitOr(shl(hi, 4), lo));
+  k' = k + 2;
+}.out;
+
+/// Runs Workload 3 on an [n]-byte binary buffer and returns the formatted result row.
+run_w3_b64_hex(n: int) -> Utf8String {
+  src = build_b64_src(n);
+  b64 = encode_b64(src, n);
+  bo = b64.len();
+  b64_dec = decode_b64(b64, bo);
+  hex = encode_hex(src, n);
+  ho = hex.len();
+  hex_dec = decode_hex(hex, ho);
+  matched = loop k {
+    initial .m = 0;
+    while k < n;
+    s = src[k] else #outOfBounds -> -1;
+    m1 = if (b64_dec[k] else #outOfBounds -> -2) == s { m + 1 } else { m };
+    m' = if (hex_dec[k] else #outOfBounds -> -2) == s { m1 + 1 } else { m1 };
+  }.m;
+  h1 = loop {
+    initial .k = 0;
+    initial .h = 23;
+    while k < bo;
+    h' = mix_hash(h, b64[k] else #outOfBounds -> 0);
+    k' = k + 7;
+  }.h;
+  h2 = loop {
+    initial .k = 0;
+    initial .h = h1;
+    while k < ho;
+    h' = mix_hash(h, hex[k] else #outOfBounds -> 0);
+    k' = k + 7;
+  }.h;
+  if matched == 2 * n && b64_dec.len() == n && hex_dec.len() == n {
+    fmt_row("w3", n, bo + ho, matched, h2)
+  } else { "w3 FAIL\n" }
+}

@@ -1,0 +1,122 @@
+//! Pure-Zed SVG chart generator for `benchmarks/codec_shootout`. Emits a self-contained SVG comparing Core-0
+//! Hardware-PMU `RetiredInstructions` (C11 `-O3 -march=native` vs Pure Zed) and `1x -> 8x` scaling ratios.
+
+import util.{fmt_int};
+
+/// Maximum chart value in thousands of retired instructions (`800,000` = 800.0M).
+local MAX_K = 800000;
+
+/// Maximum horizontal bar width in SVG pixels.
+local MAX_W = 460;
+
+/// Minimum visible bar width in SVG pixels.
+local MIN_W = 4;
+
+/// Formats a count in thousands as `<whole>.<tenths>M` (e.g. `775545` -> `"775.5M"`).
+local fmt_m(val_k: int[0..]) -> Utf8String {
+  whole = val_k div 1000;
+  tenths = val_k mod 1000 div 100;
+  [fmt_int(whole), ".", fmt_int(tenths), "M"].concat("")
+}
+
+/// Computes a clamped bar width in pixels for [val_k] against [MAX_K].
+local bar_width(val_k: int[0..]) -> int[0..] {
+  w = val_k * MAX_W div MAX_K;
+  if w < MIN_W { MIN_W } else { w }
+}
+
+/// Appends one workload pair (C11 bar + Zed bar + labels) to [lines].
+local push_row(
+  lines: [Utf8String],
+  y: int[0..],
+  label: Utf8String,
+  c_k: int[0..],
+  z_k: int[0..],
+  ratio_txt: Utf8String,
+  scale_txt: Utf8String,
+) -> [Utf8String] {
+  cw = bar_width(c_k);
+  zw = bar_width(z_k);
+  y_lbl = fmt_int(y + 18);
+  y_c = fmt_int(y + 4);
+  y_ct = fmt_int(y + 16);
+  y_z = fmt_int(y + 24);
+  y_zt = fmt_int(y + 36);
+  cx_t = fmt_int(248 + cw);
+  zx_t = fmt_int(248 + zw);
+  t1 = ["  <text x=\"24\" y=\"", y_lbl, "\" class=\"lbl\">", label, "</text>"].concat("");
+  r1 = [
+    "  <rect x=\"240\" y=\"",
+    y_c,
+    "\" width=\"",
+    fmt_int(cw),
+    "\" height=\"16\" rx=\"3\" fill=\"#2563eb\"/>",
+  ].concat("");
+  t2 = ["  <text x=\"", cx_t, "\" y=\"", y_ct, "\" class=\"val\">C11: ", fmt_m(c_k), "</text>"].concat("");
+  r2 = [
+    "  <rect x=\"240\" y=\"",
+    y_z,
+    "\" width=\"",
+    fmt_int(zw),
+    "\" height=\"16\" rx=\"3\" fill=\"#f97316\"/>",
+  ].concat("");
+  t3 = [
+    "  <text x=\"",
+    zx_t,
+    "\" y=\"",
+    y_zt,
+    "\" class=\"val\">Zed: ",
+    fmt_m(z_k),
+    " (",
+    ratio_txt,
+    ", 8x: ",
+    scale_txt,
+    ")</text>",
+  ].concat("");
+  lines.push(t1).push(r1).push(t2).push(r2).push(t3)
+}
+
+/// Builds the complete standalone SVG document from measured Core-0 Hardware-PMU data.
+local build_svg() -> Utf8String {
+  hdr: [Utf8String] = [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"430\" viewBox=\"0 0 960 430\">",
+    [
+      "  <style>text{font-family:system-ui,-apple-system,sans-serif;fill:#1e293b}",
+      ".title{font-size:18px;font-weight:700}.sub{font-size:12px;fill:#475569}",
+      ".lbl{font-size:13px;font-weight:600}.val{font-size:11px;fill:#334155}",
+      ".foot{font-size:11px;fill:#64748b}</style>",
+    ].concat(""),
+    "  <rect width=\"960\" height=\"430\" fill=\"#ffffff\" rx=\"8\"/>",
+    [
+      "  <text x=\"24\" y=\"34\" class=\"title\">",
+      "ZedPL Binary Codec Shootout: Core-0 Hardware-PMU RetiredInstructions</text>",
+    ].concat(""),
+    [
+      "  <text x=\"24\" y=\"54\" class=\"sub\">",
+      "Lower is better | C11 (-O3 -march=native) vs Pure Zed ",
+      "(stripped ELF 470 KB, ZED_RT_ASSERT_UNIQUE=1)</text>",
+    ].concat(""),
+    [
+      "  <rect x=\"240\" y=\"68\" width=\"12\" height=\"12\" rx=\"2\" fill=\"#2563eb\"/>",
+      "<text x=\"258\" y=\"78\" class=\"val\">C11 (-O3 -march=native)</text>",
+      "<rect x=\"420\" y=\"68\" width=\"12\" height=\"12\" rx=\"2\" fill=\"#f97316\"/>",
+      "<text x=\"438\" y=\"78\" class=\"val\">Pure Zed (AOT)</text>",
+    ].concat(""),
+  ];
+  l1 = push_row(hdr, 98, "W1: Varint (100k)", 16018, 775545, "48.4x", "7.96x");
+  l2 = push_row(l1, 158, "W2: CRC32 + Adler32 (1 MB)", 16018, 472434, "29.5x", "7.94x");
+  l3 = push_row(l2, 218, "W3: Base64 + Hex (256 KB)", 17263, 697955, "40.4x", "7.96x");
+  l4 = push_row(l3, 278, "W4: JSON + UTF-8 (256 KB)", 12079, 107681, "8.9x", "7.81x");
+  l5 = push_row(l4, 338, "W5: Wire Framing (16k)", 9135, 278375, "30.5x", "8.12x");
+  foot = [
+    "  <text x=\"24\" y=\"408\" class=\"foot\">",
+    "Hardware PMU (Core 0): Intel Xeon Platinum 8481C | All 5 workloads bit-identical (diff=0) ",
+    "| Neg controls: quad=40.82x (&gt;10.5x), alloc=4.73x (&gt;1.5x)</text>",
+  ].concat("");
+  l5.push(foot).push("</svg>\n").concat("\n")
+}
+
+/// CLI entry point emitting the shootout SVG to stdout.
+main(m: MainArgs) {
+  m.stdout <- build_svg();
+}

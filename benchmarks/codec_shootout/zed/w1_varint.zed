@@ -1,0 +1,116 @@
+//! Workload 1: Varint encode/decode stream (100k mixed 1-to-10-byte unsigned LEB128 varints).
+//!
+//! Represents each unsigned 64-bit value as `(lo32, hi32)` so 10-byte varints (with bit 63 set) stay 100%
+//! unboxed in 64-bit machine registers with zero BigInt promotion and bit-identical C11 parity.
+
+import util.{HASH_MASK, MASK32, fmt_row, mix_hash};
+
+/// Varint continuation bit (`0x80`).
+local CONT_BIT = 128;
+
+/// Varint 7-bit payload mask (`0x7F`).
+local PAY_MASK = 127;
+
+/// Deterministic 32-bit hash multiplier (`2654435761`).
+local GEN_MUL = 2654435761;
+
+/// High-bit constant for 10-byte varints (`0x80000000` in upper 32 bits).
+local HI_BIT31 = 2147483648;
+
+/// Generates the deterministic `(lo32, hi32)` 1-to-10-byte varint test value for index [i].
+local gen_varint_pair(i: int) -> (int, int) {
+  x = bitAnd(i * GEN_MUL + 17, MASK32);
+  tier = bitAnd(i, 7);
+  match tier {
+    0 -> (bitAnd(x, 127), 0),
+    1 -> (bitOr(bitAnd(x, 16383), 128), 0),
+    2 -> (bitOr(bitAnd(x, 2097151), 16384), 0),
+    3 -> (bitOr(bitAnd(x, 268435455), 2097152), 0),
+    4 -> (bitOr(bitAnd(shl(x, 7), MASK32), 268435456), bitAnd(shr(x, 25), 7)),
+    5 -> (bitAnd(shl(x, 14), MASK32), bitOr(bitAnd(shr(x, 18), 1023), 8)),
+    6 -> (bitAnd(shl(x, 28), MASK32), bitOr(bitAnd(shr(x, 4), 16777215), 65536)),
+    _ -> (bitOr(bitAnd(shl(x, 16), MASK32), bitAnd(i, 65535)), bitOr(HI_BIT31, shr(x, 16))),
+  }
+}
+
+/// Appends one unsigned 64-bit `(lo32, hi32)` LEB128 varint (1..=10 bytes) onto [out].
+local push_varint_u64(out: [int], lo: int, hi: int) -> [int] {
+  if hi == 0 && lo < CONT_BIT { out.push(lo) } else {
+    loop {
+      initial .buf = out;
+      initial .c_lo = lo;
+      initial .c_hi = hi;
+      initial .done = false;
+      while !done;
+      low = bitAnd(c_lo, PAY_MASK);
+      n_lo = bitOr(shr(c_lo, 7), shl(bitAnd(c_hi, PAY_MASK), 25));
+      n_hi = shr(c_hi, 7);
+      if n_lo != 0 || n_hi != 0 {
+        buf' = buf.push(bitOr(low, CONT_BIT));
+        c_lo' = n_lo;
+        c_hi' = n_hi;
+      } else {
+        buf' = buf.push(low);
+        done' = true;
+      };
+    }.buf
+  }
+}
+
+/// Decodes one unsigned 64-bit LEB128 varint at [pos] in [raw], returning `(lo32, hi32, next_pos)`.
+local decode_varint_u64(raw: [int], pos: int, n_bytes: int) -> (int, int, int) {
+  b0 = raw[pos] else #outOfBounds -> 0;
+  if b0 < CONT_BIT { (b0, 0, pos + 1) } else {
+    res = loop {
+      initial .p = pos + 1;
+      initial .lo = bitAnd(b0, PAY_MASK);
+      initial .hi = 0;
+      initial .sh: int[0..] = 7;
+      initial .done = false;
+      while !done && p < n_bytes;
+      b = raw[p] else #outOfBounds -> 0;
+      d = bitAnd(b, PAY_MASK);
+      if sh < 32 {
+        lo' = bitOr(lo, bitAnd(shl(d, sh), MASK32));
+        if sh > 25 {
+          hi' = bitOr(hi, shr(d, 32 - sh));
+        };
+      } else {
+        hi' = bitOr(hi, bitAnd(shl(d, sh - 32), MASK32));
+      };
+      p' = p + 1;
+      if b < CONT_BIT {
+        done' = true;
+      } else {
+        sh' = sh + 7;
+      };
+    };
+    (res.lo, res.hi, res.p)
+  }
+}
+
+/// Runs Workload 1 on [n] mixed 1-to-10-byte varints and returns the formatted result row.
+run_w1_varint(n: int) -> Utf8String {
+  encoded = loop i {
+    initial .buf: [int] = [];
+    while i < n;
+    (lo, hi) = gen_varint_pair(i);
+    buf' = push_varint_u64(buf, lo, hi);
+  }.buf;
+  enc_len = encoded.len();
+  fin = loop i {
+    initial .pos = 0;
+    initial .sum = 0;
+    initial .h = 17;
+    initial .ok = true;
+    while i < n;
+    (d_lo, d_hi, next_p) = decode_varint_u64(encoded, pos, enc_len);
+    (e_lo, e_hi) = gen_varint_pair(i);
+    pos' = next_p;
+    ok' = ok && d_lo == e_lo && d_hi == e_hi;
+    folded = bitXor(d_lo, d_hi);
+    sum' = bitAnd(sum + folded, HASH_MASK);
+    h' = mix_hash(h, folded);
+  };
+  if fin.ok { fmt_row("w1", n, enc_len, fin.sum, fin.h) } else { "w1 FAIL\n" }
+}

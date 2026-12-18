@@ -1,0 +1,483 @@
+//! `json_parse_stream` — Fused zero-alloc streaming JSON structural parser & validator.
+//!
+//! Synthesizes `N` deterministic RFC-8259 JSON records (7/8 valid nested objects/arrays/strings/
+//! numbers/booleans/nulls + 1/8 malformed records exercising four structural/lexical error classes) and
+//! streams every ASCII byte directly through a register-resident parser with zero intermediate AST, DOM, or
+//! string/array allocations.
+
+local type RecordCount = int[16..=10000000];
+
+local type U31 = int[0..=2147483647];
+
+local type U56 = int[0..=72057594037927935];
+
+local type Chunk59 = int[0..=576460752303423487];
+
+local type RecPack = int[0..=1152921504606846975];
+
+local type Byte = int[0..=255];
+
+local type NumSum = int[-100000000..=100000000];
+
+local type TotalCnt = int[0..=100000000000];
+
+local type TotalSum = int[-100000000000000..=100000000000000];
+
+/// Aggregated benchmark totals across all `N` JSON records.
+local type BenchTotals = {
+  bytes: TotalCnt,
+  valid: TotalCnt,
+  invalid: TotalCnt,
+  nums: TotalCnt,
+  strs: TotalCnt,
+  sum: TotalSum,
+  chk: U56,
+};
+
+local DEFAULT_RECORDS: RecordCount = 65536;
+
+local LCG_SEED: U31 = 1337;
+
+local LCG_MUL = 1103515245;
+
+local LCG_INC = 12345;
+
+local LCG_MASK = 2147483647;
+
+local CHK_MASK = 72057594037927935;
+
+local MASK_NO_MODE = 72057594037927928;
+
+local MASK_NO_ME_FLAGS = 72057576992276416;
+
+local MASK_NO_LIT_ME = 72057592024661952;
+
+local BIT_SKEY = 2147483648;
+
+local BIT_NNEG = 4294967296;
+
+local BIT_NHAS = 8589934592;
+
+local STRIDE_LIT = 134217728;
+
+local STRIDE_NUMS = 17179869184;
+
+local STRIDE_STRS = 1099511627776;
+
+local MAX_CTL_SAFE = 70368744177663;
+
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
+
+/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character.
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(if n < 10 then 48 + n else 87 + n);
+
+/// Formats a non-negative integer in canonical base-10 decimal notation.
+local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
+  ++ dec_digit(v mod 10);
+
+/// Formats a signed integer in canonical base-10 decimal notation.
+local fmt_signed(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_nonneg(-v) else fmt_nonneg(v);
+
+/// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
+local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
+  == 0 then acc else fmt_hex14(v div 16, rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
+
+/// Parses CLI record count [s], falling back to [fallback] if invalid or out of range.
+local parse_records(s: Utf8String, fallback: RecordCount) -> RecordCount {
+  len = s.byte_len;
+  if len == 0 { fallback } else {
+    res = loop i {
+      initial .acc = 0;
+      initial .ok = true;
+      while ok && i < len;
+      b = s.byte_at(i) else #outOfBounds -> 0;
+      if b >= 48 && b <= 57 {
+        acc' = acc * 10 + (b - 48);
+      } else {
+        ok' = false;
+      };
+    };
+    a = res.acc;
+    if res.ok && a >= 16 && a <= 10000000 then a else fallback
+  }
+}
+
+/// Packs an unsigned decimal integer (`0..=1048575`) into one `Chunk59` (`word * 8 + len`).
+local pack_u32(v: int[0..=1048575]) -> Chunk59 {
+  if v < 10 { (48 + v) * 8 + 1 } else if v < 100 { (48 + v div 10 + (48 + v mod 10) * 256) * 8 + 2 } else if v
+    < 1000 {
+    r = v mod 100;
+    (48 + v div 100 + (48 + r div 10) * 256 + (48 + r mod 10) * 65536) * 8 + 3
+  } else if v < 10000 {
+    r1 = v mod 1000;
+    r2 = r1 mod 100;
+    w = 48 + v div 1000 + (48 + r1 div 100) * 256 + (48 + r2 div 10) * 65536 + (48 + r2 mod 10) * 16777216;
+    w * 8 + 4
+  } else if v < 100000 {
+    r1 = v mod 10000;
+    r2 = r1 mod 1000;
+    r3 = r2 mod 100;
+    w = 48
+      + v div 10000
+      + (48 + r1 div 1000) * 256
+      + (48 + r2 div 100) * 65536
+      + (48 + r3 div 10) * 16777216
+      + (48 + r3 mod 10) * 4294967296;
+    w * 8 + 5
+  } else if v < 1000000 {
+    r1 = v mod 100000;
+    r2 = r1 mod 10000;
+    r3 = r2 mod 1000;
+    r4 = r3 mod 100;
+    w = 48
+      + v div 100000
+      + (48 + r1 div 10000) * 256
+      + (48 + r2 div 1000) * 65536
+      + (48 + r3 div 100) * 16777216
+      + (48 + r4 div 10) * 4294967296
+      + (48 + r4 mod 10) * 1099511627776;
+    w * 8 + 6
+  } else {
+    r0 = v mod 1000000;
+    r1 = r0 mod 100000;
+    r2 = r1 mod 10000;
+    r3 = r2 mod 1000;
+    r4 = r3 mod 100;
+    w = 48
+      + v div 1000000
+      + (48 + r0 div 100000) * 256
+      + (48 + r1 div 10000) * 65536
+      + (48 + r2 div 1000) * 16777216
+      + (48 + r3 div 100) * 4294967296
+      + (48 + r4 div 10) * 1099511627776
+      + (48 + r4 mod 10) * 281474976710656;
+    w * 8 + 7
+  }
+}
+
+/// Packs `,-` followed by `0..=499` into a single `Chunk59` (3..5 bytes).
+local pack_cneg(v: int[0..=499]) -> Chunk59 {
+  if v < 10 { (11564 + (48 + v) * 65536) * 8 + 3 } else if v < 100 {
+    (11564 + (48 + v div 10) * 65536 + (48 + v mod 10) * 16777216) * 8 + 4
+  } else {
+    r = v mod 100;
+    (11564 + (48 + v div 100) * 65536 + (48 + r div 10) * 16777216 + (48 + r mod 10) * 4294967296) * 8 + 5
+  }
+}
+
+/// Packs `,` followed by `0..=1999` into a single `Chunk59` (2..5 bytes).
+local pack_cpos(v: int[0..=1999]) -> Chunk59 {
+  if v < 10 { (44 + (48 + v) * 256) * 8 + 2 } else if v < 100 {
+    (44 + (48 + v div 10) * 256 + (48 + v mod 10) * 65536) * 8 + 3
+  } else if v < 1000 {
+    r = v mod 100;
+    (44 + (48 + v div 100) * 256 + (48 + r div 10) * 65536 + (48 + r mod 10) * 16777216) * 8 + 4
+  } else {
+    r1 = v - 1000;
+    r2 = r1 mod 100;
+    (44 + 49 * 256 + (48 + r1 div 100) * 65536 + (48 + r2 div 10) * 16777216 + (48 + r2 mod 10) * 4294967296)
+      * 8
+      + 5
+  }
+}
+
+/// Returns the `step`-th streaming `Chunk59` (`0` = end of record) using 4 register args.
+local next_chunk(step: int[0..=18], idx: int[0..=10000000], s1: U31, s2: U31) -> Chunk59 {
+  if bitAnd(idx, 7) == 0 {
+    ek = bitAnd(shr(idx, 3), 3);
+    match step {
+      0 -> 511355103286238,
+      1 -> pack_u32(bitAnd(shr(s1, 8), 1048575)),
+      2 -> match ek {
+        0 -> 77576468295651687,
+        1 -> 77576468295651687,
+        2 -> 130907008489558375,
+        _ -> 261720134433444199,
+      },
+      3 -> match ek { 0 -> 186834, 1 -> 186834, 2 -> 77558326745567511, _ -> 65776531 },
+      4 -> match ek {
+        0 -> pack_u32(shr(s1, 16) mod 1000),
+        1 -> pack_u32(shr(s1, 16) mod 1000),
+        2 -> 1001,
+        _ -> 0,
+      },
+      5 -> match ek { 0 -> 65726819, 1 -> 257002, _ -> 0 },
+      _ -> 0,
+    }
+  } else {
+    match step {
+      0 -> 511355103286238,
+      1 -> pack_u32(bitAnd(shr(s1, 8), 1048575)),
+      2 -> if bitAnd(s1, 1) != 0 then 261720134433444199 else 230194937041850727,
+      3 -> if bitAnd(s1, 1) != 0 then 219446102907923351 else 261509370995237647,
+      4 -> if bitAnd(s1, 1) != 0 then 4593881916 else 1176033770253,
+      5 -> match bitAnd(shr(s1, 1), 3) {
+        0 -> 14019701516,
+        1 -> 13610197804,
+        2 -> 1661663908645,
+        _ -> 1056711805438854,
+      },
+      6 -> 259910305370431767,
+      7 -> 47829267,
+      8 -> pack_u32(shr(s1, 16) mod 1000),
+      9 -> pack_cneg(shr(s2, 8) mod 500),
+      10 -> pack_cpos(shr(s2, 17) mod 2000),
+      11 -> 219448413699269359,
+      12 -> 130907240555729175,
+      13 -> pack_u32(shr(s2, 3) mod 250),
+      14 -> 130907388720517479,
+      15 -> if bitAnd(shr(s2, 2), 1) == 0 then 1103821147450230 else 281778171653859607,
+      16 -> if bitAnd(shr(s2, 2), 1) == 0 then 0 else 1001,
+      _ -> 0,
+    }
+  }
+}
+
+/// Validates and advances `true`, `false`, or `null` literal bytes (`MODE_LIT`).
+local step_lit(c: U56, b: Byte) -> U56 {
+  lt = bitAnd(shr(c, 27), 15);
+  if lt == 1 && b == 114
+    || lt == 2 && b == 117
+    || lt == 4 && b == 97
+    || lt == 5 && b == 108
+    || lt == 6 && b == 115
+    || lt == 8 && b == 117
+    || lt == 9 && b == 108 { bitAnd(c + STRIDE_LIT, CHK_MASK) } else if lt == 3 && b == 101
+    || lt == 7 && b == 101
+    || lt == 10 && b == 108 {
+    dp = bitAnd(shr(c, 6), 31);
+    bitAnd(c, MASK_NO_LIT_ME) + (if dp == 0 then 48 else 32)
+  } else { bitAnd(c, MASK_NO_MODE) + 5 }
+}
+
+/// Completes a numeric token on delimiter [b] and advances container/expectation state.
+local finish_num(c: U56, b: Byte) -> U56 {
+  c1 = bitAnd(c, MASK_NO_ME_FLAGS);
+  base = if c1 <= MAX_CTL_SAFE then bitAnd(c1 + STRIDE_NUMS, CHK_MASK) else c1;
+  dp = bitAnd(shr(base, 6), 31);
+  sm = bitAnd(shr(base, 11), 65535);
+  is_o = if dp > 0 then bitAnd(shr(sm, dp - 1), 1) == 1 else false;
+  if b == 44 && dp > 0 { base + (if is_o then 16 else 0) } else if dp > 0
+    && (is_o && b == 125 || !is_o && b == 93) {
+    d1 = dp - 1;
+    bitAnd(base, 72057594037925951) + d1 * 64 + (if d1 == 0 then 48 else 32)
+  } else if b <= 32 && (b == 32 || b == 9 || b == 10 || b == 13) {
+    base + (if dp == 0 then 48 else 32)
+  } else { base + 5 }
+}
+
+/// Handles structural transitions in `MODE_WS` (colons, quotes, commas, containers, literals).
+local step_ws(c: U56, b: Byte) -> U56 {
+  ex = bitAnd(shr(c, 3), 7);
+  base = bitAnd(c, MASK_NO_ME_FLAGS);
+  dp = bitAnd(shr(base, 6), 31);
+  sm = bitAnd(shr(base, 11), 65535);
+  if b == 58 && ex == 3 { base } else if b == 34 && (ex == 2 || ex == 1) {
+    bitAnd(base + BIT_SKEY + 1, CHK_MASK)
+  } else if ex == 4 {
+    is_o = if dp > 0 then bitAnd(shr(sm, dp - 1), 1) == 1 else false;
+    if b == 44 && dp > 0 { base + (if is_o then 16 else 0) } else if dp > 0
+      && (is_o && b == 125 || !is_o && b == 93) {
+      d1 = dp - 1;
+      bitAnd(base, 72057594037925951) + d1 * 64 + (if d1 == 0 then 48 else 32)
+    } else if b <= 32 && (b == 32 || b == 9 || b == 10 || b == 13) { c } else { base + 5 }
+  } else if ex == 1 && b == 125 || ex == 5 && b == 93 {
+    if dp > 0 {
+      d1 = dp - 1;
+      bitAnd(base, 72057594037925951) + d1 * 64 + (if d1 == 0 then 48 else 32)
+    } else { base + 5 }
+  } else if ex != 0 && ex != 5 { base + 5 } else if b == 34 { base + 1 } else if b == 123 && dp < 16 {
+    nm = bitAnd(bitOr(sm, shl(1, dp)), 65535);
+    bitAnd(base, 72057593903710271) + (dp + 1) * 64 + nm * 2048 + 8
+  } else if b == 91 && dp < 16 {
+    nm = bitAnd(sm, 65535 - shl(1, dp));
+    bitAnd(base, 72057593903710271) + (dp + 1) * 64 + nm * 2048 + 40
+  } else if b == 116 || b == 102 || b == 110 {
+    ls = if b == 116 then 1 else if b == 102 then 4 else 8;
+    bitAnd(bitAnd(base, MASK_NO_LIT_ME) + STRIDE_LIT * ls + 4, CHK_MASK)
+  } else if b <= 32 && (b == 32 || b == 9 || b == 10 || b == 13) { c } else { base + 5 }
+}
+
+/// Validates a JSON string escape byte (`MODE_ESC`) per RFC-8259.
+local is_valid_esc(b: Byte) -> bool = b == 34
+  || b == 92
+  || b == 47
+  || b == 98
+  || b == 102
+  || b == 110
+  || b == 114
+  || b == 116
+  || b == 117;
+
+/// Packs completed per-record parser state into a 60-bit unboxed `RecPack`.
+local pack_rec(ctl: U56, sh: int[0..=16777215], ns: NumSum, nb: int[0..=127]) -> RecPack {
+  ok = bitAnd(ctl, 7) == 0 && bitAnd(shr(ctl, 6), 31) == 0 && bitAnd(shr(ctl, 3), 7) == 6;
+  vbit: int[0..=1] = if ok then 1 else 0;
+  rn = bitAnd(shr(ctl, 34), 7);
+  rs = bitAnd(shr(ctl, 40), 15);
+  nb_b = ns + 512;
+  nb_ok: int[0..=2097151] = if nb_b >= 0 && nb_b <= 2097151 then nb_b else 0;
+  sh
+    + nb_ok * 16777216
+    + rs * 35184372088832
+    + rn * 562949953421312
+    + vbit * 4503599627370496
+    + nb * 9007199254740992
+}
+
+/// Synthesizes and parses one JSON record into a 60-bit unboxed `RecPack` summary.
+local parse_record(idx: int[0..=10000000], s1: U31, s2: U31) -> RecPack {
+  rec = loop step {
+    initial .ctl: U56 = 0;
+    initial .sh: int[0..=16777215] = 0;
+    initial .nv: int[0..=4194303] = 0;
+    initial .ns: NumSum = 0;
+    initial .nb: int[0..=127] = 0;
+    initial .active = true;
+    while active && step < 18;
+    ck = next_chunk(step, idx, s1, s2);
+    clen = bitAnd(ck, 7);
+    if clen == 0 {
+      active' = false;
+    } else {
+      nb' = bitAnd(nb + clen, 127);
+      sub = loop k {
+        initial .w: U56 = bitAnd(shr(ck, 3), CHK_MASK);
+        initial .c: U56 = ctl;
+        initial .h: int[0..=16777215] = sh;
+        initial .v: int[0..=4194303] = nv;
+        initial .s: NumSum = ns;
+        while k < clen;
+        b: Byte = bitAnd(w, 255);
+        w' = shr(w, 8);
+        m_r = bitAnd(c, 7);
+        if m_r == 1 {
+          if b != 34 && b != 92 && b >= 32 {
+            h' = bitAnd(h * 31 + b, 16777215);
+          } else if b == 34 {
+            nx = if bitAnd(shr(c, 31), 1) == 1 then 24 else if bitAnd(shr(c, 6), 31) == 0 then 48 else 32;
+            c1 = bitAnd(c, MASK_NO_ME_FLAGS) + nx;
+            c' = if c1 <= MAX_CTL_SAFE then bitAnd(c1 + STRIDE_STRS, CHK_MASK) else c1;
+          } else {
+            c' = bitAnd(c, MASK_NO_MODE) + (if b == 92 then 2 else 5);
+          };
+        } else if m_r == 3 {
+          if b >= 48 && b <= 57 {
+            v' = bitAnd(v * 10 + (b - 48), 4194303);
+            c' = bitOr(c, BIT_NHAS);
+          } else if bitAnd(shr(c, 33), 1) == 0 {
+            c' = bitAnd(c, MASK_NO_MODE) + 5;
+          } else {
+            sn = if bitAnd(shr(c, 32), 1) == 1 then s - v else s + v;
+            s' = if sn >= -100000000 && sn <= 100000000 then sn else s;
+            v' = 0;
+            c' = finish_num(c, b);
+          };
+        } else if m_r == 0 {
+          ex = bitAnd(shr(c, 3), 7);
+          if (ex == 0 || ex == 5) && b >= 48 && b <= 57 {
+            v' = bitAnd(b - 48, 15);
+            c' = bitAnd(bitAnd(c, MASK_NO_ME_FLAGS) + BIT_NHAS + 3, CHK_MASK);
+          } else if (ex == 0 || ex == 5) && b == 45 {
+            v' = 0;
+            c' = bitAnd(bitAnd(c, MASK_NO_ME_FLAGS) + BIT_NNEG + 3, CHK_MASK);
+          } else {
+            c' = step_ws(c, b);
+          };
+        } else if m_r == 2 {
+          ok_e = is_valid_esc(b);
+          h' = if ok_e then bitAnd(h * 31 + b, 16777215) else h;
+          c' = bitAnd(c, MASK_NO_MODE) + (if ok_e then 1 else 5);
+        } else if m_r == 4 {
+          c' = step_lit(c, b);
+        };
+      };
+      ctl' = sub.c;
+      sh' = sub.h;
+      nv' = sub.v;
+      ns' = sub.s;
+    };
+  };
+  pack_rec(rec.ctl, rec.sh, rec.ns, rec.nb)
+}
+
+/// Runs the fused zero-alloc streaming JSON parser across [total_records] synthetic records.
+local run_parser(total_records: RecordCount) -> BenchTotals {
+  res = loop i {
+    initial .seed: U31 = LCG_SEED;
+    initial .bytes: TotalCnt = 0;
+    initial .valid: TotalCnt = 0;
+    initial .invalid: TotalCnt = 0;
+    initial .nums: TotalCnt = 0;
+    initial .strs: TotalCnt = 0;
+    initial .sum: TotalSum = 0;
+    initial .chk: U56 = 0;
+    while i < total_records;
+    s1: U31 = bitAnd(seed * LCG_MUL + LCG_INC, LCG_MASK);
+    s2: U31 = bitAnd(s1 * LCG_MUL + LCG_INC, LCG_MASK);
+    seed' = s2;
+    rp = parse_record(i, s1, s2);
+    nb = bitAnd(shr(rp, 53), 127);
+    b_n = bytes + nb;
+    bytes' = if b_n <= 100000000000 then b_n else 100000000000;
+    if bitAnd(shr(rp, 52), 1) == 1 {
+      sh = bitAnd(rp, 16777215);
+      ns = bitAnd(shr(rp, 24), 2097151) - 512;
+      rs = bitAnd(shr(rp, 45), 15);
+      rn = bitAnd(shr(rp, 49), 7);
+      v_n = valid + 1;
+      valid' = if v_n <= 100000000000 then v_n else 100000000000;
+      n_n = nums + rn;
+      nums' = if n_n <= 100000000000 then n_n else 100000000000;
+      s_n = strs + rs;
+      strs' = if s_n <= 100000000000 then s_n else 100000000000;
+      sm_n = sum + ns;
+      sum' = if sm_n >= -100000000000000 && sm_n <= 100000000000000 then sm_n else sum;
+      mix = rn * 17 + rs * 31 + bitAnd(ns, 16777215) + sh;
+      chk' = bitAnd(shl(bitAnd(chk, 562949953421311), 7) + chk * 3 + mix + (i + 1), CHK_MASK);
+    } else {
+      iv_n = invalid + 1;
+      invalid' = if iv_n <= 100000000000 then iv_n else 100000000000;
+      chk' = bitAnd(shl(bitAnd(chk, 562949953421311), 7) + chk * 3 + (i + 7), CHK_MASK);
+    };
+  };
+  {
+    bytes: res.bytes,
+    valid: res.valid,
+    invalid: res.invalid,
+    nums: res.nums,
+    strs: res.strs,
+    sum: res.sum,
+    chk: res.chk,
+  }
+}
+
+/// Public benchmark entry point returning the canonical formatted summary line.
+run_bench(total_records: RecordCount) -> Utf8String {
+  r = run_parser(total_records);
+  "records="
+    ++ fmt_nonneg(total_records)
+    ++ " bytes="
+    ++ fmt_nonneg(r.bytes)
+    ++ " valid="
+    ++ fmt_nonneg(r.valid)
+    ++ " invalid="
+    ++ fmt_nonneg(r.invalid)
+    ++ " nums="
+    ++ fmt_nonneg(r.nums)
+    ++ " strs="
+    ++ fmt_nonneg(r.strs)
+    ++ " sum="
+    ++ fmt_signed(r.sum)
+    ++ " chk="
+    ++ fmt_hex14(r.chk, 14, "")
+    ++ "\n"
+}
+
+/// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
+main(m: MainArgs) {
+  raw = m.args[1] else #outOfBounds -> "65536";
+  n = parse_records(raw, DEFAULT_RECORDS);
+  m.stdout <- run_bench(n);
+}

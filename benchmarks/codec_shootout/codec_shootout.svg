@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="430" viewBox="0 0 960 430">
+  <style>text{font-family:system-ui,-apple-system,sans-serif;fill:#1e293b}.title{font-size:18px;font-weight:700}.sub{font-size:12px;fill:#475569}.lbl{font-size:13px;font-weight:600}.val{font-size:11px;fill:#334155}.foot{font-size:11px;fill:#64748b}</style>
+  <rect width="960" height="430" fill="#ffffff" rx="8"/>
+  <text x="24" y="34" class="title">ZedPL Binary Codec Shootout: Core-0 Hardware-PMU RetiredInstructions</text>
+  <text x="24" y="54" class="sub">Lower is better | C11 (-O3 -march=native) vs Pure Zed (stripped ELF 470 KB, ZED_RT_ASSERT_UNIQUE=1)</text>
+  <rect x="240" y="68" width="12" height="12" rx="2" fill="#2563eb"/><text x="258" y="78" class="val">C11 (-O3 -march=native)</text><rect x="420" y="68" width="12" height="12" rx="2" fill="#f97316"/><text x="438" y="78" class="val">Pure Zed (AOT)</text>
+  <text x="24" y="116" class="lbl">W1: Varint (100k)</text>
+  <rect x="240" y="102" width="9" height="16" rx="3" fill="#2563eb"/>
+  <text x="257" y="114" class="val">C11: 16.0M</text>
+  <rect x="240" y="122" width="445" height="16" rx="3" fill="#f97316"/>
+  <text x="693" y="134" class="val">Zed: 775.5M (48.4x, 8x: 7.96x)</text>
+  <text x="24" y="176" class="lbl">W2: CRC32 + Adler32 (1 MB)</text>
+  <rect x="240" y="162" width="9" height="16" rx="3" fill="#2563eb"/>
+  <text x="257" y="174" class="val">C11: 16.0M</text>
+  <rect x="240" y="182" width="271" height="16" rx="3" fill="#f97316"/>
+  <text x="519" y="194" class="val">Zed: 472.4M (29.5x, 8x: 7.94x)</text>
+  <text x="24" y="236" class="lbl">W3: Base64 + Hex (256 KB)</text>
+  <rect x="240" y="222" width="9" height="16" rx="3" fill="#2563eb"/>
+  <text x="257" y="234" class="val">C11: 17.2M</text>
+  <rect x="240" y="242" width="401" height="16" rx="3" fill="#f97316"/>
+  <text x="649" y="254" class="val">Zed: 697.9M (40.4x, 8x: 7.96x)</text>
+  <text x="24" y="296" class="lbl">W4: JSON + UTF-8 (256 KB)</text>
+  <rect x="240" y="282" width="6" height="16" rx="3" fill="#2563eb"/>
+  <text x="254" y="294" class="val">C11: 12.0M</text>
+  <rect x="240" y="302" width="61" height="16" rx="3" fill="#f97316"/>
+  <text x="309" y="314" class="val">Zed: 107.6M (8.9x, 8x: 7.81x)</text>
+  <text x="24" y="356" class="lbl">W5: Wire Framing (16k)</text>
+  <rect x="240" y="342" width="5" height="16" rx="3" fill="#2563eb"/>
+  <text x="253" y="354" class="val">C11: 9.1M</text>
+  <rect x="240" y="362" width="160" height="16" rx="3" fill="#f97316"/>
+  <text x="408" y="374" class="val">Zed: 278.3M (30.5x, 8x: 8.12x)</text>
+  <text x="24" y="408" class="foot">Hardware PMU (Core 0): Intel Xeon Platinum 8481C | All 5 workloads bit-identical (diff=0) | Neg controls: quad=40.82x (&gt;10.5x), alloc=4.73x (&gt;1.5x)</text>
+</svg>
