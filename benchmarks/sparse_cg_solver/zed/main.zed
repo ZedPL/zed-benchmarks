@@ -2,13 +2,18 @@
 //!
 //! Builds the `M x M` Dirichlet Poisson matrix (`N = M * M` unknowns, up to `N = 16384`) in Compressed Sparse
 //! Row (CSR) format and solves `A * x = b` via Conjugate Gradient with Perceus `RC == 1` in-place `.set`
-//! updates (zero `RC=2` fallback captures and zero heap allocations per CG iteration).
+//! updates over unboxed `FlatI64` / `FlatF64` arrays (zero `RC=2` fallback captures and zero heap allocations
+//! per CG iteration).
 
 local DEFAULT_M = 128;
 
 local MIN_M = 4;
 
 local MAX_M = 128;
+
+local MAX_N = 16384;
+
+local MAX_NNZ = 100000;
 
 local MAX_ITERS = 2000;
 
@@ -66,41 +71,36 @@ local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 /// Folds one integer value into the 32-bit FNV-1a rolling digest.
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
 
-/// Reads an integer element from [xs] with fail-closed `#outOfBounds` fallback.
-local get_i(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> 0;
-
-/// Reads an `f64` element from [xs] with fail-closed `#outOfBounds` fallback.
-local get_f(xs: [f64], idx: int) -> f64 = xs[idx] else #outOfBounds -> 0.0;
-
-/// Writes an `f64` element into [xs] in place when `RC == 1` (`[]` fallback avoids receiver capture).
-local set_f(xs: [f64], idx: int, v: f64) -> [f64] = xs.set(idx, v) else #outOfBounds -> [];
-
-/// Builds the 2D 5-point Poisson Laplacian CSR matrix `(row_ptr, col_idx, values, nnz)` for [m] x [m].
-local build_poisson_csr(m: int[1..]) -> ([int], [int], [f64], int) {
-  n = m * m;
-  res = loop idx {
-    initial .row_ptr: [int] = [0];
-    initial .col_idx: [int] = [];
-    initial .values: [f64] = [];
-    initial .pos = 0;
+/// Builds the 2D 5-point Poisson Laplacian CSR matrix `(row_ptr, col_idx, values, nnz)` for [m] x [m]. Seeds
+/// non-empty literals for row `0` (`m >= 2`) so `row_ptr`/`col_idx` allocate as `FlatI64` and `values`
+/// allocates as `FlatF64`.
+local build_poisson_csr(m: int[2..=128]) -> ([int[0..=100000]], [int[0..=16384]], [f64], int[0..=100000]) {
+  n: int[1..=16384] = m * m;
+  res = loop {
+    initial .idx: int[0..=16384] = 1;
+    initial .row_ptr: [int[0..=100000]] = [0, 3];
+    initial .col_idx: [int[0..=16384]] = [0, 1, m];
+    initial .values: [f64] = [4.0, -1.0, -1.0];
+    initial .pos: int[0..=100000] = 3;
     while idx < n;
     r = idx div m;
     c = idx mod m;
-    c1 = if r > 0 then col_idx.push(idx - m) else col_idx;
+    c1 = if r > 0 then col_idx.push(min(max(idx - m, 0), MAX_N)) else col_idx;
     v1 = if r > 0 then values.push(-1.0) else values;
-    p1 = if r > 0 then pos + 1 else pos;
-    c2 = if c > 0 then c1.push(idx - 1) else c1;
+    p1 = if r > 0 then min(pos + 1, MAX_NNZ) else pos;
+    c2 = if c > 0 then c1.push(min(max(idx - 1, 0), MAX_N)) else c1;
     v2 = if c > 0 then v1.push(-1.0) else v1;
-    p2 = if c > 0 then p1 + 1 else p1;
+    p2 = if c > 0 then min(p1 + 1, MAX_NNZ) else p1;
     c3 = c2.push(idx);
     v3 = v2.push(4.0);
-    p3 = p2 + 1;
-    c4 = if c + 1 < m then c3.push(idx + 1) else c3;
+    p3 = min(p2 + 1, MAX_NNZ);
+    c4 = if c + 1 < m then c3.push(min(idx + 1, MAX_N)) else c3;
     v4 = if c + 1 < m then v3.push(-1.0) else v3;
-    p4 = if c + 1 < m then p3 + 1 else p3;
-    c5 = if r + 1 < m then c4.push(idx + m) else c4;
+    p4 = if c + 1 < m then min(p3 + 1, MAX_NNZ) else p3;
+    c5 = if r + 1 < m then c4.push(min(idx + m, MAX_N)) else c4;
     v5 = if r + 1 < m then v4.push(-1.0) else v4;
-    p5 = if r + 1 < m then p4 + 1 else p4;
+    p5 = if r + 1 < m then min(p4 + 1, MAX_NNZ) else p4;
+    idx' = min(idx + 1, MAX_N);
     col_idx' = c5;
     values' = v5;
     pos' = p5;
@@ -109,73 +109,165 @@ local build_poisson_csr(m: int[1..]) -> ([int], [int], [f64], int) {
   (res.row_ptr, res.col_idx, res.values, res.pos)
 }
 
-/// Computes `y = A * x` in place (`RC == 1`) over CSR matrix `(row_ptr, col_idx, values)`.
-local csr_spmv_inplace(
-  n: int,
-  row_ptr: [int],
-  col_idx: [int],
+/// Tail-recursive general CSR row dot product (used for final residual verification).
+local csr_row_dot(
+  k: int[0..=100000],
+  end: int[0..=100000],
+  col_idx: [int[0..=16384]],
   values: [f64],
   x: [f64],
-  y0: [f64],
-) -> [f64] = loop i {
-  initial .y = y0;
-  while i < n;
-  start = get_i(row_ptr, i);
-  end = get_i(row_ptr, i + 1);
-  acc = loop {
-    initial .k = start;
-    initial .s = 0.0;
-    while k < end;
-    s' = s + get_f(values, k) * get_f(x, get_i(col_idx, k));
-    k' = k + 1;
-  }.s;
-  y' = set_f(y, i, acc);
-}.y;
+  s: f64,
+) -> f64 = if k < end {
+  v = values[k] else #outOfBounds -> 0.0;
+  c = col_idx[k] else #outOfBounds -> 0;
+  xv = x[c] else #outOfBounds -> 0.0;
+  csr_row_dot(min(k + 1, MAX_NNZ), end, col_idx, values, x, s + v * xv)
+} else { s };
 
-/// Computes exact dot product `sum(a[i] * b[i])`.
-local dot_f64(n: int, a: [f64], b: [f64]) -> f64 = loop i {
-  initial .s = 0.0;
-  while i < n;
-  s' = s + get_f(a, i) * get_f(b, i);
-}.s;
+/// Single-loop tail-recursive fused CSR SpMV `ap = A * p` (`RC == 1`) plus `dot(p, ap)` with zero per-row
+/// call overhead and left-to-right IEEE-754 rounding.
+local csr_spmv_dot_tco(
+  i: int[0..=16384],
+  n: int[1..=16384],
+  k: int[0..=100000],
+  end: int[0..=100000],
+  row_ptr: [int[0..=100000]],
+  col_idx: [int[0..=16384]],
+  values: [f64],
+  p: [f64],
+  ap: [f64],
+  acc: f64,
+  p_ap: f64,
+) -> ([f64], f64) = if k + 5 <= end {
+  v0 = values[k] else #outOfBounds -> 0.0;
+  c0 = col_idx[k] else #outOfBounds -> 0;
+  p0 = p[c0] else #outOfBounds -> 0.0;
+  v1 = values[k + 1] else #outOfBounds -> 0.0;
+  c1 = col_idx[k + 1] else #outOfBounds -> 0;
+  p1 = p[c1] else #outOfBounds -> 0.0;
+  v2 = values[k + 2] else #outOfBounds -> 0.0;
+  c2 = col_idx[k + 2] else #outOfBounds -> 0;
+  p2 = p[c2] else #outOfBounds -> 0.0;
+  v3 = values[k + 3] else #outOfBounds -> 0.0;
+  c3 = col_idx[k + 3] else #outOfBounds -> 0;
+  p3 = p[c3] else #outOfBounds -> 0.0;
+  v4 = values[k + 4] else #outOfBounds -> 0.0;
+  c4 = col_idx[k + 4] else #outOfBounds -> 0;
+  p4 = p[c4] else #outOfBounds -> 0.0;
+  na = acc + v0 * p0 + v1 * p1 + v2 * p2 + v3 * p3 + v4 * p4;
+  nk = min(k + 5, MAX_NNZ);
+  if nk == end {
+    pi = p[i] else #outOfBounds -> 0.0;
+    ap1: [f64] = ap.set(i, na) else #outOfBounds -> [];
+    ni = min(i + 1, MAX_N);
+    npap = p_ap + pi * na;
+    if ni >= n { (ap1, npap) } else {
+      nend = row_ptr[ni + 1] else #outOfBounds -> 0;
+      csr_spmv_dot_tco(ni, n, end, nend, row_ptr, col_idx, values, p, ap1, 0.0, npap)
+    }
+  } else { csr_spmv_dot_tco(i, n, nk, end, row_ptr, col_idx, values, p, ap, na, p_ap) }
+} else if k < end {
+  v = values[k] else #outOfBounds -> 0.0;
+  c = col_idx[k] else #outOfBounds -> 0;
+  pv = p[c] else #outOfBounds -> 0.0;
+  csr_spmv_dot_tco(i, n, min(k + 1, MAX_NNZ), end, row_ptr, col_idx, values, p, ap, acc + v * pv, p_ap)
+} else {
+  pi = p[i] else #outOfBounds -> 0.0;
+  ap1: [f64] = ap.set(i, acc) else #outOfBounds -> [];
+  ni = min(i + 1, MAX_N);
+  npap = p_ap + pi * acc;
+  if ni >= n { (ap1, npap) } else {
+    nend = row_ptr[ni + 1] else #outOfBounds -> 0;
+    csr_spmv_dot_tco(ni, n, end, nend, row_ptr, col_idx, values, p, ap1, 0.0, npap)
+  }
+};
 
-/// Updates `x[i] += alpha * p[i]` in place (`RC == 1`).
-local axpy_inplace(n: int, x0: [f64], p: [f64], alpha: f64) -> [f64] = loop i {
-  initial .x = x0;
-  while i < n;
-  x' = set_f(x, i, get_f(x, i) + alpha * get_f(p, i));
-}.x;
+/// Tail-recursive CSR SpMV `y = A * x` in place (`RC == 1`).
+local csr_spmv_tco(
+  i: int[0..=16384],
+  n: int[1..=16384],
+  start: int[0..=100000],
+  row_ptr: [int[0..=100000]],
+  col_idx: [int[0..=16384]],
+  values: [f64],
+  x: [f64],
+  y: [f64],
+) -> [f64] = if i >= n { y } else {
+  end = row_ptr[i + 1] else #outOfBounds -> 0;
+  acc = csr_row_dot(start, end, col_idx, values, x, 0.0);
+  y1 = y.set(i, acc) else #outOfBounds -> [];
+  csr_spmv_tco(min(i + 1, MAX_N), n, end, row_ptr, col_idx, values, x, y1)
+};
 
-/// Updates `r[i] -= alpha * ap[i]` in place (`RC == 1`) and returns `(r', dot(r', r'))` in one pass.
-local axpy_dot_inplace(n: int, r0: [f64], ap: [f64], alpha: f64) -> ([f64], f64) {
-  res = loop i {
-    initial .r = r0;
-    initial .rs = 0.0;
-    while i < n;
-    ri = get_f(r, i) - alpha * get_f(ap, i);
-    r' = set_f(r, i, ri);
-    rs' = rs + ri * ri;
-  };
-  (res.r, res.rs)
-}
+/// Tail-recursive 4x-unrolled fused `x += alpha * p`, `r -= alpha * ap`, and `rs_new = dot(r, r)`
+/// (`RC == 1`).
+local cg_update_xr_tco(
+  i: int[0..=16384],
+  n: int[1..=16384],
+  x: [f64],
+  r: [f64],
+  p: [f64],
+  ap: [f64],
+  alpha: f64,
+  rs: f64,
+) -> ([f64], [f64], f64) = if i + 4 <= n {
+  r0 = (r[i] else #outOfBounds -> 0.0) - alpha * (ap[i] else #outOfBounds -> 0.0);
+  r1 = (r[i + 1] else #outOfBounds -> 0.0) - alpha * (ap[i + 1] else #outOfBounds -> 0.0);
+  r2 = (r[i + 2] else #outOfBounds -> 0.0) - alpha * (ap[i + 2] else #outOfBounds -> 0.0);
+  r3 = (r[i + 3] else #outOfBounds -> 0.0) - alpha * (ap[i + 3] else #outOfBounds -> 0.0);
+  x0 = (x[i] else #outOfBounds -> 0.0) + alpha * (p[i] else #outOfBounds -> 0.0);
+  x1 = (x[i + 1] else #outOfBounds -> 0.0) + alpha * (p[i + 1] else #outOfBounds -> 0.0);
+  x2 = (x[i + 2] else #outOfBounds -> 0.0) + alpha * (p[i + 2] else #outOfBounds -> 0.0);
+  x3 = (x[i + 3] else #outOfBounds -> 0.0) + alpha * (p[i + 3] else #outOfBounds -> 0.0);
+  xa: [f64] = x.set(i, x0) else #outOfBounds -> [];
+  xb: [f64] = xa.set(i + 1, x1) else #outOfBounds -> [];
+  xc: [f64] = xb.set(i + 2, x2) else #outOfBounds -> [];
+  xd: [f64] = xc.set(i + 3, x3) else #outOfBounds -> [];
+  ra: [f64] = r.set(i, r0) else #outOfBounds -> [];
+  rb: [f64] = ra.set(i + 1, r1) else #outOfBounds -> [];
+  rc: [f64] = rb.set(i + 2, r2) else #outOfBounds -> [];
+  rd: [f64] = rc.set(i + 3, r3) else #outOfBounds -> [];
+  nrs = rs + r0 * r0 + r1 * r1 + r2 * r2 + r3 * r3;
+  cg_update_xr_tco(min(i + 4, MAX_N), n, xd, rd, p, ap, alpha, nrs)
+} else if i < n {
+  ri = (r[i] else #outOfBounds -> 0.0) - alpha * (ap[i] else #outOfBounds -> 0.0);
+  xi = (x[i] else #outOfBounds -> 0.0) + alpha * (p[i] else #outOfBounds -> 0.0);
+  nx = x.set(i, xi) else #outOfBounds -> [];
+  nr = r.set(i, ri) else #outOfBounds -> [];
+  cg_update_xr_tco(min(i + 1, MAX_N), n, nx, nr, p, ap, alpha, rs + ri * ri)
+} else { (x, r, rs) };
 
-/// Updates `p[i] = r[i] + beta * p[i]` in place (`RC == 1`).
-local xpay_inplace(n: int, p0: [f64], r: [f64], beta: f64) -> [f64] = loop i {
-  initial .p = p0;
-  while i < n;
-  p' = set_f(p, i, get_f(r, i) + beta * get_f(p, i));
-}.p;
+/// Tail-recursive 4x-unrolled `p[i] = r[i] + beta * p[i]` in place (`RC == 1`).
+local xpay_tco(i: int[0..=16384], n: int[1..=16384], p: [f64], r: [f64], beta: f64) -> [f64] = if i + 4 <= n {
+  v0 = (r[i] else #outOfBounds -> 0.0) + beta * (p[i] else #outOfBounds -> 0.0);
+  v1 = (r[i + 1] else #outOfBounds -> 0.0) + beta * (p[i + 1] else #outOfBounds -> 0.0);
+  v2 = (r[i + 2] else #outOfBounds -> 0.0) + beta * (p[i + 2] else #outOfBounds -> 0.0);
+  v3 = (r[i + 3] else #outOfBounds -> 0.0) + beta * (p[i + 3] else #outOfBounds -> 0.0);
+  pa: [f64] = p.set(i, v0) else #outOfBounds -> [];
+  pb: [f64] = pa.set(i + 1, v1) else #outOfBounds -> [];
+  pc: [f64] = pb.set(i + 2, v2) else #outOfBounds -> [];
+  pd: [f64] = pc.set(i + 3, v3) else #outOfBounds -> [];
+  xpay_tco(min(i + 4, MAX_N), n, pd, r, beta)
+} else if i < n {
+  vi = (r[i] else #outOfBounds -> 0.0) + beta * (p[i] else #outOfBounds -> 0.0);
+  np = p.set(i, vi) else #outOfBounds -> [];
+  xpay_tco(min(i + 1, MAX_N), n, np, r, beta)
+} else { p };
 
-/// Initializes RHS `b` and working CG vectors `(x, r, p, ap)` plus `b_norm_sq`.
-local build_cg_state(n: int) -> ([f64], [f64], [f64], [f64], [f64], f64) {
-  res = loop i {
-    initial .b: [f64] = [];
-    initial .x: [f64] = [];
-    initial .r: [f64] = [];
-    initial .p: [f64] = [];
-    initial .ap: [f64] = [];
-    initial .rng = LCG_SEED;
-    initial .bn2 = 0.0;
+/// Initializes RHS `b` and working CG vectors `(x, r, p, ap)` plus `b_norm_sq`. Seeds each vector with
+/// element `0` so all 5 arrays allocate directly as unboxed `FlatF64`.
+local build_cg_state(n: int[1..=16384]) -> ([f64], [f64], [f64], [f64], [f64], f64) {
+  s0 = next_rng(LCG_SEED);
+  b0 = f64(s0 mod RHS_SPAN - RHS_BIAS) * RHS_SCALE;
+  res = loop {
+    initial .i: int[0..=16384] = 1;
+    initial .b: [f64] = [b0];
+    initial .x: [f64] = [0.0];
+    initial .r: [f64] = [b0];
+    initial .p: [f64] = [b0];
+    initial .ap: [f64] = [0.0];
+    initial .rng = s0;
+    initial .bn2 = b0 * b0;
     while i < n;
     s1 = next_rng(rng);
     bi = f64(s1 mod RHS_SPAN - RHS_BIAS) * RHS_SCALE;
@@ -186,6 +278,7 @@ local build_cg_state(n: int) -> ([f64], [f64], [f64], [f64], [f64], f64) {
     ap' = ap.push(0.0);
     rng' = s1;
     bn2' = bn2 + bi * bi;
+    i' = min(i + 1, MAX_N);
   };
   (res.b, res.x, res.r, res.p, res.ap, res.bn2)
 }
@@ -214,8 +307,8 @@ local trunc_f64(x: f64) -> int {
 local round_half_away(x: f64) -> int = if x >= 0.0 then trunc_f64(x + 0.5) else 0 - trunc_f64(0.0 - x + 0.5);
 
 /// Executes zero-allocation-per-iteration Conjugate Gradient and verifies true relative residual.
-local run_cg_solver(m: int[1..]) -> (int, int, int, int, int, f64, int) {
-  n = m * m;
+local run_cg_solver(m: int[2..=128]) -> (int, int, int, int, int, f64, int) {
+  n: int[1..=16384] = m * m;
   (row_ptr, col_idx, values, nnz) = build_poisson_csr(m);
   (b, x0, r0, p0, ap0, b_norm_sq) = build_cg_state(n);
   tol_sq = REL_TOL * REL_TOL * b_norm_sq;
@@ -225,29 +318,32 @@ local run_cg_solver(m: int[1..]) -> (int, int, int, int, int, f64, int) {
     initial .p = p0;
     initial .ap = ap0;
     initial .rs_old = b_norm_sq;
-    initial .iters = 0;
+    initial .iters: int[0..=2000] = 0;
     while iters < MAX_ITERS && rs_old > tol_sq;
-    ap1 = csr_spmv_inplace(n, row_ptr, col_idx, values, p, ap);
-    p_ap = dot_f64(n, p, ap1);
+    end0 = row_ptr[1] else #outOfBounds -> 0;
+    (ap1, p_ap) = csr_spmv_dot_tco(0, n, 0, end0, row_ptr, col_idx, values, p, ap, 0.0, 0.0);
     alpha = rs_old / p_ap;
-    x1 = axpy_inplace(n, x, p, alpha);
-    (r1, rs_new) = axpy_dot_inplace(n, r, ap1, alpha);
+    (x1, r1, rs_new) = cg_update_xr_tco(0, n, x, r, p, ap1, alpha, 0.0);
     x' = x1;
     r' = r1;
     ap' = ap1;
-    iters' = iters + 1;
+    iters' = min(iters + 1, MAX_ITERS);
     rs_old' = rs_new;
-    p' = if rs_new > tol_sq then xpay_inplace(n, p, r1, rs_new / rs_old) else p;
+    p' = if rs_new > tol_sq then xpay_tco(0, n, p, r1, rs_new / rs_old) else p;
   };
-  ax = csr_spmv_inplace(n, row_ptr, col_idx, values, solved.x, solved.ap);
-  norms = loop i {
+  ax = csr_spmv_tco(0, n, 0, row_ptr, col_idx, values, solved.x, solved.ap);
+  norms = loop {
+    initial .i: int[0..=16384] = 0;
     initial .res2 = 0.0;
     initial .xn2 = 0.0;
     while i < n;
-    d = get_f(b, i) - get_f(ax, i);
-    xi = get_f(solved.x, i);
+    bi = b[i] else #outOfBounds -> 0.0;
+    axi = ax[i] else #outOfBounds -> 0.0;
+    d = bi - axi;
+    xi = solved.x[i] else #outOfBounds -> 0.0;
     res2' = res2 + d * d;
     xn2' = xn2 + xi * xi;
+    i' = min(i + 1, MAX_N);
   };
   true_rel_res = sqrt(norms.res2 / b_norm_sq);
   x_norm = sqrt(norms.xn2);
@@ -255,7 +351,8 @@ local run_cg_solver(m: int[1..]) -> (int, int, int, int, int, f64, int) {
   chk = loop s {
     initial .h = FNV1A_OFFSET_32;
     while s < 16;
-    h' = fnv1a_step(h, round_half_away(get_f(solved.x, s * step) * 1000.0));
+    xs = solved.x[s * step] else #outOfBounds -> 0.0;
+    h' = fnv1a_step(h, round_half_away(xs * 1000.0));
   }.h;
   res_ok = if true_rel_res <= REL_TOL * 10.0 then 1 else 0;
   res_e12 = trunc_f64(true_rel_res * 1.0e12);
@@ -300,11 +397,11 @@ local fmt_f6(x: f64) -> Utf8String {
 }
 
 /// Parses a leading grid side `M` clamped to `[MIN_M, MAX_M]`, returning [fallback] if empty.
-local parse_grid_m(s: Utf8String, fallback: int[1..]) -> int[1..] {
+local parse_grid_m(s: Utf8String, fallback: int[2..=128]) -> int[2..=128] {
   len = s.byte_len;
   if len <= 0 { fallback } else {
     parsed = loop i {
-      initial .acc = 0;
+      initial .acc: int[0..=128] = 0;
       initial .saw = false;
       initial .done = false;
       while i < len;
@@ -326,13 +423,13 @@ local parse_grid_m(s: Utf8String, fallback: int[1..]) -> int[1..] {
 
 /// Benchmark entry point for `zedc bench --require-pmu`.
 bench_sparse_cg(m: int) -> int {
-  clamped = if m < MIN_M then MIN_M else if m > MAX_M then MAX_M else m;
+  clamped: int[2..=128] = if m < MIN_M then MIN_M else if m > MAX_M then MAX_M else m;
   (_, _, _, _, _, _, chk) = run_cg_solver(clamped);
   chk
 }
 
 /// Runs `sparse_cg_solver` for grid side [m] and formats the canonical single-line summary.
-run_bench(m: int[1..]) -> Utf8String {
+run_bench(m: int[2..=128]) -> Utf8String {
   (n, nnz, iters, res_ok, res_e12, x_norm, chk) = run_cg_solver(m);
   chk_u: int[0..] = if chk >= 0 then chk else 0;
   "m="
