@@ -45,27 +45,50 @@ local HEX32_DIGITS = 8;
 /// ASCII `'0'`.
 local ASCII_ZERO = 48;
 
-/// ASCII `'9'`.
-local ASCII_NINE = 57;
-
 /// ASCII `'a' - 10`.
 local ASCII_HEX_ALPHA_BIAS = 87;
 
-/// Builds a deterministic comma-delimited mixed-case `Utf8String` with [n] padded tokens.
+/// Pairwise balanced reduction concatenating a non-empty `[Utf8String]` slice in `O(N log K)`.
+local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
+  if chunks.len == 0 { "" } else {
+    cur = loop step {
+      initial acc = chunks;
+      while acc.len > 1;
+      n = acc.len;
+      next = loop i {
+        initial out: [Utf8String] = [];
+        while i * 2 < n;
+        idx = i * 2;
+        left = acc[idx] else #outOfBounds -> "";
+        merged = if idx + 1 < n {
+          right = acc[idx + 1] else #outOfBounds -> "";
+          left ++ right
+        } else { left };
+        out' = out.push(merged);
+        out'
+      };
+      acc' = next;
+      acc'
+    };
+    cur[0] else #outOfBounds -> ""
+  }
+}
+
+/// Builds a deterministic comma-delimited mixed-case `Utf8String` with [n] padded tokens in `O(N log N)`.
 local build_raw_text(n: int) -> Utf8String {
-  body = loop i {
-    initial acc = "";
+  chunks = loop i {
+    initial out: [Utf8String] = [];
     while i < n;
     kind = i mod TEMPLATE_COUNT;
     d = dec_digit(i mod DEC_BASE);
     tok = if kind == 0 { "  Tok" ++ d ++ "A  " } else if kind == 1 { "  Hi" ++ d ++ " " } else if kind == 2 {
       " Alpha" ++ d ++ "X "
     } else { " Ok" ++ d ++ "  " };
-    sep = if i == 0 { "" } else { "," };
-    acc' = acc ++ sep ++ tok;
-    acc'
+    piece = if i == 0 { tok } else { "," ++ tok };
+    out' = out.push(piece);
+    out'
   };
-  "  " ++ body ++ "  "
+  "  " ++ concat_str_balanced(chunks) ++ "  "
 }
 
 /// Stage 1: trims outer whitespace, lowercases, and appends a canonical sentinel token.
@@ -138,7 +161,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
+        if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
           saw' = true;

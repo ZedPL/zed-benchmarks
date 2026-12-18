@@ -66,11 +66,11 @@ fmt_parity_line(workload: Utf8String, iters: int, acc: FnvAcc) -> Utf8String = "
 
 /// Formats comma-separated integer samples for stderr batch telemetry.
 local fmt_csv_ints(xs: [int]) -> Utf8String = loop i {
-  initial .s = "";
+  initial .parts: [Utf8String] = [];
   while i < xs.len;
   v = xs[i] else #outOfBounds -> 0;
-  s' = if i == 0 then fmt_int(v) else s ++ "," ++ fmt_int(v);
-}.s;
+  parts' = parts.push(fmt_int(v));
+}.parts.concat(",");
 
 /// Formats stderr monotonic timing quantile line from [to].
 fmt_timing_line(to: TimedOut) -> Utf8String = "TIMING elapsed_ns="

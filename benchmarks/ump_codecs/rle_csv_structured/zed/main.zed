@@ -23,9 +23,6 @@ local ASCII_ZERO = 48;
 /// ASCII `'1'`.
 local ASCII_ONE = 49;
 
-/// ASCII `'9'`.
-local ASCII_NINE = 57;
-
 /// ASCII `','`.
 local ASCII_COMMA = 44;
 
@@ -89,25 +86,33 @@ local build_rle_csv(n: int) -> Bytes {
   concat_bytes_balanced(chunks)
 }
 
-/// Stage 1 (1-to-N): expands `(count, byte)` RLE `Bytes` into uncompressed CSV `Bytes`.
+/// Materializes [cnt] copies of byte [b] as a compact `Bytes` chunk.
+local repeat_byte(cnt: int, b: int[0..=255]) -> Bytes {
+  if cnt <= 0 { Bytes() } else if cnt == 1 { Bytes(b) } else if cnt == 2 { Bytes(b, b) } else if cnt == 3 {
+    Bytes(b, b, b)
+  } else if cnt == 4 { Bytes(b, b, b, b) } else {
+    loop r {
+      initial acc = Bytes();
+      while r < cnt;
+      acc' = acc.concat(Bytes(b));
+      acc'
+    }
+  }
+}
+
+/// Stage 1 (1-to-N): expands `(count, byte)` RLE `Bytes` into uncompressed CSV `Bytes` in `O(N log N)`.
 local rle_expand(compressed: Bytes) -> Bytes {
   pairs = compressed.len div 2;
-  expanded_str = loop i {
-    initial acc = "";
+  chunks = loop i {
+    initial out: [Bytes] = [];
     while i < pairs;
     cnt = compressed[i * 2] else #outOfBounds -> 0;
-    ch_b = compressed[i * 2 + 1] else #outOfBounds -> 0;
-    ch = from_codepoint(ch_b);
-    rep = loop r {
-      initial s = "";
-      while r < cnt;
-      s' = s ++ ch;
-      s'
-    };
-    acc' = acc ++ rep;
-    acc'
+    raw_b = compressed[i * 2 + 1] else #outOfBounds -> 0;
+    b: int[0..=255] = if raw_b is int[0..=255] { raw_b } else { 0 };
+    out' = out.push(repeat_byte(cnt, b));
+    out'
   };
-  expanded_str.bytes()
+  concat_bytes_balanced(chunks)
 }
 
 /// Stage 2: parses uncompressed CSV `Bytes` (`flag,revenue\n`) into structured `[Row]` records.
@@ -129,7 +134,7 @@ local bytes_to_records(csv: Bytes) -> [Row] {
       rev' = 0;
     } else if !in_rev {
       active' = b == ASCII_ONE;
-    } else if b >= ASCII_ZERO && b <= ASCII_NINE {
+    } else if b is int[48..=57] {
       rev' = rev * DEC_BASE + (b - ASCII_ZERO);
     };
   };
@@ -174,7 +179,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
+        if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
           saw' = true;

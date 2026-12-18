@@ -49,9 +49,6 @@ local DEC_BASE = 10;
 /// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
-/// ASCII code for `'9'`.
-local ASCII_NINE = 57;
-
 /// 5-field structural record passed and updated via `with` across helper stages.
 local type ScoreRec = { id: int, score: int, penalty: int, bonus: int, tag: int };
 
@@ -112,7 +109,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=10000000]) -> int[0..=10
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
+        if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
           saw' = true;

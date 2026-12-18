@@ -53,33 +53,21 @@ local DEC_BASE = 10;
 /// ASCII `'0'`.
 local ASCII_ZERO = 48;
 
-/// ASCII `'9'`.
-local ASCII_NINE = 57;
-
-/// ASCII `'a'`.
-local ASCII_LOWER_A = 97;
-
-/// ASCII `'f'`.
-local ASCII_LOWER_F = 102;
-
 /// ASCII `'a' - 10`.
 local ASCII_HEX_ALPHA_BIAS = 87;
 
 /// Parsed TLV frame record produced by Stage 2 (`parse_tlv_frames`).
 struct Frame { tag: int, payload_len: int, value: int }
 
-/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
-local hex_char(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_ALPHA_BIAS + n },
-);
+/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex byte.
+local hex_byte(n: int[0..=15]) -> int[0..=255] = if n < DEC_BASE { ASCII_ZERO + n } else {
+  ASCII_HEX_ALPHA_BIAS + n
+};
 
-/// Formats one byte `0..=255` as 2 lowercase ASCII hex characters.
-local byte_to_hex(b: int[0..=255]) -> Utf8String = hex_char(b div HEX_BASE) ++ hex_char(bitAnd(b, HEX_MASK));
-
-/// Decodes one lowercase ASCII hex byte to its nibble value `0..=15`.
-local hex_nibble_val(b: int) -> int = if b >= ASCII_ZERO && b <= ASCII_NINE { b - ASCII_ZERO } else if b
-  >= ASCII_LOWER_A
-  && b <= ASCII_LOWER_F { b - ASCII_HEX_ALPHA_BIAS } else { 0 };
+/// Decodes one lowercase ASCII hex byte to its nibble value `0..=15` via `IntervalSet` predicates.
+local hex_nibble_val(b: int) -> int = if b is int[48..=57] { b - ASCII_ZERO } else if b is int[97..=102] {
+  b - ASCII_HEX_ALPHA_BIAS
+} else { 0 };
 
 /// Pairwise balanced reduction concatenating a non-empty `[Bytes]` slice in `O(N log K)`.
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
@@ -107,20 +95,30 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
   }
 }
 
-/// Builds [n] deterministic TLV frames encoded as lowercase ASCII hex `Bytes`.
+/// Builds [n] deterministic TLV frames encoded as lowercase ASCII hex `Bytes` in `O(N log N)`.
 local build_raw_hex(n: int) -> Bytes {
-  hex_str = loop i {
-    initial acc = "";
+  chunks = loop i {
+    initial out: [Bytes] = [];
     while i < n;
     tag: int[0..=255] = i mod TAG_COUNT + 1;
     val = bitAnd(i * VAL_MUL + VAL_ADD, U16_MASK);
     hi: int[0..=255] = val div BYTE_SHIFT;
     lo: int[0..=255] = bitAnd(val, BYTE_MASK);
-    frame_hex = byte_to_hex(tag) ++ byte_to_hex(TLV_PAYLOAD_LEN) ++ byte_to_hex(hi) ++ byte_to_hex(lo);
-    acc' = acc ++ frame_hex;
-    acc'
+    out' = out.push(
+      Bytes(
+        hex_byte(tag div HEX_BASE),
+        hex_byte(bitAnd(tag, HEX_MASK)),
+        hex_byte(0),
+        hex_byte(TLV_PAYLOAD_LEN),
+        hex_byte(hi div HEX_BASE),
+        hex_byte(bitAnd(hi, HEX_MASK)),
+        hex_byte(lo div HEX_BASE),
+        hex_byte(bitAnd(lo, HEX_MASK)),
+      ),
+    );
+    out'
   };
-  hex_str.bytes()
+  concat_bytes_balanced(chunks)
 }
 
 /// Stage 1 (2-to-1): decodes ASCII hex `Bytes` into binary TLV `Bytes`.
@@ -211,7 +209,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
+        if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
           saw' = true;

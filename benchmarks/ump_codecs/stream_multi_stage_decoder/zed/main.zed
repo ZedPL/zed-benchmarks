@@ -56,9 +56,6 @@ local DEC_BASE = 10;
 /// ASCII `'0'`.
 local ASCII_ZERO = 48;
 
-/// ASCII `'9'`.
-local ASCII_NINE = 57;
-
 /// Producer: generates [n] deterministic raw positive packet words.
 local generate_packets(n: int) -> [int] = loop i {
   initial out: [int] = [];
@@ -115,7 +112,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
+        if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
           saw' = true;
