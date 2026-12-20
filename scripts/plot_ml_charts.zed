@@ -42,7 +42,7 @@ local emit_all_ml_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
   c1 = loop i {
     initial .cnt = 0;
     while i < benches.len;
-    b = benches[i] else #outOfBounds -> empty_ml_bench();
+    b = benches[i];
     ok = if b.id.byte_len > 0 {
       emit_svg(m, root ++ "/charts/" ++ b.id ++ ".svg", render_ml_detail_svg(doc, b))
     } else { false };

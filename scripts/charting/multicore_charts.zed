@@ -48,7 +48,7 @@ local metric_series_nodes(
     initial .pts: [Point2D] = [];
     initial .dots: [SceneNode] = [];
     while i < p_arr.len;
-    pn = p_arr[i] else #outOfBounds -> -1;
+    pn = p_arr[i];
     cores = json_f64(doc, json_get(doc, pn, "cores"), 0.0);
     raw = match metric {
       #speedup -> json_f64(doc, json_get(doc, pn, "speedup"), 0.0),
@@ -73,7 +73,7 @@ local max_core_speedup(doc: JsonDoc, bnode: int) -> f64 {
   loop i {
     initial .best = 0.0;
     while i < p_arr.len;
-    pn = p_arr[i] else #outOfBounds -> -1;
+    pn = p_arr[i];
     sp = json_f64(doc, json_get(doc, pn, "speedup"), 0.0);
     best' = if sp > best { sp } else { best };
   }.best
@@ -85,7 +85,7 @@ local scaling_legend_items() -> ([Utf8String], [Utf8String]) {
     initial .lbls: [Utf8String] = [];
     initial .clrs: [Utf8String] = [];
     while i < SCALING_KEYS.len;
-    k = SCALING_KEYS[i] else #outOfBounds -> "";
+    k = SCALING_KEYS[i];
     lbls' = lbls.push(bench_title(k));
     clrs' = clrs.push(series_color(i));
   };
@@ -151,7 +151,7 @@ local curve_panel(
   loop i {
     initial .acc = base;
     while i < SCALING_KEYS.len;
-    k = SCALING_KEYS[i] else #outOfBounds -> "";
+    k = SCALING_KEYS[i];
     bn = json_get(doc, res_node, k);
     seg: [SceneNode] = if bn >= 0 { metric_series_nodes(doc, bn, series_color(i), sc_x, sc_y, metric) } else {
       []
@@ -197,7 +197,7 @@ render_multicore_speedup_svg(doc: JsonDoc) -> AuditedSvg {
   p2 = loop i {
     initial .acc = tufte_panel(bx, py, bw_panel, ph, "Peak Speedup (16 Cores)", [], []);
     while i < SCALING_KEYS.len;
-    k = SCALING_KEYS[i] else #outOfBounds -> "";
+    k = SCALING_KEYS[i];
     bn = json_get(doc, res_node, k);
     sp = if bn >= 0 { max_core_speedup(doc, bn) } else { 0.0 };
     yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;

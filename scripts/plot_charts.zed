@@ -53,7 +53,7 @@ local emit_core_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
   loop i {
     initial .cnt = c0;
     while i < CORE_BENCH_KEYS.len;
-    k = CORE_BENCH_KEYS[i] else #outOfBounds -> "";
+    k = CORE_BENCH_KEYS[i];
     ok = emit_svg(m, root ++ "/charts/" ++ k ++ ".svg", render_bench_detail_svg(doc, k));
     cnt' = if ok { cnt + 1 } else { cnt };
   }.cnt

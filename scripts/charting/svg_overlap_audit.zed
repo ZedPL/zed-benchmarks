@@ -188,14 +188,14 @@ audit_svg_string(svg: Utf8String) -> SvgAuditResult {
   small = loop i {
     initial .cnt = 0;
     while i < boxes.len;
-    b = boxes[i] else #outOfBounds -> empty_box();
+    b = boxes[i];
     cnt' = if b.font_px < 12 { cnt + 1 } else { cnt };
   }.cnt;
   ov = loop i {
     initial .cnt = 0;
     initial .first = "";
     while i < boxes.len;
-    a = boxes[i] else #outOfBounds -> empty_box();
+    a = boxes[i];
     inner = loop j {
       initial .c = 0;
       initial .f = "";
@@ -256,7 +256,7 @@ main(m: MainArgs) -> int {
     initial .failed = 0;
     initial .checked = 0;
     while i + 1 < m.args.len;
-    path = m.args[i + 1] else #outOfBounds -> "";
+    path = m.args[i + 1];
     if path.byte_len > 0 && path != "--" {
       src = read_text_or(path, "");
       r = audit_svg_string(src);

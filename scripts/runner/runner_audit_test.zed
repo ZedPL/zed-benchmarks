@@ -354,8 +354,8 @@ test_utf8_multibyte_str_and_json() -> bool {
     && str_ends_with(em ++ "abc", "abc")
     && str_byte_slice(em ++ "abc", 3, 6) == "abc"
     && ls.len >= 2
-    && (ls[0] else #outOfBounds -> "") == "café"
-    && (ls[1] else #outOfBounds -> "") == "€100"
+    && ls[0] == "café"
+    && ls[1] == "€100"
     && sanitize_tag("café/a-1") == "caf___a-1"
     && json_str_or(parsed, "dash", "") == "—"
     && json_str_or(parsed, "city", "") == "café"

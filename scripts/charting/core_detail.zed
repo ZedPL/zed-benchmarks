@@ -57,7 +57,7 @@ local detail_bar_panel(
     initial .lo = 1.0e30;
     initial .hi = 0.0;
     while i < vals.len;
-    v = vals[i] else #outOfBounds -> 0.0;
+    v = vals[i];
     lo' = if v > 0.0 && v < lo { v } else { lo };
     hi' = if v > hi { v } else { hi };
   };
@@ -70,7 +70,7 @@ local detail_bar_panel(
   tl = loop j {
     initial .acc: [Utf8String] = [];
     while j < tks.len;
-    tv = tks[j] else #outOfBounds -> 1.0;
+    tv = tks[j];
     s = match kind { #ms -> fmt_ms(tv), #rss -> fmt_rss(tv), #insns -> fmt_insns(tv) };
     acc' = acc.push(s);
   }.acc;
@@ -80,7 +80,7 @@ local detail_bar_panel(
   loop i {
     initial .acc = base;
     while i < langs.len;
-    lk = langs[i] else #outOfBounds -> "";
+    lk = langs[i];
     v = vals[i] else #outOfBounds -> 0.0;
     yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
     raw_bw = if v > 0.0 { scale_map(sc, v) - px } else { 4.0 };
@@ -112,7 +112,7 @@ render_bench_detail_svg(doc: JsonDoc, bench_key: Utf8String) -> AuditedSvg {
     initial .ins: [f64] = [];
     initial .c_ms = 0.0;
     while i < LANG_ORDER.len;
-    lk = LANG_ORDER[i] else #outOfBounds -> "";
+    lk = LANG_ORDER[i];
     ln = json_get(doc, lmap, lk);
     vm = if ln >= 0 { lang_cold_ms(doc, ln) } else { 0.0 };
     ls' = if vm > 0.0 { ls.push(lk) } else { ls };
@@ -171,7 +171,7 @@ local scaling_series_nodes(
     initial .pts: [Point2D] = [];
     initial .dots: [SceneNode] = [];
     while i < children.len;
-    pn = children[i] else #outOfBounds -> -1;
+    pn = children[i];
     cores = json_f64(doc, json_get(doc, pn, "cores"), 0.0);
     sp = json_f64(doc, json_get(doc, pn, "speedup"), 0.0);
     cx = scale_map(sc_x, cores);
@@ -196,7 +196,7 @@ render_scaling_1to16_svg(doc: JsonDoc) -> AuditedSvg {
     initial .lbls: [Utf8String] = [];
     initial .clrs: [Utf8String] = [];
     while i < SCALING_KEYS.len;
-    k = SCALING_KEYS[i] else #outOfBounds -> "";
+    k = SCALING_KEYS[i];
     bn = json_get(doc, res_node, k);
     lbls' = if bn >= 0 { lbls.push(bench_title(k)) } else { lbls };
     clrs' = if bn >= 0 { clrs.push(series_color(i)) } else { clrs };
@@ -236,7 +236,7 @@ render_scaling_1to16_svg(doc: JsonDoc) -> AuditedSvg {
   series = loop i {
     initial .acc: [SceneNode] = [];
     while i < SCALING_KEYS.len;
-    k = SCALING_KEYS[i] else #outOfBounds -> "";
+    k = SCALING_KEYS[i];
     bn = json_get(doc, res_node, k);
     nodes: [SceneNode] = if bn >= 0 { scaling_series_nodes(doc, bn, series_color(i), sc_x, sc_y) } else {
       []

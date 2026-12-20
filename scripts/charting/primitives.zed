@@ -83,7 +83,7 @@ marker_node(cx: f64, cy: f64, r: f64, color: Utf8String) -> SceneNode = #circle(
 max_label_px(labels: [Utf8String], font_size: f64, bold: bool) -> f64 = loop i {
   initial .m = 0.0;
   while i < labels.len;
-  s = labels[i] else #outOfBounds -> "";
+  s = labels[i];
   m' = fmax(m, measure_text_px(s, font_size, bold));
 }.m;
 
@@ -161,7 +161,7 @@ header_legend(w: f64, top_y: f64, labels: [Utf8String], colors: [Utf8String]) ->
       row_x0 = fmax(LEGEND_PILL_CFG[#marginX], (w - row_w) * 0.5);
       cx = row_x0 + int_to_f64(c) * (pill_w + gap_x);
       ry = top_y + int_to_f64(r) * (ph + gap_y);
-      lbl = labels[i] else #outOfBounds -> "";
+      lbl = labels[i];
       clr = colors[i] else #outOfBounds -> COLORS[#sub];
       acc' = acc.concat(legend_pill_nodes(cx, ry, pill_w, lbl, clr));
       ws' = ws.push(pill_w);
@@ -235,7 +235,7 @@ pill_label(
 map_ticks(sc: Scale, ticks: [f64]) -> [f64] = loop i {
   initial .acc: [f64] = [];
   while i < ticks.len;
-  acc' = acc.push(scale_map(sc, ticks[i] else #outOfBounds -> 0.0));
+  acc' = acc.push(scale_map(sc, ticks[i]));
 }.acc;
 
 /// Builds Y-axis tick labels (`12px`) and rotated Y-axis title (`13.5px` bold) with measured safe offset.
@@ -251,7 +251,7 @@ y_axis_nodes(
   base = loop i {
     initial .acc: [SceneNode] = [];
     while i < ticks.len;
-    tv = ticks[i] else #outOfBounds -> 0.0;
+    tv = ticks[i];
     lbl = labels[i] else #outOfBounds -> "";
     ty = scale_map(sc, tv);
     acc' = acc.push(txt_node(px - 10.0, ty + 4.0, lbl, FONT_TICK, false, COLORS[#sub], #end));
@@ -291,7 +291,7 @@ x_axis_nodes(
   base = loop k {
     initial .acc: [SceneNode] = [];
     while k < plan.indices.len;
-    idx = plan.indices[k] else #outOfBounds -> 0;
+    idx = plan.indices[k];
     tx = xs[idx] else #outOfBounds -> px;
     lbl = labels[idx] else #outOfBounds -> "";
     acc' = acc.push(

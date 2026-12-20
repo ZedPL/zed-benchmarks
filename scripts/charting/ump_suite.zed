@@ -95,7 +95,7 @@ extract_ump_rows(doc: JsonDoc) -> [UmpRow] {
   loop i {
     initial .out: [UmpRow] = [];
     while i < arr.len;
-    bn = arr[i] else #outOfBounds -> -1;
+    bn = arr[i];
     id = json_str(doc, json_get(doc, bn, "id"), "");
     lbl = json_str(doc, json_get(doc, bn, "short_label"), id);
     pil = json_str(doc, json_get(doc, bn, "ump_pillar"), "");
@@ -125,7 +125,7 @@ ump_geomean_ratio(rows: [UmpRow]) -> f64 {
   rats = loop i {
     initial .acc: [f64] = [];
     while i < rows.len;
-    r = rows[i] else #outOfBounds -> empty_ump_row();
+    r = rows[i];
     acc' = if r.zed_over_c > 0.0 { acc.push(r.zed_over_c) } else { acc };
   }.acc;
   safe_geomean(rats)
@@ -135,7 +135,7 @@ ump_geomean_ratio(rows: [UmpRow]) -> f64 {
 ump_total_heap_bytes(rows: [UmpRow]) -> f64 = loop i {
   initial .tot = 0.0;
   while i < rows.len;
-  r = rows[i] else #outOfBounds -> empty_ump_row();
+  r = rows[i];
   tot' = tot + r.heap_bytes;
 }.tot;
 
@@ -143,7 +143,7 @@ ump_total_heap_bytes(rows: [UmpRow]) -> f64 = loop i {
 local vs_c_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) -> [SceneNode] = loop i {
   initial .acc: [SceneNode] = [];
   while i < rows.len;
-  r = rows[i] else #outOfBounds -> empty_ump_row();
+  r = rows[i];
   yc = py + 12.0 + (int_to_f64(i) + 0.5) * row_h;
   zc = fmax(MS_MIN, fmin(MS_MAX, r.zed_ms));
   cc = fmax(MS_MIN, fmin(MS_MAX, r.c_ms));
@@ -200,7 +200,7 @@ render_ump_vs_c_svg(doc: JsonDoc) -> AuditedSvg {
 local heap_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) -> [SceneNode] = loop i {
   initial .acc: [SceneNode] = [];
   while i < rows.len;
-  r = rows[i] else #outOfBounds -> empty_ump_row();
+  r = rows[i];
   yc = py + 12.0 + (int_to_f64(i) + 0.5) * row_h;
   cl = fmax(HEAP_MIN, fmin(HEAP_MAX, r.heap_bytes));
   bw = fmax(6.0, scale_map(sc, cl) - px);
@@ -253,7 +253,7 @@ render_ump_heap_headroom_svg(doc: JsonDoc) -> AuditedSvg {
 local elf_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) -> [SceneNode] = loop i {
   initial .acc: [SceneNode] = [];
   while i < rows.len;
-  r = rows[i] else #outOfBounds -> empty_ump_row();
+  r = rows[i];
   yc = py + 12.0 + (int_to_f64(i) + 0.5) * row_h;
   zc = fmax(ELF_MIN, fmin(ELF_MAX, r.zed_elf_bytes));
   cc = fmax(ELF_MIN, fmin(ELF_MAX, r.c_elf_bytes));
@@ -274,7 +274,7 @@ render_ump_elf_sizes_svg(doc: JsonDoc) -> AuditedSvg {
   max_elf = loop i {
     initial .mx = 0.0;
     while i < rows.len;
-    r = rows[i] else #outOfBounds -> empty_ump_row();
+    r = rows[i];
     mx' = fmax(mx, r.zed_elf_bytes);
   }.mx;
   title = "UMP Suite Stripped Standalone AOT ELF Sizes vs 1 MB Ceiling";

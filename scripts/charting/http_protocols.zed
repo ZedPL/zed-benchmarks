@@ -48,7 +48,7 @@ local proto_geomean(rows: [HttpRow], proto: Utf8String) -> (f64, f64) {
     initial .zr: [f64] = [];
     initial .rr: [f64] = [];
     while i < rows.len;
-    r = rows[i] else #outOfBounds -> empty_http_row();
+    r = rows[i];
     hit = r.protocol == proto && r.c_rps > 0.0;
     zr' = if hit && r.zed_rps > 0.0 { zr.push(r.zed_rps / r.c_rps) } else { zr };
     rr' = if hit && r.rust_rps > 0.0 { rr.push(r.rust_rps / r.c_rps) } else { rr };
@@ -72,7 +72,7 @@ local proto_bar_panel(px: f64, py: f64, pw: f64, ph: f64, rows: [HttpRow]) -> [S
   loop i {
     initial .acc = base;
     while i < PROTOCOLS.len;
-    pk = PROTOCOLS[i] else #outOfBounds -> "";
+    pk = PROTOCOLS[i];
     gm = proto_geomean(rows, pk);
     xc = px + (int_to_f64(i) + 0.5) * slot;
     zv = if gm[0] > 2.0 { 2.0 } else { gm[0] };
@@ -107,14 +107,14 @@ local binary_size_panel(px: f64, py: f64, pw: f64, ph: f64, doc: JsonDoc) -> [Sc
   loop i {
     initial .acc = tufte_panel(px, py, pw, ph, "Stripped Arena Binary Size (Lower is Better)", [], []);
     while i < 3;
-    lk = keys[i] else #outOfBounds -> "";
-    v = vals[i] else #outOfBounds -> 0.0;
+    lk = keys[i];
+    v = vals[i];
     yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
     bw = if v > 0.0 { scale_map(sc, v) - px } else { 4.0 };
     is_z = lk == "zed";
     clr = if is_z { COLORS[#zed] } else { COLORS[#ink] };
     acc' = acc
-      .push(txt_node(px - 10.0, yc + 4.0, names[i] else #outOfBounds -> "", FONT_TICK, is_z, clr, #end))
+      .push(txt_node(px - 10.0, yc + 4.0, names[i], FONT_TICK, is_z, clr, #end))
       .push(rect_node(px, yc - 12.0, bw, 24.0, BAR_RX, bar_style(lk)))
       .concat(pill_label(px + bw + 8.0, yc + 4.0, fmt_bytes(v), clr, is_z, #start, is_z));
   }.acc
@@ -141,13 +141,13 @@ local http_scaling_panel(px: f64, py: f64, pw: f64, ph: f64, doc: JsonDoc) -> [S
   loop i {
     initial .acc = base;
     while i < wlist.len;
-    p_arr = json_children(doc, json_get(doc, wlist[i] else #outOfBounds -> -1, "points"));
+    p_arr = json_children(doc, json_get(doc, wlist[i], "points"));
     clr = series_color(i);
     built = loop j {
       initial .ps: [Point2D] = [];
       initial .dots: [SceneNode] = [];
       while j < p_arr.len;
-      pn = p_arr[j] else #outOfBounds -> -1;
+      pn = p_arr[j];
       c = json_f64(doc, json_get(doc, pn, "cores"), 0.0);
       sp = json_f64(doc, json_get(doc, pn, "speedup"), 0.0);
       cx = scale_map(sc_x, c);

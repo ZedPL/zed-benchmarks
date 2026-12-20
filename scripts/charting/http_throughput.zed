@@ -70,7 +70,7 @@ extract_http_rows(doc: JsonDoc) -> [HttpRow] {
   loop i {
     initial .acc: [HttpRow] = [];
     while i < items.len;
-    wn = items[i] else #outOfBounds -> -1;
+    wn = items[i];
     lbl = json_str(doc, json_get(doc, wn, "label"), "");
     proto = json_str(doc, json_get(doc, wn, "protocol"), "");
     langs = json_get(doc, wn, "languages");
@@ -102,7 +102,7 @@ local throughput_bars(rows: [HttpRow], px: f64, py: f64, ph: f64, sc: Scale) -> 
   loop i {
     initial .acc: [SceneNode] = [];
     while i < n;
-    r = rows[i] else #outOfBounds -> empty_http_row();
+    r = rows[i];
     y0 = py + 6.0 + int_to_f64(i) * row_h;
     zw = if r.zed_rps > 1000.0 { scale_map(sc, r.zed_rps) - px } else { 4.0 };
     cw = if r.c_rps > 1000.0 { scale_map(sc, r.c_rps) - px } else { 4.0 };
@@ -141,7 +141,7 @@ render_http_throughput_svg(doc: JsonDoc) -> AuditedSvg {
   hi_rps = loop i {
     initial .m = 1000.0;
     while i < rows.len;
-    r = rows[i] else #outOfBounds -> empty_http_row();
+    r = rows[i];
     m1 = if r.zed_rps > m { r.zed_rps } else { m };
     m2 = if r.c_rps > m1 { r.c_rps } else { m1 };
     m' = if r.rust_rps > m2 { r.rust_rps } else { m2 };
@@ -152,7 +152,7 @@ render_http_throughput_svg(doc: JsonDoc) -> AuditedSvg {
   tl = loop j {
     initial .acc: [Utf8String] = [];
     while j < tks.len;
-    acc' = acc.push(fmt_rps(tks[j] else #outOfBounds -> 1000.0));
+    acc' = acc.push(fmt_rps(tks[j]));
   }.acc;
   s0 = new_canvas(w, h, title, sub);
   s1 = push_layer(s0, "header", hdr_nodes);
@@ -226,7 +226,7 @@ local http_ratio_panel(
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < rows.len;
-    r = rows[i] else #outOfBounds -> empty_http_row();
+    r = rows[i];
     acc' = acc.concat(http_ratio_row(r, px, py + 6.0 + int_to_f64(i) * row_h, row_h, sc, use_pmu));
   }.acc;
   chrome.concat(bars)

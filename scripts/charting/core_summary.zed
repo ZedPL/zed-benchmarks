@@ -45,12 +45,12 @@ local collect_geomean_rows(doc: JsonDoc, bnodes: [int]) -> ([Utf8String], [f64],
     initial .rt_gm: [f64] = [];
     initial .pmu_gm: [f64] = [];
     while li < langs.len;
-    lk = langs[li] else #outOfBounds -> "";
+    lk = langs[li];
     rats = loop bi {
       initial .rs: [f64] = [];
       initial .ps: [f64] = [];
       while bi < bnodes.len;
-      bn = bnodes[bi] else #outOfBounds -> -1;
+      bn = bnodes[bi];
       lmap = langs_map_node(doc, bn);
       c_ln = json_get(doc, lmap, "c");
       l_ln = json_get(doc, lmap, lk);
@@ -86,7 +86,7 @@ local geomean_panel(
   tl = loop k {
     initial .acc: [Utf8String] = [];
     while k < tks.len;
-    acc' = acc.push(fmt_ratio(tks[k] else #outOfBounds -> 1.0));
+    acc' = acc.push(fmt_ratio(tks[k]));
   }.acc;
   ref_x = scale_map(sc, 1.0);
   chrome = tufte_panel(px, py, pw, ph, title, xs, [])
@@ -98,7 +98,7 @@ local geomean_panel(
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < langs.len;
-    lk = langs[i] else #outOfBounds -> "";
+    lk = langs[i];
     v = vals[i] else #outOfBounds -> 0.0;
     yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
     cl = if v > 220.0 { 220.0 } else if v < 0.7 { 0.7 } else { v };
@@ -141,11 +141,11 @@ local collect_binary_sizes(doc: JsonDoc, bnodes: [int]) -> ([Utf8String], [f64])
     initial .ls: [Utf8String] = [];
     initial .sz: [f64] = [];
     while li < cands.len;
-    lk = cands[li] else #outOfBounds -> "";
+    lk = cands[li];
     vals = loop bi {
       initial .vs: [f64] = [];
       while bi < bnodes.len;
-      bn = bnodes[bi] else #outOfBounds -> -1;
+      bn = bnodes[bi];
       ln = json_get(doc, langs_map_node(doc, bn), lk);
       b = if ln >= 0 { json_f64(doc, json_get(doc, ln, "stripped_binary_bytes"), 0.0) } else { 0.0 };
       vs' = if b > 0.0 { vs.push(b) } else { vs };
@@ -187,7 +187,7 @@ render_binary_size_svg(doc: JsonDoc) -> AuditedSvg {
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < langs.len;
-    lk = langs[i] else #outOfBounds -> "";
+    lk = langs[i];
     sz = sizes[i] else #outOfBounds -> 0.0;
     yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
     bw = if sz > 8192.0 { scale_map(sc, sz) - px } else { 4.0 };

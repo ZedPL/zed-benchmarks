@@ -57,7 +57,7 @@ local build_ump_fixture(is_after: bool) -> Utf8String {
   entries = loop i {
     initial .acc: [Utf8String] = [];
     while i < UMP_BENCH_KEYS.len;
-    k = UMP_BENCH_KEYS[i] else #outOfBounds -> "";
+    k = UMP_BENCH_KEYS[i];
     c_ms = 10.0 + int_to_f64(i) * 2.0;
     z_ms = if is_after { c_ms * (0.96 + int_to_f64(i mod 4) * 0.03) } else {
       c_ms * (2.5 + int_to_f64(i mod 5) * 0.4)

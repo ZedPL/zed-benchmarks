@@ -157,9 +157,9 @@ local arena_add(nodes: [JsonNode], parent: int, node: JsonNode) -> ([JsonNode], 
   idx = nodes.len;
   n1 = nodes.push(node);
   if parent < 0 || parent >= n1.len { (n1, idx) } else {
-    pnode = n1[parent] else #outOfBounds -> empty_node();
+    pnode = n1[parent];
     n2: [JsonNode] = if pnode.first_child < 0 {
-      n1.set(parent, pnode with { first_child = idx, last_child = idx }) else #outOfBounds -> []
+      n1.set(parent, pnode with { first_child = idx, last_child = idx })
     } else {
       ln = n1[pnode.last_child] else #outOfBounds -> empty_node();
       t: [JsonNode] = n1.set(pnode.last_child, ln with { next_sibling = idx }) else #outOfBounds -> [];
@@ -206,7 +206,7 @@ local push_leaf(
 /// Parses a JSON value at `st.pos`.
 local step_value(src: Utf8String, st: ParseState) -> ParseState {
   b = json_byte(src, st.pos);
-  parent = if st.stack.len > 0 { st.stack[st.stack.len - 1] else #outOfBounds -> -1 } else { -1 };
+  parent = if st.stack.len > 0 { st.stack[st.stack.len - 1] } else { -1 };
   if b == 123 || b == 91 {
     if st.stack.len >= MAX_DEPTH { st with { err = 2 } } else {
       k: JsonKind = if b == 123 { #jObj } else { #jArr };
@@ -297,9 +297,9 @@ parse_json(src: Utf8String) -> JsonDoc | #invalidJson | #nestingTooDeep {
 }
 
 /// Returns the `JsonNode` at `idx`, or an empty `Null` sentinel when out of bounds.
-json_node(doc: JsonDoc, idx: int) -> JsonNode = if idx >= 0 && idx < doc.nodes.len {
-  doc.nodes[idx] else #outOfBounds -> empty_node()
-} else { empty_node() };
+json_node(doc: JsonDoc, idx: int) -> JsonNode = if idx >= 0 && idx < doc.nodes.len { doc.nodes[idx] } else {
+  empty_node()
+};
 
 /// Looks up direct child with key `k` inside object node `idx`, returning `-1` if absent.
 json_get(doc: JsonDoc, idx: int, k: Utf8String) -> int {

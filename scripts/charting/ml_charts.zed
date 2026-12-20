@@ -64,7 +64,7 @@ extract_ml_benches(doc: JsonDoc) -> [MlBench] {
   loop i {
     initial .acc: [MlBench] = [];
     while i < arr.len;
-    bn = arr[i] else #outOfBounds -> -1;
+    bn = arr[i];
     id = json_str(doc, json_get(doc, bn, "id"), "");
     lbl = json_str(doc, json_get(doc, bn, "short_label"), id);
     cn = json_get(doc, bn, "c");
@@ -128,7 +128,7 @@ local ml_scaling_series(
     initial .pts: [Point2D] = [];
     initial .dots: [SceneNode] = [];
     while j < sc_arr.len;
-    sn = sc_arr[j] else #outOfBounds -> -1;
+    sn = sc_arr[j];
     th = json_f64(doc, json_get(doc, sn, "threads"), 0.0);
     sp = json_f64(doc, json_get(doc, sn, "speedup"), 0.0);
     cx = scale_map(sc_x, th);
@@ -228,7 +228,7 @@ render_ml_vs_c_bar_svg(doc: JsonDoc) -> AuditedSvg {
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < benches.len;
-    b = benches[i] else #outOfBounds -> empty_ml_bench();
+    b = benches[i];
     xc = gx + (int_to_f64(i) + 0.5) * slot;
     yt = scale_map(sc_y, if b.ratio > 1.6 { 1.6 } else { b.ratio });
     p = pill_label(
@@ -261,7 +261,7 @@ render_ml_scaling_svg(doc: JsonDoc) -> AuditedSvg {
     initial .lbls: [Utf8String] = [];
     initial .clrs: [Utf8String] = [];
     while i < benches.len;
-    b = benches[i] else #outOfBounds -> empty_ml_bench();
+    b = benches[i];
     lbls' = lbls.push(b.label);
     clrs' = clrs.push(series_color(i));
   };
@@ -291,7 +291,7 @@ render_ml_scaling_svg(doc: JsonDoc) -> AuditedSvg {
   series = loop i {
     initial .acc: [SceneNode] = [];
     while i < benches.len;
-    b = benches[i] else #outOfBounds -> empty_ml_bench();
+    b = benches[i];
     acc' = acc.concat(ml_scaling_series(doc, b.node_idx, series_color(i), sc_x, sc_y));
   }.acc;
   s0 = new_canvas(w, h, title, sub);

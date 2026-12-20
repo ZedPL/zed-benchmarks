@@ -117,7 +117,7 @@ local compute_left_x(rows: [UmpBenchRow]) -> f64 {
   lbls = loop i {
     initial .acc: [Utf8String] = [];
     while i < rows.len;
-    r = rows[i] else #outOfBounds -> empty_ump_row();
+    r = rows[i];
     acc' = acc.push(ump_display_name(r.key));
   }.acc;
   LEFT_PAD + max_label_px(lbls, FONT_TICK, true) + LABEL_GAP
@@ -127,7 +127,7 @@ local compute_left_x(rows: [UmpBenchRow]) -> f64 {
 local max_wall_ratio(rows: [UmpBenchRow]) -> f64 = loop i {
   initial .hi = 2.0;
   while i < rows.len;
-  r = rows[i] else #outOfBounds -> empty_ump_row();
+  r = rows[i];
   hi' = fmax(hi, fmax(r.before_vs_c, r.after_vs_c));
 }.hi;
 
@@ -135,7 +135,7 @@ local max_wall_ratio(rows: [UmpBenchRow]) -> f64 = loop i {
 local max_heap_bytes(rows: [UmpBenchRow]) -> f64 = loop i {
   initial .hi = MIN_HEAP_MAX;
   while i < rows.len;
-  r = rows[i] else #outOfBounds -> empty_ump_row();
+  r = rows[i];
   hi' = fmax(hi, fmax(r.before_heap_bytes, r.after_heap_bytes));
 }.hi;
 
@@ -211,7 +211,7 @@ render_ump_speedup_svg(rep: UmpCompareReport) -> AuditedSvg {
   tl = loop k {
     initial .acc: [Utf8String] = [];
     while k < tks.len;
-    acc' = acc.push(fmt_ratio(tks[k] else #outOfBounds -> 1.0));
+    acc' = acc.push(fmt_ratio(tks[k]));
   }.acc;
   ref_x = scale_map(sc_x, 1.0);
   panel = tufte_panel(px, py, pw, ph, "Normalized Wall Time vs C11 (Log10 Scale)", xs, [])
@@ -220,7 +220,7 @@ render_ump_speedup_svg(rep: UmpCompareReport) -> AuditedSvg {
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < rep.rows.len;
-    r = rep.rows[i] else #outOfBounds -> empty_ump_row();
+    r = rep.rows[i];
     acc' = acc.concat(speedup_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x, hi_cap));
   }.acc;
   s0 = new_canvas(CHART_W, py + ph + BOTTOM_PAD, title, sub);
@@ -237,7 +237,7 @@ local heap_linear_ticks(hi: f64) -> ([f64], [Utf8String]) {
   lbls = loop i {
     initial .acc: [Utf8String] = [];
     while i < tks.len;
-    v = tks[i] else #outOfBounds -> 0.0;
+    v = tks[i];
     acc' = acc.push(fmt_bytes(v));
   }.acc;
   (tks, lbls)
@@ -315,7 +315,7 @@ render_ump_heap_elision_svg(rep: UmpCompareReport) -> AuditedSvg {
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < rep.rows.len;
-    r = rep.rows[i] else #outOfBounds -> empty_ump_row();
+    r = rep.rows[i];
     acc' = acc.concat(heap_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x));
   }.acc;
   s0 = new_canvas(CHART_W, py + ph + BOTTOM_PAD, title, sub);

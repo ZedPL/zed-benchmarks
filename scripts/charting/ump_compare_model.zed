@@ -256,7 +256,7 @@ local entry_key(doc: JsonDoc, nid: int) -> Utf8String {
 local index_by_key(doc: JsonDoc, children: [int]) -> Map(Utf8String, int) = loop i {
   initial .m: Map(Utf8String, int) = Map();
   while i < children.len;
-  nid = children[i] else #outOfBounds -> NO_NODE;
+  nid = children[i];
   k = entry_key(doc, nid);
   m' = if k.byte_len > IDX_ZERO { m.set(k, nid) } else { m };
 }.m;
@@ -273,7 +273,7 @@ local match_bench_pairs(bdoc: JsonDoc, b_kids: [int], adoc: JsonDoc, a_kids: [in
     initial .out: [(Utf8String, int, int)] = [];
     initial .seen: Map(Utf8String, bool) = Map();
     while i < UMP_BENCH_KEYS.len;
-    k = UMP_BENCH_KEYS[i] else #outOfBounds -> "";
+    k = UMP_BENCH_KEYS[i];
     bn = bmap[k] else #notFound -> NO_NODE;
     an = amap[k] else #notFound -> NO_NODE;
     if bn >= IDX_ZERO && an >= IDX_ZERO {
@@ -284,7 +284,7 @@ local match_bench_pairs(bdoc: JsonDoc, b_kids: [int], adoc: JsonDoc, a_kids: [in
   loop j {
     initial .out = canon.out;
     while j < b_kids.len;
-    bn = b_kids[j] else #outOfBounds -> NO_NODE;
+    bn = b_kids[j];
     k = entry_key(bdoc, bn);
     already = canon.seen.contains(k);
     an = amap[k] else #notFound -> NO_NODE;
@@ -304,7 +304,7 @@ summarize_rows(rows: [UmpBenchRow]) -> UmpCompareReport {
     initial .pp = IDX_ZERO;
     initial .ep = IDX_ZERO;
     while i < rows.len;
-    r = rows[i] else #outOfBounds -> empty_ump_row();
+    r = rows[i];
     spds' = spds.push(r.speedup_x);
     bcs' = bcs.push(r.before_vs_c);
     acs' = acs.push(r.after_vs_c);
@@ -364,7 +364,7 @@ compare_ump_docs(bdoc: JsonDoc, adoc: JsonDoc) -> CompareResult {
         initial .rows: [UmpBenchRow] = [];
         initial .err = "";
         while i < pairs.len && err.byte_len == IDX_ZERO;
-        (k, bn, an) = pairs[i] else #outOfBounds -> ("", NO_NODE, NO_NODE);
+        (k, bn, an) = pairs[i];
         match build_row(k, bdoc, bn, adoc, an) {
           #compareError(msg:) -> {
             err' = msg;
@@ -454,7 +454,7 @@ render_compare_markdown(rep: UmpCompareReport) -> Utf8String {
   body = loop i {
     initial .acc = hdr;
     while i < rep.rows.len;
-    r = rep.rows[i] else #outOfBounds -> empty_ump_row();
+    r = rep.rows[i];
     acc' = acc.push(render_md_row(r));
   }.acc;
   zh_s = fmt_f64(int_to_f64(rep.zero_heap_count), IDX_ZERO) ++ "/" ++ n_str ++ " elided to 0 B";

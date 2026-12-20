@@ -59,11 +59,11 @@ lang_pmu_insns(doc: JsonDoc, lnode: int) -> f64 {
 active_langs(doc: JsonDoc, bnodes: [int], candidates: [Utf8String]) -> [Utf8String] = loop li {
   initial .out: [Utf8String] = [];
   while li < candidates.len;
-  lk = candidates[li] else #outOfBounds -> "";
+  lk = candidates[li];
   has_any = loop bi {
     initial .found = false;
     while bi < bnodes.len && !found;
-    bn = bnodes[bi] else #outOfBounds -> -1;
+    bn = bnodes[bi];
     ln = json_get(doc, langs_map_node(doc, bn), lk);
     found' = if ln >= 0 && lang_cold_ms(doc, ln) > 0.0 { true } else { found };
   }.found;
@@ -91,7 +91,7 @@ local overview_bench_bars(
   loop j {
     initial .acc: [SceneNode] = [lbl];
     while j < langs.len;
-    lk = langs[j] else #outOfBounds -> "";
+    lk = langs[j];
     ms = lang_cold_ms(doc, json_get(doc, lmap, lk));
     rat = if c_ms > 0.0 && ms > 0.0 { ms / c_ms } else { 0.0 };
     cl = if rat > hi_cap { hi_cap } else if rat < 0.5 { 0.5 } else { rat };
@@ -126,7 +126,7 @@ local overview_panel(
   tl = loop k {
     initial .acc: [Utf8String] = [];
     while k < tks.len;
-    acc' = acc.push(fmt_ratio(tks[k] else #outOfBounds -> 1.0));
+    acc' = acc.push(fmt_ratio(tks[k]));
   }.acc;
   ref_y = scale_map(sc_y, 1.0);
   chrome = tufte_panel(px, py, pw, ph, title, [], ys)
@@ -137,7 +137,7 @@ local overview_panel(
   bars = loop i {
     initial .acc: [SceneNode] = [];
     while i < bnodes.len;
-    bn = bnodes[i] else #outOfBounds -> -1;
+    bn = bnodes[i];
     acc' = acc.concat(
       overview_bench_bars(doc, bn, langs, px + int_to_f64(i) * slot, slot, sc_y, base_y, fmin(hi_cap, sc_hi)),
     );
@@ -159,7 +159,7 @@ render_overview_vs_c_svg(doc: JsonDoc) -> AuditedSvg {
     initial .ls: [Utf8String] = [];
     initial .cs: [Utf8String] = [];
     while i < all_l.len;
-    lk = all_l[i] else #outOfBounds -> "";
+    lk = all_l[i];
     ls' = ls.push(lang_display(lk));
     cs' = cs.push(lang_color(lk));
   };
