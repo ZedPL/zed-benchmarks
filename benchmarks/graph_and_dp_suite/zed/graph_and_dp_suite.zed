@@ -45,11 +45,11 @@ local relax_dag_edge(best: [int], ways: [int], v: int, cand: int, wu: int, n: in
   < n {
   bv = best[v] else #outOfBounds -> 0;
   if cand > bv {
-    (best.set(v, cand) else #outOfBounds -> best, ways.set(v, wu) else #outOfBounds -> ways)
+    (best.set(v, cand) else #outOfBounds -> [], ways.set(v, wu) else #outOfBounds -> [])
   } else if cand == bv {
     wv = ways[v] else #outOfBounds -> 0;
     nw = (wv + wu) mod MOD_P;
-    (best, ways.set(v, nw) else #outOfBounds -> ways)
+    (best, ways.set(v, nw) else #outOfBounds -> [])
   } else { (best, ways) }
 } else { (best, ways) };
 
@@ -79,7 +79,7 @@ local run_dag_dp(n: int) -> (int, int) {
 /// Relaxes one Bellman-Ford edge `(-> v)` if `cand < dist[v]`.
 local relax_bf_edge(dist: [int], v: int, cand: int) -> [int] {
   dv = dist[v] else #outOfBounds -> INF_DIST;
-  if cand < dv { dist.set(v, cand) else #outOfBounds -> dist } else { dist }
+  if cand < dv { dist.set(v, cand) else #outOfBounds -> [] } else { dist }
 }
 
 /// Kernel 2: `BF_ROUNDS` rounds of Bellman-Ford relaxation over `~3N` sparse edges.

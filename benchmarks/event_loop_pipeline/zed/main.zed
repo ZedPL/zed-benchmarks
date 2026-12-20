@@ -196,7 +196,7 @@ local alloc_slab() -> [SlotVal] {
     while i < SLAB_LEN;
     out' = out.push(0);
   }.out;
-  z.set(ST_RNG, LCG_SEED) else #outOfBounds -> z
+  z.set(ST_RNG, LCG_SEED) else #outOfBounds -> []
 }
 
 /// Pops one element from packed queue state [q] with occupancy [len].
@@ -245,15 +245,15 @@ local step_ingress(
     pl = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
     if p == PRIO_HI && bitAnd(hq_i, Q_LEN_MASK) < Q_CAP {
       idx = HI_OFF + bitAnd(shr(hq_i, Q_LEN_BITS) + bitAnd(hq_i, Q_LEN_MASK), Q_MASK);
-      b' = b.set(idx, pl) else #outOfBounds -> b;
+      b' = b.set(idx, pl) else #outOfBounds -> [];
       hq_i' = bitAnd(hq_i + 1, Q_ST_MASK);
     } else if p == PRIO_MID && bitAnd(mq_i, Q_LEN_MASK) < Q_CAP {
       idx = MID_OFF + bitAnd(shr(mq_i, Q_LEN_BITS) + bitAnd(mq_i, Q_LEN_MASK), Q_MASK);
-      b' = b.set(idx, pl) else #outOfBounds -> b;
+      b' = b.set(idx, pl) else #outOfBounds -> [];
       mq_i' = bitAnd(mq_i + 1, Q_ST_MASK);
     } else if p == PRIO_LO && bitAnd(lq_i, Q_LEN_MASK) < Q_CAP {
       idx = LO_OFF + bitAnd(shr(lq_i, Q_LEN_BITS) + bitAnd(lq_i, Q_LEN_MASK), Q_MASK);
-      b' = b.set(idx, pl) else #outOfBounds -> b;
+      b' = b.set(idx, pl) else #outOfBounds -> [];
       lq_i' = bitAnd(lq_i + 1, Q_ST_MASK);
     } else if drop_i < MAX_EVENTS {
       drop_i' = drop_i + 1;
@@ -261,12 +261,12 @@ local step_ingress(
     rng_i' = s;
     ing_i' = if ing_i < MAX_EVENTS then ing_i + 1 else MAX_EVENTS;
   };
-  b1 = r.b.set(ST_HQ, r.hq_i) else #outOfBounds -> r.b;
-  b2 = b1.set(ST_MQ, r.mq_i) else #outOfBounds -> b1;
-  b3 = b2.set(ST_LQ, r.lq_i) else #outOfBounds -> b2;
-  b4 = b3.set(ST_RNG, r.rng_i) else #outOfBounds -> b3;
-  b5 = b4.set(ST_ING, r.ing_i) else #outOfBounds -> b4;
-  b5.set(ST_DROP, r.drop_i) else #outOfBounds -> b5
+  b1: [SlotVal] = r.b.set(ST_HQ, r.hq_i) else #outOfBounds -> [];
+  b2: [SlotVal] = b1.set(ST_MQ, r.mq_i) else #outOfBounds -> [];
+  b3: [SlotVal] = b2.set(ST_LQ, r.lq_i) else #outOfBounds -> [];
+  b4: [SlotVal] = b3.set(ST_RNG, r.rng_i) else #outOfBounds -> [];
+  b5: [SlotVal] = b4.set(ST_ING, r.ing_i) else #outOfBounds -> [];
+  b5.set(ST_DROP, r.drop_i) else #outOfBounds -> []
 }
 
 /// Executes the full two-stage priority event loop over [total_events] events.
@@ -311,7 +311,7 @@ local run_event_loop(total_events: EventCount) = loop {
     pl = b[ri] else #outOfBounds -> 0;
     msg = bitOr(shl(bitAnd(pl * (sp + PRIO_MULT_BASE) + t16, VAL_MASK), MSG_PRIO_BITS), sp);
     wi = CH_OFF + bitAnd(shr(cq_s, CH_LEN_BITS) + bitAnd(cq_s, CH_LEN_MASK), CHAN_MASK);
-    b' = b.set(wi, msg) else #outOfBounds -> b;
+    b' = b.set(wi, msg) else #outOfBounds -> [];
     if hl_s > 0 {
       hq_s' = q_pop_one(hq_s, hl_s);
     } else if ml_s > 0 {

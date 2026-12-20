@@ -89,16 +89,16 @@ local add_row(m: Dlx, rid: int, c0: int, c1: int, c2: int, c3: int) -> Dlx {
     prev_n = ns[(k + 3) mod 4];
     next_n = ns[(k + 1) mod 4];
     up_c = u[c] else #outOfBounds -> c;
-    l' = l.set(nd, prev_n) else #outOfBounds -> l;
-    r' = r.set(nd, next_n) else #outOfBounds -> r;
-    u1 = u.set(nd, up_c) else #outOfBounds -> u;
-    u' = u1.set(c, nd) else #outOfBounds -> u1;
-    d1 = d.set(up_c, nd) else #outOfBounds -> d;
-    d' = d1.set(nd, c) else #outOfBounds -> d1;
-    col' = col.set(nd, c) else #outOfBounds -> col;
-    row_id' = row_id.set(nd, rid) else #outOfBounds -> row_id;
+    l' = l.set(nd, prev_n) else #outOfBounds -> [];
+    r' = r.set(nd, next_n) else #outOfBounds -> [];
+    u1: [int] = u.set(nd, up_c) else #outOfBounds -> [];
+    u' = u1.set(c, nd) else #outOfBounds -> [];
+    d1: [int] = d.set(up_c, nd) else #outOfBounds -> [];
+    d' = d1.set(nd, c) else #outOfBounds -> [];
+    col' = col.set(nd, c) else #outOfBounds -> [];
+    row_id' = row_id.set(nd, rid) else #outOfBounds -> [];
     s_old = sz[c] else #outOfBounds -> 0;
-    sz' = sz.set(c, s_old + 1) else #outOfBounds -> sz;
+    sz' = sz.set(c, s_old + 1) else #outOfBounds -> [];
   };
   {
     l: st.l,
@@ -117,8 +117,8 @@ local add_row(m: Dlx, rid: int, c0: int, c1: int, c2: int, c3: int) -> Dlx {
 local cover(m: Dlx, c: int) -> Dlx {
   lc = m.l[c] else #outOfBounds -> 0;
   rc = m.r[c] else #outOfBounds -> 0;
-  r1 = m.r.set(lc, rc) else #outOfBounds -> m.r;
-  l1 = m.l.set(rc, lc) else #outOfBounds -> m.l;
+  r1: [int] = m.r.set(lc, rc) else #outOfBounds -> [];
+  l1: [int] = m.l.set(rc, lc) else #outOfBounds -> [];
   outer = loop {
     initial .u = m.u;
     initial .d = m.d;
@@ -134,10 +134,10 @@ local cover(m: Dlx, c: int) -> Dlx {
       uj = u2[j] else #outOfBounds -> 0;
       dj = d2[j] else #outOfBounds -> 0;
       cj = m.col[j] else #outOfBounds -> 0;
-      d2' = d2.set(uj, dj) else #outOfBounds -> d2;
-      u2' = u2.set(dj, uj) else #outOfBounds -> u2;
+      d2' = d2.set(uj, dj) else #outOfBounds -> [];
+      u2' = u2.set(dj, uj) else #outOfBounds -> [];
       s_old = sz2[cj] else #outOfBounds -> 0;
-      sz2' = sz2.set(cj, s_old - 1) else #outOfBounds -> sz2;
+      sz2' = sz2.set(cj, s_old - 1) else #outOfBounds -> [];
       j' = r1[j] else #outOfBounds -> i;
     };
     u' = inner.u2;
@@ -176,9 +176,9 @@ local uncover(m: Dlx, c: int) -> Dlx {
       dj = d2[j] else #outOfBounds -> 0;
       cj = m.col[j] else #outOfBounds -> 0;
       s_old = sz2[cj] else #outOfBounds -> 0;
-      sz2' = sz2.set(cj, s_old + 1) else #outOfBounds -> sz2;
-      d2' = d2.set(uj, j) else #outOfBounds -> d2;
-      u2' = u2.set(dj, j) else #outOfBounds -> u2;
+      sz2' = sz2.set(cj, s_old + 1) else #outOfBounds -> [];
+      d2' = d2.set(uj, j) else #outOfBounds -> [];
+      u2' = u2.set(dj, j) else #outOfBounds -> [];
       j' = m.l[j] else #outOfBounds -> i;
     };
     u' = inner.u2;
@@ -188,8 +188,8 @@ local uncover(m: Dlx, c: int) -> Dlx {
   };
   lc = m.l[c] else #outOfBounds -> 0;
   rc = m.r[c] else #outOfBounds -> 0;
-  r1 = m.r.set(lc, c) else #outOfBounds -> m.r;
-  l1 = m.l.set(rc, c) else #outOfBounds -> m.l;
+  r1: [int] = m.r.set(lc, c) else #outOfBounds -> [];
+  l1: [int] = m.l.set(rc, c) else #outOfBounds -> [];
   {
     l: l1,
     r: r1,
@@ -304,7 +304,7 @@ local hash_solution(sol: [int]) -> int {
     rid = sol[i] else #outOfBounds -> 0;
     cell = rid div 9;
     dig = rid mod 9 + 1;
-    g' = g.set(cell, dig) else #outOfBounds -> g;
+    g' = g.set(cell, dig) else #outOfBounds -> [];
   }.g;
   loop i {
     initial .h = 0;

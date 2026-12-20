@@ -101,7 +101,7 @@ local pivot(tab0: [f64], leave: int, enter: int) -> [f64] {
     initial .t = tab0;
     while c < LP_COLS;
     v = t[pbase + c] else #outOfBounds -> 0.0;
-    t' = t.set(pbase + c, v * inv_p) else #outOfBounds -> t;
+    t' = t.set(pbase + c, v * inv_p) else #outOfBounds -> [];
   }.t;
   // Eliminate entering column from all other rows.
   loop r {
@@ -116,7 +116,7 @@ local pivot(tab0: [f64], leave: int, enter: int) -> [f64] {
           while c < LP_COLS;
           pv = u[pbase + c] else #outOfBounds -> 0.0;
           rv = u[rbase + c] else #outOfBounds -> 0.0;
-          u' = u.set(rbase + c, rv - factor * pv) else #outOfBounds -> u;
+          u' = u.set(rbase + c, rv - factor * pv) else #outOfBounds -> [];
         }.u;
       };
     };

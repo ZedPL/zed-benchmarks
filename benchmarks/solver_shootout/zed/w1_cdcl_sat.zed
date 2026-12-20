@@ -120,9 +120,9 @@ local propagate(
           ulit = if e0 == 0 { l0 } else if e1 == 0 { l1 } else { l2 };
           uvar = ulit div 2;
           uval = if bitAnd(ulit, 1) == 1 { -1 } else { 1 };
-          v' = v.set(uvar, uval) else #outOfBounds -> v;
-          lv' = lv.set(uvar, lvl) else #outOfBounds -> lv;
-          tr' = tr.set(tl, uvar) else #outOfBounds -> tr;
+          v' = v.set(uvar, uval) else #outOfBounds -> [];
+          lv' = lv.set(uvar, lvl) else #outOfBounds -> [];
+          tr' = tr.set(tl, uvar) else #outOfBounds -> [];
           tl' = tl + 1;
           pr' = pr + 1;
           prog' = true;
@@ -212,8 +212,8 @@ local solve_instance(cls0: [int]) -> { sat: int, ops: int, model_h: int } {
             while ut > cut;
             ut' = ut - 1;
             x = p.trail[ut - 1] else #outOfBounds -> 0;
-            uv' = uv.set(x, 0) else #outOfBounds -> uv;
-            ul' = ul.set(x, 0) else #outOfBounds -> ul;
+            uv' = uv.set(x, 0) else #outOfBounds -> [];
+            ul' = ul.set(x, 0) else #outOfBounds -> [];
           };
           cls_n = if ncls < MAX_CLAUSES && target_lvl >= 2 {
             dv_prev = dec_var[target_lvl - 1] else #outOfBounds -> 0;
@@ -222,10 +222,10 @@ local solve_instance(cls0: [int]) -> { sat: int, ops: int, model_h: int } {
             cls.push(l_a).push(l_b).push(l_b)
           } else { cls };
           ncls_n = if ncls < MAX_CLAUSES && target_lvl >= 2 { ncls + 1 } else { ncls };
-          vals' = unwound.uv.set(dv, -1) else #outOfBounds -> unwound.uv;
-          levels' = unwound.ul.set(dv, target_lvl) else #outOfBounds -> unwound.ul;
-          trail' = p.trail.set(cut, dv) else #outOfBounds -> p.trail;
-          dec_pol' = dec_pol.set(target_lvl, 1) else #outOfBounds -> dec_pol;
+          vals' = unwound.uv.set(dv, -1) else #outOfBounds -> [];
+          levels' = unwound.ul.set(dv, target_lvl) else #outOfBounds -> [];
+          trail' = p.trail.set(cut, dv) else #outOfBounds -> [];
+          dec_pol' = dec_pol.set(target_lvl, 1) else #outOfBounds -> [];
           tlen' = cut + 1;
           lvl' = target_lvl;
           cls' = cls_n;
@@ -242,12 +242,12 @@ local solve_instance(cls0: [int]) -> { sat: int, ops: int, model_h: int } {
         sat' = 1;
       } else {
         nlvl = lvl + 1;
-        dec_var' = dec_var.set(nlvl, nxt) else #outOfBounds -> dec_var;
-        dec_pol' = dec_pol.set(nlvl, 0) else #outOfBounds -> dec_pol;
-        dec_pos' = dec_pos.set(nlvl, p.tlen) else #outOfBounds -> dec_pos;
-        vals' = p.vals.set(nxt, 1) else #outOfBounds -> p.vals;
-        levels' = p.levels.set(nxt, nlvl) else #outOfBounds -> p.levels;
-        trail' = p.trail.set(p.tlen, nxt) else #outOfBounds -> p.trail;
+        dec_var' = dec_var.set(nlvl, nxt) else #outOfBounds -> [];
+        dec_pol' = dec_pol.set(nlvl, 0) else #outOfBounds -> [];
+        dec_pos' = dec_pos.set(nlvl, p.tlen) else #outOfBounds -> [];
+        vals' = p.vals.set(nxt, 1) else #outOfBounds -> [];
+        levels' = p.levels.set(nxt, nlvl) else #outOfBounds -> [];
+        trail' = p.trail.set(p.tlen, nxt) else #outOfBounds -> [];
         tlen' = p.tlen + 1;
         lvl' = nlvl;
         ops' = ops_p + 1;

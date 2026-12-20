@@ -1,0 +1,387 @@
+//! `bvh_build` — SoA Triangle Mesh & SAH BVH Builder for `bvh_raytrace`.
+//!
+//! Builds the deterministic 2048-triangle Structure-of-Arrays [Mesh] and flat-array 3-plane SAH [Bvh] using a
+//! preallocated 64-entry iterative worklist with zero `RC=2` fallback captures.
+
+NUM_TRIS = 2048;
+
+local MAX_NODES = 4096;
+
+local LEAF_MAX = 4;
+
+STACK_CAP = 64;
+
+INF_T = 1.0e30;
+
+local EPS_T = 1.0e-9;
+
+local LCG_MUL = 1103515245;
+
+local LCG_INC = 12345;
+
+I31_MASK = 2147483647;
+
+/// Structure-of-Arrays triangle mesh with precomputed edges, per-triangle AABBs, and centroids.
+struct Mesh {
+  v0x: [f64],
+  v0y: [f64],
+  v0z: [f64],
+  e1x: [f64],
+  e1y: [f64],
+  e1z: [f64],
+  e2x: [f64],
+  e2y: [f64],
+  e2z: [f64],
+  tmin_x: [f64],
+  tmin_y: [f64],
+  tmin_z: [f64],
+  tmax_x: [f64],
+  tmax_y: [f64],
+  tmax_z: [f64],
+  cx: [f64],
+  cy: [f64],
+  cz: [f64],
+}
+
+/// Flat-array SoA Bounding Volume Hierarchy over [Mesh] triangle indices.
+struct Bvh {
+  bmin_x: [f64],
+  bmin_y: [f64],
+  bmin_z: [f64],
+  bmax_x: [f64],
+  bmax_y: [f64],
+  bmax_z: [f64],
+  left_ch: [int],
+  right_ch: [int],
+  first_tri: [int],
+  tri_cnt: [int],
+  tri_idx: [int],
+  num_nodes: int,
+}
+
+fmin2(a: f64, b: f64) -> f64 = if a < b then a else b;
+
+fmax2(a: f64, b: f64) -> f64 = if a > b then a else b;
+
+get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
+
+get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> 0;
+
+local set_f(xs: [f64], i: int, v: f64) -> [f64] = xs.set(i, v) else #outOfBounds -> [];
+
+set_i(xs: [int], i: int, v: int) -> [int] = xs.set(i, v) else #outOfBounds -> [];
+
+local fill_f(n: int, v: f64) -> [f64] = loop i {
+  initial .out: [f64] = [];
+  while i < n;
+  out' = out.push(v);
+}.out;
+
+fill_i(n: int, v: int) -> [int] = loop i {
+  initial .out: [int] = [];
+  while i < n;
+  out' = out.push(v);
+}.out;
+
+lcg_next(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, I31_MASK);
+
+/// Generates the deterministic 2048-triangle SoA [Mesh].
+build_mesh() -> Mesh {
+  lp = loop i {
+    initial .rng = 42;
+    initial .v0x: [f64] = [];
+    initial .v0y: [f64] = [];
+    initial .v0z: [f64] = [];
+    initial .e1x: [f64] = [];
+    initial .e1y: [f64] = [];
+    initial .e1z: [f64] = [];
+    initial .e2x: [f64] = [];
+    initial .e2y: [f64] = [];
+    initial .e2z: [f64] = [];
+    initial .mnx: [f64] = [];
+    initial .mny: [f64] = [];
+    initial .mnz: [f64] = [];
+    initial .mxx: [f64] = [];
+    initial .mxy: [f64] = [];
+    initial .mxz: [f64] = [];
+    initial .cx: [f64] = [];
+    initial .cy: [f64] = [];
+    initial .cz: [f64] = [];
+    while i < NUM_TRIS;
+    r1 = lcg_next(rng);
+    px = f64(r1) / 2147483648.0 * 16.0 - 8.0;
+    r2 = lcg_next(r1);
+    py = f64(r2) / 2147483648.0 * 16.0 - 8.0;
+    r3 = lcg_next(r2);
+    pz = f64(r3) / 2147483648.0 * 16.0 - 8.0;
+    r4 = lcg_next(r3);
+    a1 = f64(r4) / 2147483648.0 * 1.4 - 0.7;
+    r5 = lcg_next(r4);
+    b1 = f64(r5) / 2147483648.0 * 1.4 - 0.7;
+    r6 = lcg_next(r5);
+    c1 = f64(r6) / 2147483648.0 * 1.4 - 0.7;
+    r7 = lcg_next(r6);
+    a2 = f64(r7) / 2147483648.0 * 1.4 - 0.7;
+    r8 = lcg_next(r7);
+    b2 = f64(r8) / 2147483648.0 * 1.4 - 0.7;
+    r9 = lcg_next(r8);
+    c2 = f64(r9) / 2147483648.0 * 1.4 - 0.7;
+    rng' = r9;
+    ex1 = if a1 >= 0.0 then a1 + 0.25 else a1 - 0.25;
+    ey2 = if b2 >= 0.0 then b2 + 0.25 else b2 - 0.25;
+    v1x = px + ex1;
+    v1y = py + b1;
+    v1z = pz + c1;
+    v2x = px + a2;
+    v2y = py + ey2;
+    v2z = pz + c2;
+    v0x' = v0x.push(px);
+    v0y' = v0y.push(py);
+    v0z' = v0z.push(pz);
+    e1x' = e1x.push(ex1);
+    e1y' = e1y.push(b1);
+    e1z' = e1z.push(c1);
+    e2x' = e2x.push(a2);
+    e2y' = e2y.push(ey2);
+    e2z' = e2z.push(c2);
+    mnx' = mnx.push(fmin2(px, fmin2(v1x, v2x)));
+    mny' = mny.push(fmin2(py, fmin2(v1y, v2y)));
+    mnz' = mnz.push(fmin2(pz, fmin2(v1z, v2z)));
+    mxx' = mxx.push(fmax2(px, fmax2(v1x, v2x)));
+    mxy' = mxy.push(fmax2(py, fmax2(v1y, v2y)));
+    mxz' = mxz.push(fmax2(pz, fmax2(v1z, v2z)));
+    cx' = cx.push((px + v1x + v2x) / 3.0);
+    cy' = cy.push((py + v1y + v2y) / 3.0);
+    cz' = cz.push((pz + v1z + v2z) / 3.0);
+  };
+  Mesh(
+    v0x: lp.v0x,
+    v0y: lp.v0y,
+    v0z: lp.v0z,
+    e1x: lp.e1x,
+    e1y: lp.e1y,
+    e1z: lp.e1z,
+    e2x: lp.e2x,
+    e2y: lp.e2y,
+    e2z: lp.e2z,
+    tmin_x: lp.mnx,
+    tmin_y: lp.mny,
+    tmin_z: lp.mnz,
+    tmax_x: lp.mxx,
+    tmax_y: lp.mxy,
+    tmax_z: lp.mxz,
+    cx: lp.cx,
+    cy: lp.cy,
+    cz: lp.cz,
+  )
+}
+
+local centroid_axis(m: Mesh, ti: int, ax: int) -> f64 = if ax == 0 { get_f(m.cx, ti) } else if ax == 1 {
+  get_f(m.cy, ti)
+} else { get_f(m.cz, ti) };
+
+/// Evaluates the exact SAH surface-area cost of splitting `[start..end)` along axis [ax] at [plane].
+local eval_sah(m: Mesh, tri_idx: [int], start: int, end: int, ax: int, plane: f64) -> f64 {
+  r = loop i {
+    initial .lmx = INF_T;
+    initial .lmy = INF_T;
+    initial .lmz = INF_T;
+    initial .lxx = 0.0 - INF_T;
+    initial .lxy = 0.0 - INF_T;
+    initial .lxz = 0.0 - INF_T;
+    initial .rmx = INF_T;
+    initial .rmy = INF_T;
+    initial .rmz = INF_T;
+    initial .rxx = 0.0 - INF_T;
+    initial .rxy = 0.0 - INF_T;
+    initial .rxz = 0.0 - INF_T;
+    initial .lcnt = 0;
+    initial .rcnt = 0;
+    while i < end - start;
+    ti = get_i(tri_idx, start + i);
+    if centroid_axis(m, ti, ax) < plane {
+      lmx' = fmin2(lmx, get_f(m.tmin_x, ti));
+      lmy' = fmin2(lmy, get_f(m.tmin_y, ti));
+      lmz' = fmin2(lmz, get_f(m.tmin_z, ti));
+      lxx' = fmax2(lxx, get_f(m.tmax_x, ti));
+      lxy' = fmax2(lxy, get_f(m.tmax_y, ti));
+      lxz' = fmax2(lxz, get_f(m.tmax_z, ti));
+      lcnt' = lcnt + 1;
+    } else {
+      rmx' = fmin2(rmx, get_f(m.tmin_x, ti));
+      rmy' = fmin2(rmy, get_f(m.tmin_y, ti));
+      rmz' = fmin2(rmz, get_f(m.tmin_z, ti));
+      rxx' = fmax2(rxx, get_f(m.tmax_x, ti));
+      rxy' = fmax2(rxy, get_f(m.tmax_y, ti));
+      rxz' = fmax2(rxz, get_f(m.tmax_z, ti));
+      rcnt' = rcnt + 1;
+    };
+  };
+  if r.lcnt == 0 || r.rcnt == 0 { INF_T } else {
+    ldx = r.lxx - r.lmx;
+    ldy = r.lxy - r.lmy;
+    ldz = r.lxz - r.lmz;
+    rdx = r.rxx - r.rmx;
+    rdy = r.rxy - r.rmy;
+    rdz = r.rxz - r.rmz;
+    f64(r.lcnt) * (ldx * ldy + ldy * ldz + ldz * ldx) + f64(r.rcnt) * (rdx * rdy + rdy * rdz + rdz * rdx)
+  }
+}
+
+/// Computes tight AABB and centroid bounds for `tri_idx[start..end)`.
+local node_bounds(m: Mesh, tri_idx: [int], start: int, end: int) -> (
+  f64,
+  f64,
+  f64,
+  f64,
+  f64,
+  f64,
+  f64,
+  f64,
+  f64,
+  f64,
+  f64,
+  f64,
+) {
+  b = loop i {
+    initial .mnx = INF_T;
+    initial .mny = INF_T;
+    initial .mnz = INF_T;
+    initial .mxx = 0.0 - INF_T;
+    initial .mxy = 0.0 - INF_T;
+    initial .mxz = 0.0 - INF_T;
+    initial .cnx = INF_T;
+    initial .cny = INF_T;
+    initial .cnz = INF_T;
+    initial .cxx = 0.0 - INF_T;
+    initial .cxy = 0.0 - INF_T;
+    initial .cxz = 0.0 - INF_T;
+    while i < end - start;
+    ti = get_i(tri_idx, start + i);
+    mnx' = fmin2(mnx, get_f(m.tmin_x, ti));
+    mny' = fmin2(mny, get_f(m.tmin_y, ti));
+    mnz' = fmin2(mnz, get_f(m.tmin_z, ti));
+    mxx' = fmax2(mxx, get_f(m.tmax_x, ti));
+    mxy' = fmax2(mxy, get_f(m.tmax_y, ti));
+    mxz' = fmax2(mxz, get_f(m.tmax_z, ti));
+    cxi = get_f(m.cx, ti);
+    cyi = get_f(m.cy, ti);
+    czi = get_f(m.cz, ti);
+    cnx' = fmin2(cnx, cxi);
+    cny' = fmin2(cny, cyi);
+    cnz' = fmin2(cnz, czi);
+    cxx' = fmax2(cxx, cxi);
+    cxy' = fmax2(cxy, cyi);
+    cxz' = fmax2(cxz, czi);
+  };
+  (b.mnx, b.mny, b.mnz, b.mxx, b.mxy, b.mxz, b.cnx, b.cny, b.cnz, b.cxx, b.cxy, b.cxz)
+}
+
+/// In-place `RC=1` Lomuto partition of `tri_idx[start..end)` by `centroid_axis < plane`.
+local partition_tris(m: Mesh, tri_idx: [int], start: int, end: int, ax: int, plane: f64) -> ([int], int) {
+  p = loop i {
+    initial .idx = tri_idx;
+    initial .mid = start;
+    while i < end - start;
+    pos = start + i;
+    ti = get_i(idx, pos);
+    if centroid_axis(m, ti, ax) < plane {
+      tmp = get_i(idx, mid);
+      idx1 = set_i(idx, mid, ti);
+      idx' = set_i(idx1, pos, tmp);
+      mid' = mid + 1;
+    };
+  };
+  (p.idx, p.mid)
+}
+
+/// Builds the flat-array SoA SAH [Bvh] iteratively using a preallocated 64-entry worklist.
+build_bvh(m: Mesh) -> Bvh {
+  t0 = loop i {
+    initial .o: [int] = [];
+    while i < NUM_TRIS;
+    o' = o.push(i);
+  }.o;
+  st = loop {
+    initial .bmin_x = fill_f(MAX_NODES, 0.0);
+    initial .bmin_y = fill_f(MAX_NODES, 0.0);
+    initial .bmin_z = fill_f(MAX_NODES, 0.0);
+    initial .bmax_x = fill_f(MAX_NODES, 0.0);
+    initial .bmax_y = fill_f(MAX_NODES, 0.0);
+    initial .bmax_z = fill_f(MAX_NODES, 0.0);
+    initial .lch = fill_i(MAX_NODES, -1);
+    initial .rch = fill_i(MAX_NODES, -1);
+    initial .ftri = fill_i(MAX_NODES, 0);
+    initial .tcnt = fill_i(MAX_NODES, 0);
+    initial .tidx = t0;
+    initial .nn = 1;
+    initial .wn = set_i(fill_i(STACK_CAP, 0), 0, 0);
+    initial .ws = set_i(fill_i(STACK_CAP, 0), 0, 0);
+    initial .we = set_i(fill_i(STACK_CAP, 0), 0, NUM_TRIS);
+    initial .wsp = 1;
+    while wsp > 0;
+    sp1 = wsp - 1;
+    nid = get_i(wn, sp1);
+    start = get_i(ws, sp1);
+    end = get_i(we, sp1);
+    cnt = end - start;
+    (mnx, mny, mnz, mxx, mxy, mxz, cnx, cny, cnz, cxx, cxy, cxz) = node_bounds(m, tidx, start, end);
+    bmin_x' = set_f(bmin_x, nid, mnx);
+    bmin_y' = set_f(bmin_y, nid, mny);
+    bmin_z' = set_f(bmin_z, nid, mnz);
+    bmax_x' = set_f(bmax_x, nid, mxx);
+    bmax_y' = set_f(bmax_y, nid, mxy);
+    bmax_z' = set_f(bmax_z, nid, mxz);
+    ex = cxx - cnx;
+    ey = cxy - cny;
+    ez = cxz - cnz;
+    ax = if ey > ex && ey >= ez { 1 } else if ez > ex && ez > ey { 2 } else { 0 };
+    cmin = if ax == 0 then cnx else if ax == 1 then cny else cnz;
+    ext = if ax == 0 then ex else if ax == 1 then ey else ez;
+    if cnt <= LEAF_MAX || ext < EPS_T || nn + 2 > MAX_NODES {
+      lch' = set_i(lch, nid, -1);
+      rch' = set_i(rch, nid, -1);
+      ftri' = set_i(ftri, nid, start);
+      tcnt' = set_i(tcnt, nid, cnt);
+      wsp' = sp1;
+    } else {
+      p1 = cmin + ext * 0.25;
+      p2 = cmin + ext * 0.50;
+      p3 = cmin + ext * 0.75;
+      s1 = eval_sah(m, tidx, start, end, ax, p1);
+      s2 = eval_sah(m, tidx, start, end, ax, p2);
+      s3 = eval_sah(m, tidx, start, end, ax, p3);
+      pl0 = if s1 < s2 then p1 else p2;
+      bs0 = if s1 < s2 then s1 else s2;
+      plane = if s3 < bs0 then p3 else pl0;
+      (tidx1, mid0) = partition_tris(m, tidx, start, end, ax, plane);
+      mid = if mid0 == start || mid0 == end then start + cnt div 2 else mid0;
+      lid = nn;
+      rid = nn + 1;
+      tidx' = tidx1;
+      nn' = nn + 2;
+      lch' = set_i(lch, nid, lid);
+      rch' = set_i(rch, nid, rid);
+      ftri' = set_i(ftri, nid, 0);
+      tcnt' = set_i(tcnt, nid, 0);
+      wn' = set_i(set_i(wn, sp1, rid), sp1 + 1, lid);
+      ws' = set_i(set_i(ws, sp1, mid), sp1 + 1, start);
+      we' = set_i(set_i(we, sp1, end), sp1 + 1, mid);
+      wsp' = sp1 + 2;
+    };
+  };
+  Bvh(
+    bmin_x: st.bmin_x,
+    bmin_y: st.bmin_y,
+    bmin_z: st.bmin_z,
+    bmax_x: st.bmax_x,
+    bmax_y: st.bmax_y,
+    bmax_z: st.bmax_z,
+    left_ch: st.lch,
+    right_ch: st.rch,
+    first_tri: st.ftri,
+    tri_cnt: st.tcnt,
+    tri_idx: st.tidx,
+    num_nodes: st.nn,
+  )
+}

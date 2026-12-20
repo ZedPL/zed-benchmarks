@@ -49,8 +49,8 @@ bench_dbsp_graph_delta(n: int[0..=1048576]) -> int[0..=1000000006] {
     new_in_v = old_in_v + d;
     delta_join = if u == v { d * old_in_u + old_out_u * d + d * d } else { d * old_in_u + old_out_v * d };
     next_sum = join_sum + delta_join;
-    out_deg' = out_deg.set(u, new_out_u) else #outOfBounds -> out_deg;
-    in_deg' = in_deg.set(v, new_in_v) else #outOfBounds -> in_deg;
+    out_deg' = out_deg.set(u, new_out_u) else #outOfBounds -> [];
+    in_deg' = in_deg.set(v, new_in_v) else #outOfBounds -> [];
     join_sum' = next_sum;
     acc' = wrap_mod(acc * 31 + next_sum);
   };

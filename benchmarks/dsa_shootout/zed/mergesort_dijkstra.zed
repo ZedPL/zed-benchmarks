@@ -183,11 +183,11 @@ local heap_push(h0: [int], item: int) -> [int] {
     if pv <= item {
       done' = true;
     } else {
-      h' = h.set(idx, pv) else #outOfBounds -> h;
+      h' = h.set(idx, pv) else #outOfBounds -> [];
       idx' = p;
     };
   };
-  res.h.set(res.idx, item) else #outOfBounds -> res.h
+  res.h.set(res.idx, item) else #outOfBounds -> []
 }
 
 /// Pops the minimum packed item from min-heap [h0], returning `(new_heap, top_item)`.
@@ -214,12 +214,12 @@ local heap_pop(h0: [int]) -> ([int], int) {
         if last <= bv {
           done' = true;
         } else {
-          h' = h.set(idx, bv) else #outOfBounds -> h;
+          h' = h.set(idx, bv) else #outOfBounds -> [];
           idx' = best;
         };
       };
     };
-    hf = res.h.set(res.idx, last) else #outOfBounds -> res.h;
+    hf = res.h.set(res.idx, last) else #outOfBounds -> [];
     (hf, top)
   }
 }
@@ -236,7 +236,7 @@ local relax_edges(edges: [int], dist0: [int], heap0: [int], u: int, du: int) -> 
     nd = du + bitAnd(pk, MD_C[#wtMask]);
     dv = dist[v] else #outOfBounds -> MD_C[#infDist];
     if nd < dv {
-      dist' = dist.set(v, nd) else #outOfBounds -> dist;
+      dist' = dist.set(v, nd) else #outOfBounds -> [];
       heap' = heap_push(heap, nd * MD_C[#nodeShift] + v);
     };
   };

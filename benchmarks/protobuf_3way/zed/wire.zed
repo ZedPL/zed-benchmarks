@@ -155,10 +155,10 @@ make_zero_buf(cap: Pos) -> ByteBuf {
 }
 
 /// Resets a preallocated buffer for a new reverse-encoding pass (`buf[0] = buf.len`).
-rev_reset(buf: ByteBuf) -> ByteBuf = buf.set(0, min(buf.len, 1048575)) else #outOfBounds -> buf;
+rev_reset(buf: ByteBuf) -> ByteBuf = buf.set(0, min(buf.len, 1048575)) else #outOfBounds -> [];
 
 /// Commits the final reverse write cursor `pos` to `buf[0]`.
-rev_commit(buf: ByteBuf, pos: Pos) -> ByteBuf = buf.set(0, pos) else #outOfBounds -> buf;
+rev_commit(buf: ByteBuf, pos: Pos) -> ByteBuf = buf.set(0, pos) else #outOfBounds -> [];
 
 /// Returns the current reverse write cursor stored in `buf[0]`.
 rev_pos(buf: ByteBuf) -> Pos = buf[0] else #outOfBounds -> min(buf.len, 1048575);

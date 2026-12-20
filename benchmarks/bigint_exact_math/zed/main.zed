@@ -155,7 +155,7 @@ local fib_2m(m: int[1..=1048576]) -> int {
 local factorial_sum_scaled(scale: int[1..=7]) -> int {
   fin = loop idx {
     initial .fac: int = scale;
-    initial .fsum: int = 0;
+    initial .fsum = 0;
     initial p: U54 = 1;
     initial .s: U54 = 0;
     while idx < FAC_MAX;
@@ -227,7 +227,7 @@ local exact_binom(n: int[1..=1000], k: int[0..=34]) -> int {
 /// Accumulates [n] fixed-bitwidth exact arbitrary-precision batches into a single `int` total.
 local run_batches(n: int[0..]) -> int {
   fin = loop s {
-    initial .total: int = 0;
+    initial .total = 0;
     while s < n;
     m: int[1..=1048576] = 320 + s mod 16;
     prod = fib_2m(m);

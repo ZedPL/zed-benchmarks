@@ -162,8 +162,8 @@ scan_stage1_swar(bs: Bytes, tape_in: [int]) -> ([int], int, int) {
       } else {
         e1 = bitOr(shl(i, 8), TOK_STR_START);
         e2 = bitOr(shl(end_res, 8), TOK_STR_END);
-        t1 = if tlen < cap { tape.set(tlen, e1) else #outOfBounds -> tape } else { tape.push(e1) };
-        tape' = if tlen + 1 < t1.len { t1.set(tlen + 1, e2) else #outOfBounds -> t1 } else { t1.push(e2) };
+        t1: [int] = if tlen < cap { tape.set(tlen, e1) else #outOfBounds -> [] } else { tape.push(e1) };
+        tape' = if tlen + 1 < t1.len { t1.set(tlen + 1, e2) else #outOfBounds -> [] } else { t1.push(e2) };
         tlen' = tlen + 2;
         i' = end_res + 1;
       };
@@ -171,7 +171,7 @@ scan_stage1_swar(bs: Bytes, tape_in: [int]) -> ([int], int, int) {
       k = struct_kind(b);
       if k != 0 {
         entry = bitOr(shl(i, 8), k);
-        tape' = if tlen < cap { tape.set(tlen, entry) else #outOfBounds -> tape } else { tape.push(entry) };
+        tape' = if tlen < cap { tape.set(tlen, entry) else #outOfBounds -> [] } else { tape.push(entry) };
         tlen' = tlen + 1;
       };
       i' = i + 1;

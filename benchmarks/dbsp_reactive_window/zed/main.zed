@@ -76,7 +76,7 @@ local make_key_zeros(len: int[0..]) -> [KeyIdx] {
 /// Computes the keyed snapshot checksum across all `K = 16` buckets.
 local compute_snapshot(grp_sum: [int], grp_cnt: [int]) -> int {
   fin = loop k {
-    initial .snap: int = 0;
+    initial .snap = 0;
     while k < NUM_KEYS;
     gs = grp_sum[k] else #outOfBounds -> 0;
     gc = grp_cnt[k] else #outOfBounds -> 0;
@@ -89,14 +89,14 @@ local compute_snapshot(grp_sum: [int], grp_cnt: [int]) -> int {
 local run_stream(n: int[0..]) -> WindowDigest {
   warm_n: int[0..] = if n < WINDOW_W { n } else { WINDOW_W };
   warm = loop i {
-    initial .seed: int = 123456789;
+    initial .seed = 123456789;
     initial .ring_key: [KeyIdx] = make_key_zeros(WINDOW_W);
     initial .ring_delta: [int] = make_zeros(WINDOW_W);
     initial .grp_sum: [int] = make_zeros(NUM_KEYS);
     initial .grp_cnt: [int] = make_zeros(NUM_KEYS);
-    initial .win_sum: int = 0;
-    initial .acc_win: int = 0;
-    initial .acc_grp: int = 0;
+    initial .win_sum = 0;
+    initial .acc_win = 0;
+    initial .acc_grp = 0;
     while i < warm_n;
     nseed = (seed * 1664525 + 1013904223) mod 1073741824;
     key_in: KeyIdx = nseed div 65536 mod NUM_KEYS;

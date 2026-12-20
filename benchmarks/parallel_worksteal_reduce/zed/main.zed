@@ -73,7 +73,7 @@ local collatz_item_work(idx: int) -> int {
   fin = loop step {
     initial v: int = start;
     initial .peak: int = start;
-    initial .steps: int = 0;
+    initial .steps = 0;
     while v > 1 && step < COLLATZ_MAX_STEPS;
     nv = if bitAnd(v, EVEN_MASK) == 0 { shr(v, HALF_SHIFT) } else { COLLATZ_MUL * v + COLLATZ_ADD };
     v' = nv;

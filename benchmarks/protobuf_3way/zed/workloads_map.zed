@@ -44,7 +44,7 @@ enc_map(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
     t = inp.tags[max(tlen - 1 - i, 0)] else #outOfBounds -> "";
     c1 = rev_put_str_at(cur, pos, 5, t);
     pos' = len_step(pos, 5, min(t.byte_len, 1048575));
-    cur' = if i + 1 == tlen { c1.set(0, pos') else #outOfBounds -> c1 } else { c1 };
+    cur' = if i + 1 == tlen { c1.set(0, pos') else #outOfBounds -> [] } else { c1 };
     cur'
   };
   p2 = if tlen == 0 { p1 } else { b2[0] else #outOfBounds -> p1 };
@@ -69,7 +69,7 @@ enc_map(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
     pe2 = len_step(pe1, 1, min(k.byte_len, 1048575));
     c1 = rev_wrap_len_at(e2, pe2, ep, 2);
     pos' = wrap_step(pe2, 2, max(ep - pe2, 0));
-    cur' = if i + 1 == klen { c1.set(0, pos') else #outOfBounds -> c1 } else { c1 };
+    cur' = if i + 1 == klen { c1.set(0, pos') else #outOfBounds -> [] } else { c1 };
     cur'
   };
   p5 = if klen == 0 { p4 } else { b5[0] else #outOfBounds -> p4 };

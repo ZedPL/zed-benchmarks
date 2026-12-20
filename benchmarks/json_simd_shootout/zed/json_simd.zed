@@ -256,7 +256,7 @@ local validate_stage2(bs: Bytes, tape: [int], tlen: int, stack_in: [int], fp: in
       if sp >= MAX_DEPTH {
         err' = ERR_DEPTH_OVERFLOW;
       } else {
-        stack' = stack.set(sp, if kind == TOK_LBRACE then CTX_OBJ else CTX_ARR) else #outOfBounds -> stack;
+        stack' = stack.set(sp, if kind == TOK_LBRACE then CTX_OBJ else CTX_ARR) else #outOfBounds -> [];
         sp' = sp + 1;
         lp' = pos + 1;
         ti' = ti + 1;

@@ -6,7 +6,7 @@
 //! freshly allocates its heap node pool, links every interior node, traverses every node via genuine DFS
 //! following stored child links, and releases the pool deterministically via Perceus RC on scope exit.
 
-local LEAF_IDX: int = -1;
+local LEAF_IDX = -1;
 
 local pow2(exp: int[0..=30]) -> int[1..=1073741824] = loop step {
   initial .acc: int[1..=1073741824] = 1;
@@ -40,8 +40,8 @@ local check_tree_with_stack(nodes: [int], stack_in: [int], acc: int[0..]) -> ([i
   if nodes.len() == 0 { (stack_in, acc + 1) } else {
     res = loop _step {
       initial .stack: [int] = stack_in;
-      initial sp: int = 0;
-      initial cur: int = 0;
+      initial sp = 0;
+      initial cur = 0;
       initial .sum: int[0..] = acc;
       while cur >= 0;
       lc = nodes[cur * 2] else #outOfBounds -> LEAF_IDX;

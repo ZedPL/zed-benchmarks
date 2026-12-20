@@ -1,9 +1,27 @@
-//! `bvh_raytrace` — Spatial SAH BVH Builder + Iterative Stack-Based Ray-AABB Slab Test &
-//! Moller-Trumbore Ray-Triangle Intersection Shootout (`benchmarks/bvh_raytrace/zed/main.zed`).
+//! `bvh_raytrace` — Spatial SAH BVH Builder + Iterative Stack-Based Ray-AABB Slab Test & Moller-Trumbore
+//! Ray-Triangle Intersection Shootout (`benchmarks/bvh_raytrace/zed/main.zed`).
 //!
 //! Builds a flat-array SoA BVH over 2048 deterministic triangles using 3-plane exact SAH splits along the
 //! longest centroid axis, then traces `N` deterministic camera rays using a preallocated `RC=1` 64-entry
 //! iterative traversal stack (zero heap allocation during ray traversal, zero `RC=2` fallback captures).
+
+import bvh_build.{
+  Bvh,
+  I31_MASK,
+  INF_T,
+  Mesh,
+  NUM_TRIS,
+  STACK_CAP,
+  build_bvh,
+  build_mesh,
+  fill_i,
+  fmax2,
+  fmin2,
+  get_f,
+  get_i,
+  lcg_next,
+  set_i,
+};
 
 local DEFAULT_N = 65536;
 
@@ -11,25 +29,9 @@ local MIN_N = 16;
 
 local MAX_N = 1000000;
 
-local NUM_TRIS = 2048;
-
-local MAX_NODES = 4096;
-
-local LEAF_MAX = 4;
-
-local STACK_CAP = 64;
-
-local INF_T = 1.0e30;
-
 local EPS_DET = 1.0e-12;
 
 local EPS_T = 1.0e-9;
-
-local LCG_MUL = 1103515245;
-
-local LCG_INC = 12345;
-
-local I31_MASK = 2147483647;
 
 local FNV_OFFSET = 1469598103934665603;
 
@@ -43,264 +45,68 @@ local DEC_BASE = 10;
 
 local ASCII_ZERO = 48;
 
-/// Structure-of-Arrays triangle mesh with precomputed edges, per-triangle AABBs, and centroids.
-struct Mesh {
-  v0x: [f64], v0y: [f64], v0z: [f64],
-  e1x: [f64], e1y: [f64], e1z: [f64],
-  e2x: [f64], e2y: [f64], e2z: [f64],
-  tmin_x: [f64], tmin_y: [f64], tmin_z: [f64],
-  tmax_x: [f64], tmax_y: [f64], tmax_z: [f64],
-  cx: [f64], cy: [f64], cz: [f64],
-}
-
-/// Flat-array SoA Bounding Volume Hierarchy over [Mesh] triangle indices.
-struct Bvh {
-  bmin_x: [f64], bmin_y: [f64], bmin_z: [f64],
-  bmax_x: [f64], bmax_y: [f64], bmax_z: [f64],
-  left_ch: [int], right_ch: [int], first_tri: [int], tri_cnt: [int],
-  tri_idx: [int], num_nodes: int,
-}
-
-local fmin2(a: f64, b: f64) -> f64 = if a < b then a else b;
-
-local fmax2(a: f64, b: f64) -> f64 = if a > b then a else b;
-
-local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
-
-local get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> 0;
-
-local set_f(xs: [f64], i: int, v: f64) -> [f64] = xs.set(i, v) else #outOfBounds -> [];
-
-local set_i(xs: [int], i: int, v: int) -> [int] = xs.set(i, v) else #outOfBounds -> [];
-
-local fill_f(n: int, v: f64) -> [f64] = loop i {
-  initial .out: [f64] = [];
-  while i < n;
-  out' = out.push(v);
-}.out;
-
-local fill_i(n: int, v: int) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < n;
-  out' = out.push(v);
-}.out;
-
-local lcg_next(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, I31_MASK);
-
-local safe_inv(d: f64) -> f64 = if d >= 0.0 && d < EPS_DET {
-  1.0 / EPS_DET
-} else if d < 0.0 && d > 0.0 - EPS_DET {
-  0.0 - 1.0 / EPS_DET
-} else {
-  1.0 / d
-};
-
-/// Generates the deterministic 2048-triangle SoA [Mesh].
-local build_mesh() -> Mesh {
-  lp = loop i {
-    initial .rng = 42;
-    initial .v0x: [f64] = []; initial .v0y: [f64] = []; initial .v0z: [f64] = [];
-    initial .e1x: [f64] = []; initial .e1y: [f64] = []; initial .e1z: [f64] = [];
-    initial .e2x: [f64] = []; initial .e2y: [f64] = []; initial .e2z: [f64] = [];
-    initial .mnx: [f64] = []; initial .mny: [f64] = []; initial .mnz: [f64] = [];
-    initial .mxx: [f64] = []; initial .mxy: [f64] = []; initial .mxz: [f64] = [];
-    initial .cx: [f64] = []; initial .cy: [f64] = []; initial .cz: [f64] = [];
-    while i < NUM_TRIS;
-    r1 = lcg_next(rng); px = f64(r1) / 2147483648.0 * 16.0 - 8.0;
-    r2 = lcg_next(r1); py = f64(r2) / 2147483648.0 * 16.0 - 8.0;
-    r3 = lcg_next(r2); pz = f64(r3) / 2147483648.0 * 16.0 - 8.0;
-    r4 = lcg_next(r3); a1 = f64(r4) / 2147483648.0 * 1.4 - 0.7;
-    r5 = lcg_next(r4); b1 = f64(r5) / 2147483648.0 * 1.4 - 0.7;
-    r6 = lcg_next(r5); c1 = f64(r6) / 2147483648.0 * 1.4 - 0.7;
-    r7 = lcg_next(r6); a2 = f64(r7) / 2147483648.0 * 1.4 - 0.7;
-    r8 = lcg_next(r7); b2 = f64(r8) / 2147483648.0 * 1.4 - 0.7;
-    r9 = lcg_next(r8); c2 = f64(r9) / 2147483648.0 * 1.4 - 0.7;
-    rng' = r9;
-    ex1 = if a1 >= 0.0 then a1 + 0.25 else a1 - 0.25;
-    ey2 = if b2 >= 0.0 then b2 + 0.25 else b2 - 0.25;
-    v1x = px + ex1; v1y = py + b1; v1z = pz + c1;
-    v2x = px + a2; v2y = py + ey2; v2z = pz + c2;
-    v0x' = v0x.push(px); v0y' = v0y.push(py); v0z' = v0z.push(pz);
-    e1x' = e1x.push(ex1); e1y' = e1y.push(b1); e1z' = e1z.push(c1);
-    e2x' = e2x.push(a2); e2y' = e2y.push(ey2); e2z' = e2z.push(c2);
-    mnx' = mnx.push(fmin2(px, fmin2(v1x, v2x)));
-    mny' = mny.push(fmin2(py, fmin2(v1y, v2y)));
-    mnz' = mnz.push(fmin2(pz, fmin2(v1z, v2z)));
-    mxx' = mxx.push(fmax2(px, fmax2(v1x, v2x)));
-    mxy' = mxy.push(fmax2(py, fmax2(v1y, v2y)));
-    mxz' = mxz.push(fmax2(pz, fmax2(v1z, v2z)));
-    cx' = cx.push((px + v1x + v2x) / 3.0);
-    cy' = cy.push((py + v1y + v2y) / 3.0);
-    cz' = cz.push((pz + v1z + v2z) / 3.0);
-  };
-  Mesh(
-    v0x: lp.v0x, v0y: lp.v0y, v0z: lp.v0z, e1x: lp.e1x, e1y: lp.e1y, e1z: lp.e1z,
-    e2x: lp.e2x, e2y: lp.e2y, e2z: lp.e2z, tmin_x: lp.mnx, tmin_y: lp.mny, tmin_z: lp.mnz,
-    tmax_x: lp.mxx, tmax_y: lp.mxy, tmax_z: lp.mxz, cx: lp.cx, cy: lp.cy, cz: lp.cz,
-  )
-}
-
-local centroid_axis(m: Mesh, ti: int, ax: int) -> f64 = if ax == 0 {
-  get_f(m.cx, ti)
-} else if ax == 1 {
-  get_f(m.cy, ti)
-} else {
-  get_f(m.cz, ti)
-};
-
-/// Evaluates the exact SAH surface-area cost of splitting `[start..end)` along axis [ax] at [plane].
-local eval_sah(m: Mesh, tri_idx: [int], start: int, end: int, ax: int, plane: f64) -> f64 {
-  r = loop i {
-    initial .lmx = INF_T; initial .lmy = INF_T; initial .lmz = INF_T;
-    initial .lxx = 0.0 - INF_T; initial .lxy = 0.0 - INF_T; initial .lxz = 0.0 - INF_T;
-    initial .rmx = INF_T; initial .rmy = INF_T; initial .rmz = INF_T;
-    initial .rxx = 0.0 - INF_T; initial .rxy = 0.0 - INF_T; initial .rxz = 0.0 - INF_T;
-    initial .lcnt = 0; initial .rcnt = 0;
-    while i < end - start;
-    ti = get_i(tri_idx, start + i);
-    if centroid_axis(m, ti, ax) < plane {
-      lmx' = fmin2(lmx, get_f(m.tmin_x, ti)); lmy' = fmin2(lmy, get_f(m.tmin_y, ti));
-      lmz' = fmin2(lmz, get_f(m.tmin_z, ti)); lxx' = fmax2(lxx, get_f(m.tmax_x, ti));
-      lxy' = fmax2(lxy, get_f(m.tmax_y, ti)); lxz' = fmax2(lxz, get_f(m.tmax_z, ti));
-      lcnt' = lcnt + 1;
-    } else {
-      rmx' = fmin2(rmx, get_f(m.tmin_x, ti)); rmy' = fmin2(rmy, get_f(m.tmin_y, ti));
-      rmz' = fmin2(rmz, get_f(m.tmin_z, ti)); rxx' = fmax2(rxx, get_f(m.tmax_x, ti));
-      rxy' = fmax2(rxy, get_f(m.tmax_y, ti)); rxz' = fmax2(rxz, get_f(m.tmax_z, ti));
-      rcnt' = rcnt + 1;
-    };
-  };
-  if r.lcnt == 0 || r.rcnt == 0 { INF_T } else {
-    ldx = r.lxx - r.lmx; ldy = r.lxy - r.lmy; ldz = r.lxz - r.lmz;
-    rdx = r.rxx - r.rmx; rdy = r.rxy - r.rmy; rdz = r.rxz - r.rmz;
-    f64(r.lcnt) * (ldx * ldy + ldy * ldz + ldz * ldx)
-      + f64(r.rcnt) * (rdx * rdy + rdy * rdz + rdz * rdx)
-  }
-}
-
-/// Computes tight AABB and centroid bounds for `tri_idx[start..end)`.
-local node_bounds(m: Mesh, tri_idx: [int], start: int, end: int) -> (
-  f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64,
-) {
-  b = loop i {
-    initial .mnx = INF_T; initial .mny = INF_T; initial .mnz = INF_T;
-    initial .mxx = 0.0 - INF_T; initial .mxy = 0.0 - INF_T; initial .mxz = 0.0 - INF_T;
-    initial .cnx = INF_T; initial .cny = INF_T; initial .cnz = INF_T;
-    initial .cxx = 0.0 - INF_T; initial .cxy = 0.0 - INF_T; initial .cxz = 0.0 - INF_T;
-    while i < end - start;
-    ti = get_i(tri_idx, start + i);
-    mnx' = fmin2(mnx, get_f(m.tmin_x, ti)); mny' = fmin2(mny, get_f(m.tmin_y, ti));
-    mnz' = fmin2(mnz, get_f(m.tmin_z, ti)); mxx' = fmax2(mxx, get_f(m.tmax_x, ti));
-    mxy' = fmax2(mxy, get_f(m.tmax_y, ti)); mxz' = fmax2(mxz, get_f(m.tmax_z, ti));
-    cxi = get_f(m.cx, ti); cyi = get_f(m.cy, ti); czi = get_f(m.cz, ti);
-    cnx' = fmin2(cnx, cxi); cny' = fmin2(cny, cyi); cnz' = fmin2(cnz, czi);
-    cxx' = fmax2(cxx, cxi); cxy' = fmax2(cxy, cyi); cxz' = fmax2(cxz, czi);
-  };
-  (b.mnx, b.mny, b.mnz, b.mxx, b.mxy, b.mxz, b.cnx, b.cny, b.cnz, b.cxx, b.cxy, b.cxz)
-}
-
-/// In-place `RC=1` Lomuto partition of `tri_idx[start..end)` by `centroid_axis < plane`.
-local partition_tris(m: Mesh, tri_idx: [int], start: int, end: int, ax: int, plane: f64) -> ([int], int) {
-  p = loop i {
-    initial .idx = tri_idx;
-    initial .mid = start;
-    while i < end - start;
-    pos = start + i;
-    ti = get_i(idx, pos);
-    if centroid_axis(m, ti, ax) < plane {
-      tmp = get_i(idx, mid);
-      idx1 = set_i(idx, mid, ti);
-      idx' = set_i(idx1, pos, tmp);
-      mid' = mid + 1;
-    };
-  };
-  (p.idx, p.mid)
-}
-
-/// Builds the flat-array SoA SAH [Bvh] iteratively using a preallocated 64-entry worklist.
-local build_bvh(m: Mesh) -> Bvh {
-  t0 = loop i { initial .o: [int] = []; while i < NUM_TRIS; o' = o.push(i); }.o;
-  st = loop {
-    initial .bmin_x = fill_f(MAX_NODES, 0.0); initial .bmin_y = fill_f(MAX_NODES, 0.0);
-    initial .bmin_z = fill_f(MAX_NODES, 0.0); initial .bmax_x = fill_f(MAX_NODES, 0.0);
-    initial .bmax_y = fill_f(MAX_NODES, 0.0); initial .bmax_z = fill_f(MAX_NODES, 0.0);
-    initial .lch = fill_i(MAX_NODES, -1); initial .rch = fill_i(MAX_NODES, -1);
-    initial .ftri = fill_i(MAX_NODES, 0); initial .tcnt = fill_i(MAX_NODES, 0);
-    initial .tidx = t0; initial .nn = 1;
-    initial .wn = set_i(fill_i(STACK_CAP, 0), 0, 0);
-    initial .ws = set_i(fill_i(STACK_CAP, 0), 0, 0);
-    initial .we = set_i(fill_i(STACK_CAP, 0), 0, NUM_TRIS);
-    initial .wsp = 1;
-    while wsp > 0;
-    sp1 = wsp - 1;
-    nid = get_i(wn, sp1); start = get_i(ws, sp1); end = get_i(we, sp1); cnt = end - start;
-    (mnx, mny, mnz, mxx, mxy, mxz, cnx, cny, cnz, cxx, cxy, cxz) = node_bounds(m, tidx, start, end);
-    bmin_x' = set_f(bmin_x, nid, mnx); bmin_y' = set_f(bmin_y, nid, mny);
-    bmin_z' = set_f(bmin_z, nid, mnz); bmax_x' = set_f(bmax_x, nid, mxx);
-    bmax_y' = set_f(bmax_y, nid, mxy); bmax_z' = set_f(bmax_z, nid, mxz);
-    ex = cxx - cnx; ey = cxy - cny; ez = cxz - cnz;
-    ax = if ey > ex && ey >= ez { 1 } else if ez > ex && ez > ey { 2 } else { 0 };
-    cmin = if ax == 0 then cnx else if ax == 1 then cny else cnz;
-    ext = if ax == 0 then ex else if ax == 1 then ey else ez;
-    if cnt <= LEAF_MAX || ext < EPS_T || nn + 2 > MAX_NODES {
-      lch' = set_i(lch, nid, -1); rch' = set_i(rch, nid, -1);
-      ftri' = set_i(ftri, nid, start); tcnt' = set_i(tcnt, nid, cnt);
-      wsp' = sp1;
-    } else {
-      p1 = cmin + ext * 0.25; p2 = cmin + ext * 0.50; p3 = cmin + ext * 0.75;
-      s1 = eval_sah(m, tidx, start, end, ax, p1);
-      s2 = eval_sah(m, tidx, start, end, ax, p2);
-      s3 = eval_sah(m, tidx, start, end, ax, p3);
-      pl0 = if s1 < s2 then p1 else p2;
-      bs0 = if s1 < s2 then s1 else s2;
-      plane = if s3 < bs0 then p3 else pl0;
-      (tidx1, mid0) = partition_tris(m, tidx, start, end, ax, plane);
-      mid = if mid0 == start || mid0 == end then start + cnt div 2 else mid0;
-      lid = nn; rid = nn + 1;
-      tidx' = tidx1; nn' = nn + 2;
-      lch' = set_i(lch, nid, lid); rch' = set_i(rch, nid, rid);
-      ftri' = set_i(ftri, nid, 0); tcnt' = set_i(tcnt, nid, 0);
-      wn' = set_i(set_i(wn, sp1, rid), sp1 + 1, lid);
-      ws' = set_i(set_i(ws, sp1, mid), sp1 + 1, start);
-      we' = set_i(set_i(we, sp1, end), sp1 + 1, mid);
-      wsp' = sp1 + 2;
-    };
-  };
-  Bvh(
-    bmin_x: st.bmin_x, bmin_y: st.bmin_y, bmin_z: st.bmin_z,
-    bmax_x: st.bmax_x, bmax_y: st.bmax_y, bmax_z: st.bmax_z,
-    left_ch: st.lch, right_ch: st.rch, first_tri: st.ftri, tri_cnt: st.tcnt,
-    tri_idx: st.tidx, num_nodes: st.nn,
-  )
-}
+local safe_inv(d: f64) -> f64 = if d >= 0.0 && d < EPS_DET { 1.0 / EPS_DET } else if d < 0.0
+  && d > 0.0 - EPS_DET { 0.0 - 1.0 / EPS_DET } else { 1.0 / d };
 
 /// Branchless Kay-Kajiya ray-AABB slab test returning entry `tmin` or `INF_T` on miss.
 local aabb_slab_tmin(
-  bvh: Bvh, nid: int, ox: f64, oy: f64, oz: f64, ix: f64, iy: f64, iz: f64, best_t: f64,
+  bvh: Bvh,
+  nid: int,
+  ox: f64,
+  oy: f64,
+  oz: f64,
+  ix: f64,
+  iy: f64,
+  iz: f64,
+  best_t: f64,
 ) -> f64 {
-  tx0 = (get_f(bvh.bmin_x, nid) - ox) * ix; tx1 = (get_f(bvh.bmax_x, nid) - ox) * ix;
-  tm0 = fmax2(0.0, fmin2(tx0, tx1)); tM0 = fmin2(best_t, fmax2(tx0, tx1));
-  ty0 = (get_f(bvh.bmin_y, nid) - oy) * iy; ty1 = (get_f(bvh.bmax_y, nid) - oy) * iy;
-  tm1 = fmax2(tm0, fmin2(ty0, ty1)); tM1 = fmin2(tM0, fmax2(ty0, ty1));
-  tz0 = (get_f(bvh.bmin_z, nid) - oz) * iz; tz1 = (get_f(bvh.bmax_z, nid) - oz) * iz;
-  tm2 = fmax2(tm1, fmin2(tz0, tz1)); tM2 = fmin2(tM1, fmax2(tz0, tz1));
+  tx0 = (get_f(bvh.bmin_x, nid) - ox) * ix;
+  tx1 = (get_f(bvh.bmax_x, nid) - ox) * ix;
+  tm0 = fmax2(0.0, fmin2(tx0, tx1));
+  tM0 = fmin2(best_t, fmax2(tx0, tx1));
+  ty0 = (get_f(bvh.bmin_y, nid) - oy) * iy;
+  ty1 = (get_f(bvh.bmax_y, nid) - oy) * iy;
+  tm1 = fmax2(tm0, fmin2(ty0, ty1));
+  tM1 = fmin2(tM0, fmax2(ty0, ty1));
+  tz0 = (get_f(bvh.bmin_z, nid) - oz) * iz;
+  tz1 = (get_f(bvh.bmax_z, nid) - oz) * iz;
+  tm2 = fmax2(tm1, fmin2(tz0, tz1));
+  tM2 = fmin2(tM1, fmax2(tz0, tz1));
   if tM2 >= tm2 then tm2 else INF_T
 }
 
 /// Moller-Trumbore ray-triangle intersection returning updated closest hit distance `<= best_t`.
 local moller_trumbore(
-  m: Mesh, ti: int, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, best_t: f64,
+  m: Mesh,
+  ti: int,
+  ox: f64,
+  oy: f64,
+  oz: f64,
+  dx: f64,
+  dy: f64,
+  dz: f64,
+  best_t: f64,
 ) -> f64 {
-  e1x = get_f(m.e1x, ti); e1y = get_f(m.e1y, ti); e1z = get_f(m.e1z, ti);
-  e2x = get_f(m.e2x, ti); e2y = get_f(m.e2y, ti); e2z = get_f(m.e2z, ti);
-  px = dy * e2z - dz * e2y; py = dz * e2x - dx * e2z; pz = dx * e2y - dy * e2x;
+  e1x = get_f(m.e1x, ti);
+  e1y = get_f(m.e1y, ti);
+  e1z = get_f(m.e1z, ti);
+  e2x = get_f(m.e2x, ti);
+  e2y = get_f(m.e2y, ti);
+  e2z = get_f(m.e2z, ti);
+  px = dy * e2z - dz * e2y;
+  py = dz * e2x - dx * e2z;
+  pz = dx * e2y - dy * e2x;
   det = e1x * px + e1y * py + e1z * pz;
   if det > 0.0 - EPS_DET && det < EPS_DET { best_t } else {
     inv_det = 1.0 / det;
-    tx = ox - get_f(m.v0x, ti); ty = oy - get_f(m.v0y, ti); tz = oz - get_f(m.v0z, ti);
+    tx = ox - get_f(m.v0x, ti);
+    ty = oy - get_f(m.v0y, ti);
+    tz = oz - get_f(m.v0z, ti);
     u = (tx * px + ty * py + tz * pz) * inv_det;
     if u < 0.0 || u > 1.0 { best_t } else {
-      qx = ty * e1z - tz * e1y; qy = tz * e1x - tx * e1z; qz = tx * e1y - ty * e1x;
+      qx = ty * e1z - tz * e1y;
+      qy = tz * e1x - tx * e1z;
+      qz = tx * e1y - ty * e1x;
       v = (dx * qx + dy * qy + dz * qz) * inv_det;
       if v < 0.0 || u + v > 1.0 { best_t } else {
         t = (e2x * qx + e2y * qy + e2z * qz) * inv_det;
@@ -311,13 +117,14 @@ local moller_trumbore(
 }
 
 /// Zero-allocation iterative stack-based BVH ray traversal reusing caller's `RC=1` [stk].
-local trace_ray(
-  m: Mesh, bvh: Bvh, stk: [int], ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64,
-) -> ([int], f64) {
-  ix = safe_inv(dx); iy = safe_inv(dy); iz = safe_inv(dz);
-  if aabb_slab_tmin(bvh, 0, ox, oy, oz, ix, iy, iz, INF_T) >= INF_T {
-    (stk, INF_T)
-  } else {
+local trace_ray(m: Mesh, bvh: Bvh, stk: [int], ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64) -> (
+  [int],
+  f64,
+) {
+  ix = safe_inv(dx);
+  iy = safe_inv(dy);
+  iz = safe_inv(dz);
+  if aabb_slab_tmin(bvh, 0, ox, oy, oz, ix, iy, iz, INF_T) >= INF_T { (stk, INF_T) } else {
     tr = loop {
       initial .s = set_i(stk, 0, 0);
       initial .sp = 1;
@@ -335,7 +142,8 @@ local trace_ray(
         }.bt;
         sp' = sp1;
       } else {
-        lc = get_i(bvh.left_ch, nid); rc = get_i(bvh.right_ch, nid);
+        lc = get_i(bvh.left_ch, nid);
+        rc = get_i(bvh.right_ch, nid);
         tl = aabb_slab_tmin(bvh, lc, ox, oy, oz, ix, iy, iz, best_t);
         tr0 = aabb_slab_tmin(bvh, rc, ox, oy, oz, ix, iy, iz, best_t);
         if tl < INF_T && tr0 < INF_T {
@@ -364,17 +172,25 @@ local trunc_i(x: f64) -> int {
   neg = x < 0.0;
   mag = if neg then 0.0 - x else x;
   top = loop step {
-    initial .p = 1.0; initial .k = 0; initial .b = 1;
+    initial .p = 1.0;
+    initial .k = 0;
+    initial .b = 1;
     while step < 53 && p * 2.0 <= mag;
-    p' = p * 2.0; k' = k + 1; b' = b * 2;
+    p' = p * 2.0;
+    k' = k + 1;
+    b' = b * 2;
   };
   res = loop step {
-    initial rem = mag; initial p = top.p; initial .acc = 0; initial bit = top.b;
+    initial rem = mag;
+    initial p = top.p;
+    initial .acc = 0;
+    initial bit = top.b;
     while step <= top.k;
     take = rem >= p;
     rem' = if take then rem - p else rem;
     acc' = if take then acc + bit else acc;
-    p' = p * 0.5; bit' = bit div 2;
+    p' = p * 0.5;
+    bit' = bit div 2;
   }.acc;
   if neg then 0 - res else res
 }
@@ -397,9 +213,11 @@ local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if
 local fmt_f6(x: f64) -> Utf8String {
   neg = x < 0.0;
   q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
-  ip = q div FMT_SCALE; fp = q mod FMT_SCALE;
+  ip = q div FMT_SCALE;
+  fp = q mod FMT_SCALE;
   pad = loop k {
-    initial .rem = fp; initial .s = "";
+    initial .rem = fp;
+    initial .s = "";
     while k < 6;
     s' = dec_digit(rem mod DEC_BASE) ++ s;
     rem' = rem div DEC_BASE;
@@ -417,7 +235,9 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
   len = s.byte_len;
   if len <= 0 { fallback } else {
     parsed = loop i {
-      initial .acc: int[0..=1000000] = 0; initial .saw = false; initial .done = false;
+      initial .acc: int[0..=1000000] = 0;
+      initial .saw = false;
+      initial .done = false;
       while i < len;
       if !done {
         b = s.byte_at(i) else #outOfBounds -> 0;
@@ -425,7 +245,9 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;
           saw' = true;
-        } else if saw { done' = true; };
+        } else if saw {
+          done' = true;
+        };
       };
     };
     if parsed.saw then parsed.acc else fallback
@@ -443,8 +265,10 @@ local run_raytrace(n: int) -> (int, int, f64, int) {
     initial .chk = FNV_OFFSET;
     initial .rng = 1337;
     while r < n;
-    r1 = lcg_next(rng); tx = f64(r1) / 2147483648.0 * 18.0 - 9.0;
-    r2 = lcg_next(r1); ty = f64(r2) / 2147483648.0 * 18.0 - 9.0;
+    r1 = lcg_next(rng);
+    tx = f64(r1) / 2147483648.0 * 18.0 - 9.0;
+    r2 = lcg_next(r1);
+    ty = f64(r2) / 2147483648.0 * 18.0 - 9.0;
     rng' = r2;
     inv_len = 1.0 / sqrt(tx * tx + ty * ty + 324.0);
     (stk1, t) = trace_ray(mesh, bvh, stk, 0.0, 0.0, -18.0, tx * inv_len, ty * inv_len, 18.0 * inv_len);
