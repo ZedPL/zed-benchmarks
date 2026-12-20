@@ -33,10 +33,10 @@ parse_perf_csv(stderr_text: Utf8String) -> PmuCounters {
     initial .brm = IDX_ZERO;
     initial .cm = IDX_ZERO;
     while i < lines.len;
-    cols = (lines[i] else #outOfBounds -> "").split(",");
+    cols = if i >= 0 && i < lines.len { lines[i] } else { "" }.split(",");
     if cols.len >= PERF_MIN_COLS {
-      val_s = (cols[IDX_ZERO] else #outOfBounds -> "").trim();
-      ev = (cols[PERF_EVENT_COL] else #outOfBounds -> "").trim().lower();
+      val_s = if IDX_ZERO < cols.len { cols[IDX_ZERO] } else { "" }.trim();
+      ev = if PERF_EVENT_COL < cols.len { cols[PERF_EVENT_COL] } else { "" }.trim().lower();
       v = parse_int(val_s) else #invalidInt -> NOT_FOUND;
       if v >= IDX_ZERO {
         if str_contains(ev, "instructions") {
@@ -73,7 +73,7 @@ parse_time_v_rss_kb(stderr_text: Utf8String) -> int {
     initial i = IDX_ZERO;
     initial .rss = IDX_ZERO;
     while i < lines.len && rss == IDX_ZERO;
-    line = lines[i] else #outOfBounds -> "";
+    line = if i >= 0 && i < lines.len { lines[i] } else { "" };
     if str_contains(line, "Maximum resident set size") {
       colon = str_find_from(line, ":", IDX_ZERO);
       if colon >= IDX_ZERO {
@@ -96,7 +96,7 @@ parse_kv_f64(line: Utf8String, key: Utf8String) -> f64 {
     initial .val = -1.0;
     initial .found = false;
     while i < toks.len && !found;
-    t = toks[i] else #outOfBounds -> "";
+    t = if i >= 0 && i < toks.len { toks[i] } else { "" };
     if str_starts_with(t, prefix) {
       parsed = match parse_f64(str_byte_slice(t, prefix.byte_len, t.byte_len)) {
         #invalidFloat -> (false, -1.0),

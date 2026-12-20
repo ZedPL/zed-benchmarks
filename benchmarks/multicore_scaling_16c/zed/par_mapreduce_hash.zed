@@ -90,7 +90,7 @@ local parse_items(s: Utf8String, fallback: ItemCount) -> ItemCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_ITEMS then next else MAX_ITEMS;
@@ -123,10 +123,10 @@ local run_shard(sid: int, items: ItemCount) -> HashShardDigest {
     nr = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
     b = bitAnd(shr(nr, KEY_SHIFT), BUCKET_MASK);
     val = shr(nr, VAL_SHIFT) mod VAL_MOD + 1;
-    old_s = bsum[b] else #outOfBounds -> 0;
-    old_c = bcnt[b] else #outOfBounds -> 0;
-    bsum' = bsum.set(b, old_s + val) else #outOfBounds -> [];
-    bcnt' = bcnt.set(b, old_c + 1) else #outOfBounds -> [];
+    old_s = if b >= 0 && b < bsum.len { bsum[b] } else { 0 };
+    old_c = if b >= 0 && b < bcnt.len { bcnt[b] } else { 0 };
+    bsum' = if b >= 0 && b < bsum.len { bsum.set(b, old_s + val) } else { bsum };
+    bcnt' = if b >= 0 && b < bcnt.len { bcnt.set(b, old_c + 1) } else { bcnt };
     rng' = nr;
   };
   agg = loop b {
@@ -135,8 +135,8 @@ local run_shard(sid: int, items: ItemCount) -> HashShardDigest {
     initial .mb = 0;
     initial .chk: U56 = 0;
     while b < NUM_BUCKETS;
-    bs = fin.bsum[b] else #outOfBounds -> 0;
-    bc = fin.bcnt[b] else #outOfBounds -> 0;
+    bs = if b < fin.bsum.len { fin.bsum[b] } else { 0 };
+    bc = if b < fin.bcnt.len { fin.bcnt[b] } else { 0 };
     tcnt' = tcnt + bc;
     tsum' = tsum + bs;
     mb' = if bs > mb { bs } else { mb };
@@ -187,7 +187,7 @@ run_mapreduce(items: ItemCount) -> Utf8String {
 
 /// CLI entry point: `par_mapreduce_hash [--test | ITEMS_PER_SHARD]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "32768";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "32768" };
   n: ItemCount = if arg1 == "--test" { TEST_ITEMS } else { parse_items(arg1, DEFAULT_ITEMS) };
   m.stdout <- run_mapreduce(n);
 }

@@ -41,13 +41,14 @@ enc_map(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
     initial cur: ByteBuf = b1;
     initial pos: Pos = p1;
     while i < tlen;
-    t = inp.tags[max(tlen - 1 - i, 0)] else #outOfBounds -> "";
+    tidx = max(tlen - 1 - i, 0);
+    t = if tidx >= 0 && tidx < inp.tags.len { inp.tags[tidx] } else { "" };
     c1 = rev_put_str_at(cur, pos, 5, t);
     pos' = len_step(pos, 5, min(t.byte_len, 1048575));
-    cur' = if i + 1 == tlen { c1.set(0, pos') else #outOfBounds -> [] } else { c1 };
+    cur' = if i + 1 == tlen && c1.len > 0 { c1.set(0, pos') } else { c1 };
     cur'
   };
-  p2 = if tlen == 0 { p1 } else { b2[0] else #outOfBounds -> p1 };
+  p2 = if tlen == 0 { p1 } else if b2.len > 0 { b2[0] } else { p1 };
   slen = min(inp.doc_summary.byte_len, 1048575);
   b3 = if slen == 0 { b2 } else { rev_put_str_at(b2, p2, 4, inp.doc_summary) };
   p3 = if slen == 0 { p2 } else { len_step(p2, 4, slen) };
@@ -60,7 +61,7 @@ enc_map(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
     initial pos: Pos = p4;
     while i < klen;
     idx: Pos = max(klen - 1 - i, 0);
-    k = inp.map_keys[idx] else #outOfBounds -> "";
+    k = if idx >= 0 && idx < inp.map_keys.len { inp.map_keys[idx] } else { "" };
     ep = pos;
     v = max(100 + idx * 103, 0);
     e1 = rev_put_varint_at(cur, ep, 2, WIRE_VARINT, v);
@@ -69,10 +70,10 @@ enc_map(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
     pe2 = len_step(pe1, 1, min(k.byte_len, 1048575));
     c1 = rev_wrap_len_at(e2, pe2, ep, 2);
     pos' = wrap_step(pe2, 2, max(ep - pe2, 0));
-    cur' = if i + 1 == klen { c1.set(0, pos') else #outOfBounds -> [] } else { c1 };
+    cur' = if i + 1 == klen && c1.len > 0 { c1.set(0, pos') } else { c1 };
     cur'
   };
-  p5 = if klen == 0 { p4 } else { b5[0] else #outOfBounds -> p4 };
+  p5 = if klen == 0 { p4 } else if b5.len > 0 { b5[0] } else { p4 };
   b6 = rev_put_varint_at(b5, p5, 1, WIRE_VARINT, 884422);
   rev_commit(b6, var_step(p5, 1, 884422))
 }
@@ -84,7 +85,7 @@ local dec_map_entry_hash(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
     initial kh: M31 = CHK_HASH_SEED;
     initial val: U62 = 0;
     while pos < end && step < 1048575;
-    tb = buf[pos] else #outOfBounds -> 0;
+    tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
     tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
     tg = bitAnd(tpk, MASK_U42);
     p0: Pos = min(shr(tpk, 42), 1048575);
@@ -111,7 +112,7 @@ local fold_tags(buf: ByteBuf, start: Pos, end: Pos, seed: M31) -> M31 {
     initial pos: Pos = start;
     initial h: M31 = seed;
     while pos < end && step < 1048575;
-    tb = buf[pos] else #outOfBounds -> 0;
+    tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
     tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
     tg = bitAnd(tpk, MASK_U42);
     p0: Pos = min(shr(tpk, 42), 1048575);
@@ -140,7 +141,7 @@ dec_map(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
     initial counts: U62 = 0;
     initial tag_first: int[-1..=1048575] = -1;
     while pos < end && step < 1048575;
-    tb = buf[pos] else #outOfBounds -> 0;
+    tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
     tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
     tg = bitAnd(tpk, MASK_U42);
     p0: Pos = min(shr(tpk, 42), 1048575);

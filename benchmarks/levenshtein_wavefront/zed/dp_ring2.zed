@@ -16,25 +16,26 @@ lev_ring2(a_in: [int], b_in: [int]) -> int {
       initial .curr = zero_row(n + 1);
       while i < m;
       ai = a[i];
-      p0 = prev[0] else #outOfBounds -> 0;
-      c0: [int] = curr.set(0, i + 1) else #outOfBounds -> [];
+      p0 = if prev.len > 0 { prev[0] } else { 0 };
+      c0: [int] = if curr.len > 0 { curr.set(0, i + 1) } else { curr };
       next_row = loop j {
         initial .row = c0;
         initial .left = i + 1;
         initial .diag = p0;
         while j < n;
-        up = prev[j + 1] else #outOfBounds -> 0;
+        j1 = j + 1;
+        up = if j1 < prev.len { prev[j1] } else { 0 };
         bj = b[j];
         sub = diag + (if ai == bj then 0 else 1);
         ins_del = (if up < left then up else left) + 1;
         best = if sub < ins_del then sub else ins_del;
-        row' = row.set(j + 1, best) else #outOfBounds -> [];
+        row' = if j1 < row.len { row.set(j1, best) } else { row };
         left' = best;
         diag' = up;
       }.row;
       prev' = next_row;
       curr' = prev;
     };
-    res.prev[n] else #outOfBounds -> 0
+    if n < res.prev.len { res.prev[n] } else { 0 }
   }
 }

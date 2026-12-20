@@ -70,9 +70,9 @@ local run_square(n: int) -> Utf8String {
 
 /// CLI entry point: `lev_zed [--test | ring2 [M N] | antidiag [M N] | square [N] | all]`.
 main(m: MainArgs) {
-  mode = m.args[1] else #outOfBounds -> "all";
-  arg2 = m.args[2] else #outOfBounds -> "";
-  arg3 = m.args[3] else #outOfBounds -> "";
+  mode = if m.args.len > 1 { m.args[1] } else { "all" };
+  arg2 = if m.args.len > 2 { m.args[2] } else { "" };
+  arg3 = if m.args.len > 3 { m.args[3] } else { "" };
   out = if mode == "--test" { run_tests() } else if mode == "ring2" {
     run_ring2(parse_uint(arg2, DEF_M), parse_uint(arg3, DEF_N))
   } else if mode == "antidiag" { run_antidiag(parse_uint(arg2, DEF_M), parse_uint(arg3, DEF_N)) } else if mode

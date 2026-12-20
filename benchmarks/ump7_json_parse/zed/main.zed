@@ -146,7 +146,7 @@ local scan_json_string(raw: Bytes, start: int, len: int) -> int {
     initial .esc = false;
     initial .done = false;
     while p < len && !done;
-    b = raw[p] else #outOfBounds -> 0;
+    b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
     if esc {
       esc' = false;
       p' = p + 1;
@@ -165,7 +165,7 @@ local scan_json_string(raw: Bytes, start: int, len: int) -> int {
 
 /// Parses a signed JSON integer starting at [start], returning `(next_pos, value)`.
 local scan_json_int(raw: Bytes, start: int, len: int) -> (int, int) {
-  b0 = raw[start] else #outOfBounds -> 0;
+  b0 = if start >= 0 && start < raw.len { raw[start] } else { 0 };
   neg = b0 == CH_MINUS;
   p0 = if neg { start + 1 } else { start };
   res = loop _step {
@@ -173,7 +173,7 @@ local scan_json_int(raw: Bytes, start: int, len: int) -> (int, int) {
     initial .acc = 0;
     initial .done = false;
     while p < len && !done;
-    b = raw[p] else #outOfBounds -> 0;
+    b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
     if b >= CH_ZERO && b <= CH_NINE {
       acc' = acc * DEC_BASE + (b - CH_ZERO);
       p' = p + 1;
@@ -200,7 +200,7 @@ local parse_json_bytes(raw: Bytes) -> ParseStats {
     initial .bools = 0;
     initial .int_sum = 0;
     while p < len;
-    b = raw[p] else #outOfBounds -> 0;
+    b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
     if is_ws(b) {
       p' = p + 1;
     } else if b == CH_LBRACE {
@@ -251,7 +251,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= CH_ZERO && b <= CH_NINE {
           next = acc * DEC_BASE + (b - CH_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -305,7 +305,7 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `8192`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "8192";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "8192" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

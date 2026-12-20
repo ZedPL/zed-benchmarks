@@ -84,9 +84,9 @@ local emit_report_outputs(out_dir: Utf8String, rep: UmpCompareReport) -> int {
 
 /// Entrypoint: validates CLI arguments, parses BEFORE/AFTER JSON fail-closed, and writes outputs.
 main(m: MainArgs) -> int {
-  before_path = m.args[ARG_BEFORE] else #outOfBounds -> "";
-  after_path = m.args[ARG_AFTER] else #outOfBounds -> "";
-  out_dir = m.args[ARG_OUT_DIR] else #outOfBounds -> "";
+  before_path = if ARG_BEFORE < m.args.len { m.args[ARG_BEFORE] } else { "" };
+  after_path = if ARG_AFTER < m.args.len { m.args[ARG_AFTER] } else { "" };
+  out_dir = if ARG_OUT_DIR < m.args.len { m.args[ARG_OUT_DIR] } else { "" };
   if before_path.byte_len == 0 || after_path.byte_len == 0 || out_dir.byte_len == 0 {
     _ = log_line("Usage: ump_compare <before.json> <after.json> <out_dir>");
     EXIT_ERR

@@ -107,7 +107,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=5000000]) -> int[0..=500
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -285,7 +285,7 @@ run_bench(raw_n: int[0..=5000000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `200000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "200000";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "200000" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   out = run_bench(n);
   m.stdout <- out;

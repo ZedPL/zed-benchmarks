@@ -67,6 +67,10 @@ local dlx_init() -> Dlx {
   { l: st.l, r: st.r, u: st.u, d: st.d, col: st.col, row_id: st.row_id, sz: st.sz, cnt: NCOLS + 1, steps: 0 }
 }
 
+local get_or(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
+
+local set_in(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
+
 /// Appends one 4-column exact-cover row for Sudoku placement `rid = (row * 9 + col) * 9 + dig`.
 local add_row(m: Dlx, rid: int, c0: int, c1: int, c2: int, c3: int) -> Dlx {
   n0 = m.cnt;
@@ -88,17 +92,17 @@ local add_row(m: Dlx, rid: int, c0: int, c1: int, c2: int, c3: int) -> Dlx {
     c = cs[k];
     prev_n = ns[(k + 3) mod 4];
     next_n = ns[(k + 1) mod 4];
-    up_c = u[c] else #outOfBounds -> c;
-    l' = l.set(nd, prev_n) else #outOfBounds -> [];
-    r' = r.set(nd, next_n) else #outOfBounds -> [];
-    u1: [int] = u.set(nd, up_c) else #outOfBounds -> [];
-    u' = u1.set(c, nd) else #outOfBounds -> [];
-    d1: [int] = d.set(up_c, nd) else #outOfBounds -> [];
-    d' = d1.set(nd, c) else #outOfBounds -> [];
-    col' = col.set(nd, c) else #outOfBounds -> [];
-    row_id' = row_id.set(nd, rid) else #outOfBounds -> [];
-    s_old = sz[c] else #outOfBounds -> 0;
-    sz' = sz.set(c, s_old + 1) else #outOfBounds -> [];
+    up_c = get_or(u, c, c);
+    l' = set_in(l, nd, prev_n);
+    r' = set_in(r, nd, next_n);
+    u1: [int] = set_in(u, nd, up_c);
+    u' = set_in(u1, c, nd);
+    d1: [int] = set_in(d, up_c, nd);
+    d' = set_in(d1, nd, c);
+    col' = set_in(col, nd, c);
+    row_id' = set_in(row_id, nd, rid);
+    s_old = get_or(sz, c, 0);
+    sz' = set_in(sz, c, s_old + 1);
   };
   {
     l: st.l,
@@ -115,35 +119,35 @@ local add_row(m: Dlx, rid: int, c0: int, c1: int, c2: int, c3: int) -> Dlx {
 
 /// Covers column [c] and unlinks every row intersecting [c] from all other columns.
 local cover(m: Dlx, c: int) -> Dlx {
-  lc = m.l[c] else #outOfBounds -> 0;
-  rc = m.r[c] else #outOfBounds -> 0;
-  r1: [int] = m.r.set(lc, rc) else #outOfBounds -> [];
-  l1: [int] = m.l.set(rc, lc) else #outOfBounds -> [];
+  lc = get_or(m.l, c, 0);
+  rc = get_or(m.r, c, 0);
+  r1: [int] = set_in(m.r, lc, rc);
+  l1: [int] = set_in(m.l, rc, lc);
   outer = loop {
     initial .u = m.u;
     initial .d = m.d;
     initial .sz = m.sz;
-    initial .i = m.d[c] else #outOfBounds -> c;
+    initial .i = get_or(m.d, c, c);
     while i != c;
     inner = loop {
       initial .u2 = u;
       initial .d2 = d;
       initial .sz2 = sz;
-      initial .j = r1[i] else #outOfBounds -> i;
+      initial .j = get_or(r1, i, i);
       while j != i;
-      uj = u2[j] else #outOfBounds -> 0;
-      dj = d2[j] else #outOfBounds -> 0;
-      cj = m.col[j] else #outOfBounds -> 0;
-      d2' = d2.set(uj, dj) else #outOfBounds -> [];
-      u2' = u2.set(dj, uj) else #outOfBounds -> [];
-      s_old = sz2[cj] else #outOfBounds -> 0;
-      sz2' = sz2.set(cj, s_old - 1) else #outOfBounds -> [];
-      j' = r1[j] else #outOfBounds -> i;
+      uj = get_or(u2, j, 0);
+      dj = get_or(d2, j, 0);
+      cj = get_or(m.col, j, 0);
+      d2' = set_in(d2, uj, dj);
+      u2' = set_in(u2, dj, uj);
+      s_old = get_or(sz2, cj, 0);
+      sz2' = set_in(sz2, cj, s_old - 1);
+      j' = get_or(r1, j, i);
     };
     u' = inner.u2;
     d' = inner.d2;
     sz' = inner.sz2;
-    i' = d'[i] else #outOfBounds -> c;
+    i' = get_or(d', i, c);
   };
   {
     l: l1,
@@ -164,32 +168,32 @@ local uncover(m: Dlx, c: int) -> Dlx {
     initial .u = m.u;
     initial .d = m.d;
     initial .sz = m.sz;
-    initial .i = m.u[c] else #outOfBounds -> c;
+    initial .i = get_or(m.u, c, c);
     while i != c;
     inner = loop {
       initial .u2 = u;
       initial .d2 = d;
       initial .sz2 = sz;
-      initial .j = m.l[i] else #outOfBounds -> i;
+      initial .j = get_or(m.l, i, i);
       while j != i;
-      uj = u2[j] else #outOfBounds -> 0;
-      dj = d2[j] else #outOfBounds -> 0;
-      cj = m.col[j] else #outOfBounds -> 0;
-      s_old = sz2[cj] else #outOfBounds -> 0;
-      sz2' = sz2.set(cj, s_old + 1) else #outOfBounds -> [];
-      d2' = d2.set(uj, j) else #outOfBounds -> [];
-      u2' = u2.set(dj, j) else #outOfBounds -> [];
-      j' = m.l[j] else #outOfBounds -> i;
+      uj = get_or(u2, j, 0);
+      dj = get_or(d2, j, 0);
+      cj = get_or(m.col, j, 0);
+      s_old = get_or(sz2, cj, 0);
+      sz2' = set_in(sz2, cj, s_old + 1);
+      d2' = set_in(d2, uj, j);
+      u2' = set_in(u2, dj, j);
+      j' = get_or(m.l, j, i);
     };
     u' = inner.u2;
     d' = inner.d2;
     sz' = inner.sz2;
-    i' = u'[i] else #outOfBounds -> c;
+    i' = get_or(u', i, c);
   };
-  lc = m.l[c] else #outOfBounds -> 0;
-  rc = m.r[c] else #outOfBounds -> 0;
-  r1: [int] = m.r.set(lc, c) else #outOfBounds -> [];
-  l1: [int] = m.l.set(rc, c) else #outOfBounds -> [];
+  lc = get_or(m.l, c, 0);
+  rc = get_or(m.r, c, 0);
+  r1: [int] = set_in(m.r, lc, c);
+  l1: [int] = set_in(m.l, rc, c);
   {
     l: l1,
     r: r1,
@@ -205,16 +209,16 @@ local uncover(m: Dlx, c: int) -> Dlx {
 
 /// Selects the uncovered column with minimum remaining size (MRV heuristic).
 local choose_col(m: Dlx) -> int = loop {
-  initial .c = m.r[0] else #outOfBounds -> 0;
-  initial .best_c = m.r[0] else #outOfBounds -> 0;
+  initial .c = get_or(m.r, 0, 0);
+  initial .best_c = get_or(m.r, 0, 0);
   initial .best_s = 1000000;
   while c != 0;
-  sc = m.sz[c] else #outOfBounds -> 1000000;
+  sc = get_or(m.sz, c, 1000000);
   if sc < best_s {
     best_s' = sc;
     best_c' = c;
   };
-  c' = m.r[c] else #outOfBounds -> 0;
+  c' = get_or(m.r, c, 0);
 }.best_c;
 
 /// Builds the exact-cover matrix for a 9x9 Sudoku string [puz].
@@ -224,7 +228,7 @@ local build_sudoku_dlx(puz: Utf8String) -> Dlx = loop cell {
   rr = cell div 9;
   cc = cell mod 9;
   box = rr div 3 * 3 + cc div 3;
-  ch = puz.byte_at(cell) else #outOfBounds -> 48;
+  ch = match puz.byte_at(cell) { #outOfBounds -> 48, v -> v };
   clue = ch - 48;
   d_start = if clue >= 1 && clue <= 9 { clue - 1 } else { 0 };
   d_end = if clue >= 1 && clue <= 9 { clue } else { 9 };
@@ -247,25 +251,25 @@ type SearchOut = { m: Dlx, sol: [int], found: bool };
 
 /// Recursive Algorithm X search returning the first exact-cover solution.
 local dlx_search(m0: Dlx, sol0: [int]) -> SearchOut {
-  if (m0.r[0] else #outOfBounds -> 0) == 0 { { m: m0, sol: sol0, found: true } } else {
+  if get_or(m0.r, 0, 0) == 0 { { m: m0, sol: sol0, found: true } } else {
     c = choose_col(m0);
-    if (m0.sz[c] else #outOfBounds -> 0) == 0 { { m: m0, sol: sol0, found: false } } else {
+    if get_or(m0.sz, c, 0) == 0 { { m: m0, sol: sol0, found: false } } else {
       m1 = cover(m0, c);
       st = loop {
         initial .m = m1;
         initial .sol = sol0;
         initial .found = false;
-        initial .r = m1.d[c] else #outOfBounds -> c;
+        initial .r = get_or(m1.d, c, c);
         while r != c && !found;
         // Cover all other columns in row r.
         m_cov = loop {
           initial .mc = m;
-          initial .j = m.r[r] else #outOfBounds -> r;
+          initial .j = get_or(m.r, r, r);
           while j != r;
-          mc' = cover(mc, mc.col[j] else #outOfBounds -> 0);
-          j' = mc'.r[j] else #outOfBounds -> r;
+          mc' = cover(mc, get_or(mc.col, j, 0));
+          j' = get_or(mc'.r, j, r);
         }.mc;
-        rid = m_cov.row_id[r] else #outOfBounds -> 0;
+        rid = get_or(m_cov.row_id, r, 0);
         sub = dlx_search(m_cov, sol.push(rid));
         if sub.found {
           m' = sub.m;
@@ -275,13 +279,13 @@ local dlx_search(m0: Dlx, sol0: [int]) -> SearchOut {
           // Uncover columns in reverse order.
           m_unc = loop {
             initial .mu = sub.m;
-            initial .j = sub.m.l[r] else #outOfBounds -> r;
+            initial .j = get_or(sub.m.l, r, r);
             while j != r;
-            mu' = uncover(mu, mu.col[j] else #outOfBounds -> 0);
-            j' = mu'.l[j] else #outOfBounds -> r;
+            mu' = uncover(mu, get_or(mu.col, j, 0));
+            j' = get_or(mu'.l, j, r);
           }.mu;
           m' = m_unc;
-          r' = m_unc.d[r] else #outOfBounds -> c;
+          r' = get_or(m_unc.d, r, c);
         };
       };
       if st.found { { m: st.m, sol: st.sol, found: true } } else {
@@ -300,16 +304,16 @@ local hash_solution(sol: [int]) -> int {
   }.g;
   filled = loop i {
     initial .g = grid;
-    while i < sol.len();
-    rid = sol[i] else #outOfBounds -> 0;
+    while i < sol.len;
+    rid = sol[i];
     cell = rid div 9;
     dig = rid mod 9 + 1;
-    g' = g.set(cell, dig) else #outOfBounds -> [];
+    g' = set_in(g, cell, dig);
   }.g;
   loop i {
     initial .h = 0;
     while i < 81;
-    h' = mix_hash(h, filled[i] else #outOfBounds -> 0);
+    h' = mix_hash(h, get_or(filled, i, 0));
   }.h
 }
 

@@ -135,7 +135,7 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .ok = true;
       while i < s.byte_len && ok;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         acc' = acc * 10 + (b - 48);
       } else {
@@ -162,15 +162,15 @@ local run_vmap_energy(n_steps: int) -> f64 {
     cur' = loop idx {
       initial .arr = cur;
       while idx < BATCH_ELEMS;
-      x = arr[idx] else #outOfBounds -> 0.0;
+      x = if idx < arr.len { arr[idx] } else { 0.0 };
       dj = potential_grad_scalar(x);
-      arr' = arr.set(idx, x - 0.05 * dj) else #outOfBounds -> [];
+      arr' = if idx < arr.len { arr.set(idx, x - 0.05 * dj) } else { arr };
     }.arr;
   }.cur;
   loop idx {
     initial .s = 0.0;
     while idx < BATCH_ELEMS;
-    x = batch_f[idx] else #outOfBounds -> 0.0;
+    x = if idx < batch_f.len { batch_f[idx] } else { 0.0 };
     s' = s + 0.5 * x * x + 0.1 * x * x * x * x - 0.25 * x;
   }.s
 }
@@ -201,10 +201,13 @@ local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
       initial .y = 0.0;
       while i < STATE;
       u = f64((t * 17 + i * 11 + 3) mod 29 - 14) * 0.05;
-      hi = (a_diag[i] else #outOfBounds -> 0.0) * (hv[i] else #outOfBounds -> 0.0)
-        + (b_diag[i] else #outOfBounds -> 0.0) * u;
-      hv' = hv.set(i, hi) else #outOfBounds -> [];
-      y' = y + (c_diag[i] else #outOfBounds -> 0.0) * hi + 0.05 * u;
+      ai = if i < a_diag.len { a_diag[i] } else { 0.0 };
+      hvi = if i < hv.len { hv[i] } else { 0.0 };
+      bi = if i < b_diag.len { b_diag[i] } else { 0.0 };
+      ci = if i < c_diag.len { c_diag[i] } else { 0.0 };
+      hi = ai * hvi + bi * u;
+      hv' = if i < hv.len { hv.set(i, hi) } else { hv };
+      y' = y + ci * hi + 0.05 * u;
     };
     h' = step.hv;
     y_sq' = y_sq + step.y * step.y;
@@ -214,7 +217,8 @@ local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
     initial .pos = 0.0;
     initial .vel = 0.25;
     while t < n_steps;
-    acc = (h_final[t mod STATE] else #outOfBounds -> 0.0) * 0.1;
+    hidx = t mod STATE;
+    acc = if hidx < h_final.len { h_final[hidx] } else { 0.0 } * 0.1;
     (np, nv) = step_kinematics(pos, vel, acc, DT);
     pos' = np;
     vel' = nv;
@@ -229,7 +233,7 @@ main(m: MainArgs) {
   chk = loop i {
     initial .h = FNV_OFFSET;
     while i < STATE;
-    q = round_i((h_final[i] else #outOfBounds -> 0.0) * FMT_SCALE_F);
+    q = round_i(if i < h_final.len { h_final[i] } else { 0.0 } * FMT_SCALE_F);
     h' = bitXor(h, bitAnd(q, I31_MASK)) * FNV_PRIME;
   }.h;
   chk2 = bitXor(chk, bitAnd(round_i(kin_pos * FMT_SCALE_F), I31_MASK)) * FNV_PRIME;

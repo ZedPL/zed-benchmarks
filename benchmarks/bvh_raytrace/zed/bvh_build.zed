@@ -63,13 +63,13 @@ fmin2(a: f64, b: f64) -> f64 = if a < b then a else b;
 
 fmax2(a: f64, b: f64) -> f64 = if a > b then a else b;
 
-get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
+get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
 
-get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> 0;
+get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
 
-local set_f(xs: [f64], i: int, v: f64) -> [f64] = xs.set(i, v) else #outOfBounds -> [];
+local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
-set_i(xs: [int], i: int, v: int) -> [int] = xs.set(i, v) else #outOfBounds -> [];
+set_i(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 local fill_f(n: int, v: f64) -> [f64] = loop i {
   initial .out: [f64] = [];

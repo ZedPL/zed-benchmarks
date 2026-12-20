@@ -96,8 +96,12 @@ str_join(parts: [Utf8String], sep: Utf8String) -> Utf8String = if parts.len == I
 };
 
 /// Recursively joins `parts[lo..hi]` in balanced tree order to keep rope depth `O(log n)`.
+local str_byte_or(s: Utf8String, i: int, d: int) -> int = match s.byte_at(i) { #outOfBounds -> d, b -> b };
+
+local str_byte_u8(s: Utf8String, i: int) -> int[0..=255] = match s.byte_at(i) { #outOfBounds -> 0, b -> b };
+
 local join_range(parts: [Utf8String], sep: Utf8String, lo: int, hi: int) -> Utf8String = if hi - lo
-  <= STEP_ONE { parts[lo] else #outOfBounds -> "" } else {
+  <= STEP_ONE { if lo >= 0 && lo < parts.len { parts[lo] } else { "" } } else {
   mid = lo + (hi - lo) div DIV_TWO;
   join_range(parts, sep, lo, mid) ++ sep ++ join_range(parts, sep, mid, hi)
 };
@@ -110,8 +114,8 @@ str_matches_at(haystack: Utf8String, off: int, needle: Utf8String) -> bool {
       initial j = IDX_ZERO;
       initial .ok = true;
       while j < nlen && ok;
-      hb = haystack.byte_at(off + j) else #outOfBounds -> NOT_FOUND;
-      nb = needle.byte_at(j) else #outOfBounds -> NOT_FOUND;
+      hb = str_byte_or(haystack, off + j, NOT_FOUND);
+      nb = str_byte_or(needle, j, NOT_FOUND);
       ok' = hb == nb;
       j' = j + STEP_ONE;
     }.ok
@@ -134,23 +138,23 @@ str_byte_slice(s: Utf8String, b_start: int, b_end: int) -> Utf8String {
       initial i = lo;
       initial .out: [Utf8String] = [];
       while i < hi;
-      b0 = s.byte_at(i) else #outOfBounds -> IDX_ZERO;
+      b0 = str_byte_u8(s, i);
       if b0 < 128 {
         out' = out.push(from_codepoint(b0));
         i' = i + STEP_ONE;
       } else if b0 >= 192 && b0 < 224 && i + STEP_ONE < hi {
-        b1 = s.byte_at(i + STEP_ONE) else #outOfBounds -> 128;
+        b1 = str_byte_or(s, i + STEP_ONE, 128);
         out' = out.push(emit_cp((b0 - 192) * 64 + (b1 - 128)));
         i' = i + 2;
       } else if b0 >= 224 && b0 < 240 && i + 2 < hi {
-        b1 = s.byte_at(i + STEP_ONE) else #outOfBounds -> 128;
-        b2 = s.byte_at(i + 2) else #outOfBounds -> 128;
+        b1 = str_byte_or(s, i + STEP_ONE, 128);
+        b2 = str_byte_or(s, i + 2, 128);
         out' = out.push(emit_cp((b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128)));
         i' = i + 3;
       } else if b0 >= 240 && i + 3 < hi {
-        b1 = s.byte_at(i + STEP_ONE) else #outOfBounds -> 128;
-        b2 = s.byte_at(i + 2) else #outOfBounds -> 128;
-        b3 = s.byte_at(i + 3) else #outOfBounds -> 128;
+        b1 = str_byte_or(s, i + STEP_ONE, 128);
+        b2 = str_byte_or(s, i + 2, 128);
+        b3 = str_byte_or(s, i + 3, 128);
         out' = out.push(emit_cp((b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128)));
         i' = i + 4;
       } else {
@@ -178,12 +182,12 @@ str_find_from(haystack: Utf8String, needle: Utf8String, from: int) -> int {
   start = max(from, IDX_ZERO);
   if nlen == IDX_ZERO { min(start, hlen) } else if start + nlen > hlen { NOT_FOUND } else {
     limit = hlen - nlen;
-    first = needle.byte_at(IDX_ZERO) else #outOfBounds -> IDX_ZERO;
+    first = str_byte_or(needle, IDX_ZERO, IDX_ZERO);
     loop {
       initial i = start;
       initial .found = NOT_FOUND;
       while i <= limit && found < IDX_ZERO;
-      b = haystack.byte_at(i) else #outOfBounds -> NOT_FOUND;
+      b = str_byte_or(haystack, i, NOT_FOUND);
       found' = if b == first && str_matches_at(haystack, i, needle) { i } else { found };
       i' = i + STEP_ONE;
     }.found
@@ -205,9 +209,9 @@ str_lines(s: Utf8String) -> [Utf8String] {
     initial i = IDX_ZERO;
     initial .out = [];
     while i < raw.len;
-    line = raw[i] else #outOfBounds -> "";
+    line = if i >= 0 && i < raw.len { raw[i] } else { "" };
     n = line.byte_len;
-    last_b = if n > IDX_ZERO { line.byte_at(n - STEP_ONE) else #outOfBounds -> IDX_ZERO } else { IDX_ZERO };
+    last_b = if n > IDX_ZERO { str_byte_or(line, n - STEP_ONE, IDX_ZERO) } else { IDX_ZERO };
     cleaned = if n > IDX_ZERO && last_b == BYTE_CR { line.slice(IDX_ZERO, line.len - STEP_ONE) } else {
       line
     };
@@ -236,7 +240,7 @@ parse_int(s: Utf8String) -> int | #invalidInt {
   t = s.trim();
   n = t.byte_len;
   if n == IDX_ZERO { #invalidInt } else {
-    b0 = t.byte_at(IDX_ZERO) else #outOfBounds -> IDX_ZERO;
+    b0 = str_byte_or(t, IDX_ZERO, IDX_ZERO);
     neg = b0 == BYTE_MINUS;
     start = if neg || b0 == BYTE_PLUS { STEP_ONE } else { IDX_ZERO };
     if start >= n { #invalidInt } else {
@@ -245,7 +249,7 @@ parse_int(s: Utf8String) -> int | #invalidInt {
         initial .acc = IDX_ZERO;
         initial .ok = true;
         while i < n && ok;
-        b = t.byte_at(i) else #outOfBounds -> IDX_ZERO;
+        b = str_byte_or(t, i, IDX_ZERO);
         ok' = is_ascii_digit(b);
         acc' = if ok' { acc * RADIX_DEC + (b - BYTE_ZERO) } else { acc };
         i' = i + STEP_ONE;
@@ -260,7 +264,7 @@ parse_f64(s: Utf8String) -> f64 | #invalidFloat {
   t = s.trim();
   n = t.byte_len;
   if n == IDX_ZERO { #invalidFloat } else {
-    b0 = t.byte_at(IDX_ZERO) else #outOfBounds -> IDX_ZERO;
+    b0 = str_byte_or(t, IDX_ZERO, IDX_ZERO);
     neg = b0 == BYTE_MINUS;
     st = if neg || b0 == BYTE_PLUS { STEP_ONE } else { IDX_ZERO };
     r = loop {
@@ -271,7 +275,7 @@ parse_f64(s: Utf8String) -> f64 | #invalidFloat {
       initial .dot = false;
       initial .ok = true;
       while i < n && ok;
-      b = t.byte_at(i) else #outOfBounds -> IDX_ZERO;
+      b = str_byte_or(t, i, IDX_ZERO);
       if is_ascii_digit(b) {
         mant' = mant * 10.0 + f64(b - BYTE_ZERO);
         digs' = digs + STEP_ONE;
@@ -371,7 +375,7 @@ sanitize_tag(s: Utf8String) -> Utf8String {
     initial i = IDX_ZERO;
     initial .out: [Utf8String] = [];
     while i < n;
-    b = s.byte_at(i) else #outOfBounds -> IDX_ZERO;
+    b = str_byte_u8(s, i);
     ok = is_ascii_digit(b)
       || b >= BYTE_UPPER_A && b <= BYTE_UPPER_Z
       || b >= BYTE_LOWER_A && b <= BYTE_LOWER_Z

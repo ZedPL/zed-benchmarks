@@ -154,8 +154,8 @@ local horiz_x_axis(
   base = loop i {
     initial .acc: [SceneNode] = [];
     while i < ticks.len;
-    tx = xs[i] else #outOfBounds -> px;
-    lbl = labels[i] else #outOfBounds -> "";
+    tx = if i < xs.len { xs[i] } else { px };
+    lbl = if i < labels.len { labels[i] } else { "" };
     acc' = acc.push(txt_node(tx, py + ph + 20.0, lbl, FONT_TICK, false, COLORS[#sub], #middle));
   }.acc;
   base.push(txt_node(px + pw * 0.5, py + ph + 48.0, x_title, FONT_AXIS_LABEL, true, COLORS[#muted], #middle))

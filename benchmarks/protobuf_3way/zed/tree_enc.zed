@@ -64,31 +64,31 @@ enc_tree(buf: ByteBuf) -> ByteBuf {
           pe3 = var_step(pe2, 1, id);
           pe' = wrap_step(pe3, 2, max(pe - pe3, 0));
           be4 = rev_wrap_len_at(be3, pe3, pe, 2);
-          be' = if ei == 1 { be4.set(0, pe') else #outOfBounds -> [] } else { be4 };
+          be' = if ei == 1 && be4.len > 0 { be4.set(0, pe') } else { be4 };
           be'
         };
-        p4b = l4b[0] else #outOfBounds -> p4a;
+        p4b = if l4b.len > 0 { l4b[0] } else { p4a };
         p4c = var_step(p4b, 1, max(v4 - 300, 0));
         pd' = wrap_step(p4c, 2, max(pd - p4c, 0));
         bd4 = rev_wrap_len_at(rev_put_varint_at(l4b, p4b, 1, WIRE_VARINT, max(v4 - 300, 0)), p4c, pd, 2);
-        bd' = if di == 1 { bd4.set(0, pd') else #outOfBounds -> [] } else { bd4 };
+        bd' = if di == 1 && bd4.len > 0 { bd4.set(0, pd') } else { bd4 };
         bd'
       };
-      p3b = l3b[0] else #outOfBounds -> p3a;
+      p3b = if l3b.len > 0 { l3b[0] } else { p3a };
       i3 = 300 + b * 2 + c;
       p3c = var_step(p3b, 1, i3);
       pc' = wrap_step(p3c, 2, max(pc - p3c, 0));
       bc4 = rev_wrap_len_at(rev_put_varint_at(l3b, p3b, 1, WIRE_VARINT, i3), p3c, pc, 2);
-      bc' = if ci == 1 { bc4.set(0, pc') else #outOfBounds -> [] } else { bc4 };
+      bc' = if ci == 1 && bc4.len > 0 { bc4.set(0, pc') } else { bc4 };
       bc'
     };
-    p2b = l2b[0] else #outOfBounds -> p2a;
+    p2b = if l2b.len > 0 { l2b[0] } else { p2a };
     p2c = var_step(p2b, 1, 200 + b);
     pb' = wrap_step(p2c, 2, max(pb - p2c, 0));
     bb4 = rev_wrap_len_at(rev_put_varint_at(l2b, p2b, 1, WIRE_VARINT, 200 + b), p2c, pb, 2);
-    bb' = if bi == 1 { bb4.set(0, pb') else #outOfBounds -> [] } else { bb4 };
+    bb' = if bi == 1 && bb4.len > 0 { bb4.set(0, pb') } else { bb4 };
     bb'
   };
-  p2 = b2[0] else #outOfBounds -> p1;
+  p2 = if b2.len > 0 { b2[0] } else { p1 };
   rev_commit(rev_put_varint_at(b2, p2, 1, WIRE_VARINT, 550055), var_step(p2, 1, 550055))
 }

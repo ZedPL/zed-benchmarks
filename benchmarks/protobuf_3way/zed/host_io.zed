@@ -43,7 +43,7 @@ local to_cstr(s: Utf8String) -> int {
       _ = loop i {
         initial acc = 0;
         while i < n;
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         addr = max(min(buf + i, PTR_MAX), PTR_MIN);
         p = c_memset(addr, b, 1) else #lost -> 0;
         acc' = acc + if p == 0 { 0 } else { 1 };
@@ -76,7 +76,7 @@ write_wire_slice(path: Utf8String, buf: ByteBuf, start: Pos, end: Pos) -> int {
       initial idx = start;
       initial acc = 0;
       while idx < end;
-      b = buf[idx] else #outOfBounds -> 0;
+      b = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
       rc = c_fputc(bitAnd(b, 255), fp64) else #lost -> -1;
       acc' = acc + if rc < 0 { 0 } else { 1 };
       idx' = idx + 1;

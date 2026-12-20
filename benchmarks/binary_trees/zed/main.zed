@@ -44,7 +44,8 @@ local check_tree_with_stack(nodes: [int], stack_in: [int], acc: int[0..]) -> ([i
       initial cur = 0;
       initial .sum: int[0..] = acc;
       while cur >= 0;
-      lc = nodes[cur * 2] else #outOfBounds -> LEAF_IDX;
+      li = cur * 2;
+      lc = if li >= 0 && li < nodes.len { nodes[li] } else { LEAF_IDX };
       if lc == LEAF_IDX {
         // Interior node whose children are both leaves: counts self + 2 leaves = 3.
         if sp == 0 {
@@ -52,13 +53,14 @@ local check_tree_with_stack(nodes: [int], stack_in: [int], acc: int[0..]) -> ([i
           sum' = sum + 3;
         } else {
           nsp = sp - 1;
-          cur' = stack[nsp] else #outOfBounds -> LEAF_IDX;
+          cur' = if nsp >= 0 && nsp < stack.len { stack[nsp] } else { LEAF_IDX };
           sp' = nsp;
           sum' = sum + 3;
         };
       } else {
-        rc = nodes[cur * 2 + 1] else #outOfBounds -> LEAF_IDX;
-        stack' = stack.set(sp, rc) else #outOfBounds -> [];
+        ri = cur * 2 + 1;
+        rc = if ri >= 0 && ri < nodes.len { nodes[ri] } else { LEAF_IDX };
+        stack' = if sp >= 0 && sp < stack.len { stack.set(sp, rc) } else { stack };
         sp' = sp + 1;
         cur' = lc;
         sum' = sum + 1;
@@ -80,7 +82,7 @@ local parse_depth_arg(s: Utf8String, default_val: int[0..=28]) -> int[0..=28] {
       initial .acc: int[0..=28] = 0;
       initial .ok = true;
       while i < len;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         next = acc * 10 + (b - 48);
         acc' = if next <= 28 then next else 28;
@@ -145,7 +147,7 @@ run_bench(n: int[0..=28]) -> Utf8String {
 }
 
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "12";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "12" };
   n = parse_depth_arg(raw_n, 12);
   out = run_bench(n);
   m.stdout <- out;

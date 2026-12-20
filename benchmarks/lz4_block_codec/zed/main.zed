@@ -78,9 +78,9 @@ local payload_byte(idx: int) -> Byte {
     if off == 20 { bitAnd(ASCII_ZERO + rec mod 4, BYTE_MASK) } else if off == 29 {
       nib = rec mod HEX_BASE;
       bitAnd(if nib < DEC_BASE { ASCII_ZERO + nib } else { ASCII_HEX_ALPHA_BIAS + nib }, BYTE_MASK)
-    } else { bitAnd(HDR_PREFIX.byte_at(off) else #outOfBounds -> 0, BYTE_MASK) }
+    } else { bitAnd(match HDR_PREFIX.byte_at(off) { #outOfBounds -> 0, v -> v }, BYTE_MASK) }
   } else if off < RLE_END { bitAnd(65 + rec mod 8, BYTE_MASK) } else if off < MID_END {
-    bitAnd(MID_TAG.byte_at(off - RLE_END) else #outOfBounds -> 0, BYTE_MASK)
+    bitAnd(match MID_TAG.byte_at(off - RLE_END) { #outOfBounds -> 0, v -> v }, BYTE_MASK)
   } else { bitAnd(32 + (rec * 37 + off * 13 + rec div 4 * 7) mod 95, BYTE_MASK) }
 }
 
@@ -95,7 +95,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         initial out: [Bytes] = [];
         while i < pairs;
         idx = i * 2;
-        left = acc[idx] else #outOfBounds -> Bytes();
+        left = if idx < acc.len { acc[idx] } else { Bytes() };
         merged = if idx + 1 < acc.len {
           right = acc[idx + 1];
           left.concat(right)
@@ -106,7 +106,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
       acc' = next;
       acc'
     };
-    cur[0] else #outOfBounds -> Bytes()
+    if cur.len > 0 { cur[0] } else { Bytes() }
   }
 }
 
@@ -141,11 +141,15 @@ local build_input_block(n: int) -> Bytes {
 }
 
 /// Reads an unaligned 32-bit little-endian word from [src] at byte offset [pos].
+local byte_at_or0(src: Bytes, i: int) -> Byte = if i >= 0 && i < src.len { src[i] } else { 0 };
+
+local arr_byte_or0(src: [Byte], i: int) -> Byte = if i >= 0 && i < src.len { src[i] } else { 0 };
+
 local read_u32_le(src: Bytes, pos: int) -> U32 {
-  b0 = bitAnd(src[pos] else #outOfBounds -> 0, BYTE_MASK);
-  b1 = bitAnd(src[pos + 1] else #outOfBounds -> 0, BYTE_MASK);
-  b2 = bitAnd(src[pos + 2] else #outOfBounds -> 0, BYTE_MASK);
-  b3 = bitAnd(src[pos + 3] else #outOfBounds -> 0, BYTE_MASK);
+  b0 = bitAnd(byte_at_or0(src, pos), BYTE_MASK);
+  b1 = bitAnd(byte_at_or0(src, pos + 1), BYTE_MASK);
+  b2 = bitAnd(byte_at_or0(src, pos + 2), BYTE_MASK);
+  b3 = bitAnd(byte_at_or0(src, pos + 3), BYTE_MASK);
   bitAnd(b0 + b1 * 256 + b2 * 65536 + b3 * 16777216, U32_MASK)
 }
 
@@ -179,7 +183,7 @@ local emit_ext_len(buf: [Byte], rem: int) -> [Byte] = loop step {
 local copy_src_literals(src: Bytes, start: int, count: int, buf: [Byte]) -> [Byte] = loop i {
   initial out: [Byte] = buf;
   while i < count;
-  b: Byte = bitAnd(src[start + i] else #outOfBounds -> 0, BYTE_MASK);
+  b: Byte = bitAnd(byte_at_or0(src, start + i), BYTE_MASK);
   out' = out.push(b);
   out'
 };
@@ -198,8 +202,8 @@ local extend_match(src: Bytes, cand: int, pos: int, match_limit: int) -> int = l
   initial .ml = MIN_MATCH;
   initial .done = false;
   while !done && pos + ml < match_limit;
-  bc = src[cand + ml] else #outOfBounds -> 0;
-  bp = src[pos + ml] else #outOfBounds -> 0;
+  bc = byte_at_or0(src, cand + ml);
+  bp = byte_at_or0(src, pos + ml);
   if bc == bp {
     ml' = ml + 1;
   } else {
@@ -235,8 +239,8 @@ local lz4_compress(src: Bytes) -> [Byte] {
       while pos <= limit;
       cur4 = read_u32_le(src, pos);
       h = hash4(cur4);
-      cand = ht[h] else #outOfBounds -> -1;
-      ht' = ht.set(h, pos) else #outOfBounds -> [];
+      cand = if h >= 0 && h < ht.len { ht[h] } else { -1 };
+      ht' = if h >= 0 && h < ht.len { ht.set(h, pos) } else { ht };
       if cand >= 0 && pos - cand <= MAX_OFFSET && read_u32_le(src, cand) == cur4 {
         ml = extend_match(src, cand, pos, match_limit);
         out' = emit_sequence(src, anchor, pos, cand, ml, out);
@@ -258,7 +262,7 @@ local decode_ext_len(comp: [Byte], start_ip: int, base_len: int) -> (int, int) {
     initial .acc = base_len;
     initial .more = true;
     while more && ip < comp.len;
-    ext = bitAnd(comp[ip] else #outOfBounds -> 0, BYTE_MASK);
+    ext = bitAnd(arr_byte_or0(comp, ip), BYTE_MASK);
     ip' = ip + 1;
     acc' = acc + ext;
     more' = ext == BYTE_MASK;
@@ -270,7 +274,7 @@ local decode_ext_len(comp: [Byte], start_ip: int, base_len: int) -> (int, int) {
 local copy_comp_literals(comp: [Byte], start: int, count: int, max_out: int, buf: [Byte]) -> [Byte] = loop i {
   initial out: [Byte] = buf;
   while i < count && start + i < comp.len && out.len < max_out;
-  b: Byte = bitAnd(comp[start + i] else #outOfBounds -> 0, BYTE_MASK);
+  b: Byte = bitAnd(arr_byte_or0(comp, start + i), BYTE_MASK);
   out' = out.push(b);
   out'
 };
@@ -281,7 +285,7 @@ local copy_match_overlap(buf: [Byte], offset: int, count: int, max_out: int) -> 
   loop i {
     initial out: [Byte] = buf;
     while i < count && out.len < max_out;
-    b: Byte = bitAnd(out[match_pos + i] else #outOfBounds -> 0, BYTE_MASK);
+    b: Byte = bitAnd(arr_byte_or0(out, match_pos + i), BYTE_MASK);
     out' = out.push(b);
     out'
   }
@@ -294,7 +298,7 @@ local lz4_decompress(comp: [Byte], max_out: int) -> [Byte] {
     initial .ip = 0;
     initial .out: [Byte] = [];
     while ip < comp_len;
-    tok = bitAnd(comp[ip] else #outOfBounds -> 0, BYTE_MASK);
+    tok = bitAnd(arr_byte_or0(comp, ip), BYTE_MASK);
     ip1 = ip + 1;
     lit_base = shr(tok, 4);
     (ip2, lit_len) = if lit_base == TOKEN_MAX { decode_ext_len(comp, ip1, lit_base) } else {
@@ -306,8 +310,8 @@ local lz4_decompress(comp: [Byte], max_out: int) -> [Byte] {
       out' = o1;
       ip' = ip3;
     } else {
-      lo = bitAnd(comp[ip3] else #outOfBounds -> 0, BYTE_MASK);
-      hi = bitAnd(comp[ip3 + 1] else #outOfBounds -> 0, BYTE_MASK);
+      lo = bitAnd(arr_byte_or0(comp, ip3), BYTE_MASK);
+      hi = bitAnd(arr_byte_or0(comp, ip3 + 1), BYTE_MASK);
       offset = lo + hi * 256;
       ip4 = ip3 + 2;
       ml_nib = bitAnd(tok, TOKEN_MAX);
@@ -372,7 +376,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=65536]) -> int[0..=65536
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -422,7 +426,7 @@ run_bench(raw_n: int[0..=65536]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "65536";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "65536" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

@@ -79,7 +79,7 @@ local parse_uint(s: Utf8String, fallback: N) -> N {
       initial .saw = false;
       initial .done = false;
       while !done && i < len;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b >= ASCII_ZERO && b <= ASCII_NINE {
         next = acc * DEC_BASE + (b - ASCII_ZERO);
         acc' = if next > MAX_N { MAX_N } else { next };
@@ -187,8 +187,8 @@ bench_early(n: int) -> int {
 
 /// CLI entry point: `predicates_zed [--test | scan N | early N | N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "scan";
-  arg2 = m.args[2] else #outOfBounds -> "65536";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "scan" };
+  arg2 = if m.args.len > 2 { m.args[2] } else { "65536" };
   is_test = arg1 == "--test";
   is_early = arg1 == "early";
   n: N = if is_test { TEST_N } else if arg1 == "scan" || is_early { parse_uint(arg2, DEFAULT_N) } else {

@@ -80,37 +80,37 @@ local build_arena(n: int[0..=1048576]) -> [ExprNode] {
 local simplify_node(nd: ExprNode, vals: [int], env: [int]) -> int[0..=1000002] {
   raw = match nd.tag {
     #const -> nd.a,
-    #var -> env[nd.a] else #outOfBounds -> 0,
+    #var -> if nd.a >= 0 && nd.a < env.len { env[nd.a] } else { 0 },
     #neg -> {
-      va = vals[nd.a] else #outOfBounds -> 0;
+      va = if nd.a >= 0 && nd.a < vals.len { vals[nd.a] } else { 0 };
       if va == 0 { 0 } else { 0 - va }
     },
     #add -> {
-      va = vals[nd.a] else #outOfBounds -> 0;
-      vb = vals[nd.b] else #outOfBounds -> 0;
+      va = if nd.a >= 0 && nd.a < vals.len { vals[nd.a] } else { 0 };
+      vb = if nd.b >= 0 && nd.b < vals.len { vals[nd.b] } else { 0 };
       if vb == 0 { va } else if va == 0 { vb } else { va + vb }
     },
     #sub -> {
       if nd.a == nd.b { 0 } else {
-        va = vals[nd.a] else #outOfBounds -> 0;
-        vb = vals[nd.b] else #outOfBounds -> 0;
+        va = if nd.a >= 0 && nd.a < vals.len { vals[nd.a] } else { 0 };
+        vb = if nd.b >= 0 && nd.b < vals.len { vals[nd.b] } else { 0 };
         if vb == 0 { va } else { va - vb }
       }
     },
     #mul -> {
-      va = vals[nd.a] else #outOfBounds -> 0;
-      vb = vals[nd.b] else #outOfBounds -> 0;
+      va = if nd.a >= 0 && nd.a < vals.len { vals[nd.a] } else { 0 };
+      vb = if nd.b >= 0 && nd.b < vals.len { vals[nd.b] } else { 0 };
       if va == 0 || vb == 0 { 0 } else if vb == 1 { va } else if va == 1 { vb } else { va * vb }
     },
     #div -> {
-      va = vals[nd.a] else #outOfBounds -> 0;
-      vb = vals[nd.b] else #outOfBounds -> 0;
-      if va == 0 { 0 } else if vb == 1 { va } else { va div vb else #divByZero -> va }
+      va = if nd.a >= 0 && nd.a < vals.len { vals[nd.a] } else { 0 };
+      vb = if nd.b >= 0 && nd.b < vals.len { vals[nd.b] } else { 0 };
+      if va == 0 { 0 } else if vb == 1 { va } else if vb != 0 { va div vb } else { va }
     },
     #ifGt -> {
-      va = vals[nd.a] else #outOfBounds -> 0;
-      vb = vals[nd.b] else #outOfBounds -> 0;
-      if va > vb { vals[nd.c] else #outOfBounds -> 0 } else { vb }
+      va = if nd.a >= 0 && nd.a < vals.len { vals[nd.a] } else { 0 };
+      vb = if nd.b >= 0 && nd.b < vals.len { vals[nd.b] } else { 0 };
+      if va > vb { if nd.c >= 0 && nd.c < vals.len { vals[nd.c] } else { 0 } } else { vb }
     },
   };
   wrap_val(raw + OP_WEIGHT[nd.tag])
@@ -121,8 +121,8 @@ local eval_arena(nodes: [ExprNode], pass: int[0..=16]) -> int[0..=4294967295] {
   res = loop i {
     initial .vals: [int] = [];
     initial .h: int[0..=4294967295] = FNV_OFFSET;
-    while i < nodes.len();
-    nd = nodes[i] else #outOfBounds -> ({ tag: #const, a: 0, b: 0, c: 0 });
+    while i < nodes.len;
+    nd = nodes[i];
     v = simplify_node(nd, vals, env);
     vals' = vals.push(v);
     h' = (h * 31 + v mod 256) mod U32_MOD;

@@ -33,8 +33,10 @@ local cf_convergent_digest(seed: int[0..=1048576]) -> int[0..=1000000006] {
   (p mod DIGEST_MOD + q mod DIGEST_MOD * 3 + prod mod DIGEST_MOD * 7) mod DIGEST_MOD
 }
 
+local rat_div(a: rat, b: rat) -> rat = if b != 0r { a / b } else { 0r };
+
 local rat_step_bonus(seed: int[0..=1048576]) -> int[11..=19] {
-  r2 = (1r + 1r / 2r + 1r / 3r) * (3r / 4r) + 1r / 5r else #divByZero -> 0r;
+  r2 = (1r + rat_div(1r, 2r) + rat_div(1r, 3r)) * rat_div(3r, 4r) + rat_div(1r, 5r);
   if r2 > 1r && seed mod 2 == 0 { 19 } else { 11 }
 }
 

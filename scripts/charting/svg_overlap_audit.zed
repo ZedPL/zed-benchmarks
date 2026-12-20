@@ -34,8 +34,8 @@ local find_from(haystack: Utf8String, needle: Utf8String, start: int) -> int {
       matched = loop j {
         initial .ok = true;
         while j < nn && ok;
-        hb = haystack.byte_at(start + i + j) else #outOfBounds -> -1;
-        nb = needle.byte_at(j) else #outOfBounds -> -2;
+        hb = match haystack.byte_at(start + i + j) { #outOfBounds -> -1, v -> v };
+        nb = match needle.byte_at(j) { #outOfBounds -> -2, v -> v };
         ok' = hb == nb;
       }.ok;
       pos' = if matched { start + i } else { pos };
@@ -49,13 +49,14 @@ local contains(haystack: Utf8String, needle: Utf8String) -> bool = find_from(hay
 /// Parses a signed decimal integer (truncating any fractional part) starting at `pos`.
 local parse_num_at(s: Utf8String, pos: int) -> int {
   n = s.byte_len;
-  st = if pos < n && (s.byte_at(pos) else #outOfBounds -> 0) == 45 { pos + 1 } else { pos };
+  b0 = match s.byte_at(pos) { #outOfBounds -> 0, v -> v };
+  st = if pos < n && b0 == 45 { pos + 1 } else { pos };
   sign = if st > pos { -1 } else { 1 };
   val = loop i {
     initial .acc = 0;
     initial .done = false;
     while st + i < n && !done;
-    b = s.byte_at(st + i) else #outOfBounds -> 0;
+    b = match s.byte_at(st + i) { #outOfBounds -> 0, v -> v };
     if b >= 48 && b <= 57 {
       acc' = acc * 10 + (b - 48);
     } else {
@@ -88,7 +89,7 @@ local visible_len(body: Utf8String) -> int {
     initial .cnt = 0;
     initial .in_ent = false;
     while i < n;
-    b = body.byte_at(i) else #outOfBounds -> 0;
+    b = match body.byte_at(i) { #outOfBounds -> 0, v -> v };
     if in_ent {
       if b == 59 {
         in_ent' = false;
@@ -200,7 +201,8 @@ audit_svg_string(svg: Utf8String) -> SvgAuditResult {
       initial .c = 0;
       initial .f = "";
       while i + 1 + j < boxes.len;
-      b = boxes[i + 1 + j] else #outOfBounds -> empty_box();
+      bi = i + 1 + j;
+      b = if bi < boxes.len { boxes[bi] } else { empty_box() };
       hit = boxes_overlap(a, b);
       c' = if hit { c + 1 } else { c };
       f' = if hit && f == "" { a.body ++ " <-> " ++ b.body } else { f };

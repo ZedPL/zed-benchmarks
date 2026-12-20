@@ -91,7 +91,7 @@ local parse_records(s: Utf8String, fallback: RecordCount) -> RecordCount {
       initial .acc = 0;
       initial .ok = true;
       while ok && i < len;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b >= 48 && b <= 57 {
         acc' = acc * 10 + (b - 48);
       } else {
@@ -477,7 +477,7 @@ run_bench(total_records: RecordCount) -> Utf8String {
 
 /// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = m.args[1] else #outOfBounds -> "65536";
+  raw = if m.args.len > 1 { m.args[1] } else { "65536" };
   n = parse_records(raw, DEFAULT_RECORDS);
   m.stdout <- run_bench(n);
 }

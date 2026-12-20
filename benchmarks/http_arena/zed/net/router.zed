@@ -47,14 +47,20 @@ struct RouteMatch { handler_id: int = -1, params: [RouteParam] = [], wildcard: [
 struct StaticEntry { path: [int] = [], content_type: [int] = [], body: [int] = [], etag: [int] = [] }
 
 /// Maps an HTTP method span [sp] in [buf] to `0=GET..6=PATCH`, or `-1` if unknown.
+local rt_byte(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
+
+local rt_node(nodes: [RouteNode], i: int) -> RouteNode = if i >= 0 && i < nodes.len { nodes[i] } else {
+  RouteNode()
+};
+
 router_method_id(buf: [int], sp: ByteSpan) -> int {
-  b0 = buf[sp.off] else #outOfBounds -> 0;
-  b1 = buf[sp.off + 1] else #outOfBounds -> 0;
-  b2 = buf[sp.off + 2] else #outOfBounds -> 0;
+  b0 = rt_byte(buf, sp.off, 0);
+  b1 = rt_byte(buf, sp.off + 1, 0);
+  b2 = rt_byte(buf, sp.off + 2, 0);
   if sp.len == 3 {
     if b0 == 71 && b1 == 69 && b2 == 84 { 0 } else if b0 == 80 && b1 == 85 && b2 == 84 { 2 } else { -1 }
   } else if sp.len == 4 {
-    b3 = buf[sp.off + 3] else #outOfBounds -> 0;
+    b3 = rt_byte(buf, sp.off + 3, 0);
     if b0 == 80 && b1 == 79 && b2 == 83 && b3 == 84 { 1 } else if b0 == 72
       && b1 == 69
       && b2 == 65
@@ -71,12 +77,12 @@ local rt_split_path(path: [int]) -> [[int]] = loop {
   while pos < path.len;
   s = loop {
     initial .p = pos;
-    while p < path.len && (path[p] else #outOfBounds -> 0) == 47;
+    while p < path.len && rt_byte(path, p, 0) == 47;
     p' = p + 1;
   }.p;
   e = loop {
     initial .p = s;
-    while p < path.len && (path[p] else #outOfBounds -> 0) != 47;
+    while p < path.len && rt_byte(path, p, 0) != 47;
     p' = p + 1;
   }.p;
   segs' = if e > s then segs.push(path.slice(s, e)) else segs;
@@ -85,12 +91,12 @@ local rt_split_path(path: [int]) -> [[int]] = loop {
 
 /// Finds static child of node [nid] whose edge equals [seg], or `-1` if absent.
 local rt_find_child(nodes: [RouteNode], nid: int, seg: [int]) -> int {
-  first = (nodes[nid] else #outOfBounds -> RouteNode()).first_child;
+  first = rt_node(nodes, nid).first_child;
   loop {
     initial cur = first;
     initial .found = -1;
     while cur >= 0 && found == -1;
-    nd = nodes[cur] else #outOfBounds -> RouteNode();
+    nd = rt_node(nodes, cur);
     if http_bytes_eq(nd.seg, seg, false) {
       found' = cur;
     } else {
@@ -112,8 +118,8 @@ router_add(r: Router, method: int[0..=7], pattern: Utf8String, handler_id: int) 
     initial .cur = 0;
     while i < segs.len;
     seg: [int] = segs[i];
-    b0 = seg[0] else #outOfBounds -> 0;
-    parent = nodes[cur] else #outOfBounds -> RouteNode();
+    b0 = rt_byte(seg, 0, 0);
+    parent = rt_node(nodes, cur);
     if b0 == 42 {
       if parent.wild_child >= 0 {
         cur' = parent.wild_child;
@@ -153,8 +159,8 @@ router_add(r: Router, method: int[0..=7], pattern: Utf8String, handler_id: int) 
       };
     };
   };
-  leaf = walk.nodes[walk.cur] else #outOfBounds -> RouteNode();
-  nh: [int] = if method < leaf.handlers.len then leaf.handlers.set(method, handler_id) else leaf.handlers;
+  leaf = rt_node(walk.nodes, walk.cur);
+  nh: [int] = if method < leaf.handlers.len { leaf.handlers.set(method, handler_id) } else { leaf.handlers };
   Router(nodes: rt_set_node(walk.nodes, walk.cur, leaf with { handlers = nh }))
 }
 
@@ -162,8 +168,8 @@ router_add(r: Router, method: int[0..=7], pattern: Utf8String, handler_id: int) 
 local rt_leaf_match(leaf: RouteNode, method: int[0..=7], params: [RouteParam], wild: [int]) -> RouteMatch
   | #notFound
   | #methodNotAllowed {
-  h_exact = leaf.handlers[method] else #outOfBounds -> -1;
-  h_any = leaf.handlers[7] else #outOfBounds -> -1;
+  h_exact = rt_byte(leaf.handlers, method, -1);
+  h_any = rt_byte(leaf.handlers, 7, -1);
   hid = if h_exact >= 0 then h_exact else h_any;
   if hid >= 0 { RouteMatch(handler_id: hid, params:, wildcard: wild) } else {
     has_other = loop k {
@@ -177,18 +183,18 @@ local rt_leaf_match(leaf: RouteNode, method: int[0..=7], params: [RouteParam], w
 
 /// Finds static child of node [nid] whose edge equals slice `[s, e)` of [path], or `-1`.
 local rt_find_child_span(nodes: [RouteNode], nid: int, path: [int], s: int, e: int) -> int {
-  first = (nodes[nid] else #outOfBounds -> RouteNode()).first_child;
+  first = rt_node(nodes, nid).first_child;
   slen = e - s;
   loop {
     initial cur = first;
     initial .found = -1;
     while cur >= 0 && found == -1;
-    nd = nodes[cur] else #outOfBounds -> RouteNode();
+    nd = rt_node(nodes, cur);
     eq = nd.seg.len == slen
       && loop k {
         initial .ok = true;
         while k < slen && ok;
-        ok' = nd.seg[k] == (path[s + k] else #outOfBounds -> -2);
+        ok' = nd.seg[k] == rt_byte(path, s + k, -2);
       }.ok;
     if eq {
       found' = cur;
@@ -208,16 +214,16 @@ local rt_match_span_from(
   params: [RouteParam],
   method: int[0..=7],
 ) -> RouteMatch | #notFound | #methodNotAllowed {
-  nd = nodes[cur] else #outOfBounds -> RouteNode();
+  nd = rt_node(nodes, cur);
   s = loop {
     initial .p = pos;
-    while p < end && (path[p] else #outOfBounds -> 0) == 47;
+    while p < end && rt_byte(path, p, 0) == 47;
     p' = p + 1;
   }.p;
   if s >= end { rt_leaf_match(nd, method, params, []) } else {
     e = loop {
       initial .p = s;
-      while p < end && (path[p] else #outOfBounds -> 0) != 47;
+      while p < end && rt_byte(path, p, 0) != 47;
       p' = p + 1;
     }.p;
     hit = rt_find_child_span(nodes, cur, path, s, e);
@@ -225,7 +231,7 @@ local rt_match_span_from(
     match res_static {
       (#notFound | #methodNotAllowed) -> {
         res_param = if nd.param_child >= 0 {
-          pc = nodes[nd.param_child] else #outOfBounds -> RouteNode();
+          pc = rt_node(nodes, nd.param_child);
           rt_match_span_from(
             nodes,
             nd.param_child,
@@ -239,7 +245,7 @@ local rt_match_span_from(
         match res_param {
           (#notFound | #methodNotAllowed) -> {
             res_wild = if nd.wild_child >= 0 {
-              wn = nodes[nd.wild_child] else #outOfBounds -> RouteNode();
+              wn = rt_node(nodes, nd.wild_child);
               rt_leaf_match(wn, method, params, path.slice(s, end))
             } else { #notFound };
             match res_wild {
@@ -333,7 +339,7 @@ static_serve(files: [StaticEntry], rel_path: [int], if_none_match: [int]) -> Htt
         hit' = if http_bytes_eq(f.path, clean, false) then i else -1;
       }.hit;
       if idx < 0 { #notFound } else {
-        ent = files[idx] else #outOfBounds -> StaticEntry();
+        ent = if idx >= 0 && idx < files.len { files[idx] } else { StaticEntry() };
         tag = if ent.etag.len > 0 then ent.etag else static_etag(ent.body);
         ct = if ent.content_type.len > 0 then ent.content_type else static_mime_type(ent.path);
         hdrs = [

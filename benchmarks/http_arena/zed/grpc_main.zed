@@ -96,6 +96,15 @@ local run_grpc_batch(fx: GrpcFixture, acc: FnvAcc, steps: int) -> FnvAcc = loop 
   a' = fnv_fold_bytes(a, out.wire, out.handled);
 }.a;
 
+/// Reads monotonic clock nanoseconds, returning [fallback] on clock failure.
+local clock_now_or(fallback: int) -> int = match now() {
+  #intOverflow -> fallback,
+  #ioError -> fallback,
+  #permissionDenied -> fallback,
+  #timeout -> fallback,
+  t -> t,
+};
+
 /// Runs 10 monotonic-timed gRPC batches using linear `Clock` threading.
 local run_grpc_timed(fx: GrpcFixture, iters: int) -> TimedOut {
   if iters <= 0 { TimedOut() } else {
@@ -111,27 +120,27 @@ local run_grpc_timed(fx: GrpcFixture, iters: int) -> TimedOut {
     s7 = base + (if 7 < rem then 1 else 0);
     s8 = base + (if 8 < rem then 1 else 0);
     s9 = base + (if 9 < rem then 1 else 0);
-    t0 = now() else _ -> 0;
+    t0 = clock_now_or(0);
     a1 = run_grpc_batch(fx, FnvAcc(), s0);
-    t1 = now() else _ -> t0;
+    t1 = clock_now_or(t0);
     a2 = run_grpc_batch(fx, a1, s1);
-    t2 = now() else _ -> t1;
+    t2 = clock_now_or(t1);
     a3 = run_grpc_batch(fx, a2, s2);
-    t3 = now() else _ -> t2;
+    t3 = clock_now_or(t2);
     a4 = run_grpc_batch(fx, a3, s3);
-    t4 = now() else _ -> t3;
+    t4 = clock_now_or(t3);
     a5 = run_grpc_batch(fx, a4, s4);
-    t5 = now() else _ -> t4;
+    t5 = clock_now_or(t4);
     a6 = run_grpc_batch(fx, a5, s5);
-    t6 = now() else _ -> t5;
+    t6 = clock_now_or(t5);
     a7 = run_grpc_batch(fx, a6, s6);
-    t7 = now() else _ -> t6;
+    t7 = clock_now_or(t6);
     a8 = run_grpc_batch(fx, a7, s7);
-    t8 = now() else _ -> t7;
+    t8 = clock_now_or(t7);
     a9 = run_grpc_batch(fx, a8, s8);
-    t9 = now() else _ -> t8;
+    t9 = clock_now_or(t8);
     a10 = run_grpc_batch(fx, a9, s9);
-    t10 = now() else _ -> t9;
+    t10 = clock_now_or(t9);
     raw = [
       per_req_ns(t1 - t0, s0, 3),
       per_req_ns(t2 - t1, s1, 3),

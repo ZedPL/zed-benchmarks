@@ -176,6 +176,8 @@ local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = 
 );
 
 /// Parses a leading non-negative request count (`16..=10_000_000`) from [s], or returns [fallback].
+local s_byte(s: Utf8String, i: int) -> int = match s.byte_at(i) { #outOfBounds -> 0, b -> b };
+
 local parse_reqs(s: Utf8String, fallback: ReqCount) -> ReqCount {
   len = s.byte_len;
   if len <= 0 { fallback } else {
@@ -184,7 +186,7 @@ local parse_reqs(s: Utf8String, fallback: ReqCount) -> ReqCount {
       initial .saw = false;
       initial .done = false;
       while !done && i < len;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = s_byte(s, i);
       if b is int[48..=57] {
         next = acc * DEC_BASE + (b - ASCII_ZERO);
         acc' = if next <= MAX_REQS then next else MAX_REQS;
@@ -205,8 +207,8 @@ local span_eq(s: Utf8String, start: int, end: int, lit: Utf8String) -> bool {
     res = loop k {
       initial .ok = true;
       while ok && k < n;
-      b1 = s.byte_at(start + k) else #outOfBounds -> 0;
-      b2 = lit.byte_at(k) else #outOfBounds -> 0;
+      b1 = s_byte(s, start + k);
+      b2 = s_byte(lit, k);
       if b1 != b2 {
         ok' = false;
       };
@@ -223,7 +225,7 @@ local span_parse_int(s: Utf8String, start: int, end: int) -> (bool, int) {
       initial .ok = true;
       initial .acc = 0;
       while ok && k < n;
-      b = s.byte_at(start + k) else #outOfBounds -> 0;
+      b = s_byte(s, start + k);
       if b is int[48..=57] {
         acc' = acc * DEC_BASE + (b - ASCII_ZERO);
       } else {
@@ -244,12 +246,12 @@ local split_path(path: Utf8String) {
     while pos < len && step < len;
     s0 = loop a {
       initial .p = pos;
-      while p < len && a < len && (path.byte_at(p) else #outOfBounds -> 0) == ASCII_SLASH;
+      while p < len && a < len && s_byte(path, p) == ASCII_SLASH;
       p' = p + 1;
     }.p;
     e0 = loop b {
       initial .p = s0;
-      while p < len && b < len && (path.byte_at(p) else #outOfBounds -> 0) != ASCII_SLASH;
+      while p < len && b < len && s_byte(path, p) != ASCII_SLASH;
       p' = p + 1;
     }.p;
     pos' = e0;
@@ -262,15 +264,15 @@ local split_path(path: Utf8String) {
 
 /// Checks if segment [idx] of `(starts, ends)` in [path] equals literal [lit].
 local seg_eq(path: Utf8String, starts: [int], ends: [int], idx: int, lit: Utf8String) -> bool {
-  s = starts[idx] else #outOfBounds -> 0;
-  e = ends[idx] else #outOfBounds -> 0;
+  s = if idx >= 0 && idx < starts.len { starts[idx] } else { 0 };
+  e = if idx >= 0 && idx < ends.len { ends[idx] } else { 0 };
   span_eq(path, s, e, lit)
 }
 
 /// Parses segment [idx] of `(starts, ends)` in [path] as a decimal integer.
 local seg_int(path: Utf8String, starts: [int], ends: [int], idx: int) -> (bool, int) {
-  s = starts[idx] else #outOfBounds -> 0;
-  e = ends[idx] else #outOfBounds -> 0;
+  s = if idx >= 0 && idx < starts.len { starts[idx] } else { 0 };
+  e = if idx >= 0 && idx < ends.len { ends[idx] } else { 0 };
   span_parse_int(path, s, e)
 }
 
@@ -345,10 +347,10 @@ local find_key_value_start(json: Utf8String, key: Utf8String) -> int {
   res = loop i {
     initial .found = -1;
     while found < 0 && i < limit;
-    b0 = json.byte_at(i) else #outOfBounds -> 0;
+    b0 = s_byte(json, i);
     if b0 == ASCII_QUOTE {
-      bq = json.byte_at(i + KEY_QUOTE_OFFSET + klen) else #outOfBounds -> 0;
-      bc = json.byte_at(i + KEY_COLON_OFFSET + klen) else #outOfBounds -> 0;
+      bq = s_byte(json, i + KEY_QUOTE_OFFSET + klen);
+      bc = s_byte(json, i + KEY_COLON_OFFSET + klen);
       if bq == ASCII_QUOTE
         && bc == ASCII_COLON
         && span_eq(json, i + KEY_QUOTE_OFFSET, i + KEY_QUOTE_OFFSET + klen, key) {
@@ -368,7 +370,7 @@ local scan_json_int(json: Utf8String, key: Utf8String) -> int {
       initial .acc = 0;
       initial .active = true;
       while active && pos + k < len;
-      b = json.byte_at(pos + k) else #outOfBounds -> 0;
+      b = s_byte(json, pos + k);
       if b is int[48..=57] {
         acc' = acc * DEC_BASE + (b - ASCII_ZERO);
       } else {
@@ -383,12 +385,12 @@ local scan_json_int(json: Utf8String, key: Utf8String) -> int {
 local scan_json_str_hash(json: Utf8String, key: Utf8String) -> int {
   pos = find_key_value_start(json, key);
   len = json.byte_len;
-  if pos < 0 || pos >= len || (json.byte_at(pos) else #outOfBounds -> 0) != ASCII_QUOTE { 0 } else {
+  if pos < 0 || pos >= len || s_byte(json, pos) != ASCII_QUOTE { 0 } else {
     res = loop k {
       initial .h = 0;
       initial .active = true;
       while active && pos + 1 + k < len;
-      b = json.byte_at(pos + 1 + k) else #outOfBounds -> 0;
+      b = s_byte(json, pos + 1 + k);
       if b == ASCII_QUOTE {
         active' = false;
       } else {
@@ -490,7 +492,7 @@ run_bench(total_reqs: ReqCount) -> Utf8String {
 
 /// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = m.args[ARGV_REQS] else #outOfBounds -> "65536";
+  raw = if ARGV_REQS < m.args.len { m.args[ARGV_REQS] } else { "65536" };
   n = parse_reqs(raw, DEFAULT_REQS);
   m.stdout <- run_bench(n);
 }

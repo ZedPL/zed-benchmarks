@@ -16,10 +16,10 @@ local LCG_INC = 12345;
 local LCG_MASK = 2147483647;
 
 /// Reads integer element [i] from [xs], defaulting to `0` out of bounds.
-get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> 0;
+get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
 
 /// Sets element [i] of [xs] to [v] in place when unique (`RC == 1`).
-set_i(xs: [int], i: int, v: int) -> [int] = xs.set(i, v) else #outOfBounds -> [];
+set_i(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 /// Allocates an integer array `[0, 1, ..., n]`.
 iota_row(n: int) -> [int] = loop j {
@@ -60,7 +60,7 @@ synth_pair(m: int, n: int, seed: int) -> ([int], [int]) {
 str_bytes(s: Utf8String) -> [int] = loop i {
   initial .out: [int] = [];
   while i < s.byte_len;
-  out' = out.push(s.byte_at(i) else #outOfBounds -> 0);
+  out' = out.push(match s.byte_at(i) { #outOfBounds -> 0, b -> b });
 }.out;
 
 /// Mixes integer [v] into 56-bit FNV-1a accumulator [h].
@@ -81,7 +81,7 @@ parse_uint(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .ok = true;
       while i < s.byte_len && ok;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         acc' = acc * 10 + (b - 48);
       } else {

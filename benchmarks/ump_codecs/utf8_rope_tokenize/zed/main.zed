@@ -59,7 +59,7 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
         initial out: [Utf8String] = [];
         while i * 2 < n;
         idx = i * 2;
-        left = acc[idx] else #outOfBounds -> "";
+        left = if idx < acc.len { acc[idx] } else { "" };
         merged = if idx + 1 < n {
           right = acc[idx + 1];
           left ++ right
@@ -70,7 +70,7 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
       acc' = next;
       acc'
     };
-    cur[0] else #outOfBounds -> ""
+    if cur.len > 0 { cur[0] } else { "" }
   }
 }
 
@@ -109,7 +109,7 @@ local filter_tokens(tokens: [Utf8String]) -> Map(int[0..], Utf8String) = tokens.
 local fnv1a_step_str(h0: int, s: Utf8String) -> int = loop i {
   initial h = h0;
   while i < s.byte_len;
-  b = s.byte_at(i) else #outOfBounds -> 0;
+  b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
   h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
   h'
 };
@@ -160,7 +160,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -190,7 +190,7 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "4096";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

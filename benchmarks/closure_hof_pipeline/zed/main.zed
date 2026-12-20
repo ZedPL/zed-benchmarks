@@ -113,7 +113,7 @@ local wrap_val(v: int) -> int = v mod VAL_MOD;
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
 
 /// Reads an integer element from [xs] with fail-closed `#outOfBounds` fallback.
-local get_elem(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> 0;
+local get_elem(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
 
 /// Generates [n] deterministic signed input integers in `[-500..=500]`.
 local build_inputs(n: int) -> [int] {
@@ -211,7 +211,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=200
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_RADIX + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -250,7 +250,7 @@ run_bench(n: int[0..=2000000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "16384";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   out = run_bench(n);
   m.stdout <- out;

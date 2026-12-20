@@ -34,17 +34,19 @@ local struct PgsSweepResult {
   max_imp: f64,
 }
 
+local fget(xs: [f64], i: int, d: f64) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { d };
+
+local iget(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+
+local fset1(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
+
+local iset1(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
+
 /// Updates two indices of an `f64` array sequentially without aliasing the original array (`rc == 1`).
-local fset2(arr: [f64], a: int, va: f64, b: int, vb: f64) -> [f64] {
-  a1: [f64] = arr.set(a, va) else #outOfBounds -> [];
-  a1.set(b, vb) else #outOfBounds -> []
-}
+local fset2(arr: [f64], a: int, va: f64, b: int, vb: f64) -> [f64] = fset1(fset1(arr, a, va), b, vb);
 
 /// Updates two indices of an `int` array sequentially without aliasing the original array (`rc == 1`).
-local iset2(arr: [int], a: int, va: int, b: int, vb: int) -> [int] {
-  a1: [int] = arr.set(a, va) else #outOfBounds -> [];
-  a1.set(b, vb) else #outOfBounds -> []
-}
+local iset2(arr: [int], a: int, va: int, b: int, vb: int) -> [int] = iset1(iset1(arr, a, va), b, vb);
 
 /// Rebuilds `WorldState` with updated contact positions, velocities, spin, and sleep timers.
 local with_contact_world(
@@ -111,40 +113,22 @@ local apply_position_correction(
       initial .lpy = w.py;
       initial .lpz = w.pz;
       while k < ca_cnt;
-      pen = ca_pen[k] else #outOfBounds -> 0.0;
+      pen = fget(ca_pen, k, 0.0);
       if pen > SLOP {
-        a = ca_ca[k] else #outOfBounds -> 0;
-        b = ca_cb[k] else #outOfBounds -> 0;
+        a = iget(ca_ca, k);
+        b = iget(ca_cb, k);
         corr = (pen - SLOP) * 0.2;
-        nx = ca_nx[k] else #outOfBounds -> 0.0;
-        ny = ca_ny[k] else #outOfBounds -> 0.0;
-        nz = ca_nz[k] else #outOfBounds -> 1.0;
+        nx = fget(ca_nx, k, 0.0);
+        ny = fget(ca_ny, k, 0.0);
+        nz = fget(ca_nz, k, 1.0);
         if nx != 0.0 && fabs(nx) > IMP_EPS {
-          lpx' = fset2(
-            lpx,
-            a,
-            (lpx[a] else #outOfBounds -> 0.0) - corr * nx,
-            b,
-            (lpx[b] else #outOfBounds -> 0.0) + corr * nx,
-          );
+          lpx' = fset2(lpx, a, fget(lpx, a, 0.0) - corr * nx, b, fget(lpx, b, 0.0) + corr * nx);
         };
         if ny != 0.0 && fabs(ny) > IMP_EPS {
-          lpy' = fset2(
-            lpy,
-            a,
-            (lpy[a] else #outOfBounds -> 0.0) - corr * ny,
-            b,
-            (lpy[b] else #outOfBounds -> 0.0) + corr * ny,
-          );
+          lpy' = fset2(lpy, a, fget(lpy, a, 0.0) - corr * ny, b, fget(lpy, b, 0.0) + corr * ny);
         };
         if nz != 0.0 && fabs(nz) > IMP_EPS {
-          lpz' = fset2(
-            lpz,
-            a,
-            (lpz[a] else #outOfBounds -> 0.0) - corr * nz,
-            b,
-            (lpz[b] else #outOfBounds -> 0.0) + corr * nz,
-          );
+          lpz' = fset2(lpz, a, fget(lpz, a, 0.0) - corr * nz, b, fget(lpz, b, 0.0) + corr * nz);
         };
       };
     };
@@ -167,8 +151,9 @@ local with_contact_jn(ca: ContactArena, jn: [f64]) -> ContactArena = ContactAren
 );
 
 /// Resets sleep timers for bodies [a] and [b] when either is asleep.
-local wake_pair(slp: [int], a: int, b: int) -> [int] = if (slp[a] else #outOfBounds -> 0) > 0
-  || (slp[b] else #outOfBounds -> 0) > 0 { iset2(slp, a, 0, b, 0) } else { slp };
+local wake_pair(slp: [int], a: int, b: int) -> [int] = if iget(slp, a) > 0 || iget(slp, b) > 0 {
+  iset2(slp, a, 0, b, 0)
+} else { slp };
 
 /// Computes relative normal velocity along `(nx, ny, nz)` with axis-aligned 2-load fast paths.
 local contact_rel_vn(
@@ -181,21 +166,21 @@ local contact_rel_vn(
   ny: f64,
   nz: f64,
 ) -> f64 = if nx == 0.0 && ny == 0.0 {
-  vza0 = lvz[a] else #outOfBounds -> 0.0;
-  vzb0 = lvz[b] else #outOfBounds -> 0.0;
+  vza0 = fget(lvz, a, 0.0);
+  vzb0 = fget(lvz, b, 0.0);
   if nz > 0.0 { vzb0 - vza0 } else { vza0 - vzb0 }
 } else if ny == 0.0 && nz == 0.0 {
-  vxa0 = lvx[a] else #outOfBounds -> 0.0;
-  vxb0 = lvx[b] else #outOfBounds -> 0.0;
+  vxa0 = fget(lvx, a, 0.0);
+  vxb0 = fget(lvx, b, 0.0);
   if nx > 0.0 { vxb0 - vxa0 } else { vxa0 - vxb0 }
 } else if nx == 0.0 && nz == 0.0 {
-  vya0 = lvy[a] else #outOfBounds -> 0.0;
-  vyb0 = lvy[b] else #outOfBounds -> 0.0;
+  vya0 = fget(lvy, a, 0.0);
+  vyb0 = fget(lvy, b, 0.0);
   if ny > 0.0 { vyb0 - vya0 } else { vya0 - vyb0 }
 } else {
-  ((lvx[b] else #outOfBounds -> 0.0) - (lvx[a] else #outOfBounds -> 0.0)) * nx
-    + ((lvy[b] else #outOfBounds -> 0.0) - (lvy[a] else #outOfBounds -> 0.0)) * ny
-    + ((lvz[b] else #outOfBounds -> 0.0) - (lvz[a] else #outOfBounds -> 0.0)) * nz
+  (fget(lvx, b, 0.0) - fget(lvx, a, 0.0)) * nx
+    + (fget(lvy, b, 0.0) - fget(lvy, a, 0.0)) * ny
+    + (fget(lvz, b, 0.0) - fget(lvz, a, 0.0)) * nz
 };
 
 /// Runs one PGS/TGS-Soft contact sweep over all active contacts in place (`rc == 1`).
@@ -223,27 +208,27 @@ local solve_pgs_sweep(
     initial .lslp = slp;
     initial .max_imp = 0.0;
     while k < ca_cnt;
-    a = ca_ca[k] else #outOfBounds -> 0;
-    b = ca_cb[k] else #outOfBounds -> 0;
-    nx = ca_nx[k] else #outOfBounds -> 0.0;
-    ny = ca_ny[k] else #outOfBounds -> 0.0;
-    nz = ca_nz[k] else #outOfBounds -> 1.0;
+    a = iget(ca_ca, k);
+    b = iget(ca_cb, k);
+    nx = fget(ca_nx, k, 0.0);
+    ny = fget(ca_ny, k, 0.0);
+    nz = fget(ca_nz, k, 1.0);
     vn = contact_rel_vn(lvx, lvy, lvz, a, b, nx, ny, nz);
-    old_j = ljn[k] else #outOfBounds -> 0.0;
-    pen_k = ca_pen[k] else #outOfBounds -> 0.0;
+    old_j = fget(ljn, k, 0.0);
+    pen_k = fget(ca_pen, k, 0.0);
     bias = if pen_k > SLOP { BAUM_INV_DT * (pen_k - SLOP) } else { 0.0 };
     cand_j = old_j + (-vn + bias) * HALF;
     new_j = if cand_j > 0.0 { cand_j } else { 0.0 };
     imp = new_j - old_j;
     if fabs(imp) > IMP_EPS {
-      ljn' = ljn.set(k, new_j) else #outOfBounds -> [];
+      ljn' = fset1(ljn, k, new_j);
       max_imp' = fmax(max_imp, fabs(imp));
-      vxa = lvx[a] else #outOfBounds -> 0.0;
-      vya = lvy[a] else #outOfBounds -> 0.0;
-      vza = lvz[a] else #outOfBounds -> 0.0;
-      vxb = lvx[b] else #outOfBounds -> 0.0;
-      vyb = lvy[b] else #outOfBounds -> 0.0;
-      vzb = lvz[b] else #outOfBounds -> 0.0;
+      vxa = fget(lvx, a, 0.0);
+      vya = fget(lvy, a, 0.0);
+      vza = fget(lvz, a, 0.0);
+      vxb = fget(lvx, b, 0.0);
+      vyb = fget(lvy, b, 0.0);
+      vzb = fget(lvz, b, 0.0);
       f_lim = if imp > 0.0 { FRIC_MU * imp } else { 0.0 };
       ix = if imp > 0.0 { imp * nx + fclamp(-(vxb - vxa - vn * nx) * HALF, -f_lim, f_lim) } else { imp * nx };
       iy = if imp > 0.0 { imp * ny + fclamp(-(vyb - vya - vn * ny) * HALF, -f_lim, f_lim) } else { imp * ny };
@@ -258,7 +243,7 @@ local solve_pgs_sweep(
         lvz' = fset2(lvz, a, vza - iz, b, vzb + iz);
       };
       if nx != 0.0 && fabs(nx) > HALF && imp > 0.0 {
-        lwy' = lwy.set(b, (lwy[b] else #outOfBounds -> 0.0) + imp * nx * 2.5) else #outOfBounds -> [];
+        lwy' = fset1(lwy, b, fget(lwy, b, 0.0) + imp * nx * 2.5);
       };
       lslp' = wake_pair(lslp, a, b);
     };

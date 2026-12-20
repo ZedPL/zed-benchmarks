@@ -26,7 +26,7 @@ local bad_quad_scan(buf: ByteBuf) -> int {
       initial pos: Pos = i;
       initial ok = false;
       while pos < n && !ok && j < 1048575;
-      b: Byte = buf[pos] else #outOfBounds -> 0;
+      b: Byte = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
       if b == 97 {
         pos' = min(pos + 1, 1048575);
       } else if b == 98 && pos > i {
