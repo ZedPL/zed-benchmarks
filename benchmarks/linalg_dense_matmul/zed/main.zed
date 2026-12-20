@@ -102,7 +102,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[1..=1024]) -> int[0..=1024] 
     initial .saw: bool = false;
     initial done: bool = false;
     while !done && idx < s.len();
-    b = s.byte_at(idx) else #outOfBounds -> 0;
+    b = match s.byte_at(idx) { #outOfBounds -> 0, v -> v };
     if b is int[48..=57] {
       next_acc = acc * DEC_BASE + (b - ASCII_ZERO);
       acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
@@ -160,8 +160,10 @@ local matmul_digest(rows: int[0..], inner: int[1..], cols: int[1..]) -> MatDiges
       dot = loop k {
         initial .acc = 0.0;
         while k < inner;
-        av = a[row_base + k] else #outOfBounds -> 0.0;
-        bv = bt[col_base + k] else #outOfBounds -> 0.0;
+        ai = row_base + k;
+        bi = col_base + k;
+        av = if ai >= 0 && ai < a.len { a[ai] } else { 0.0 };
+        bv = if bi >= 0 && bi < bt.len { bt[bi] } else { 0.0 };
         acc' = acc + av * bv;
       };
       val = dot.acc;
@@ -197,7 +199,7 @@ run_bench(raw_n: int[0..=1024]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `256`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "256";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "256" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   out = run_bench(n);
   m.stdout <- out;

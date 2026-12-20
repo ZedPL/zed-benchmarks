@@ -19,16 +19,20 @@ local GLUE_ERR_SCALE_SQ = 57600.0;
 /// Result of one glue-cluster constraint and fracture evaluation pass.
 struct GlueStepResult { world: WorldState, glue: GlueLinks }
 
+local fget(arr: [f64], i: int, d: f64) -> f64 = if i >= 0 && i < arr.len { arr[i] } else { d };
+
+local iget(arr: [int], i: int, d: int) -> int = if i >= 0 && i < arr.len { arr[i] } else { d };
+
 /// Updates two indices of an `f64` array sequentially without aliasing the original array (`rc == 1`).
 local fset2(arr: [f64], a: int, va: f64, b: int, vb: f64) -> [f64] {
-  a1: [f64] = arr.set(a, va) else #outOfBounds -> [];
-  a1.set(b, vb) else #outOfBounds -> []
+  a1: [f64] = if a >= 0 && a < arr.len { arr.set(a, va) } else { arr };
+  if b >= 0 && b < a1.len { a1.set(b, vb) } else { a1 }
 }
 
 /// Updates two indices of an `int` array sequentially without aliasing the original array (`rc == 1`).
 local iset2(arr: [int], a: int, va: int, b: int, vb: int) -> [int] {
-  a1: [int] = arr.set(a, va) else #outOfBounds -> [];
-  a1.set(b, vb) else #outOfBounds -> []
+  a1: [int] = if a >= 0 && a < arr.len { arr.set(a, va) } else { arr };
+  if b >= 0 && b < a1.len { a1.set(b, vb) } else { a1 }
 }
 
 /// Checks whether any body in [w] has reached floor height for glued-cluster impact activation.
@@ -39,7 +43,7 @@ local any_floor_hit(w: WorldState) -> bool {
   chk = loop i {
     initial .hit = false;
     while i < n && !hit;
-    if (w_pz[i] else #outOfBounds -> 0.0) <= (w_hz[i] else #outOfBounds -> 0.0) + FLOOR_EPS {
+    if fget(w_pz, i, 0.0) <= fget(w_hz, i, 0.0) + FLOOR_EPS {
       hit' = true;
     };
   };
@@ -130,35 +134,35 @@ solve_glue_and_fracture(w: WorldState, g: GlueLinks) -> GlueStepResult {
         initial .broken = g.broken;
         initial .bcnt = g.broken_count;
         while k < g_cnt;
-        if (broken[k] else #outOfBounds -> 1) == 0 {
-          a = g_la[k] else #outOfBounds -> 0;
-          b = g_lb[k] else #outOfBounds -> 0;
-          pxa = px[a] else #outOfBounds -> 0.0;
-          pya = py[a] else #outOfBounds -> 0.0;
-          pza = pz[a] else #outOfBounds -> 0.0;
-          pxb = px[b] else #outOfBounds -> 0.0;
-          pyb = py[b] else #outOfBounds -> 0.0;
-          pzb = pz[b] else #outOfBounds -> 0.0;
-          ex = pxb - pxa - (g_rdx[k] else #outOfBounds -> 0.0);
-          ey = pyb - pya - (g_rdy[k] else #outOfBounds -> 0.0);
-          ez = pzb - pza - (g_rdz[k] else #outOfBounds -> 0.0);
+        if iget(broken, k, 1) == 0 {
+          a = iget(g_la, k, 0);
+          b = iget(g_lb, k, 0);
+          pxa = fget(px, a, 0.0);
+          pya = fget(py, a, 0.0);
+          pza = fget(pz, a, 0.0);
+          pxb = fget(px, b, 0.0);
+          pyb = fget(py, b, 0.0);
+          pzb = fget(pz, b, 0.0);
+          ex = pxb - pxa - fget(g_rdx, k, 0.0);
+          ey = pyb - pya - fget(g_rdy, k, 0.0);
+          ez = pzb - pza - fget(g_rdz, k, 0.0);
           err_sq = ex * ex + ey * ey + ez * ez;
-          vxa = vx[a] else #outOfBounds -> 0.0;
-          vya = vy[a] else #outOfBounds -> 0.0;
-          vza = vz[a] else #outOfBounds -> 0.0;
-          vxb = vx[b] else #outOfBounds -> 0.0;
-          vyb = vy[b] else #outOfBounds -> 0.0;
-          vzb = vz[b] else #outOfBounds -> 0.0;
+          vxa = fget(vx, a, 0.0);
+          vya = fget(vy, a, 0.0);
+          vza = fget(vz, a, 0.0);
+          vxb = fget(vx, b, 0.0);
+          vyb = fget(vy, b, 0.0);
+          vzb = fget(vz, b, 0.0);
           dvx = vxb - vxa;
           dvy = vyb - vya;
           dvz = vzb - vza;
           dv_sq = dvx * dvx + dvy * dvy + dvz * dvz;
           if err_sq + dv_sq > ZERO_EPS {
-            th = g_th[k] else #outOfBounds -> 4.0;
+            th = fget(g_th, k, 4.0);
             may_break = dv_sq + err_sq * GLUE_ERR_SCALE_SQ > th * th * 0.49;
             does_break = if may_break { sqrt(dv_sq) + sqrt(err_sq) * GLUE_ERR_SCALE > th } else { false };
             if does_break {
-              broken' = broken.set(k, 1) else #outOfBounds -> [];
+              broken' = if k < broken.len { broken.set(k, 1) } else { broken };
               cid' = iset2(cid, a, 0, b, 0);
               bcnt' = bcnt + 1;
             } else {

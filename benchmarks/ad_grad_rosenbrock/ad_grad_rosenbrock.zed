@@ -58,20 +58,21 @@ local rosen_term(a: f64, b: f64) -> f64 {
 
 /// Performs one fused reverse-mode AD gradient descent step in-place without a gradient buffer.
 local rosen_step(x: [f64], n: int[2..=1000000]) -> [f64] {
-  x_first = x[0] else #outOfBounds -> ZERO;
+  x_first = if x.len > 0 { x[0] } else { ZERO };
   last = n - 1;
   res = loop i {
     initial .xs = x;
     initial .xi = x_first;
     initial .prev_db = ZERO;
     while i < last;
-    xn = xs[i + 1] else #outOfBounds -> ZERO;
+    ip1 = i + 1;
+    xn = if ip1 < xs.len { xs[ip1] } else { ZERO };
     (da, db) = grad(rosen_term, xi, xn);
-    xs' = xs.set(i, xi - STEP_SIZE * (prev_db + da)) else #outOfBounds -> [];
+    xs' = if i < xs.len { xs.set(i, xi - STEP_SIZE * (prev_db + da)) } else { xs };
     xi' = xn;
     prev_db' = db;
   };
-  res.xs.set(last, res.xi - STEP_SIZE * res.prev_db) else #outOfBounds -> []
+  if last < res.xs.len { res.xs.set(last, res.xi - STEP_SIZE * res.prev_db) } else { res.xs }
 }
 
 /// Quantizes `v` to micro-units (`round(v * 1e6)`), matching the C reference `quantize_f64`.
@@ -111,7 +112,7 @@ local parse_n(s: Utf8String, fallback: int[2..=1000000]) -> int[2..=1000000] {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -128,7 +129,7 @@ local parse_n(s: Utf8String, fallback: int[2..=1000000]) -> int[2..=1000000] {
 
 /// Evaluates final objective, gradient L2 norm squared, and quantized checksum in one fused pass.
 local rosen_eval_summary(x: [f64], n: int[2..=1000000]) -> (f64, f64, int[0..=72057594037927935]) {
-  x_first = x[0] else #outOfBounds -> ZERO;
+  x_first = if x.len > 0 { x[0] } else { ZERO };
   last = n - 1;
   acc = loop i {
     initial .xi = x_first;
@@ -137,7 +138,8 @@ local rosen_eval_summary(x: [f64], n: int[2..=1000000]) -> (f64, f64, int[0..=72
     initial .gsq = ZERO;
     initial .chk: int[0..=72057594037927935] = 0;
     while i < last;
-    xn = x[i + 1] else #outOfBounds -> ZERO;
+    ip1 = i + 1;
+    xn = if ip1 < x.len { x[ip1] } else { ZERO };
     (val, gpair) = vjp(rosen_term, xi, xn, ONE);
     (da, db) = gpair;
     gi = prev_db + da;
@@ -187,7 +189,7 @@ run_bench(n: int[2..=1000000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = m.args[1] else #outOfBounds -> "4096";
+  raw = if m.args.len > 1 { m.args[1] } else { "4096" };
   n = parse_n(raw, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

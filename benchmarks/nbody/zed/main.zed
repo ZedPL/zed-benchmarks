@@ -81,7 +81,7 @@ local parse_steps_arg(s: Utf8String, default_val: int[0..=1000000000]) -> int[0.
       initial .acc: int[0..=1000000000] = 0;
       initial .ok = true;
       while i < len;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         next = acc * 10 + (b - 48);
         acc' = if next > 1000000000 then 1000000000 else next;
@@ -468,7 +468,7 @@ run_bench(n: int[0..=1000000000]) -> Utf8String {
 
 /// CLI entry point reading step count `N` from `m.args[1]` (default `50000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "50000";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "50000" };
   n = parse_steps_arg(raw_n, 50000);
   out = run_bench(n);
   m.stdout <- out;

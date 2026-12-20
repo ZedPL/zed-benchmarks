@@ -86,7 +86,8 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
       initial i = IDX_ZERO;
       initial .out: [int] = [];
       while i < raw.len;
-      v = parse_int(raw[i] else #outOfBounds -> "0") else #invalidInt -> IDX_ZERO;
+      tok = if i >= 0 && i < raw.len { raw[i] } else { "0" };
+      v = parse_int(tok) else #invalidInt -> IDX_ZERO;
       out' = if v > IDX_ZERO { out.push(v) } else { out };
       i' = i + STEP_ONE;
     }.out
@@ -98,7 +99,8 @@ local has_str(hay: [Utf8String], needle: Utf8String) -> bool = loop {
   initial i = IDX_ZERO;
   initial .ok = false;
   while i < hay.len && !ok;
-  ok' = (hay[i] else #outOfBounds -> "") == needle;
+  cur = if i >= 0 && i < hay.len { hay[i] } else { "" };
+  ok' = cur == needle;
   i' = i + STEP_ONE;
 }.ok;
 
@@ -196,7 +198,7 @@ local sweep_one_bench(cfg: ScaleCfg, cores: [int], sel: [Utf8String], bf: JsonFi
         initial .bsha = "";
         initial .bok = true;
         while ci < cores.len;
-        ck = cores[ci] else #outOfBounds -> STEP_ONE;
+        ck = if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE };
         cur_bk = if ci == IDX_ZERO { ck } else { bk };
         pt = measure_point(cfg, bf.key, bin, n_val, ck, cur_bk, bms, bsha);
         pkvs' = pkvs.push(pt[IDX_ZERO]);
@@ -247,7 +249,7 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
           initial .log = "";
           initial .ok = true;
           while bi < benches.len;
-          bf = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
+          bf = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
           one = sweep_one_bench(cfg, cores, sel, bf);
           kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
           ok' = ok && one[STEP_ONE];
@@ -259,7 +261,8 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
           initial i = IDX_ZERO;
           initial .out: [Utf8String] = [];
           while i < cores.len;
-          out' = out.push(show(cores[i] else #outOfBounds -> STEP_ONE));
+          c_item = if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE };
+          out' = out.push(show(c_item));
           i' = i + STEP_ONE;
         }.out;
         ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "sc_ts", "unknown");

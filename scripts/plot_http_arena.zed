@@ -9,7 +9,7 @@ import runner.host_io.{read_text_or, write_text};
 
 /// Resolves the repository root passed as CLI argument (or `.` when omitted).
 local resolve_root(m: MainArgs) -> Utf8String {
-  a1 = m.args[1] else #outOfBounds -> "";
+  a1 = if m.args.len > 1 { m.args[1] } else { "" };
   if a1.byte_len > 0 && a1 != "--" { a1 } else { "." }
 }
 

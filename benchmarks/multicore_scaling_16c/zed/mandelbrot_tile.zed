@@ -58,7 +58,7 @@ local parse_dim(s: Utf8String, fallback: Dim) -> Dim {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_DIM then next else MAX_DIM;
@@ -155,8 +155,8 @@ run_mandelbrot(rows: Dim, cols: Dim) -> Utf8String {
 
 /// CLI entry point: `mandelbrot_tile [--test | ROWS [COLS]]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "512";
-  arg2 = m.args[2] else #outOfBounds -> "";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "512" };
+  arg2 = if m.args.len > 2 { m.args[2] } else { "" };
   (rows, cols) = if arg1 == "--test" { (TEST_DIM, TEST_DIM) } else {
     r = parse_dim(arg1, DEFAULT_DIM);
     c = parse_dim(arg2, r);

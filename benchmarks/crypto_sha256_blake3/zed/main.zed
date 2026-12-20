@@ -186,23 +186,26 @@ local b3_hash(buf: [int]) -> Hash8 {
           initial .csp = sp;
           initial .tot = c + 1;
           while bitAnd(tot, 1) == 0;
-          left = stk[csp - 1] else #outOfBounds -> ZERO_HASH;
+          li = csp - 1;
+          left = if li >= 0 && li < stk.len { stk[li] } else { ZERO_HASH };
           cur' = b3_parent_cv(left, cur, 0);
           csp' = csp - 1;
           tot' = shr(tot, 1);
         };
-        stk' = if m.csp < stk.len { stk.set(m.csp, m.cur) else #outOfBounds -> [] } else { stk.push(m.cur) };
+        stk' = if m.csp >= 0 && m.csp < stk.len { stk.set(m.csp, m.cur) } else { stk.push(m.cur) };
         sp' = m.csp + 1;
       } else {
         fin = loop {
           initial .cur = cv0;
           initial .csp = sp;
           while csp > 1;
-          left = stk[csp - 1] else #outOfBounds -> ZERO_HASH;
+          li = csp - 1;
+          left = if li >= 0 && li < stk.len { stk[li] } else { ZERO_HASH };
           cur' = b3_parent_cv(left, cur, 0);
           csp' = csp - 1;
         };
-        root_l = stk[fin.csp - 1] else #outOfBounds -> ZERO_HASH;
+        rli = fin.csp - 1;
+        root_l = if rli >= 0 && rli < stk.len { stk[rli] } else { ZERO_HASH };
         out' = b3_parent_cv(root_l, fin.cur, B3_ROOT);
         sp' = 0;
       };
@@ -253,7 +256,8 @@ local fmt_b3_hex(h: Hash8) -> Utf8String = fmt_b3_word(h.h0)
 local str_bytes(s: Utf8String) -> [int] = loop i {
   initial .out: [int] = [];
   while i < s.byte_len;
-  out' = out.push(s.byte_at(i) else #outOfBounds -> 0);
+  b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+  out' = out.push(b);
 }.out;
 
 local make_seq_bytes(n: int) -> [int] = loop i {
@@ -271,7 +275,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=104
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -320,7 +324,7 @@ run_bench(n: int[0..=1048576]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `1048576`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "1048576";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "1048576" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

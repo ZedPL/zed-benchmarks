@@ -99,7 +99,7 @@ local geomean_panel(
     initial .acc: [SceneNode] = [];
     while i < langs.len;
     lk = langs[i];
-    v = vals[i] else #outOfBounds -> 0.0;
+    v = if i < vals.len { vals[i] } else { 0.0 };
     yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
     cl = if v > 220.0 { 220.0 } else if v < 0.7 { 0.7 } else { v };
     bw = if v > 0.0 { scale_map(sc, cl) - px } else { 4.0 };
@@ -188,7 +188,7 @@ render_binary_size_svg(doc: JsonDoc) -> AuditedSvg {
     initial .acc: [SceneNode] = [];
     while i < langs.len;
     lk = langs[i];
-    sz = sizes[i] else #outOfBounds -> 0.0;
+    sz = if i < sizes.len { sizes[i] } else { 0.0 };
     yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
     bw = if sz > 8192.0 { scale_map(sc, sz) - px } else { 4.0 };
     is_z = lk == "zed";

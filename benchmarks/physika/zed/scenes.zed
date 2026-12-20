@@ -177,7 +177,8 @@ make_rain_scene(n: int) -> SceneInit {
 /// Builds the 6-neighbor breakable `FIXED` glue link topology for a `side^3` cube grid.
 local build_glued_links(side: int) -> GlueLinks {
   n = side * side * side;
-  s2 = side * side;
+  sd = if side > 0 { side } else { 1 };
+  s2 = sd * sd;
   res = loop i {
     initial .la: [int] = [];
     initial .lb: [int] = [];
@@ -188,9 +189,9 @@ local build_glued_links(side: int) -> GlueLinks {
     initial .brk: [int] = [];
     initial .lcnt = 0;
     while i < n;
-    gx = i mod side else #divByZero -> 0;
-    gy = (i div side else #divByZero -> 0) mod side else #divByZero -> 0;
-    gz = i div s2 else #divByZero -> 0;
+    gx = i mod sd;
+    gy = i div sd mod sd;
+    gz = i div s2;
     a1 = if gx > 0 { la.push(i - 1) } else { la };
     b1 = if gx > 0 { lb.push(i) } else { lb };
     dx1 = if gx > 0 { rdx.push(0.1) } else { rdx };
@@ -234,15 +235,16 @@ local build_glued_links(side: int) -> GlueLinks {
 /// Builds the `glued` scene: `side x side x side` bonded cube grid with breakable `FIXED` links.
 make_glued_scene(side: int) -> SceneInit {
   n = side * side * side;
-  s2 = side * side;
+  sd = if side > 0 { side } else { 1 };
+  s2 = sd * sd;
   pos = loop i {
     initial .px: [f64] = [];
     initial .py: [f64] = [];
     initial .pz: [f64] = [];
     while i < n;
-    gx = i mod side else #divByZero -> 0;
-    gy = (i div side else #divByZero -> 0) mod side else #divByZero -> 0;
-    gz = i div s2 else #divByZero -> 0;
+    gx = i mod sd;
+    gy = i div sd mod sd;
+    gz = i div s2;
     px' = px.push(int_to_f64(gx) * 0.1);
     py' = py.push(int_to_f64(gy) * 0.1);
     pz' = pz.push(0.25 + int_to_f64(gz) * 0.1);

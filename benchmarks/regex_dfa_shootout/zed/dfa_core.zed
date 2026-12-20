@@ -58,9 +58,10 @@ local copy_str_at(dst: ByteBuf, offset: Pos, s: Utf8String) -> ByteBuf {
   loop i {
     initial b: ByteBuf = dst;
     while i < slen;
-    ch: Byte = bitAnd(s.byte_at(i) else #outOfBounds -> 0, 255);
+    sb = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+    ch: Byte = bitAnd(sb, 255);
     p: Pos = min(offset + i, 1048575);
-    b' = b.set(p, ch) else #outOfBounds -> [];
+    b' = if p < b.len { b.set(p, ch) } else { b };
     b'
   }
 }
@@ -83,13 +84,19 @@ pack_bytes_u56(raw: ByteBuf) -> ChunkBuf {
     initial out: ChunkBuf = [];
     while w < nwords;
     base: Pos = min(w * 7, 1048575);
-    b0: U56 = raw[base] else #outOfBounds -> 0;
-    b1: U56 = raw[base + 1] else #outOfBounds -> 0;
-    b2: U56 = raw[base + 2] else #outOfBounds -> 0;
-    b3: U56 = raw[base + 3] else #outOfBounds -> 0;
-    b4: U56 = raw[base + 4] else #outOfBounds -> 0;
-    b5: U56 = raw[base + 5] else #outOfBounds -> 0;
-    b6: U56 = raw[base + 6] else #outOfBounds -> 0;
+    p1 = base + 1;
+    p2 = base + 2;
+    p3 = base + 3;
+    p4 = base + 4;
+    p5 = base + 5;
+    p6 = base + 6;
+    b0: U56 = if base < raw.len { raw[base] } else { 0 };
+    b1: U56 = if p1 < raw.len { raw[p1] } else { 0 };
+    b2: U56 = if p2 < raw.len { raw[p2] } else { 0 };
+    b3: U56 = if p3 < raw.len { raw[p3] } else { 0 };
+    b4: U56 = if p4 < raw.len { raw[p4] } else { 0 };
+    b5: U56 = if p5 < raw.len { raw[p5] } else { 0 };
+    b6: U56 = if p6 < raw.len { raw[p6] } else { 0 };
     word: U56 = bitAnd(
       b0 + shl(b1, 8) + shl(b2, 16) + shl(b3, 24) + shl(b4, 32) + shl(b5, 40) + shl(b6, 48),
       72057594037927935,

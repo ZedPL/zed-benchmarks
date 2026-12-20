@@ -82,7 +82,9 @@ local rev_finish(rev: [int]) -> [int] {
   loop i {
     initial .out: [int] = [];
     while i < total;
-    out' = out.push(rev[total - 1 - i] else #outOfBounds -> 0);
+    idx = total - 1 - i;
+    v = if idx >= 0 && idx < rev.len { rev[idx] } else { 0 };
+    out' = out.push(v);
   }.out
 }
 
@@ -100,7 +102,7 @@ run_w5_framing(n: int) -> Utf8String {
     initial .sum = 0;
     initial .h = 37;
     while k < total;
-    b = wire[k] else #outOfBounds -> 0;
+    b = if k < wire.len { wire[k] } else { 0 };
     sum' = bitAnd(sum + b, HASH_MASK);
     h' = if bitAnd(k, 3) == 0 { mix_hash(h, b) } else { h };
   };

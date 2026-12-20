@@ -58,7 +58,7 @@ local parse_clamped(s: Utf8String, fallback: int[1..=5000000]) -> int[1..=500000
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -108,8 +108,12 @@ local run_scan(n: int) -> (int, int) {
   vals = for b in make_branch_ids() { branch_work(b, n) };
   raw_sum = vals >< (+) else #empty -> 0;
   digest = raw_sum mod HASH_MOD;
-  ok_lo = (vals[0] else #outOfBounds -> 0) >= 0 &&& (vals[1] else #outOfBounds -> 0) >= 0;
-  ok_hi = (vals[14] else #outOfBounds -> 0) >= 0 &&& (vals[15] else #outOfBounds -> 0) >= 0;
+  v0 = if vals.len > 0 { vals[0] } else { 0 };
+  v1 = if vals.len > 1 { vals[1] } else { 0 };
+  v14 = if vals.len > 14 { vals[14] } else { 0 };
+  v15 = if vals.len > 15 { vals[15] } else { 0 };
+  ok_lo = v0 >= 0 &&& v1 >= 0;
+  ok_hi = v14 >= 0 &&& v15 >= 0;
   all_ok = if ok_lo &&& ok_hi { 1 } else { 0 };
   (all_ok, digest)
 }
@@ -147,8 +151,8 @@ run_bench(mode: #scan | #early, n: int[1..=5000000]) -> Utf8String {
 
 /// CLI entry point: `par_fork [--test | scan N | early N | N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "scan";
-  arg2 = m.args[2] else #outOfBounds -> "200000";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "scan" };
+  arg2 = if m.args.len > 2 { m.args[2] } else { "200000" };
   mode: #scan | #early = if arg1 == "early" { #early } else { #scan };
   n: int[1..=5000000] = if arg1 == "--test" { TEST_N } else if arg1 == "scan" || arg1 == "early" {
     parse_clamped(arg2, DEFAULT_N)

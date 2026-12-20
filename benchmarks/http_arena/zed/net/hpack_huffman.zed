@@ -86,6 +86,8 @@ hpack_huff_lengths() -> [int] = [13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28,
   .concat([26, 27, 26, 26, 27, 27, 27, 27, 27, 28, 27, 27, 27, 27, 27, 26]);
 
 /// Updates slot [idx] in integer array [xs] with unique `RC=1` in-place reuse.
+local hh_get(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+
 local hh_set(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, val) } else {
   xs
 };
@@ -96,8 +98,8 @@ hpack_huff_table() -> HpackHuffTable {
   counts = loop s {
     initial .c = for _i in 0..<31 { 0 };
     while s < 256;
-    l = lens[s] else #outOfBounds -> 0;
-    c' = hh_set(c, l, (c[l] else #outOfBounds -> 0) + 1);
+    l = hh_get(lens, s);
+    c' = hh_set(c, l, hh_get(c, l) + 1);
   }.c;
   meta = loop l {
     initial code = 0;
@@ -105,7 +107,7 @@ hpack_huff_table() -> HpackHuffTable {
     initial .fc = for _i in 0..<31 { 0 };
     initial .offs = for _i in 0..<31 { 0 };
     while l < 31;
-    cnt = counts[l] else #outOfBounds -> 0;
+    cnt = hh_get(counts, l);
     fc' = hh_set(fc, l, code);
     offs' = hh_set(offs, l, off);
     code' = (code + cnt) * 2;
@@ -117,9 +119,9 @@ hpack_huff_table() -> HpackHuffTable {
     initial cur_c = meta.fc;
     initial cur_o = meta.offs;
     while s < 256;
-    l = lens[s] else #outOfBounds -> 0;
-    cc = cur_c[l] else #outOfBounds -> 0;
-    co = cur_o[l] else #outOfBounds -> 0;
+    l = hh_get(lens, s);
+    cc = hh_get(cur_c, l);
+    co = hh_get(cur_o, l);
     codes' = hh_set(codes, s, cc);
     syms' = hh_set(syms, co, s);
     cur_c' = hh_set(cur_c, l, cc + 1);
@@ -143,9 +145,9 @@ hpack_huff_encode_with(tbl: HpackHuffTable, data: [int]) -> [int] {
     initial .nbits = 0;
     while i < data.len;
     b = bitAnd(data[i], 255);
-    clen_raw = tbl.lens[b] else #outOfBounds -> 0;
+    clen_raw = hh_get(tbl.lens, b);
     clen: int[0..=30] = if clen_raw is int[0..=30] then clen_raw else 0;
-    code = tbl.codes[b] else #outOfBounds -> 0;
+    code = hh_get(tbl.codes, b);
     packed = bitOr(shl(acc, clen), code);
     tot = nbits + clen;
     flush = loop {
@@ -178,18 +180,18 @@ hpack_huff_decode_with(tbl: HpackHuffTable, data: [int]) -> [int] | #hpackError 
     initial .clen = 0;
     initial .bad = false;
     while bit_idx < total_bits && !bad;
-    byte_v = bitAnd(data[shr(bit_idx, 3)] else #outOfBounds -> 0, 255);
+    byte_v = bitAnd(hh_get(data, shr(bit_idx, 3)), 255);
     bit_v = bitAnd(shr(byte_v, 7 - bitAnd(bit_idx, 7)), 1);
     nc = shl(code, 1) + bit_v;
     nl = clen + 1;
     if nl > 30 {
       bad' = true;
     } else {
-      fc = tbl.first_code[nl] else #outOfBounds -> 0;
-      cnt = tbl.counts[nl] else #outOfBounds -> 0;
+      fc = hh_get(tbl.first_code, nl);
+      cnt = hh_get(tbl.counts, nl);
       if cnt > 0 && nc >= fc && nc < fc + cnt {
-        off = tbl.offsets[nl] else #outOfBounds -> 0;
-        sym = tbl.syms[off + (nc - fc)] else #outOfBounds -> 0;
+        off = hh_get(tbl.offsets, nl);
+        sym = hh_get(tbl.syms, off + (nc - fc));
         out' = out.push(sym);
         code' = 0;
         clen' = 0;

@@ -113,8 +113,8 @@ local probe_dyn_bimap(n: int, mask: int, fwd: Map(int, int), inv: Map(int, int))
     initial .ok = 0;
     while i < n;
     k = bitAnd(i * BM_C[#probeMul] + BM_C[#probeAdd], mask);
-    v = fwd.get(k) else #notFound -> -1;
-    k2 = if v >= 0 then (inv.get(v) else #notFound -> -1) else -1;
+    v = match fwd.get(k) { #notFound -> -1, x -> x };
+    k2 = if v >= 0 then match inv.get(v) { #notFound -> -1, x -> x } else -1;
     if v >= 0 && k2 >= 0 {
       acc' = acc + k2 + v;
       ok' = if k2 == k then ok + 1 else ok;
@@ -143,7 +143,7 @@ local parse_n(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=2000000] {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= BM_C[#ascZero] && b <= BM_C[#ascNine] {
           next = acc * BM_C[#decBase] + (b - BM_C[#ascZero]);
           acc' = if next < 0 then 0 else if next <= 2000000 then next else 2000000;
@@ -180,7 +180,7 @@ run_bimap(n: int[0..=2000000]) -> Utf8String {
 
 /// CLI entry point: `bimap_bidir [--test | N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "" };
   if arg1 == "--test" {
     m.stdout <- run_bimap(256);
   } else {

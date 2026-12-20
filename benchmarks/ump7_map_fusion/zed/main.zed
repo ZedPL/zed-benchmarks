@@ -78,7 +78,7 @@ local fold_injective_map(m: Map(int, int)) -> (int, int) {
     initial .xor_kv = 0;
     while i < ks.len;
     k = ks[i];
-    v = m.get(k) else #notFound -> 0;
+    v = match m.get(k) { #notFound -> 0, val -> val };
     sum_kv' = sum_kv + k * CHK_KEY_MUL + v * CHK_VAL_MUL;
     xor_kv' = bitXor(xor_kv, k * XOR_KEY_MUL + v);
   };
@@ -90,7 +90,7 @@ local build_hist_map(n: int) -> Map(int, int) = loop i {
   initial h: Map(int, int) = {};
   while i < n;
   bucket = (i * HIST_MUL + KEY_OFFSET) mod HIST_BUCKETS;
-  prev = h.get(bucket) else #notFound -> 0;
+  prev = match h.get(bucket) { #notFound -> 0, val -> val };
   h' = h.set(bucket, prev + 1);
   h'
 };
@@ -103,7 +103,7 @@ local fold_hist_map(h: Map(int, int)) -> (int, int) {
     initial .wsum = 0;
     while i < ks.len;
     k = ks[i];
-    c = h.get(k) else #notFound -> 0;
+    c = match h.get(k) { #notFound -> 0, val -> val };
     tot' = tot + c;
     wsum' = wsum + c * (k + 1);
   };
@@ -111,7 +111,7 @@ local fold_hist_map(h: Map(int, int)) -> (int, int) {
 }
 
 /// Law M2b consumer: queries a single target key [target_k] from [m].
-local query_point(m: Map(int, int), target_k: int) -> int = m.get(target_k) else #notFound -> 0;
+local query_point(m: Map(int, int), target_k: int) -> int = match m.get(target_k) { #notFound -> 0, v -> v };
 
 /// Executes Law M1 injective map fold for [n] entries.
 local run_m1(n: int) -> (int, int) {
@@ -153,7 +153,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -215,7 +215,7 @@ run_bench(raw_n: int[0..=1000000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "16384";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

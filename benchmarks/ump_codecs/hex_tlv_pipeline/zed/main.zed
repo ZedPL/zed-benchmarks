@@ -80,7 +80,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         initial out: [Bytes] = [];
         while i * 2 < n;
         idx = i * 2;
-        left = acc[idx] else #outOfBounds -> Bytes();
+        left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
         merged = if idx + 1 < n {
           right = acc[idx + 1];
           left.concat(right)
@@ -91,7 +91,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
       acc' = next;
       acc'
     };
-    cur[0] else #outOfBounds -> Bytes()
+    if cur.len > 0 { cur[0] } else { Bytes() }
   }
 }
 
@@ -129,23 +129,19 @@ local decode_hex(raw: Bytes) -> Bytes {
     while i * TLV_FRAME_BYTES < pairs;
     base = i * TLV_FRAME_BYTES * 2;
     b0: int[0..=255] = bitAnd(
-      hex_nibble_val(raw[base] else #outOfBounds -> 0) * HEX_BASE
-        + hex_nibble_val(raw[base + 1] else #outOfBounds -> 0),
+      hex_nibble_val(byte_or0(raw, base)) * HEX_BASE + hex_nibble_val(byte_or0(raw, base + 1)),
       BYTE_MASK,
     );
     b1: int[0..=255] = bitAnd(
-      hex_nibble_val(raw[base + 2] else #outOfBounds -> 0) * HEX_BASE
-        + hex_nibble_val(raw[base + 3] else #outOfBounds -> 0),
+      hex_nibble_val(byte_or0(raw, base + 2)) * HEX_BASE + hex_nibble_val(byte_or0(raw, base + 3)),
       BYTE_MASK,
     );
     b2: int[0..=255] = bitAnd(
-      hex_nibble_val(raw[base + 4] else #outOfBounds -> 0) * HEX_BASE
-        + hex_nibble_val(raw[base + 5] else #outOfBounds -> 0),
+      hex_nibble_val(byte_or0(raw, base + 4)) * HEX_BASE + hex_nibble_val(byte_or0(raw, base + 5)),
       BYTE_MASK,
     );
     b3: int[0..=255] = bitAnd(
-      hex_nibble_val(raw[base + 6] else #outOfBounds -> 0) * HEX_BASE
-        + hex_nibble_val(raw[base + 7] else #outOfBounds -> 0),
+      hex_nibble_val(byte_or0(raw, base + 6)) * HEX_BASE + hex_nibble_val(byte_or0(raw, base + 7)),
       BYTE_MASK,
     );
     out' = out.push(Bytes(b0, b1, b2, b3));
@@ -161,10 +157,10 @@ local parse_tlv_frames(bin: Bytes) -> [Frame] {
     initial pos = 0;
     initial out: [Frame] = [];
     while pos + TLV_FRAME_BYTES <= n;
-    tag = bin[pos] else #outOfBounds -> 0;
-    plen = bin[pos + 1] else #outOfBounds -> 0;
-    hi = bin[pos + 2] else #outOfBounds -> 0;
-    lo = bin[pos + 3] else #outOfBounds -> 0;
+    tag = byte_or0(bin, pos);
+    plen = byte_or0(bin, pos + 1);
+    hi = byte_or0(bin, pos + 2);
+    lo = byte_or0(bin, pos + 3);
     out' = out.push(Frame(tag:, payload_len: plen, value: hi * BYTE_SHIFT + lo));
     pos' = pos + TLV_PAYLOAD_LEN + plen;
     out'
@@ -208,7 +204,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -243,9 +239,11 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
     ++ "\n"
 }
 
+local byte_or0(bs: Bytes, i: int) -> int = if i >= 0 && i < bs.len { bs[i] } else { 0 };
+
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "4096";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

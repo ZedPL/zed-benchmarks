@@ -46,9 +46,9 @@ local fnv_fold_i64(h0: int, v: int) -> int {
   fnv_step(h3, v div 16777216)
 }
 
-local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
+local get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
 
-local set_f(xs: [f64], i: int, v: f64) -> [f64] = xs.set(i, v) else #outOfBounds -> [];
+local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 /// Truncates a finite `f64` toward zero into an exact signed integer.
 local trunc_f64(x: f64) -> int {
@@ -415,7 +415,7 @@ local parse_int_arg(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .saw = false;
       while i < s.byte_len;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b >= 48 && b <= 57 {
         acc' = acc * 10 + (b - 48);
         saw' = true;
@@ -427,10 +427,10 @@ local parse_int_arg(s: Utf8String, fallback: int) -> int {
 
 /// CLI entry point: `main <mode: fft|stencil|both> <n: 4096|32768>`.
 main(m: MainArgs) {
-  mode = m.args[1] else #outOfBounds -> "both";
-  raw_n = m.args[2] else #outOfBounds -> "4096";
+  mode = if m.args.len > 1 { m.args[1] } else { "both" };
+  raw_n = if m.args.len > 2 { m.args[2] } else { "4096" };
   n = clamp_pow2(parse_int_arg(raw_n, DEFAULT_N));
-  b0 = mode.byte_at(0) else #outOfBounds -> 98;
+  b0 = match mode.byte_at(0) { #outOfBounds -> 98, v -> v };
   out = if b0 == 102 {
     (fe, fh) = run_split_radix_fft(n);
     "mode=fft n=" ++ fmt_int(n) ++ " fft_e=" ++ fmt_f6(fe) ++ " fft_chk=" ++ fmt_hex8(fh) ++ "\n"

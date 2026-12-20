@@ -111,7 +111,7 @@ local run_events(n: int, key_space: int[1..], hot_span: int[1..]) -> (Map(int, i
     s3 = next_rng(s2);
     key = if s1 mod PCT_MOD < HOT_KEY_PCT then s2 mod hot_span else s2 mod key_space;
     delta = s3 mod DELTA_SPAN + 1;
-    prev = counts.get(key) else #notFound -> 0;
+    prev = match counts.get(key) { #notFound -> 0, v -> v };
     counts' = counts.set(key, prev + delta);
     unique' = if prev == 0 then unique + 1 else unique;
     hits' = if prev > 0 then hits + 1 else hits;
@@ -130,7 +130,7 @@ local fold_histogram(counts: Map(int, int), key_space: int[1..]) -> (int, int, i
     initial .b_high = 0;
     initial .chk = FNV1A_OFFSET_32;
     while k < key_space;
-    cnt = counts.get(k) else #notFound -> 0;
+    cnt = match counts.get(k) { #notFound -> 0, v -> v };
     if cnt > 0 {
       total' = total + cnt;
       max_cnt' = if cnt > max_cnt then cnt else max_cnt;
@@ -181,7 +181,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=200
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_RADIX + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -228,7 +228,7 @@ run_bench(n: int[0..=2000000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "16384";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   out = run_bench(n);
   m.stdout <- out;

@@ -75,7 +75,7 @@ arena_db_get(db: ArenaDb, id: int) -> int {
   n = db.rows.len;
   if n == 0 { 0 } else {
     idx = if id <= 0 then 0 else (id - 1) mod n;
-    db.rows[idx] else #outOfBounds -> 0
+    if idx >= 0 && idx < db.rows.len { db.rows[idx] } else { 0 }
   }
 }
 
@@ -187,8 +187,8 @@ local arena_handle_db(db: ArenaDb, rm: RouteMatch, query_raw: [int], keep_alive:
 
 /// Handles `GET /users/:id/posts/:post_id` parameterized route dispatch.
 local arena_handle_user_post(rm: RouteMatch, keep_alive: bool) -> HttpResponse {
-  p0 = rm.params[0] else #outOfBounds -> RouteParam();
-  p1 = rm.params[1] else #outOfBounds -> RouteParam();
+  p0 = if rm.params.len > 0 { rm.params[0] } else { RouteParam() };
+  p1 = if rm.params.len > 1 { rm.params[1] } else { RouteParam() };
   uid = http_parse_int_bytes(p0.value) else #badRequest -> 0;
   pid = http_parse_int_bytes(p1.value) else #badRequest -> 0;
   j0 = json_append_kv_int([123], "user", uid, true);

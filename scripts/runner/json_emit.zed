@@ -32,7 +32,7 @@ json_escape(s: Utf8String) -> Utf8String {
     initial .seg_start = IDX_ZERO;
     initial .parts: [Utf8String] = ["\""];
     while i < n;
-    b = s.byte_at(i) else #outOfBounds -> IDX_ZERO;
+    b = match s.byte_at(i) { #outOfBounds -> IDX_ZERO, v -> v };
     esc = escape_json_byte(b);
     if esc != "" {
       p1 = if i > seg_start { parts.push(str_byte_slice(s, seg_start, i)) } else { parts };
@@ -69,7 +69,8 @@ json_stringify_compact(v: JsonVal) -> Utf8String = match v.kind {
       initial i = IDX_ZERO;
       initial .out: [Utf8String] = [];
       while i < v.arr_v.len;
-      out' = out.push(json_stringify_compact(v.arr_v[i] else #outOfBounds -> j_null()));
+      elem = if i >= 0 && i < v.arr_v.len { v.arr_v[i] } else { j_null() };
+      out' = out.push(json_stringify_compact(elem));
       i' = i + STEP_ONE;
     }.out;
     "[" ++ str_join(items, ",") ++ "]"
@@ -79,7 +80,7 @@ json_stringify_compact(v: JsonVal) -> Utf8String = match v.kind {
       initial i = IDX_ZERO;
       initial .out: [Utf8String] = [];
       while i < v.obj_v.len;
-      f = v.obj_v[i] else #outOfBounds -> JsonField(key: "", val: j_null());
+      f = if i >= 0 && i < v.obj_v.len { v.obj_v[i] } else { JsonField(key: "", val: j_null()) };
       out' = out.push(json_escape(f.key) ++ ":" ++ json_stringify_compact(f.val));
       i' = i + STEP_ONE;
     }.out;

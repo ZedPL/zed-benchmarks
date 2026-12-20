@@ -178,14 +178,8 @@ main(m: MainArgs) -> int {
       initial .ok = true;
       initial .log = "";
       while i < ids.len;
-      one = run_one_ml(
-        ids[i] else #outOfBounds -> "",
-        n_val,
-        warmup,
-        samples,
-        zbin,
-        cli_bool(a, "skip-checks"),
-      );
+      cur_id = if i >= 0 && i < ids.len { ids[i] } else { "" };
+      one = run_one_ml(cur_id, n_val, warmup, samples, zbin, cli_bool(a, "skip-checks"));
       kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
       ok' = ok && one[STEP_ONE];
       log' = log ++ one[IDX_LOG];

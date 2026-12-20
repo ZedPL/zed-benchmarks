@@ -74,17 +74,15 @@ bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
     n2 = normSq(q_next);
     inv_n = 1.0 / sqrt(n2);
     iq = im(q_next);
-    q_unit = quat4(
-      re(q_next) * inv_n,
-      (iq[0] else #outOfBounds -> 0.0) * inv_n,
-      (iq[1] else #outOfBounds -> 0.0) * inv_n,
-      (iq[2] else #outOfBounds -> 0.0) * inv_n,
-    );
+    iq0 = if iq.len > 0 { iq[0] } else { 0.0 };
+    iq1 = if iq.len > 1 { iq[1] } else { 0.0 };
+    iq2 = if iq.len > 2 { iq[2] } else { 0.0 };
+    q_unit = quat4(re(q_next) * inv_n, iq0 * inv_n, iq1 * inv_n, iq2 * inv_n);
     pv = quat4(0.0, npx, npy, 0.25);
     rot = alg_mul(alg_mul(q_unit, pv), conj(q_unit));
     ir = im(rot);
-    rx = ir[0] else #outOfBounds -> 0.0;
-    ry = ir[1] else #outOfBounds -> 0.0;
+    rx = if ir.len > 0 { ir[0] } else { 0.0 };
+    ry = if ir.len > 1 { ir[1] } else { 0.0 };
     px' = npx;
     py' = npy;
     q' = q_unit;

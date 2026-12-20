@@ -67,7 +67,7 @@ local decode_varint(raw: [int], pos: int, raw_len: int) -> (int, int) {
     initial .shift: int[0..] = 0;
     initial .done = false;
     while !done && p < raw_len;
-    b = raw[p] else #outOfBounds -> 0;
+    b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
     val' = val + shl(bitAnd(b, 127), shift);
     p' = p + 1;
     if bitAnd(b, 128) == 0 {
@@ -103,10 +103,11 @@ local run_bench(n: int) -> (int, int, int, int, int, int) {
     initial .max_v = 0;
     initial .hash = 17;
     while pos < raw_len && count < n;
-    tag = raw[pos] else #outOfBounds -> 0;
+    tag = if pos >= 0 && pos < raw.len { raw[pos] } else { 0 };
     (val, p1) = decode_varint(raw, pos + 1, raw_len);
-    flags = raw[p1] else #outOfBounds -> 0;
-    chk = raw[p1 + 1] else #outOfBounds -> 0;
+    flags = if p1 >= 0 && p1 < raw.len { raw[p1] } else { 0 };
+    p2 = p1 + 1;
+    chk = if p2 >= 0 && p2 < raw.len { raw[p2] } else { 0 };
     pos' = p1 + 2;
     count' = count + 1;
     if is_valid_packet(tag, val, flags, chk) {
@@ -150,7 +151,7 @@ local parse_n(s: Utf8String) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -176,7 +177,7 @@ local run_tests() -> Utf8String {
 
 /// CLI entry point: `codec_fused_pipeline_zed [--test | N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "" };
   if arg1 == "--test" {
     m.stdout <- run_tests();
   } else {

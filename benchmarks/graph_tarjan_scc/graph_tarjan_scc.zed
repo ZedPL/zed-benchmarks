@@ -189,19 +189,20 @@ local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st
     initial .psz: VIdx = 0;
     while cur_ei < DONE_MODE;
     if cur_ei < OUT_DEGREE {
-      pair = e[cur_u * 2 + shr(cur_ei, 1)] else #outOfBounds -> 0;
+      e_idx = cur_u * 2 + shr(cur_ei, 1);
+      pair = if e_idx >= 0 && e_idx < e.len { e[e_idx] } else { 0 };
       w1: VIdx = shr(pair, EDGE_SHIFT);
+      dw1 = if w1 < d.len { d[w1] } else { FINISHED_DISC };
       (dw, w, nei, nlow) = if bitAnd(cur_ei, 1) == 0 {
         w0: VIdx = bitAnd(pair, EDGE_MASK);
-        dw0 = d[w0] else #outOfBounds -> FINISHED_DISC;
-        if dw0 == 0 { (0, w0, cur_ei + 1, cur_low) } else {
-          (d[w1] else #outOfBounds -> FINISHED_DISC, w1, cur_ei + 2, min(dw0, cur_low))
-        }
-      } else { (d[w1] else #outOfBounds -> FINISHED_DISC, w1, cur_ei + 1, cur_low) };
+        dw0 = if w0 < d.len { d[w0] } else { FINISHED_DISC };
+        if dw0 == 0 { (0, w0, cur_ei + 1, cur_low) } else { (dw1, w1, cur_ei + 2, min(dw0, cur_low)) }
+      } else { (dw1, w1, cur_ei + 1, cur_low) };
       if dw == 0 {
-        d' = d.set(w, tm) else #outOfBounds -> [];
-        ts' = ts.set(tl, w) else #outOfBounds -> [];
-        cs' = cs.set(cl, cur_u + shl(nei, EI_SHIFT) + shl(nlow, LOW_SHIFT)) else #outOfBounds -> [];
+        d' = if w < d.len { d.set(w, tm) } else { d };
+        ts' = if tl < ts.len { ts.set(tl, w) } else { ts };
+        cs_val = cur_u + shl(nei, EI_SHIFT) + shl(nlow, LOW_SHIFT);
+        cs' = if cl < cs.len { cs.set(cl, cs_val) } else { cs };
         cur_u' = w;
         cur_ei' = 0;
         cur_low' = tm;
@@ -213,11 +214,13 @@ local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st
         cur_low' = min(dw, nlow);
       };
     } else if cur_ei == OUT_DEGREE {
-      if cur_low == (d[cur_u] else #outOfBounds -> FINISHED_DISC) {
+      d_cur = if cur_u < d.len { d[cur_u] } else { FINISHED_DISC };
+      if cur_low == d_cur {
         cur_ei' = POP_MODE;
         psz' = 0;
       } else if cl > 0 {
-        pf = cs[cl - 1] else #outOfBounds -> 0;
+        cm1 = cl - 1;
+        pf = if cm1 >= 0 && cm1 < cs.len { cs[cm1] } else { 0 };
         cur_u' = bitAnd(pf, EDGE_MASK);
         cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
         cur_low' = min(cur_low, shr(pf, LOW_SHIFT));
@@ -227,8 +230,8 @@ local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st
       };
     } else {
       ntl: VIdx = if tl > 0 then tl - 1 else 0;
-      member = ts[ntl] else #outOfBounds -> 0;
-      d' = d.set(member, FINISHED_DISC) else #outOfBounds -> [];
+      member = if ntl < ts.len { ts[ntl] } else { 0 };
+      d' = if member < d.len { d.set(member, FINISHED_DISC) } else { d };
       tl' = ntl;
       npsz: VIdx = min(psz + 1, MAX_IDX);
       nck: U56 = bitAnd(ck * CHK_NODE_MUL + member + 1, MASK56);
@@ -236,7 +239,8 @@ local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st
         sc_ms' = bump_scc(sc_ms, npsz);
         ck' = bitAnd(nck * CHK_SCC_MUL + npsz, MASK56);
         if cl > 0 {
-          pf = cs[cl - 1] else #outOfBounds -> 0;
+          cm1 = cl - 1;
+          pf = if cm1 >= 0 && cm1 < cs.len { cs[cm1] } else { 0 };
           cur_u' = bitAnd(pf, EDGE_MASK);
           cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
           cur_low' = min(cur_low, shr(pf, LOW_SHIFT));
@@ -264,10 +268,10 @@ local run_tarjan_scc(v: int[3..=4000000], edges: [PackedEdge]) -> (VIdx, VIdx, U
     initial .sc_ms: ScMs = 0;
     initial .chk: U56 = 0;
     while root < v;
-    d_root = disc[root] else #outOfBounds -> FINISHED_DISC;
+    d_root = if root < disc.len { disc[root] } else { FINISHED_DISC };
     if d_root == 0 {
-      disc1: [DiscVal] = disc.set(root, timer) else #outOfBounds -> [];
-      ts1: [VIdx] = t_stack.set(t_len, root) else #outOfBounds -> [];
+      disc1: [DiscVal] = if root < disc.len { disc.set(root, timer) } else { disc };
+      ts1: [VIdx] = if t_len < t_stack.len { t_stack.set(t_len, root) } else { t_stack };
       (d2, ts2, cs2, st2) = tarjan_dfs(
         edges,
         disc1,
@@ -319,7 +323,7 @@ local parse_v(s: Utf8String, fallback: int[3..=4000000]) -> int[3..=4000000] {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_V then next else MAX_V;
@@ -353,7 +357,7 @@ run_bench(v: int[3..=4000000]) -> Utf8String {
 
 /// CLI entry point reading `V` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = m.args[1] else #outOfBounds -> "4096";
+  raw = if m.args.len > 1 { m.args[1] } else { "4096" };
   v = parse_v(raw, DEFAULT_V);
   m.stdout <- run_bench(v);
 }

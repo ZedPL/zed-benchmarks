@@ -41,7 +41,7 @@ render_arena_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
       initial i = IDX_ZERO;
       initial .out: [JsonField] = [];
       while i < w_arr.len;
-      el = w_arr[i] else #outOfBounds -> j_null();
+      el = if i >= 0 && i < w_arr.len { w_arr[i] } else { j_null() };
       out' = out.push(JsonField(key: json_str_or(el, "id", ""), val: el));
       i' = i + STEP_ONE;
     }.out
@@ -71,7 +71,8 @@ local append_lines(a: [Utf8String], b: [Utf8String]) -> [Utf8String] = loop {
   initial i = IDX_ZERO;
   initial .out = a;
   while i < b.len;
-  out' = out.push(b[i] else #outOfBounds -> "");
+  elem = if i >= 0 && i < b.len { b[i] } else { "" };
+  out' = out.push(elem);
   i' = i + STEP_ONE;
 }.out;
 
@@ -87,7 +88,7 @@ local render_workload_table(workloads: [JsonField]) -> [Utf8String] {
     initial i = IDX_ZERO;
     initial .out = base;
     while i < workloads.len;
-    w = workloads[i] else #outOfBounds -> JsonField(key: "", val: j_null());
+    w = if i >= 0 && i < workloads.len { workloads[i] } else { JsonField(key: "", val: j_null()) };
     l_sub = json_obj_or(w.val, "languages");
     langs = if l_sub.obj_v.len > IDX_ZERO { l_sub } else { w.val };
     z_l = json_obj_or(langs, "zed");
@@ -134,7 +135,7 @@ local render_elf_audit_table(bins: [JsonField]) -> [Utf8String] = if bins.len ==
     initial i = IDX_ZERO;
     initial .out = base;
     while i < bins.len;
-    b = bins[i] else #outOfBounds -> JsonField(key: "", val: j_null());
+    b = if i >= 0 && i < bins.len { bins[i] } else { JsonField(key: "", val: j_null()) };
     sz = json_int_or(b.val, "bytes", IDX_ZERO);
     leaks = json_int_or(b.val, "leaked_symbols", IDX_ZERO);
     ok = json_bool_or(b.val, "ok", sz > IDX_ZERO && sz < ELF_LIMIT_BYTES && leaks == IDX_ZERO);

@@ -55,7 +55,7 @@ proto_decode_varint(buf: [int], off: int) -> ProtoVarint | #protoTruncated | #pr
 
       p = off + step;
       is_eof = p >= n;
-      b = if !is_eof { bitAnd(buf[p] else #outOfBounds -> 0, 0xFF) } else { 0 };
+      b = if p >= 0 && p < buf.len { bitAnd(buf[p], 0xFF) } else { 0 };
       cont = bitAnd(b, 0x80) != 0;
       ovf = !is_eof && step == 9 && (cont || b > 1);
       err' = if is_eof { 1 } else if ovf { 2 } else { 0 };
@@ -77,10 +77,13 @@ proto_encode_fixed64(val: int) -> [int] = for i in 0..<8 { bitAnd(shr(val, i * 8
 
 proto_decode_fixed32(buf: [int], off: int) -> int | #protoTruncated {
   if off < 0 || off + 4 > buf.len() { #protoTruncated } else {
-    b0 = bitAnd(buf[off] else #outOfBounds -> 0, 0xFF);
-    b1 = bitAnd(buf[off + 1] else #outOfBounds -> 0, 0xFF);
-    b2 = bitAnd(buf[off + 2] else #outOfBounds -> 0, 0xFF);
-    b3 = bitAnd(buf[off + 3] else #outOfBounds -> 0, 0xFF);
+    p1 = off + 1;
+    p2 = off + 2;
+    p3 = off + 3;
+    b0 = if off >= 0 && off < buf.len { bitAnd(buf[off], 0xFF) } else { 0 };
+    b1 = if p1 >= 0 && p1 < buf.len { bitAnd(buf[p1], 0xFF) } else { 0 };
+    b2 = if p2 >= 0 && p2 < buf.len { bitAnd(buf[p2], 0xFF) } else { 0 };
+    b3 = if p3 >= 0 && p3 < buf.len { bitAnd(buf[p3], 0xFF) } else { 0 };
     bitOr(bitOr(b0, shl(b1, 8)), bitOr(shl(b2, 16), shl(b3, 24)))
   }
 }
@@ -90,7 +93,8 @@ proto_decode_fixed64(buf: [int], off: int) -> int | #protoTruncated {
     lp = loop i {
       initial .acc = 0;
       while i < 8;
-      b = bitAnd(buf[off + i] else #outOfBounds -> 0, 0xFF);
+      pi = off + i;
+      b = if pi >= 0 && pi < buf.len { bitAnd(buf[pi], 0xFF) } else { 0 };
       acc' = bitOr(acc, shl(b, i * 8));
     };
     lp.acc
@@ -101,7 +105,8 @@ proto_append(a: [int], b: [int]) -> [int] {
   lp = loop i {
     initial .out = a;
     while i < b.len();
-    out' = out.push(bitAnd(b[i] else #outOfBounds -> 0, 0xFF));
+    bv = if i < b.len { b[i] } else { 0 };
+    out' = out.push(bitAnd(bv, 0xFF));
   };
   lp.out
 }
@@ -154,18 +159,20 @@ local proto_skip_group(buf: [int], start_pos: int, open_fnum: int, n: int) -> Pr
             3 -> if sp >= 64 {
               err' = 5;
             } else {
-              nst = if sp >= 0 && sp < stk.len() { stk.set(sp, fn) else #outOfBounds -> [] } else {
-                stk.push(fn)
-              };
+              nst = if sp >= 0 && sp < stk.len { stk.set(sp, fn) } else { stk.push(fn) };
               p' = tv.next_off;
               stk' = nst;
               sp' = sp + 1;
             },
-            4 -> if (stk[sp - 1] else #outOfBounds -> -1) != fn {
-              err' = 2;
-            } else {
-              p' = tv.next_off;
-              sp' = sp - 1;
+            4 -> {
+              top_i = sp - 1;
+              top_v = if top_i >= 0 && top_i < stk.len { stk[top_i] } else { -1 };
+              if top_v != fn {
+                err' = 2;
+              } else {
+                p' = tv.next_off;
+                sp' = sp - 1;
+              }
             },
             0 -> {
               vv = proto_decode_varint_tagged(buf, tv.next_off);
@@ -304,10 +311,9 @@ main() -> int {
     | #protoInvalidWireType
     | #protoVarintOverflow
     | #protoDepthExceeded) -> 0;
-  ok1 = if v300.len() == 2
-    && (v300[0] else #outOfBounds -> 0) == 0xac
-    && (v300[1] else #outOfBounds -> 0) == 0x02
-    && dv300.value == 300 { 1 } else { 0 };
+  v300_0 = if v300.len > 0 { v300[0] } else { 0 };
+  v300_1 = if v300.len > 1 { v300[1] } else { 0 };
+  ok1 = if v300.len() == 2 && v300_0 == 0xac && v300_1 == 0x02 && dv300.value == 300 { 1 } else { 0 };
   ok2 = if proto_zigzag_decode(proto_zigzag_encode(-42)) == -42
     && df32 == 0x12345678
     && df64 == 0x0102030405060708

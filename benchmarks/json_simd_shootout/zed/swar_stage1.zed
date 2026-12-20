@@ -66,17 +66,19 @@ struct_kind(b: int) -> int = if b == 123 { TOK_LBRACE } else if b == 125 { TOK_R
   TOK_LBRACK
 } else if b == 93 { TOK_RBRACK } else if b == 58 { TOK_COLON } else if b == 44 { TOK_COMMA } else { 0 };
 
+local byte_or0(bs: Bytes, i: int) -> int = if i >= 0 && i < bs.len { bs[i] } else { 0 };
+
 /// Validates a backslash escape sequence starting at [i], returning next index or `-1`.
 local check_escape(bs: Bytes, i: int, n: int) -> int {
   if i + 1 >= n { -1 } else {
-    c = bs[i + 1] else #outOfBounds -> 0;
+    c = byte_or0(bs, i + 1);
     if c == 34 || c == 92 || c == 47 || c == 98 || c == 102 || c == 110 || c == 114 || c == 116 {
       i + 2
     } else if c == 117 && i + 5 < n {
-      h0 = bs[i + 2] else #outOfBounds -> 0;
-      h1 = bs[i + 3] else #outOfBounds -> 0;
-      h2 = bs[i + 4] else #outOfBounds -> 0;
-      h3 = bs[i + 5] else #outOfBounds -> 0;
+      h0 = byte_or0(bs, i + 2);
+      h1 = byte_or0(bs, i + 3);
+      h2 = byte_or0(bs, i + 4);
+      h3 = byte_or0(bs, i + 5);
       if is_hex(h0) && is_hex(h1) && is_hex(h2) && is_hex(h3) { i + 6 } else { -1 }
     } else { -1 }
   }
@@ -91,10 +93,10 @@ scan_string_swar(bs: Bytes, start: int, n: int) -> int {
     initial .done = false;
     while !done && i < n;
     if i + 4 <= n {
-      b0 = bs[i] else #outOfBounds -> 0;
-      b1 = bs[i + 1] else #outOfBounds -> 0;
-      b2 = bs[i + 2] else #outOfBounds -> 0;
-      b3 = bs[i + 3] else #outOfBounds -> 0;
+      b0 = byte_or0(bs, i);
+      b1 = byte_or0(bs, i + 1);
+      b2 = byte_or0(bs, i + 2);
+      b3 = byte_or0(bs, i + 3);
       w = bitOr(bitOr(b0, shl(b1, 8)), bitOr(shl(b2, 16), shl(b3, 24)));
       xq = bitXor(w, SWAR_QUOTE);
       xb = bitXor(w, SWAR_BSLASH);
@@ -121,7 +123,7 @@ scan_string_swar(bs: Bytes, start: int, n: int) -> int {
         i' = i + 1;
       };
     } else {
-      b = bs[i] else #outOfBounds -> 0;
+      b = byte_or0(bs, i);
       if b == 34 {
         res' = i;
         done' = true;
@@ -147,14 +149,13 @@ scan_string_swar(bs: Bytes, start: int, n: int) -> int {
 /// Stage 1: Scans [bs] into preallocated `RC == 1` [tape] in-place, returning `(tape, tlen, err)`.
 scan_stage1_swar(bs: Bytes, tape_in: [int]) -> ([int], int, int) {
   n = bs.len;
-  cap = tape_in.len;
   r = loop {
     initial .i = 0;
     initial .tlen = 0;
     initial .err = ERR_OK;
     initial .tape = tape_in;
     while i < n && err == ERR_OK;
-    b = bs[i] else #outOfBounds -> 0;
+    b = byte_or0(bs, i);
     if b == 34 {
       end_res = scan_string_swar(bs, i + 1, n);
       if end_res < 0 {
@@ -162,7 +163,7 @@ scan_stage1_swar(bs: Bytes, tape_in: [int]) -> ([int], int, int) {
       } else {
         e1 = bitOr(shl(i, 8), TOK_STR_START);
         e2 = bitOr(shl(end_res, 8), TOK_STR_END);
-        t1: [int] = if tlen < cap { tape.set(tlen, e1) else #outOfBounds -> [] } else { tape.push(e1) };
+        t1: [int] = if tlen >= 0 && tlen < tape.len { tape.set(tlen, e1) } else { tape.push(e1) };
         tape' = if tlen + 1 < t1.len { t1.set(tlen + 1, e2) } else { t1.push(e2) };
         tlen' = tlen + 2;
         i' = end_res + 1;
@@ -171,7 +172,7 @@ scan_stage1_swar(bs: Bytes, tape_in: [int]) -> ([int], int, int) {
       k = struct_kind(b);
       if k != 0 {
         entry = bitOr(shl(i, 8), k);
-        tape' = if tlen < cap { tape.set(tlen, entry) else #outOfBounds -> [] } else { tape.push(entry) };
+        tape' = if tlen >= 0 && tlen < tape.len { tape.set(tlen, entry) } else { tape.push(entry) };
         tlen' = tlen + 1;
       };
       i' = i + 1;
@@ -185,7 +186,7 @@ skip_ws(bs: Bytes, lo: int, hi: int) -> int {
   if lo >= hi { lo } else {
     r = loop {
       initial .i = lo;
-      while i < hi && is_ws(bs[i] else #outOfBounds -> 0);
+      while i < hi && is_ws(byte_or0(bs, i));
       i' = i + 1;
     };
     r.i
@@ -197,7 +198,7 @@ trim_ws_end(bs: Bytes, lo: int, hi: int) -> int {
   if hi <= lo { lo } else {
     r = loop {
       initial .i = hi;
-      while i > lo && is_ws(bs[i - 1] else #outOfBounds -> 0);
+      while i > lo && is_ws(byte_or0(bs, i - 1));
       i' = i - 1;
     };
     r.i

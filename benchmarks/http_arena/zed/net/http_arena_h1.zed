@@ -24,8 +24,10 @@ arena_err_wire(status: int, msg: Utf8String) -> [int] = http1_serialize_response
 
 /// Extracts header [name] bytes from [wire] for parsed request [req], or `[]` if absent.
 local hdr_bytes(wire: [int], req: HttpRequestView, name: Utf8String) -> [int] {
-  sp = http1_find_header(wire, req, name) else #notFound -> ByteSpan();
-  if sp.len == 0 then [] else wire.slice(sp.off, sp.off + sp.len)
+  match http1_find_header(wire, req, name) {
+    #notFound -> [],
+    sp -> if sp.len == 0 then [] else wire.slice(sp.off, sp.off + sp.len),
+  }
 }
 
 /// Single-pass header extraction for `(content-type, if-none-match, accept-encoding)`.

@@ -19,6 +19,14 @@ local FLOOR_FRIC = 0.85;
 
 local SLEEP_SKIP_TICKS = 16;
 
+local fget(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+
+local iget(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+
+local fset(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
+
+local iset(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
+
 /// Result of testing a single sphere-involving candidate pair for analytic contact.
 struct PairHit { hit: bool, nx: f64, ny: f64, nz: f64, pen: f64 }
 
@@ -77,35 +85,35 @@ local eval_sphere_pair(
   dy: f64,
   dz: f64,
 ) -> PairHit {
-  hxa = w_hx[a] else #outOfBounds -> 0.0;
-  hxb = w_hx[b] else #outOfBounds -> 0.0;
+  hxa = fget(w_hx, a);
+  hxb = fget(w_hx, b);
   if sa == SHAPE_SPHERE && sb == SHAPE_SPHERE { test_sphere_sphere(dx, dy, dz, hxa + hxb) } else if sa
     == SHAPE_SPHERE {
     test_sphere_box(
-      w_px[a] else #outOfBounds -> 0.0,
-      w_py[a] else #outOfBounds -> 0.0,
-      w_pz[a] else #outOfBounds -> 0.0,
+      fget(w_px, a),
+      fget(w_py, a),
+      fget(w_pz, a),
       hxa,
-      w_px[b] else #outOfBounds -> 0.0,
-      w_py[b] else #outOfBounds -> 0.0,
-      w_pz[b] else #outOfBounds -> 0.0,
+      fget(w_px, b),
+      fget(w_py, b),
+      fget(w_pz, b),
       hxb,
-      w_hy[b] else #outOfBounds -> 0.0,
-      w_hz[b] else #outOfBounds -> 0.0,
+      fget(w_hy, b),
+      fget(w_hz, b),
       -1.0,
     )
   } else {
     test_sphere_box(
-      w_px[b] else #outOfBounds -> 0.0,
-      w_py[b] else #outOfBounds -> 0.0,
-      w_pz[b] else #outOfBounds -> 0.0,
+      fget(w_px, b),
+      fget(w_py, b),
+      fget(w_pz, b),
       hxb,
-      w_px[a] else #outOfBounds -> 0.0,
-      w_py[a] else #outOfBounds -> 0.0,
-      w_pz[a] else #outOfBounds -> 0.0,
+      fget(w_px, a),
+      fget(w_py, a),
+      fget(w_pz, a),
       hxa,
-      w_hy[a] else #outOfBounds -> 0.0,
-      w_hz[a] else #outOfBounds -> 0.0,
+      fget(w_hy, a),
+      fget(w_hz, a),
       1.0,
     )
   }
@@ -166,19 +174,19 @@ narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> Con
       initial .jn = ca_in.jn;
       initial .color = ca_in.color;
       while k < pair_count && cnt < ca_cap;
-      a = bp_pa[k] else #outOfBounds -> 0;
-      b = bp_pb[k] else #outOfBounds -> 0;
-      dx = (w_px[b] else #outOfBounds -> 0.0) - (w_px[a] else #outOfBounds -> 0.0);
-      ox = (w_hx[a] else #outOfBounds -> 0.0) + (w_hx[b] else #outOfBounds -> 0.0) - fabs(dx);
+      a = iget(bp_pa, k);
+      b = iget(bp_pb, k);
+      dx = fget(w_px, b) - fget(w_px, a);
+      ox = fget(w_hx, a) + fget(w_hx, b) - fabs(dx);
       if ox > 0.0 {
-        dy = (w_py[b] else #outOfBounds -> 0.0) - (w_py[a] else #outOfBounds -> 0.0);
-        oy = (w_hy[a] else #outOfBounds -> 0.0) + (w_hy[b] else #outOfBounds -> 0.0) - fabs(dy);
+        dy = fget(w_py, b) - fget(w_py, a);
+        oy = fget(w_hy, a) + fget(w_hy, b) - fabs(dy);
         if oy > 0.0 {
-          dz = (w_pz[b] else #outOfBounds -> 0.0) - (w_pz[a] else #outOfBounds -> 0.0);
-          oz = (w_hz[a] else #outOfBounds -> 0.0) + (w_hz[b] else #outOfBounds -> 0.0) - fabs(dz);
+          dz = fget(w_pz, b) - fget(w_pz, a);
+          oz = fget(w_hz, a) + fget(w_hz, b) - fabs(dz);
           if oz > 0.0 {
-            sa = w_shape[a] else #outOfBounds -> 0;
-            sb = w_shape[b] else #outOfBounds -> 0;
+            sa = iget(w_shape, a);
+            sb = iget(w_shape, b);
             if sa != SHAPE_SPHERE && sb != SHAPE_SPHERE {
               is_x = ox <= oy && ox <= oz;
               is_y = !is_x && oy <= oz;
@@ -186,26 +194,26 @@ narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> Con
               bny = if is_y { if dy < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
               bnz = if !is_x && !is_y { if dz < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
               bpen = if is_x { ox } else if is_y { oy } else { oz };
-              ca' = ca.set(cnt, a) else #outOfBounds -> [];
-              cb' = cb.set(cnt, b) else #outOfBounds -> [];
-              nx' = nx.set(cnt, bnx) else #outOfBounds -> [];
-              ny' = ny.set(cnt, bny) else #outOfBounds -> [];
-              nz' = nz.set(cnt, bnz) else #outOfBounds -> [];
-              pen' = pen.set(cnt, bpen) else #outOfBounds -> [];
-              jn' = jn.set(cnt, 0.0) else #outOfBounds -> [];
-              color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> [];
+              ca' = iset(ca, cnt, a);
+              cb' = iset(cb, cnt, b);
+              nx' = fset(nx, cnt, bnx);
+              ny' = fset(ny, cnt, bny);
+              nz' = fset(nz, cnt, bnz);
+              pen' = fset(pen, cnt, bpen);
+              jn' = fset(jn, cnt, 0.0);
+              color' = iset(color, cnt, bitAnd(a + b, COLOR_MASK));
               cnt' = cnt + 1;
             } else {
               h = eval_sphere_pair(w_px, w_py, w_pz, w_hx, w_hy, w_hz, sa, sb, a, b, dx, dy, dz);
               if h.hit {
-                ca' = ca.set(cnt, a) else #outOfBounds -> [];
-                cb' = cb.set(cnt, b) else #outOfBounds -> [];
-                nx' = nx.set(cnt, h.nx) else #outOfBounds -> [];
-                ny' = ny.set(cnt, h.ny) else #outOfBounds -> [];
-                nz' = nz.set(cnt, h.nz) else #outOfBounds -> [];
-                pen' = pen.set(cnt, h.pen) else #outOfBounds -> [];
-                jn' = jn.set(cnt, 0.0) else #outOfBounds -> [];
-                color' = color.set(cnt, bitAnd(a + b, COLOR_MASK)) else #outOfBounds -> [];
+                ca' = iset(ca, cnt, a);
+                cb' = iset(cb, cnt, b);
+                nx' = fset(nx, cnt, h.nx);
+                ny' = fset(ny, cnt, h.ny);
+                nz' = fset(nz, cnt, h.nz);
+                pen' = fset(pen, cnt, h.pen);
+                jn' = fset(jn, cnt, 0.0);
+                color' = iset(color, cnt, bitAnd(a + b, COLOR_MASK));
                 cnt' = cnt + 1;
               };
             };
@@ -274,15 +282,15 @@ local resolve_floor_only(w: WorldState) -> WorldState {
       initial .vy = w.vy;
       initial .vz = w.vz;
       while i < n;
-      if (w_slp[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
-        cur_z = pz[i] else #outOfBounds -> 0.0;
-        hz_i = w_hz[i] else #outOfBounds -> 0.0;
+      if iget(w_slp, i) < SLEEP_SKIP_TICKS {
+        cur_z = fget(pz, i);
+        hz_i = fget(w_hz, i);
         if cur_z < hz_i {
-          cur_vz = vz[i] else #outOfBounds -> 0.0;
-          pz' = pz.set(i, hz_i) else #outOfBounds -> [];
-          vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> [];
-          vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
-          vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
+          cur_vz = fget(vz, i);
+          pz' = fset(pz, i, hz_i);
+          vz' = fset(vz, i, bounce_vz(cur_vz));
+          vx' = fset(vx, i, fget(vx, i) * FLOOR_FRIC);
+          vy' = fset(vy, i, fget(vy, i) * FLOOR_FRIC);
         };
       };
     };
@@ -312,21 +320,21 @@ local resolve_with_plate(w: WorldState) -> WorldState {
       initial .rec = w.recoveries;
       initial .tun = w.tunneled;
       while i < n;
-      if (w_slp[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
-        cur_z = pz[i] else #outOfBounds -> 0.0;
-        hz_i = w_hz[i] else #outOfBounds -> 0.0;
+      if iget(w_slp, i) < SLEEP_SKIP_TICKS {
+        cur_z = fget(pz, i);
+        hz_i = fget(w_hz, i);
         if cur_z - hz_i < plate_top {
-          old_z = w_prev_z[i] else #outOfBounds -> 0.0;
-          pxi = w_px[i] else #outOfBounds -> 0.0;
-          pyi = w_py[i] else #outOfBounds -> 0.0;
-          x_ok = fabs(pxi) <= plate_half + (w_hx[i] else #outOfBounds -> 0.0);
-          y_ok = fabs(pyi) <= plate_half + (w_hy[i] else #outOfBounds -> 0.0);
+          old_z = fget(w_prev_z, i);
+          pxi = fget(w_px, i);
+          pyi = fget(w_py, i);
+          x_ok = fabs(pxi) <= plate_half + fget(w_hx, i);
+          y_ok = fabs(pyi) <= plate_half + fget(w_hy, i);
           if x_ok && y_ok && old_z - hz_i >= plate_bot {
-            cur_vz = vz[i] else #outOfBounds -> 0.0;
-            pz' = pz.set(i, plate_top + hz_i) else #outOfBounds -> [];
-            vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> [];
-            vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
-            vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
+            cur_vz = fget(vz, i);
+            pz' = fset(pz, i, plate_top + hz_i);
+            vz' = fset(vz, i, bounce_vz(cur_vz));
+            vx' = fset(vx, i, fget(vx, i) * FLOOR_FRIC);
+            vy' = fset(vy, i, fget(vy, i) * FLOOR_FRIC);
             if cur_z + hz_i < plate_bot {
               rec' = rec + 1;
             };
@@ -335,11 +343,11 @@ local resolve_with_plate(w: WorldState) -> WorldState {
               tun' = tun + 1;
             };
             if cur_z < hz_i {
-              cur_vz = vz[i] else #outOfBounds -> 0.0;
-              pz' = pz.set(i, hz_i) else #outOfBounds -> [];
-              vz' = vz.set(i, bounce_vz(cur_vz)) else #outOfBounds -> [];
-              vx' = vx.set(i, (vx[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
-              vy' = vy.set(i, (vy[i] else #outOfBounds -> 0.0) * FLOOR_FRIC) else #outOfBounds -> [];
+              cur_vz = fget(vz, i);
+              pz' = fset(pz, i, hz_i);
+              vz' = fset(vz, i, bounce_vz(cur_vz));
+              vx' = fset(vx, i, fget(vx, i) * FLOOR_FRIC);
+              vy' = fset(vy, i, fget(vy, i) * FLOOR_FRIC);
             };
           };
         };

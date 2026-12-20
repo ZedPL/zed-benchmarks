@@ -25,7 +25,8 @@ local is_bool_flag(name: Utf8String, bool_flags: [Utf8String]) -> bool = loop {
   initial i = IDX_ZERO;
   initial .found = false;
   while i < bool_flags.len && !found;
-  found' = (bool_flags[i] else #outOfBounds -> "") == name;
+  flg = if i >= 0 && i < bool_flags.len { bool_flags[i] } else { "" };
+  found' = flg == name;
   i' = i + STEP_ONE;
 }.found;
 
@@ -38,7 +39,7 @@ cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliA
     initial .pos: [Utf8String] = [];
     initial .after_dd = false;
     while i < argv.len;
-    tok = argv[i] else #outOfBounds -> "";
+    tok = if i >= 0 && i < argv.len { argv[i] } else { "" };
     if after_dd {
       pos' = pos.push(tok);
       i' = i + STEP_ONE;
@@ -58,7 +59,8 @@ cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliA
           opts' = opts.push(CliOpt(key: k, val: "true"));
           i' = i + STEP_ONE;
         } else {
-          nxt = argv[i + STEP_ONE] else #outOfBounds -> "";
+          ni = i + STEP_ONE;
+          nxt = if ni >= 0 && ni < argv.len { argv[ni] } else { "" };
           opts' = opts.push(CliOpt(key: k, val: nxt));
           i' = i + DASH_DASH_LEN;
         }
@@ -79,7 +81,8 @@ cli_has(a: CliArgs, key: Utf8String) -> bool = loop {
   initial i = IDX_ZERO;
   initial .found = false;
   while i < a.opts.len && !found;
-  found' = (a.opts[i] else #outOfBounds -> CliOpt(key: "", val: "")).key == key;
+  o = if i >= 0 && i < a.opts.len { a.opts[i] } else { CliOpt(key: "", val: "") };
+  found' = o.key == key;
   i' = i + STEP_ONE;
 }.found;
 
@@ -88,7 +91,7 @@ cli_str(a: CliArgs, key: Utf8String, fallback: Utf8String) -> Utf8String = loop 
   initial i = IDX_ZERO;
   initial .cur = fallback;
   while i < a.opts.len;
-  o = a.opts[i] else #outOfBounds -> CliOpt(key: "", val: "");
+  o = if i >= 0 && i < a.opts.len { a.opts[i] } else { CliOpt(key: "", val: "") };
   cur' = if o.key == key { o.val } else { cur };
   i' = i + STEP_ONE;
 }.cur;
@@ -114,7 +117,8 @@ cli_csv(a: CliArgs, key: Utf8String) -> [Utf8String] {
       initial i = IDX_ZERO;
       initial .out: [Utf8String] = [];
       while i < parts.len;
-      t = (parts[i] else #outOfBounds -> "").trim();
+      p = if i >= 0 && i < parts.len { parts[i] } else { "" };
+      t = p.trim();
       out' = if t.byte_len > IDX_ZERO { out.push(t) } else { out };
       i' = i + STEP_ONE;
     }.out

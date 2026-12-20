@@ -15,9 +15,13 @@ local MAX_CLAUSES = 64;
 /// Makes a literal `var * 2 + neg` (`neg = 0` positive, `1` negated).
 local mk_lit(v: int, neg: int) -> int = v * 2 + neg;
 
+local iget(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
+
+local iset(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
+
 /// Evaluates literal [lit] under assignment [vals]: `1` true, `-1` false, `0` unassigned.
 local eval_lit(vals: [int], lit: int) -> int {
-  v = vals[lit div 2] else #outOfBounds -> 0;
+  v = iget(vals, lit div 2, 0);
   if bitAnd(lit, 1) == 1 { 0 - v } else { v }
 }
 
@@ -103,9 +107,9 @@ local propagate(
       initial .prog = false;
       while c < ncls && !conf;
       b = c * 3;
-      l0 = cls[b] else #outOfBounds -> 0;
-      l1 = cls[b + 1] else #outOfBounds -> 0;
-      l2 = cls[b + 2] else #outOfBounds -> 0;
+      l0 = iget(cls, b, 0);
+      l1 = iget(cls, b + 1, 0);
+      l2 = iget(cls, b + 2, 0);
       e0 = eval_lit(v, l0);
       e1 = eval_lit(v, l1);
       e2 = eval_lit(v, l2);
@@ -120,9 +124,9 @@ local propagate(
           ulit = if e0 == 0 { l0 } else if e1 == 0 { l1 } else { l2 };
           uvar = ulit div 2;
           uval = if bitAnd(ulit, 1) == 1 { -1 } else { 1 };
-          v' = v.set(uvar, uval) else #outOfBounds -> [];
-          lv' = lv.set(uvar, lvl) else #outOfBounds -> [];
-          tr' = tr.set(tl, uvar) else #outOfBounds -> [];
+          v' = iset(v, uvar, uval);
+          lv' = iset(lv, uvar, lvl);
+          tr' = iset(tr, tl, uvar);
           tl' = tl + 1;
           pr' = pr + 1;
           prog' = true;
@@ -146,7 +150,7 @@ local propagate(
 local pick_var(vals: [int]) -> int = loop i {
   initial .found = -1;
   while i < NVARS && found < 0;
-  v = vals[i] else #outOfBounds -> 1;
+  v = iget(vals, i, 1);
   if v == 0 {
     found' = i;
   };
@@ -154,9 +158,9 @@ local pick_var(vals: [int]) -> int = loop i {
 
 /// Computes the backjump level from a conflict clause's variable levels.
 local conflict_bt_level(levels: [int], l0: int, l1: int, l2: int, cur_lvl: int) -> int {
-  d0 = levels[l0 div 2] else #outOfBounds -> 0;
-  d1 = levels[l1 div 2] else #outOfBounds -> 0;
-  d2 = levels[l2 div 2] else #outOfBounds -> 0;
+  d0 = iget(levels, l0 div 2, 0);
+  d1 = iget(levels, l1 div 2, 0);
+  d2 = iget(levels, l2 div 2, 0);
   m0 = if d0 < cur_lvl { d0 } else { 0 };
   m1 = if d1 < cur_lvl && d1 > m0 { d1 } else { m0 };
   if d2 < cur_lvl && d2 > m1 { d2 } else { m1 }
@@ -192,7 +196,7 @@ local solve_instance(cls0: [int]) -> { sat: int, ops: int, model_h: int } {
         // Find highest level <= lvl that still has an untried opposite polarity.
         ub = loop {
           initial .k = lvl;
-          while k > 0 && (dec_pol[k] else #outOfBounds -> 1) == 1;
+          while k > 0 && iget(dec_pol, k, 1) == 1;
           k' = k - 1;
         }.k;
         if ub == 0 {
@@ -203,29 +207,29 @@ local solve_instance(cls0: [int]) -> { sat: int, ops: int, model_h: int } {
         } else {
           // Learn binary blocking clause from top two decisions when budget permits.
           target_lvl = if bt_raw > 0 && bt_raw < ub { ub } else { ub };
-          cut = dec_pos[target_lvl] else #outOfBounds -> 0;
-          dv = dec_var[target_lvl] else #outOfBounds -> 0;
+          cut = iget(dec_pos, target_lvl, 0);
+          dv = iget(dec_var, target_lvl, 0);
           unwound = loop {
             initial .uv = p.vals;
             initial .ul = p.levels;
             initial .ut = p.tlen;
             while ut > cut;
             ut' = ut - 1;
-            x = p.trail[ut - 1] else #outOfBounds -> 0;
-            uv' = uv.set(x, 0) else #outOfBounds -> [];
-            ul' = ul.set(x, 0) else #outOfBounds -> [];
+            x = iget(p.trail, ut - 1, 0);
+            uv' = iset(uv, x, 0);
+            ul' = iset(ul, x, 0);
           };
           cls_n = if ncls < MAX_CLAUSES && target_lvl >= 2 {
-            dv_prev = dec_var[target_lvl - 1] else #outOfBounds -> 0;
+            dv_prev = iget(dec_var, target_lvl - 1, 0);
             l_a = mk_lit(dv, 1);
             l_b = mk_lit(dv_prev, 1);
             cls.push(l_a).push(l_b).push(l_b)
           } else { cls };
           ncls_n = if ncls < MAX_CLAUSES && target_lvl >= 2 { ncls + 1 } else { ncls };
-          vals' = unwound.uv.set(dv, -1) else #outOfBounds -> [];
-          levels' = unwound.ul.set(dv, target_lvl) else #outOfBounds -> [];
-          trail' = p.trail.set(cut, dv) else #outOfBounds -> [];
-          dec_pol' = dec_pol.set(target_lvl, 1) else #outOfBounds -> [];
+          vals' = iset(unwound.uv, dv, -1);
+          levels' = iset(unwound.ul, dv, target_lvl);
+          trail' = iset(p.trail, cut, dv);
+          dec_pol' = iset(dec_pol, target_lvl, 1);
           tlen' = cut + 1;
           lvl' = target_lvl;
           cls' = cls_n;
@@ -242,12 +246,12 @@ local solve_instance(cls0: [int]) -> { sat: int, ops: int, model_h: int } {
         sat' = 1;
       } else {
         nlvl = lvl + 1;
-        dec_var' = dec_var.set(nlvl, nxt) else #outOfBounds -> [];
-        dec_pol' = dec_pol.set(nlvl, 0) else #outOfBounds -> [];
-        dec_pos' = dec_pos.set(nlvl, p.tlen) else #outOfBounds -> [];
-        vals' = p.vals.set(nxt, 1) else #outOfBounds -> [];
-        levels' = p.levels.set(nxt, nlvl) else #outOfBounds -> [];
-        trail' = p.trail.set(p.tlen, nxt) else #outOfBounds -> [];
+        dec_var' = iset(dec_var, nlvl, nxt);
+        dec_pol' = iset(dec_pol, nlvl, 0);
+        dec_pos' = iset(dec_pos, nlvl, p.tlen);
+        vals' = iset(p.vals, nxt, 1);
+        levels' = iset(p.levels, nxt, nlvl);
+        trail' = iset(p.trail, p.tlen, nxt);
         tlen' = p.tlen + 1;
         lvl' = nlvl;
         ops' = ops_p + 1;
@@ -258,7 +262,7 @@ local solve_instance(cls0: [int]) -> { sat: int, ops: int, model_h: int } {
     loop i {
       initial .h = 0;
       while i < NVARS;
-      bit = if (res.vals[i] else #outOfBounds -> 0) == 1 { 1 } else { 0 };
+      bit = if iget(res.vals, i, 0) == 1 { 1 } else { 0 };
       h' = h * 2 + bit;
     }.h
   } else { 0 };
