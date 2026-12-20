@@ -222,7 +222,7 @@ local adamw_update(po: ParamOpt, grad: [f64], step: int) -> ParamOpt {
     v1 = BETA2 * (pv[i] else #outOfBounds -> 0.0) + (1.0 - BETA2) * g * g;
     mh = m1 / bc1;
     vh = v1 / bc2;
-    w1 = (pw[i] else #outOfBounds -> 0.0) * decay - LR * mh / (sqrt(vh) + EPS);
+    w1 = pw[i] * decay - LR * mh / (sqrt(vh) + EPS);
     nw' = nw.push(w1);
     nm' = nm.push(m1);
     nv' = nv.push(v1);
@@ -294,7 +294,7 @@ local format_autograd_result(n_steps: int, loss0: f64, loss_n: f64, w2: [f64]) -
   chk = loop i {
     initial .h = FNV_OFFSET;
     while i < w2.len;
-    q = round_i((w2[i] else #outOfBounds -> 0.0) * FMT_SCALE_F);
+    q = round_i(w2[i] * FMT_SCALE_F);
     h' = bitXor(h, bitAnd(q, I31_MASK)) * FNV_PRIME;
   }.h;
   "steps="
@@ -309,7 +309,7 @@ local format_autograd_result(n_steps: int, loss0: f64, loss_n: f64, w2: [f64]) -
 }
 
 main(m: MainArgs) {
-  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1] else #outOfBounds -> "", 20) else 20;
+  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 20) else 20;
   x_in = loop i {
     initial .out: [f64] = [];
     while i < BATCH * D_IN;

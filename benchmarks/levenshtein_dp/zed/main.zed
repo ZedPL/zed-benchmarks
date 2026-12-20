@@ -122,7 +122,7 @@ local edit_rows(a: [Sym], b: [Sym], m: int[0..=100000], n: int[0..=100000]) = lo
 local row_checksum(row: [Cost]) -> U56 = loop j {
   initial chk: U56 = 0;
   while j < row.len;
-  v = row[j] else #outOfBounds -> 0;
+  v = row[j];
   chk' = bitAnd(chk * 31 + v, MASK56);
   chk'
 };

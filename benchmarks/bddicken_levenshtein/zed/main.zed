@@ -392,7 +392,7 @@ local distances(words: [Utf8String]) -> [int] {
   loop i {
     initial .acc: [int] = [];
     while i < cnt;
-    wi = words[i] else #outOfBounds -> "";
+    wi = words[i];
     row_acc = loop j {
       initial .out: [int] = acc;
       while j + i + 1 < cnt;
@@ -408,7 +408,7 @@ local sum_distances(ds: [int]) -> int {
   loop i {
     initial .s = 0;
     while i < ds.len;
-    s' = s + (ds[i] else #outOfBounds -> 0);
+    s' = s + ds[i];
   }.s
 }
 

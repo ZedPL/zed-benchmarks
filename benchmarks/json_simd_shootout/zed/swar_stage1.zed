@@ -163,7 +163,7 @@ scan_stage1_swar(bs: Bytes, tape_in: [int]) -> ([int], int, int) {
         e1 = bitOr(shl(i, 8), TOK_STR_START);
         e2 = bitOr(shl(end_res, 8), TOK_STR_END);
         t1: [int] = if tlen < cap { tape.set(tlen, e1) else #outOfBounds -> [] } else { tape.push(e1) };
-        tape' = if tlen + 1 < t1.len { t1.set(tlen + 1, e2) else #outOfBounds -> [] } else { t1.push(e2) };
+        tape' = if tlen + 1 < t1.len { t1.set(tlen + 1, e2) } else { t1.push(e2) };
         tlen' = tlen + 2;
         i' = end_res + 1;
       };

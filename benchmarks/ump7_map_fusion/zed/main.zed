@@ -77,7 +77,7 @@ local fold_injective_map(m: Map(int, int)) -> (int, int) {
     initial .sum_kv = 0;
     initial .xor_kv = 0;
     while i < ks.len;
-    k = ks[i] else #outOfBounds -> 0;
+    k = ks[i];
     v = m.get(k) else #notFound -> 0;
     sum_kv' = sum_kv + k * CHK_KEY_MUL + v * CHK_VAL_MUL;
     xor_kv' = bitXor(xor_kv, k * XOR_KEY_MUL + v);
@@ -102,7 +102,7 @@ local fold_hist_map(h: Map(int, int)) -> (int, int) {
     initial .tot = 0;
     initial .wsum = 0;
     while i < ks.len;
-    k = ks[i] else #outOfBounds -> 0;
+    k = ks[i];
     c = h.get(k) else #notFound -> 0;
     tot' = tot + c;
     wsum' = wsum + c * (k + 1);

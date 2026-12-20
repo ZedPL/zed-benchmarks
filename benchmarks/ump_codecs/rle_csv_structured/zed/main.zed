@@ -57,7 +57,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         idx = i * 2;
         left = acc[idx] else #outOfBounds -> Bytes();
         merged = if idx + 1 < n {
-          right = acc[idx + 1] else #outOfBounds -> Bytes();
+          right = acc[idx + 1];
           left.concat(right)
         } else { left };
         out' = out.push(merged);
@@ -124,7 +124,7 @@ local bytes_to_records(csv: Bytes) -> [Row] {
     initial .active = false;
     initial .rev = 0;
     while i < n;
-    b = csv[i] else #outOfBounds -> 0;
+    b = csv[i];
     if b == ASCII_COMMA {
       in_rev' = true;
     } else if b == ASCII_LF {

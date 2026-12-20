@@ -103,7 +103,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         idx = i * 2;
         left = acc[idx] else #outOfBounds -> Bytes();
         merged = if idx + 1 < n {
-          right = acc[idx + 1] else #outOfBounds -> Bytes();
+          right = acc[idx + 1];
           left.concat(right)
         } else { left };
         out' = out.push(merged);
@@ -129,7 +129,7 @@ local gen_packets(n: int) -> [int] = loop i {
 local keep_target_packets(pkts: [int]) -> [int] = loop i {
   initial out: [int] = [];
   while i < pkts.len;
-  pkt = pkts[i] else #outOfBounds -> 0;
+  pkt = pkts[i];
   out' = if pkt div TAG_SHIFT == TARGET_TAG { out.push(pkt) } else { out };
   out'
 };
@@ -138,7 +138,7 @@ local keep_target_packets(pkts: [int]) -> [int] = loop i {
 local scale_payloads(pkts: [int]) -> [int] = loop i {
   initial out: [int] = [];
   while i < pkts.len;
-  pkt = pkts[i] else #outOfBounds -> 0;
+  pkt = pkts[i];
   out' = out.push(bitAnd(pkt, U16_MASK) * PAYLOAD_SCALE + 1);
   out'
 };
@@ -147,7 +147,7 @@ local scale_payloads(pkts: [int]) -> [int] = loop i {
 local sum_packets(vals: [int]) -> int = loop i {
   initial acc = 0;
   while i < vals.len;
-  acc' = acc + (vals[i] else #outOfBounds -> 0);
+  acc' = acc + vals[i];
   acc'
 };
 

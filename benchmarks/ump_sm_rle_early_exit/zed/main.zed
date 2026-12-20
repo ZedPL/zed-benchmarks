@@ -88,7 +88,7 @@ local find_marker_pos(tokens: [int]) -> (int, int) {
     initial .pos = NOT_FOUND_POS;
     initial .scanned_sum = 0;
     while i < tokens.len && !found;
-    tok = tokens[i] else #outOfBounds -> 0;
+    tok = tokens[i];
     scanned_sum' = scanned_sum + tok * (state + 1);
     if state == STATE_SAW_M1 && tok == MARKER_2 {
       found' = true;

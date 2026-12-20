@@ -80,7 +80,7 @@ local transform_bytes(raw: [int]) -> [int] {
 local fnv1a_bytes(bs: [int]) -> int = loop i {
   initial h = FNV1A_OFFSET_32;
   while i < bs.len;
-  b = bs[i] else #outOfBounds -> 0;
+  b = bs[i];
   h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
   h'
 };

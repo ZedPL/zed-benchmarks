@@ -178,7 +178,7 @@ run_bench(batches: BatchCount) -> Utf8String {
     initial .snap = 0;
     initial .chk: U56 = 0;
     while i < shards.len;
-    sd = shards[i] else #outOfBounds -> JoinShardDigest(join_sum: 0, snap: 0, chk: 0);
+    sd = shards[i];
     join_sum' = join_sum + sd.join_sum;
     snap' = snap + sd.snap;
     chk' = bitAnd(chk + sd.chk, MASK56);

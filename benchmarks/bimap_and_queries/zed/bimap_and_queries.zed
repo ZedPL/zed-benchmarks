@@ -85,7 +85,7 @@ local make_seq(n: int) -> [int] = loop i {
 local make_events(xs: [int]) -> [TaggedEvent] = loop i {
   initial out: [TaggedEvent] = [];
   while i < xs.len;
-  v = xs[i] else #outOfBounds -> 0;
+  v = xs[i];
   r = v mod 3;
   ev: TaggedEvent = if r == 0 { #ok(v) } else if r == 1 { #err(v mod 200) } else { #skip };
   out' = out.push(ev);
@@ -98,11 +98,11 @@ local count_even_chunks(xs: [int]) -> int {
   loop i {
     initial .acc = 0;
     while i < chs.len;
-    ch: [int] = chs[i] else #outOfBounds -> [];
+    ch: [int] = chs[i];
     csum = loop j {
       initial .s = 0;
       while j < ch.len;
-      s' = s + (ch[j] else #outOfBounds -> 0);
+      s' = s + ch[j];
     }.s;
     acc' = if csum mod 2 == 0 { acc + 1 } else { acc };
   }.acc
@@ -114,7 +114,7 @@ local count_mono_windows(xs: [int]) -> int {
   loop i {
     initial .acc = 0;
     while i < wins.len;
-    w: [int] = wins[i] else #outOfBounds -> [];
+    w: [int] = wins[i];
     a = w[0] else #outOfBounds -> 0;
     b = w[1] else #outOfBounds -> 0;
     c = w[2] else #outOfBounds -> 0;

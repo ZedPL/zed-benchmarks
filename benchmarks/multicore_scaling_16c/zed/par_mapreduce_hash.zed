@@ -164,7 +164,7 @@ run_mapreduce(items: ItemCount) -> Utf8String {
   chk = loop i {
     initial .acc: U56 = 0;
     while i < shards.len;
-    sd = shards[i] else #outOfBounds -> HashShardDigest(total_cnt: 0, total_sum: 0, max_bucket: 0, chk: 0);
+    sd = shards[i];
     acc' = bitAnd(acc + sd.chk, MASK56);
   }.acc;
   parts: [Utf8String] = [

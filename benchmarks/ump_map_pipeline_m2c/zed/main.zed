@@ -69,7 +69,7 @@ local fold_metric_map(m: Map(int, int)) -> (int, int, int) {
     initial .sum_v = 0;
     initial .xor_kv = 0;
     while i < ks.len;
-    k = ks[i] else #outOfBounds -> 0;
+    k = ks[i];
     v = m.get(k) else #notFound -> 0;
     sum_v' = sum_v + v;
     xor_kv' = bitXor(xor_kv, k * XOR_KEY_MUL + v);

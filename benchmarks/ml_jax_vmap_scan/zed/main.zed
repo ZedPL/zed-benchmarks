@@ -223,7 +223,7 @@ local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
 }
 
 main(m: MainArgs) {
-  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1] else #outOfBounds -> "", 50) else 50;
+  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 50) else 50;
   grad_energy = run_vmap_energy(n_steps);
   (h_final, y_sq, kin_pos) = run_ssm_kinematics(n_steps);
   chk = loop i {

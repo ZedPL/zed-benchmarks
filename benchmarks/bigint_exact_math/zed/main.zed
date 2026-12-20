@@ -86,7 +86,7 @@ local gcd_u54(a: U54, b: U54) -> int[1..=20000000000000000] {
     initial .x: U54 = a;
     initial y: U54 = b;
     while y > 0;
-    r = x mod y else #divByZero -> 0;
+    r = x mod y;
     x' = y;
     y' = r;
   };
@@ -118,7 +118,7 @@ local fib_2m(m: int[1..=1048576]) -> int {
     c_raw = a0 * diff;
     c: U60 = if c_raw < 0 { 0 } else { c_raw };
     d: U60 = a0 * a0 + b0 * b0;
-    q = m div bit else #divByZero -> 0;
+    q = m div bit;
     if q mod 2 == 0 {
       a' = c;
       b' = d;
@@ -136,7 +136,7 @@ local fib_2m(m: int[1..=1048576]) -> int {
     while bit > 1;
     c = a * (2 * b - a);
     d = a * a + b * b;
-    q = m div bit else #divByZero -> 0;
+    q = m div bit;
     if q mod 2 == 0 {
       a' = c;
       b' = d;

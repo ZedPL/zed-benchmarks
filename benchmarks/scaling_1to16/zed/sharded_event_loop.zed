@@ -335,7 +335,7 @@ run_bench(events_per_shard: EventCount) -> Utf8String {
     initial .resumes = 0;
     initial .chk: U56 = 0;
     while i < shards.len;
-    sd = shards[i] else #outOfBounds -> ShardDigest(proc: 0, drop: 0, pauses: 0, resumes: 0, chk: 0);
+    sd = shards[i];
     proc' = proc + sd.proc;
     drop' = drop + sd.drop;
     pauses' = pauses + sd.pauses;

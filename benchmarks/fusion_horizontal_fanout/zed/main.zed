@@ -65,7 +65,7 @@ produce(xs: [int]) -> [int] = for x in xs { x * PROD_MUL + PROD_ADD };
 sum_all(zs: [int]) -> int = loop i {
   initial acc = 0;
   while i < zs.len;
-  acc' = acc + (zs[i] else #outOfBounds -> 0);
+  acc' = acc + zs[i];
   acc'
 };
 
@@ -73,7 +73,7 @@ sum_all(zs: [int]) -> int = loop i {
 max_all(zs: [int]) -> int = loop i {
   initial best = 0;
   while i < zs.len;
-  v = zs[i] else #outOfBounds -> 0;
+  v = zs[i];
   best' = if v > best { v } else { best };
   best'
 };

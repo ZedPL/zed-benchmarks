@@ -416,7 +416,7 @@ local format_llama_result(n_steps: int, final_x: [f64]) -> Utf8String {
 }
 
 main(m: MainArgs) {
-  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1] else #outOfBounds -> "", 20) else 20;
+  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 20) else 20;
   wq = mk_q4_matrix(D, D, 101);
   wk = mk_q4_matrix(D, D, 202);
   wv = mk_q4_matrix(D, D, 303);

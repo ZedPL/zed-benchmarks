@@ -249,7 +249,7 @@ run_staged_pipeline(frame: [int]) -> AggStats {
   kept = loop i {
     initial .out: [ProtoRecord] = [];
     while i < decoded.len;
-    r = decoded[i] else #outOfBounds -> ProtoRecord(id: 0, metric: 0, flags: 0);
+    r = decoded[i];
     if bitAnd(r.flags, 3) == 1 && r.metric >= K.filter_min_metric {
       out' = out.push(r);
     };
@@ -261,7 +261,7 @@ run_staged_pipeline(frame: [int]) -> AggStats {
     initial .mn = 2147483647;
     initial .mx = -2147483647;
     while i < kept.len;
-    r = kept[i] else #outOfBounds -> ProtoRecord(id: 0, metric: 0, flags: 0);
+    r = kept[i];
     cnt' = cnt + 1;
     sum' = sum + r.metric + r.id;
     mn' = if r.metric < mn then r.metric else mn;

@@ -71,7 +71,7 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
         idx = i * 2;
         left = acc[idx] else #outOfBounds -> "";
         merged = if idx + 1 < n {
-          right = acc[idx + 1] else #outOfBounds -> "";
+          right = acc[idx + 1];
           left ++ right
         } else { left };
         out' = out.push(merged);
@@ -150,7 +150,7 @@ local split_ndjson_lines(s: Utf8String) -> [Utf8String] {
   loop i {
     initial out: [Utf8String] = [];
     while i < parts.len;
-    line = parts[i] else #outOfBounds -> "";
+    line = parts[i];
     out' = if line.byte_len > 0 { out.push(line) } else { out };
     out'
   }
@@ -182,7 +182,7 @@ local parse_line_score(line: Utf8String) -> int {
 local parse_scores(lines: [Utf8String]) -> [int] = loop i {
   initial out: [int] = [];
   while i < lines.len;
-  line = lines[i] else #outOfBounds -> "";
+  line = lines[i];
   out' = out.push(parse_line_score(line));
   out'
 };

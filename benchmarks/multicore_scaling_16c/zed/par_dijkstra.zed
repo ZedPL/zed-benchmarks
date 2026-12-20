@@ -247,7 +247,7 @@ run_dijkstra(nodes: NodeCount) -> Utf8String {
   chk = loop i {
     initial .acc: U56 = 0;
     while i < shards.len;
-    sd = shards[i] else #outOfBounds -> DijkstraDigest(reachable: 0, dist_sum: 0, max_dist: 0, chk: 0);
+    sd = shards[i];
     acc' = bitAnd(acc + sd.chk, MASK56);
   }.acc;
   parts: [Utf8String] = [

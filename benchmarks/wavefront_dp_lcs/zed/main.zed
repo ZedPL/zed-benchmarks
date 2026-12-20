@@ -157,7 +157,7 @@ local wavefront_lcs(a: [Sym], b: [Sym], rows: Dim, cols: Dim) = loop i {
 local row_checksum(row: [Score]) -> U56 = loop j {
   initial .chk: U56 = 0;
   while j < row.len;
-  v = row[j] else #outOfBounds -> 0;
+  v = row[j];
   chk' = bitAnd(chk * CHK_MULT + v, MASK56);
 }.chk;
 

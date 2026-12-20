@@ -68,7 +68,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         idx = i * 2;
         left = acc[idx] else #outOfBounds -> Bytes();
         merged = if idx + 1 < n {
-          right = acc[idx + 1] else #outOfBounds -> Bytes();
+          right = acc[idx + 1];
           left.concat(right)
         } else { left };
         out' = out.push(merged);
@@ -120,7 +120,7 @@ local delta_decode(expanded: Bytes) -> [int] {
     initial .cur = 0;
     initial .out: [int] = [];
     while i < n;
-    b = expanded[i] else #outOfBounds -> 0;
+    b = expanded[i];
     nxt = (cur + b) mod DELTA_WRAP;
     cur' = nxt;
     out' = out.push(nxt);

@@ -97,7 +97,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         idx = i * 2;
         left = acc[idx] else #outOfBounds -> Bytes();
         merged = if idx + 1 < acc.len {
-          right = acc[idx + 1] else #outOfBounds -> Bytes();
+          right = acc[idx + 1];
           left.concat(right)
         } else { left };
         out' = out.push(merged);
@@ -323,7 +323,7 @@ local lz4_decompress(comp: [Byte], max_out: int) -> [Byte] {
 local fnv1a_arr(bs: [Byte]) -> U32 = loop i {
   initial h: U32 = FNV1A_OFFSET_32;
   while i < bs.len;
-  b = bitAnd(bs[i] else #outOfBounds -> 0, BYTE_MASK);
+  b = bitAnd(bs[i], BYTE_MASK);
   h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
   h'
 };
@@ -334,8 +334,8 @@ local verify_equal(src: Bytes, dec: [Byte]) -> int {
     st = loop i {
       initial .ok = 1;
       while i < src.len && ok == 1;
-      bs = bitAnd(src[i] else #outOfBounds -> 0, BYTE_MASK);
-      bd = bitAnd(dec[i] else #outOfBounds -> 0, BYTE_MASK);
+      bs = bitAnd(src[i], BYTE_MASK);
+      bd = bitAnd(dec[i], BYTE_MASK);
       if bs != bd {
         ok' = 0;
       };
