@@ -335,4 +335,4 @@ zedc run --dot-assign scripts/run_http_arena.zed -- --render-only results/http_a
 
 ## License & Attribution
 
-Licensed under the MIT License (see [`LICENSE`](LICENSE)). The five classic algorithmic kernels (`nbody`, `spectral_norm`, `binary_trees`, `mandelbrot`, and `fannkuch_redux`) follow the standard problem definitions from The Computer Language Benchmarks Game, implemented freshly in each language for consistent CLI handling and deterministic checksum output.
+Licensed under the MIT + No Claude License (`MITNC-1.0`, see [`LICENSE`](LICENSE)). The five classic algorithmic kernels (`nbody`, `spectral_norm`, `binary_trees`, `mandelbrot`, and `fannkuch_redux`) follow the standard problem definitions from The Computer Language Benchmarks Game, implemented freshly in each language for consistent CLI handling and deterministic checksum output.
