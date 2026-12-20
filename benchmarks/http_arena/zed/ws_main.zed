@@ -44,7 +44,7 @@ local run_ws_batch(fx: WsFixture, acc: FnvAcc, steps: int) -> (WsFixture, FnvAcc
       initial .cur_rm = rm;
       initial .aj = a0;
       while j < fx.frames.len;
-      fr: [int] = fx.frames[j] else #outOfBounds -> [];
+      fr: [int] = fx.frames[j];
       (nrm, na) = match arena_handle_ws_frame(cur_rm, 1, fr, 4096) {
         (#incomplete | #wsProtocolError | #payloadTooLarge) -> (cur_rm, aj),
         out -> {
@@ -52,7 +52,7 @@ local run_ws_batch(fx: WsFixture, acc: FnvAcc, steps: int) -> (WsFixture, FnvAcc
           a2 = loop k {
             initial .ab = a1;
             while k < out.broadcasts.len;
-            d = out.broadcasts[k] else #outOfBounds -> WsDelivery();
+            d = out.broadcasts[k];
             ab' = fnv_fold_bytes(ab, d.frame, 0);
           }.ab;
           (out.room, a2)

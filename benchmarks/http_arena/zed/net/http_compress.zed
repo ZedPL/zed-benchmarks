@@ -88,23 +88,13 @@ gzip_compress(data: [int]) -> [int] {
 
 /// Decompresses an RFC 1952 GZIP stream [gz], validating magic, CRC-32, and ISIZE.
 gzip_decompress(gz: [int]) -> [int] | #badRequest {
-  if gz.len < 18
-    || (gz[0] else #outOfBounds -> 0) != 0x1F
-    || (gz[1] else #outOfBounds -> 0) != 0x8B
-    || (gz[2] else #outOfBounds -> 0) != 8
-    || (gz[3] else #outOfBounds -> 0) != 0 { #badRequest } else {
+  if gz.len < 18 || gz[0] != 0x1F || gz[1] != 0x8B || gz[2] != 8 || gz[3] != 0 { #badRequest } else {
     t = gz.len - 8;
     match deflate_decompress_stream(gz.slice(10, t)) {
       #badRequest -> #badRequest,
       out -> {
-        want_crc = (gz[t] else #outOfBounds -> 0)
-          + shl(gz[t + 1] else #outOfBounds -> 0, 8)
-          + shl(gz[t + 2] else #outOfBounds -> 0, 16)
-          + shl(gz[t + 3] else #outOfBounds -> 0, 24);
-        want_sz = (gz[t + 4] else #outOfBounds -> 0)
-          + shl(gz[t + 5] else #outOfBounds -> 0, 8)
-          + shl(gz[t + 6] else #outOfBounds -> 0, 16)
-          + shl(gz[t + 7] else #outOfBounds -> 0, 24);
+        want_crc = gz[t] + shl(gz[t + 1], 8) + shl(gz[t + 2], 16) + shl(gz[t + 3], 24);
+        want_sz = gz[t + 4] + shl(gz[t + 5], 8) + shl(gz[t + 6], 16) + shl(gz[t + 7], 24);
         if http_crc32(out) == want_crc && bitAnd(out.len, 0xFFFFFFFF) == want_sz then out else #badRequest
       },
     }
@@ -113,7 +103,7 @@ gzip_decompress(gz: [int]) -> [int] | #badRequest {
 
 /// Applies streaming `gzip` or `deflate` compression to `HttpResponse` [resp] per [accept_encoding].
 http_compress_response(resp: HttpResponse, accept_encoding: [int]) -> HttpResponse {
-  low = for i in 0..<accept_encoding.len { http_lower_byte(accept_encoding[i] else #outOfBounds -> 0) };
+  low = for i in 0..<accept_encoding.len { http_lower_byte(accept_encoding[i]) };
   lsp = ByteSpan(off: 0, len: low.len);
   want_gz = http_kmp_find(low, lsp, http_str_bytes("gzip")) >= 0;
   want_df = !want_gz && http_kmp_find(low, lsp, http_str_bytes("deflate")) >= 0;

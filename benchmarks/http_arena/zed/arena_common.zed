@@ -68,7 +68,7 @@ fmt_parity_line(workload: Utf8String, iters: int, acc: FnvAcc) -> Utf8String = "
 local fmt_csv_ints(xs: [int]) -> Utf8String = loop i {
   initial .parts: [Utf8String] = [];
   while i < xs.len;
-  v = xs[i] else #outOfBounds -> 0;
+  v = xs[i];
   parts' = parts.push(fmt_int(v));
 }.parts.concat(",");
 
@@ -93,7 +93,7 @@ fnv_fold_bytes(acc: FnvAcc, data: [int], add_reqs: int) -> FnvAcc {
     initial .hi: int[0..=4294967295] = acc.hi;
     initial .lo: int[0..=4294967295] = acc.lo;
     while i < data.len;
-    b: int[0..=255] = bitAnd(data[i] else #outOfBounds -> 0, 255);
+    b: int[0..=255] = bitAnd(data[i], 255);
     xlo = bitXor(lo, b);
     prod = xlo * 435;
     nlo = bitAnd(prod, 4294967295);
@@ -131,7 +131,7 @@ parse_cli(args: [Utf8String], def_workload: Utf8String) -> CliOpts = loop {
   initial i = 1;
   initial .opts = CliOpts(workload: def_workload);
   while i < args.len;
-  a = args[i] else #outOfBounds -> "";
+  a = args[i];
   nxt = args[i + 1] else #outOfBounds -> "";
   if a == "--workload" && i + 1 < args.len {
     opts' = opts with { workload = nxt };
@@ -167,14 +167,14 @@ summarize_latencies(acc: FnvAcc, elapsed_ns: int, raw: [int]) -> TimedOut {
   nz = loop i {
     initial .out: [int] = [];
     while i < raw.len;
-    v = raw[i] else #outOfBounds -> 0;
+    v = raw[i];
     out' = if v > 0 then out.push(v) else out;
   }.out;
   xs: [int] = if nz.len > 0 then nz else [0];
   sl = loop i {
     initial .arr = xs;
     while i < arr.len;
-    key = arr[i] else #outOfBounds -> 0;
+    key = arr[i];
     ins = loop {
       initial .a = arr;
       initial .j = i;

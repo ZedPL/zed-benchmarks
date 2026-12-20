@@ -430,7 +430,7 @@ http1_find_header(raw: [int], req: HttpRequestView, name_lower: Utf8String) -> B
   lp = loop i {
     initial .idx = -1;
     while i < req.headers.len && idx == -1;
-    h = req.headers[i] else #outOfBounds -> HttpHeaderSpan();
+    h = req.headers[i];
     idx' = if http_span_eq_str(raw, h.name, name_lower, true) then i else -1;
   }.idx;
   if lp < 0 then #notFound else (req.headers[lp] else #outOfBounds -> HttpHeaderSpan()).value
@@ -479,7 +479,7 @@ http1_serialize_response(resp: HttpResponse, chunked: bool) -> [int] | #badReque
     initial .out = p3;
     initial .bad = false;
     while i < resp.headers.len && !bad;
-    h = resp.headers[i] else #outOfBounds -> HttpHeader();
+    h = resp.headers[i];
     if !h1_all_tchar(h.name, 0, h.name.len)
       || h1_val_has_ctl(h.value, 0, h.value.len)
       || h.name.len == 14 && http_slice_eq_str(h.name, 0, 14, "content-length", true)

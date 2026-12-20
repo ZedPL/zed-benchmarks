@@ -119,11 +119,9 @@ h2_decode_frame(buf: [int], off: int, max_frame_size: int) -> H2DecodeOut
   | #h2FrameSizeError
   | #h2ProtocolError {
   if off < 0 || off + 9 > buf.len { #incomplete } else {
-    plen = shl(bitAnd(buf[off] else #outOfBounds -> 0, 255), 16)
-      + shl(bitAnd(buf[off + 1] else #outOfBounds -> 0, 255), 8)
-      + bitAnd(buf[off + 2] else #outOfBounds -> 0, 255);
-    ft = bitAnd(buf[off + 3] else #outOfBounds -> 0, 255);
-    fl = bitAnd(buf[off + 4] else #outOfBounds -> 0, 255);
+    plen = shl(bitAnd(buf[off], 255), 16) + shl(bitAnd(buf[off + 1], 255), 8) + bitAnd(buf[off + 2], 255);
+    ft = bitAnd(buf[off + 3], 255);
+    fl = bitAnd(buf[off + 4], 255);
     sid = bitAnd(h2_u32be(buf, off + 5), 2147483647);
     if plen > max_frame_size { #h2FrameSizeError } else if off + 9 + plen > buf.len { #incomplete } else {
       err = h2_validate_frame_meta(ft, fl, sid, plen);
@@ -144,7 +142,7 @@ h2_settings_frame(pairs: [(int, int)], ack: bool) -> H2Frame {
     pl = loop i {
       initial .out: [int] = [];
       while i < pairs.len;
-      (id, val) = pairs[i] else #outOfBounds -> (0, 0);
+      (id, val) = pairs[i];
       out' = h2_push_u32be(out.push(bitAnd(shr(id, 8), 255)).push(bitAnd(id, 255)), val);
     }.out;
     H2Frame(frame_type: H2_SETTINGS, flags: 0, stream_id: 0, payload: pl)
@@ -217,7 +215,7 @@ local h2_compact_closed(conn: H2Conn) -> H2Conn {
       initial .ss: [H2Stream] = [];
       initial .idx: Map(int, int) = Map();
       while i < conn.streams.len;
-      st = conn.streams[i] else #outOfBounds -> H2Stream();
+      st = conn.streams[i];
       if st.state != 6 {
         slot = ss.len;
         ss' = ss.push(st);
@@ -263,8 +261,7 @@ local h2_open_stream(conn: H2Conn, sid: int, enforce_client_id: bool) -> (H2Conn
 
 /// Replaces stream slot [slot] inside [conn] with unique `RC=1` in-place reuse.
 local h2_put_stream(conn: H2Conn, slot: int, st: H2Stream) -> H2Conn {
-  ns: [H2Stream] = if slot >= 0 && slot < conn.streams.len then (conn.streams.set(slot, st)
-    else #outOfBounds -> []) else conn.streams;
+  ns: [H2Stream] = if slot >= 0 && slot < conn.streams.len then conn.streams.set(slot, st) else conn.streams;
   conn with { streams = ns }
 }
 
@@ -289,7 +286,7 @@ local h2_apply_settings(conn: H2Conn, f: H2Frame) -> H2StepOut | #h2ProtocolErro
           initial .ss: [H2Stream] = [];
           initial .ov = false;
           while j < c.streams.len && !ov;
-          st = c.streams[j] else #outOfBounds -> H2Stream();
+          st = c.streams[j];
           act = st.state is int[3..=5];
           ns = if act then st.send_window + delta else st.send_window;
           ov' = act && ns > 2147483647;
@@ -466,7 +463,7 @@ h2_encode_response(
   all_h = loop i {
     initial .acc = [HttpHeader(name: http_str_bytes(":status"), value: http_append_uint([], status))];
     while i < headers.len;
-    acc' = acc.push(headers[i] else #outOfBounds -> HttpHeader());
+    acc' = acc.push(headers[i]);
   }.acc;
   enc_h = hpack_encode(conn.hpack_enc, all_h, true);
   no_body_or_tr = body.len == 0 && trailers.len == 0;

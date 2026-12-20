@@ -66,8 +66,7 @@ local ws_sha1_pad(msg: [int]) -> [int] {
   zpad = if rem <= 56 then 56 - rem else 120 - rem;
   total = mlen + 1 + zpad + 8;
   for i in 0..<total {
-    if i < mlen { bitAnd(msg[i] else #outOfBounds -> 0, 255) } else if i == mlen { 0x80 } else if i
-      < mlen + 1 + zpad { 0 } else {
+    if i < mlen { bitAnd(msg[i], 255) } else if i == mlen { 0x80 } else if i < mlen + 1 + zpad { 0 } else {
       sh_raw = (7 - (i - (mlen + 1 + zpad))) * 8;
       sh: int[0..=56] = if sh_raw is int[0..=56] then sh_raw else 0;
       bitAnd(shr(bit_len, sh), 255)
@@ -156,7 +155,7 @@ ws_base64_encode(data: [int]) -> [int] {
     initial pos = 0;
     initial .out: [int] = [];
     while pos < n;
-    b0 = bitAnd(data[pos] else #outOfBounds -> 0, 255);
+    b0 = bitAnd(data[pos], 255);
     has1 = pos + 1 < n;
     has2 = pos + 2 < n;
     b1 = if has1 then bitAnd(data[pos + 1] else #outOfBounds -> 0, 255) else 0;
@@ -278,7 +277,7 @@ ws_encode_frame(fin: bool, opcode: int, masked: bool, mask_key: [int], payload: 
       loop i {
         initial .out = hdr1;
         while i < plen;
-        pb = bitAnd(payload[i] else #outOfBounds -> 0, 255);
+        pb = bitAnd(payload[i], 255);
         kb = match bitAnd(i, 3) { 0 -> mk0, 1 -> mk1, 2 -> mk2, _ -> mk3 };
         out' = out.push(bitXor(pb, kb));
       }.out
@@ -292,8 +291,8 @@ ws_decode_frame(buf: [int], off: int, require_mask: bool, max_payload: int) -> W
   | #wsProtocolError
   | #payloadTooLarge {
   if off < 0 || off + 2 > buf.len { #incomplete } else {
-    b0 = bitAnd(buf[off] else #outOfBounds -> 0, 255);
-    b1 = bitAnd(buf[off + 1] else #outOfBounds -> 0, 255);
+    b0 = bitAnd(buf[off], 255);
+    b1 = bitAnd(buf[off + 1], 255);
     fin = bitAnd(b0, 0x80) != 0;
     rsv = bitAnd(b0, 0x70);
     op = bitAnd(b0, 0x0F);
@@ -305,12 +304,10 @@ ws_decode_frame(buf: [int], off: int, require_mask: bool, max_payload: int) -> W
     } else {
       (plen, p_off, bad_len) = if len7 <= 125 { (len7, off + 2, 0) } else if len7 == 126 {
         if off + 4 > buf.len { (0, 0, 1) } else {
-          v16 = shl(bitAnd(buf[off + 2] else #outOfBounds -> 0, 255), 8)
-            + bitAnd(buf[off + 3] else #outOfBounds -> 0, 255);
+          v16 = shl(bitAnd(buf[off + 2], 255), 8) + bitAnd(buf[off + 3], 255);
           (v16, off + 4, if v16 < 126 then 2 else 0)
         }
-      } else if off + 10 > buf.len { (0, 0, 1) } else if bitAnd(buf[off + 2] else #outOfBounds -> 0, 0x80)
-        != 0 { (0, 0, 2) } else {
+      } else if off + 10 > buf.len { (0, 0, 1) } else if bitAnd(buf[off + 2], 0x80) != 0 { (0, 0, 2) } else {
         v64 = loop i {
           initial .v = 0;
           while i < 8;
@@ -366,7 +363,7 @@ ws_room_join(room: WsRoom, client_id: int) -> WsRoom {
     initial .out: [int] = [];
     initial .inserted = false;
     while i < room.member_ids.len;
-    cid = room.member_ids[i] else #outOfBounds -> 0;
+    cid = room.member_ids[i];
     if !inserted && client_id < cid {
       out' = out.push(client_id).push(cid);
       inserted' = true;
@@ -386,7 +383,7 @@ ws_room_leave(room: WsRoom, client_id: int) -> WsRoom {
   fin = loop i {
     initial .out: [int] = [];
     while i < room.member_ids.len;
-    cid = room.member_ids[i] else #outOfBounds -> 0;
+    cid = room.member_ids[i];
     out' = if cid == client_id then out else out.push(cid);
   }.out;
   room with { member_ids = fin }
@@ -404,7 +401,7 @@ ws_room_broadcast(
   delivs = loop i {
     initial .out: [WsDelivery] = [];
     while i < room.member_ids.len;
-    cid = room.member_ids[i] else #outOfBounds -> 0;
+    cid = room.member_ids[i];
     out' = if include_sender || cid != sender_id then out.push(
       WsDelivery(client_id: cid, frame: wire),
     ) else out;

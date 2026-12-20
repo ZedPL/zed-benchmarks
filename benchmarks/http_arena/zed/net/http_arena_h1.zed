@@ -35,7 +35,7 @@ local extract_dispatch_hdrs(wire: [int], req: HttpRequestView) -> (ByteSpan, Byt
     initial .inm = ByteSpan();
     initial .ae = ByteSpan();
     while i < req.headers.len;
-    h = req.headers[i] else #outOfBounds -> HttpHeaderSpan();
+    h = req.headers[i];
     nl = h.name.len;
     if nl == 12 && ct.len == 0 && http_span_eq_str(wire, h.name, "content-type", true) {
       ct' = h.value;
@@ -101,13 +101,13 @@ arena_handle_http1(router: Router, files: [StaticEntry], db: ArenaDb, wire: [int
     rs -> (0, rs),
   };
   if err_st != 0 { arena_err_wire(err_st, "request rejected") } else if reqs.len == 1 {
-    req0 = reqs[0] else #outOfBounds -> HttpRequestView();
+    req0 = reqs[0];
     arena_exec_h1_req(router, files, db, wire, req0)
   } else {
     loop i {
       initial .out: [int] = [];
       while i < reqs.len;
-      req = reqs[i] else #outOfBounds -> HttpRequestView();
+      req = reqs[i];
       out' = http_append_bytes(out, arena_exec_h1_req(router, files, db, wire, req));
     }.out
   }

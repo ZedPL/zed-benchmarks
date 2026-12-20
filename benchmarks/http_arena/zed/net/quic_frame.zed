@@ -95,7 +95,7 @@ quic_append_varint(dst: [int], val: int) -> [int] | #quicVarintOverflow {
 /// Decodes an RFC 9000 §16 variable-length integer starting at [off] in [buf].
 quic_decode_varint(buf: [int], off: int) -> QuicVarintOut | #incomplete {
   if off < 0 || off >= buf.len { #incomplete } else {
-    b0 = bitAnd(buf[off] else #outOfBounds -> 0, 255);
+    b0 = bitAnd(buf[off], 255);
     tag = shr(b0, 6);
     nbytes: int[1..=8] = match tag { 0 -> 1, 1 -> 2, 2 -> 4, _ -> 8 };
     if off + nbytes > buf.len { #incomplete } else {
@@ -241,7 +241,7 @@ quic_decode_packet(buf: [int], off: int, short_dcid_len: int) -> QuicPacketOut
   | #incomplete
   | #quicProtocolError {
   if off < 0 || off >= buf.len { #incomplete } else {
-    b0 = bitAnd(buf[off] else #outOfBounds -> 0, 255);
+    b0 = bitAnd(buf[off], 255);
     if bitAnd(b0, 0x40) == 0 { #quicProtocolError } else if bitAnd(b0, 0x80) != 0 {
       q_decode_long(buf, off, b0)
     } else if short_dcid_len < 0 || short_dcid_len > 20 { #quicProtocolError } else {
@@ -429,7 +429,7 @@ local q_decode_close(buf: [int], off: int, ft: int) -> QuicFrameOut | #incomplet
 /// Decodes one RFC 9000 QUIC frame starting at [off] in [buf].
 quic_decode_frame(buf: [int], off: int) -> QuicFrameOut | #incomplete | #quicProtocolError {
   if off < 0 || off >= buf.len { #incomplete } else {
-    ft = bitAnd(buf[off] else #outOfBounds -> 0, 255);
+    ft = bitAnd(buf[off], 255);
     if ft is int[0x08..=0x0F] { q_decode_stream(buf, off, ft) } else {
       match ft {
         0x00 -> QuicFrameOut(frame: QuicFrame(frame_type: 0x00), next_off: off + 1),

@@ -33,19 +33,19 @@ import net.router.{StaticEntry, json_append_kv_int, json_encode_db_row, json_enc
 local ints_to_bytes(bs: [int]) -> Bytes = loop i {
   initial .out = Bytes();
   while i < bs.len;
-  b = bitAnd(bs[i] else #outOfBounds -> 0, 255);
+  b = bitAnd(bs[i], 255);
   out' = out.concat(Bytes(b));
 }.out;
 
 /// Converts a raw `Bytes` socket payload [raw] into an integer byte vector `[int]`.
-local bytes_to_ints(raw: Bytes) -> [int] = for i in 0..<raw.len { raw[i] else #outOfBounds -> 0 };
+local bytes_to_ints(raw: Bytes) -> [int] = for i in 0..<raw.len { raw[i] };
 
 /// Extracts the value following CLI [flag] from [args], or returns [fallback].
 local cli_flag_str(args: [Utf8String], flag: Utf8String, fallback: Utf8String) -> Utf8String = loop i {
   initial .val = fallback;
   while i + 1 < args.len;
-  a = args[i] else #outOfBounds -> "";
-  val' = if a == flag then (args[i + 1] else #outOfBounds -> fallback) else val;
+  a = args[i];
+  val' = if a == flag then args[i + 1] else val;
 }.val;
 
 /// Extracts header [name] value bytes from [wire]/[req], returning empty if absent.
@@ -59,7 +59,7 @@ local serve_upload(body: [int], keep_alive: bool) -> HttpResponse {
   bsum = loop i {
     initial .s = 0;
     while i < body.len;
-    s' = s + bitAnd(body[i] else #outOfBounds -> 0, 0xFF);
+    s' = s + bitAnd(body[i], 0xFF);
   }.s;
   j0 = json_append_kv_int([123], "bytes", body.len, true);
   j1 = json_append_kv_int(j0, "sum", bsum, false);
@@ -75,7 +75,7 @@ local serve_user_post(path: [int], keep_alive: bool) -> HttpResponse {
   s1 = loop i {
     initial .pos = -1;
     while i < rest.len && pos < 0;
-    pos' = if (rest[i] else #outOfBounds -> 0) == 47 then i else -1;
+    pos' = if rest[i] == 47 then i else -1;
   }.pos;
   if s1 <= 0 || s1 + 7 >= rest.len {
     arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found"))
@@ -173,7 +173,7 @@ local handle_live_buf(files: [StaticEntry], db: ArenaDb, wire: [int], lim: HttpL
       initial .out: [int] = [];
       initial .ka = true;
       while i < reqs.len;
-      req = reqs[i] else #outOfBounds -> HttpRequestView();
+      req = reqs[i];
       out' = http_append_bytes(out, serve_dispatch_req(files, db, wire, req));
       ka' = req.keep_alive;
     };
