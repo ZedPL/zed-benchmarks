@@ -205,7 +205,7 @@ local parse_frames(s: Utf8String, fallback: FrameCount) -> FrameCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_FRAMES then next else MAX_FRAMES;
@@ -312,7 +312,7 @@ run_bench(total_frames: FrameCount) -> Utf8String {
 
 /// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = m.args[ARGV_FRAMES] else #outOfBounds -> "65536";
+  raw = if ARGV_FRAMES < m.args.len { m.args[ARGV_FRAMES] } else { "65536" };
   n = parse_frames(raw, DEFAULT_FRAMES);
   m.stdout <- run_bench(n);
 }

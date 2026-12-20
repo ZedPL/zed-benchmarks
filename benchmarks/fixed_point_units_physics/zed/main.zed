@@ -100,7 +100,7 @@ local parse_steps(s: Utf8String, fallback: StepCount) -> StepCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> ZERO_INT;
+        b = match s.byte_at(i) { #outOfBounds -> ZERO_INT, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_STEPS then next else MAX_STEPS;
@@ -298,7 +298,7 @@ run_simulation(n_steps: StepCount) -> Utf8String {
 
 /// CLI entry point reading `N` (`m.args[1]`, default `2048`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = m.args[ARGV_STEPS] else #outOfBounds -> "2048";
+  raw = if ARGV_STEPS < m.args.len { m.args[ARGV_STEPS] } else { "2048" };
   n = parse_steps(raw, DEFAULT_STEPS);
   m.stdout <- run_simulation(n);
 }

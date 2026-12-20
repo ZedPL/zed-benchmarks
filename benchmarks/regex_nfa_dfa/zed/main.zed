@@ -167,7 +167,7 @@ local parse_lines(s: Utf8String, fallback: LineCount) -> LineCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= MAX_LINES then next else MAX_LINES;
@@ -420,7 +420,7 @@ run_bench(total_lines: LineCount) -> Utf8String {
 
 /// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = m.args[ARGV_LINES] else #outOfBounds -> "65536";
+  raw = if ARGV_LINES < m.args.len { m.args[ARGV_LINES] } else { "65536" };
   n = parse_lines(raw, DEFAULT_LINES);
   m.stdout <- run_bench(n);
 }

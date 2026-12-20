@@ -61,12 +61,16 @@ local build_tableau(inst: int) -> [f64] {
 }
 
 /// Selects the entering column using Bland's rule (smallest index `c < M + K` with `obj[c] < -EPS`).
+local tab_at(t: [f64], idx: int, fb: f64) -> f64 = if idx >= 0 && idx < t.len { t[idx] } else { fb };
+
+local tab_set(t: [f64], idx: int, v: f64) -> [f64] = if idx >= 0 && idx < t.len { t.set(idx, v) } else { t };
+
 local pick_enter(tab: [f64]) -> int {
   obj_base = LP_M * LP_COLS;
   loop c {
     initial .found = -1;
     while c < LP_M + LP_K && found < 0;
-    v = tab[obj_base + c] else #outOfBounds -> 0.0;
+    v = tab_at(tab, obj_base + c, 0.0);
     if v < 0.0 - EPS {
       found' = c;
     };
@@ -79,9 +83,9 @@ local pick_leave(tab: [f64], enter: int) -> int {
     initial .best_r = -1;
     initial .best_ratio = 1.0e300;
     while r < LP_M;
-    a = tab[r * LP_COLS + enter] else #outOfBounds -> 0.0;
+    a = tab_at(tab, r * LP_COLS + enter, 0.0);
     if a > EPS {
-      b = tab[r * LP_COLS + LP_COLS - 1] else #outOfBounds -> 0.0;
+      b = tab_at(tab, r * LP_COLS + LP_COLS - 1, 0.0);
       ratio = b / a;
       if best_r < 0 || ratio < best_ratio - 1.0e-12 {
         best_r' = r;
@@ -94,14 +98,14 @@ local pick_leave(tab: [f64], enter: int) -> int {
 /// Performs one Gauss-Jordan pivot at `(leave, enter)` on flat tableau [tab].
 local pivot(tab0: [f64], leave: int, enter: int) -> [f64] {
   pbase = leave * LP_COLS;
-  pval = tab0[pbase + enter] else #outOfBounds -> 1.0;
+  pval = tab_at(tab0, pbase + enter, 1.0);
   inv_p = 1.0 / pval;
   // Normalize pivot row first.
   tab1 = loop c {
     initial .t = tab0;
     while c < LP_COLS;
-    v = t[pbase + c] else #outOfBounds -> 0.0;
-    t' = t.set(pbase + c, v * inv_p) else #outOfBounds -> [];
+    v = tab_at(t, pbase + c, 0.0);
+    t' = tab_set(t, pbase + c, v * inv_p);
   }.t;
   // Eliminate entering column from all other rows.
   loop r {
@@ -109,14 +113,14 @@ local pivot(tab0: [f64], leave: int, enter: int) -> [f64] {
     while r < LP_ROWS;
     if r != leave {
       rbase = r * LP_COLS;
-      factor = t[rbase + enter] else #outOfBounds -> 0.0;
+      factor = tab_at(t, rbase + enter, 0.0);
       if factor > 1.0e-15 || factor < -1.0e-15 {
         t' = loop c {
           initial .u = t;
           while c < LP_COLS;
-          pv = u[pbase + c] else #outOfBounds -> 0.0;
-          rv = u[rbase + c] else #outOfBounds -> 0.0;
-          u' = u.set(rbase + c, rv - factor * pv) else #outOfBounds -> [];
+          pv = tab_at(u, pbase + c, 0.0);
+          rv = tab_at(u, rbase + c, 0.0);
+          u' = tab_set(u, rbase + c, rv - factor * pv);
         }.u;
       };
     };
@@ -165,7 +169,7 @@ local solve_lp(inst: int) -> { ok: int, pivots: int, obj_scaled: int } {
       };
     };
   };
-  obj = st.tab[LP_M * LP_COLS + LP_COLS - 1] else #outOfBounds -> 0.0;
+  obj = tab_at(st.tab, LP_M * LP_COLS + LP_COLS - 1, 0.0);
   scaled = trunc_nonneg_f64(obj * 1000.0 + 0.5);
   { ok: st.ok, pivots: st.pivs, obj_scaled: scaled }
 }

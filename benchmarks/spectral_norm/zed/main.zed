@@ -60,7 +60,7 @@ local parse_size_arg(s: Utf8String, default_val: int[1..=1000000]) -> int[1..=10
       initial .acc: int[0..=1000000] = 0;
       initial .ok = true;
       while i < len;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         next = acc * 10 + (b - 48);
         acc' = if next > 1000000 then 1000000 else next;
@@ -91,7 +91,7 @@ local eval_mat_1(
   nst0 = st0 + 1.0;
   eval_mat_1(min(i + 1, 1000000), 0, n, u, nd0, nst0, dd, nd0, nst0, 0.0, out.push(sum))
 } else {
-  uj = u[j] else #outOfBounds -> 0.0;
+  uj = if j >= 0 && j < u.len { u[j] } else { 0.0 };
   eval_mat_1(i, min(j + 1, 1000000), n, u, d0, st0, dd, d + step, step + 1.0, sum + uj / d, out)
 };
 
@@ -204,7 +204,7 @@ local eval_mat_16(
 ) -> [f64] = if j >= n {
   flush16(i, n, u, d0, st0, dd, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, out)
 } else {
-  uj = u[j] else #outOfBounds -> 0.0;
+  uj = if j >= 0 && j < u.len { u[j] } else { 0.0 };
   rs = step + dd;
   eval_mat_16(
     i,
@@ -284,8 +284,8 @@ local power_loop(iter: int[0..=10], n: int[1..=1000000], u: [f64], v: [f64]) -> 
 /// `sqrt(vbv / vv)`.
 local dot_loop(i: int[0..=1000000], n: int[1..=1000000], u: [f64], v: [f64], vbv: f64, vv: f64) -> f64 = if i
   >= n { sqrt(vbv / vv) } else {
-  ui = u[i] else #outOfBounds -> 0.0;
-  vi = v[i] else #outOfBounds -> 0.0;
+  ui = if i >= 0 && i < u.len { u[i] } else { 0.0 };
+  vi = if i >= 0 && i < v.len { v[i] } else { 0.0 };
   dot_loop(min(i + 1, 1000000), n, u, v, vbv + ui * vi, vv + vi * vi)
 };
 
@@ -299,7 +299,7 @@ run_bench(n: int[1..=1000000]) -> Utf8String {
 
 /// CLI entry point reading vector size `N` from `m.args[1]` (default `200`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "200";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "200" };
   n = parse_size_arg(raw_n, 200);
   out = run_bench(n);
   m.stdout <- out;

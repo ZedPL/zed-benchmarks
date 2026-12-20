@@ -21,7 +21,7 @@ local parse_pos(s: Utf8String, fallback: int) -> int {
       initial acc = 0;
       initial ok = true;
       while i < n && ok;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b >= 48 && b <= 57 {
         acc' = acc * 10 + (b - 48);
       } else {
@@ -84,9 +84,11 @@ local run_redos(scale: Pos, iters: int) -> Utf8String {
 }
 
 main(m: MainArgs) -> int {
-  mode = m.args[1] else #outOfBounds -> "all";
-  scale: Pos = min(max(parse_pos(m.args[2] else #outOfBounds -> "1", 1), 1), 16);
-  iters = parse_pos(m.args[3] else #outOfBounds -> "1", 1);
+  mode = if m.args.len > 1 { m.args[1] } else { "all" };
+  arg2 = if m.args.len > 2 { m.args[2] } else { "1" };
+  arg3 = if m.args.len > 3 { m.args[3] } else { "1" };
+  scale: Pos = min(max(parse_pos(arg2, 1), 1), 16);
+  iters = parse_pos(arg3, 1);
   if mode == "log_parse" || mode == "all" {
     m.stdout <- run_log(scale, iters);
   };

@@ -44,7 +44,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=100000]) -> int[0..=1000
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -80,8 +80,10 @@ local gen_seq(len: int[0..=100000], seed: U31) = loop i {
 /// Exact unit-cost edit distance `D(i, j)`.
 local lev_rec(a: [Sym], b: [Sym], i: int[0..], j: int[0..]) -> int {
   if i == 0 { j } else if j == 0 { i } else {
-    ai = a[i - 1] else #outOfBounds -> 0;
-    bj = b[j - 1] else #outOfBounds -> 0;
+    im1 = i - 1;
+    jm1 = j - 1;
+    ai = if im1 >= 0 && im1 < a.len { a[im1] } else { 0 };
+    bj = if jm1 >= 0 && jm1 < b.len { b[jm1] } else { 0 };
     sub_cost = if ai == bj then 0 else 1;
     d_up = lev_rec(a, b, i - 1, j) + 1;
     d_left = lev_rec(a, b, i, j - 1) + 1;
@@ -132,7 +134,7 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `10`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "10";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "10" };
   n = parse_nonneg_int(raw_n, 10);
   out = run_bench(n);
   m.stdout <- out;

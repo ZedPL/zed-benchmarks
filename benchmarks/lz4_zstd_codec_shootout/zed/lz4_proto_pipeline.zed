@@ -30,7 +30,7 @@ struct AggStats { count: int, sum: int, min_v: int, max_v: int }
 struct VarintRes { val: int, next_pos: int, ok: bool }
 
 /// Safe byte array lookup returning `0` on `#outOfBounds`.
-local g_u8(buf: [int], i: int) -> int = buf[i] else #outOfBounds -> 0;
+local g_u8(buf: [int], i: int) -> int = if i >= 0 && i < buf.len { buf[i] } else { 0 };
 
 /// Appends unsigned LEB128 varint encoding of non-negative [v] onto [out].
 local push_varint(out: [int], v: int) -> [int] = if v < K.varint_cont { out.push(v) } else {

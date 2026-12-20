@@ -86,6 +86,12 @@ local make_filled(len: int, init_val: int) -> [int] = loop i {
 };
 
 /// Inserts `(key, val)` into the Robin-Hood table using Perceus `RC=1` in-place `set` updates.
+local at_i(xs: [int], idx: int, fb: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { fb };
+
+local set_i(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
+  xs
+};
+
 local rh_insert(keys: [int], vals: [int], dists: [int], mask: int, key: int, val: int) -> (
   [int],
   [int],
@@ -103,24 +109,24 @@ local rh_insert(keys: [int], vals: [int], dists: [int], mask: int, key: int, val
     initial .done = false;
     initial .added = 0;
     while !done;
-    sd = ds[idx] else #outOfBounds -> -1;
+    sd = at_i(ds, idx, -1);
     if sd < 0 {
-      ks' = ks.set(idx, k) else #outOfBounds -> [];
-      vs' = vs.set(idx, v) else #outOfBounds -> [];
-      ds' = ds.set(idx, d) else #outOfBounds -> [];
+      ks' = set_i(ks, idx, k);
+      vs' = set_i(vs, idx, v);
+      ds' = set_i(ds, idx, d);
       added' = 1;
       done' = true;
     } else {
-      sk = ks[idx] else #outOfBounds -> 0;
+      sk = at_i(ks, idx, 0);
       if sk == k {
-        vs' = vs.set(idx, v) else #outOfBounds -> [];
+        vs' = set_i(vs, idx, v);
         done' = true;
       } else {
         if d > sd {
-          sv = vs[idx] else #outOfBounds -> 0;
-          ks' = ks.set(idx, k) else #outOfBounds -> [];
-          vs' = vs.set(idx, v) else #outOfBounds -> [];
-          ds' = ds.set(idx, d) else #outOfBounds -> [];
+          sv = at_i(vs, idx, 0);
+          ks' = set_i(ks, idx, k);
+          vs' = set_i(vs, idx, v);
+          ds' = set_i(ds, idx, d);
           k' = sk;
           v' = sv;
           d' = sd + 1;
@@ -142,10 +148,10 @@ local rh_delete(keys: [int], vals: [int], dists: [int], mask: int, key: int) -> 
     initial .pos = -1;
     initial .done = false;
     while !done;
-    sd = dists[idx] else #outOfBounds -> -1;
+    sd = at_i(dists, idx, -1);
     if sd < 0 || d > sd {
       done' = true;
-    } else if (keys[idx] else #outOfBounds -> 0) == key {
+    } else if at_i(keys, idx, 0) == key {
       pos' = idx;
       done' = true;
     } else {
@@ -162,16 +168,16 @@ local rh_delete(keys: [int], vals: [int], dists: [int], mask: int, key: int) -> 
       initial .done = false;
       while !done;
       nxt = bitAnd(cur + 1, mask);
-      nd = ds[nxt] else #outOfBounds -> -1;
+      nd = at_i(ds, nxt, -1);
       if nd <= 0 {
-        ds' = ds.set(cur, -1) else #outOfBounds -> [];
+        ds' = set_i(ds, cur, -1);
         done' = true;
       } else {
-        nk = ks[nxt] else #outOfBounds -> 0;
-        nv = vs[nxt] else #outOfBounds -> 0;
-        ks' = ks.set(cur, nk) else #outOfBounds -> [];
-        vs' = vs.set(cur, nv) else #outOfBounds -> [];
-        ds' = ds.set(cur, nd - 1) else #outOfBounds -> [];
+        nk = at_i(ks, nxt, 0);
+        nv = at_i(vs, nxt, 0);
+        ks' = set_i(ks, cur, nk);
+        vs' = set_i(vs, cur, nv);
+        ds' = set_i(ds, cur, nd - 1);
         cur' = nxt;
       };
     };
@@ -187,11 +193,11 @@ local rh_lookup(keys: [int], vals: [int], dists: [int], mask: int, key: int) -> 
     initial .out = -1;
     initial .done = false;
     while !done;
-    sd = dists[idx] else #outOfBounds -> -1;
+    sd = at_i(dists, idx, -1);
     if sd < 0 || d > sd {
       done' = true;
-    } else if (keys[idx] else #outOfBounds -> 0) == key {
-      out' = vals[idx] else #outOfBounds -> 0;
+    } else if at_i(keys, idx, 0) == key {
+      out' = at_i(vals, idx, 0);
       done' = true;
     } else {
       idx' = bitAnd(idx + 1, mask);
@@ -287,7 +293,7 @@ local build_csr_graph(n: int[1..]) -> ([int], [int]) {
 
 /// Executes BFS from vertex `0` over CSR `(row_ptr, col_idx)` with `RC=1` in-place queue/dist arrays.
 local run_csr_bfs(n: int[1..], row_ptr: [int], col_idx: [int]) -> (int, int, int) {
-  d0: [int] = make_filled(n, -1).set(0, 0) else #outOfBounds -> [];
+  d0: [int] = set_i(make_filled(n, -1), 0, 0);
   q0 = make_filled(n, 0);
   res = loop {
     initial .dist = d0;
@@ -298,10 +304,10 @@ local run_csr_bfs(n: int[1..], row_ptr: [int], col_idx: [int]) -> (int, int, int
     initial .max_d = 0;
     initial .sum_d = 0;
     while head < tail;
-    u = queue[head] else #outOfBounds -> 0;
-    du = dist[u] else #outOfBounds -> 0;
-    start = row_ptr[u] else #outOfBounds -> 0;
-    end = row_ptr[u + 1] else #outOfBounds -> 0;
+    u = at_i(queue, head, 0);
+    du = at_i(dist, u, 0);
+    start = at_i(row_ptr, u, 0);
+    end = at_i(row_ptr, u + 1, 0);
     step = loop {
       initial .e = start;
       initial .d = dist;
@@ -311,13 +317,13 @@ local run_csr_bfs(n: int[1..], row_ptr: [int], col_idx: [int]) -> (int, int, int
       initial .md = max_d;
       initial .sd = sum_d;
       while e < end;
-      v = col_idx[e] else #outOfBounds -> 0;
-      dv = d[v] else #outOfBounds -> -1;
+      v = at_i(col_idx, e, 0);
+      dv = at_i(d, v, -1);
       e' = e + 1;
       if dv < 0 {
         nd = du + 1;
-        d' = d.set(v, nd) else #outOfBounds -> [];
-        q' = q.set(t, v) else #outOfBounds -> [];
+        d' = set_i(d, v, nd);
+        q' = set_i(q, t, v);
         t' = t + 1;
         rc' = rc + 1;
         md' = if nd > md then nd else md;
@@ -347,25 +353,25 @@ local pagerank_step(
   cleared = loop i {
     initial nr = next_rank;
     while i < n;
-    nr' = nr.set(i, base_rank) else #outOfBounds -> [];
+    nr' = set_i(nr, i, base_rank);
     nr'
   };
   accum = loop u {
     initial nr = cleared;
     while u < n;
-    start = row_ptr[u] else #outOfBounds -> 0;
-    end = row_ptr[u + 1] else #outOfBounds -> 0;
+    start = at_i(row_ptr, u, 0);
+    end = at_i(row_ptr, u + 1, 0);
     deg = end - start;
     nr' = if deg > 0 {
-      ru = rank[u] else #outOfBounds -> 0;
+      ru = at_i(rank, u, 0);
       share = ru * PR_DAMP_NUM div (PR_DAMP_DEN * deg);
       loop {
         initial .e = start;
         initial .acc = nr;
         while e < end;
-        v = col_idx[e] else #outOfBounds -> 0;
-        cur = acc[v] else #outOfBounds -> 0;
-        acc' = acc.set(v, cur + share) else #outOfBounds -> [];
+        v = at_i(col_idx, e, 0);
+        cur = at_i(acc, v, 0);
+        acc' = set_i(acc, v, cur + share);
         e' = e + 1;
       }.acc
     } else { nr };
@@ -389,7 +395,7 @@ local run_csr_pagerank(n: int, row_ptr: [int], col_idx: [int]) -> (int, U56) {
     initial .mx = 0;
     initial .chk: U56 = 0;
     while u < n;
-    r = final_rank[u] else #outOfBounds -> 0;
+    r = at_i(final_rank, u, 0);
     mx' = if r > mx then r else mx;
     chk' = bitAnd(chk * CHK_MUL + r, MASK56);
   };
@@ -427,7 +433,7 @@ local parse_nonneg_int(s: Utf8String, fallback: NBound) -> NBound {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -483,7 +489,7 @@ run_bench(raw_n: NBound) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `8192`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "8192";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "8192" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

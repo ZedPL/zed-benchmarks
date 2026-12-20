@@ -96,7 +96,7 @@ local parse_dim(s: Utf8String, fallback: Dim) -> Dim {
       initial .saw = false;
       initial .done = false;
       while !done && i < len;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         next = acc * DEC_BASE + (b - ASCII_ZERO);
         acc' = if next <= MAX_N then next else MAX_N;
@@ -133,18 +133,19 @@ local wavefront_lcs(a: [Sym], b: [Sym], rows: Dim, cols: Dim) = loop i {
   initial .curr: [Score] = zero_row(cols);
   initial .col_chk: U56 = 0;
   while i < rows;
-  ai = a[i] else #outOfBounds -> 0;
+  ai = if i < a.len { a[i] } else { 0 };
   match_gain = MATCH_BASE + bitAnd(ai, WEIGHT_MASK);
   row_step = loop j {
     initial .dst: [Score] = curr;
     initial .left: Score = 0;
     initial .diag: Score = 0;
     while j < cols;
-    up = prev[j + 1] else #outOfBounds -> 0;
-    bj = b[j] else #outOfBounds -> 0;
+    jp1 = j + 1;
+    up = if jp1 < prev.len { prev[jp1] } else { 0 };
+    bj = if j < b.len { b[j] } else { 0 };
     base = max(up, left);
     cand = if ai == bj then max(base, min(diag + match_gain, MAX_SCORE)) else base;
-    dst' = dst.set(j + 1, cand) else #outOfBounds -> [];
+    dst' = if jp1 < dst.len { dst.set(jp1, cand) } else { dst };
     left' = cand;
     diag' = up;
   };
@@ -166,7 +167,7 @@ run_bench(rows: Dim, cols: Dim) -> Utf8String {
   sa = gen_seq(rows, LCG_SEED);
   sb = gen_seq(cols, sa.state);
   table = wavefront_lcs(sa.syms, sb.syms, rows, cols);
-  score = table.prev[cols] else #outOfBounds -> 0;
+  score = if cols >= 0 && cols < table.prev.len { table.prev[cols] } else { 0 };
   "rows="
     ++ fmt_nonneg(rows)
     ++ " cols="
@@ -182,9 +183,9 @@ run_bench(rows: Dim, cols: Dim) -> Utf8String {
 
 /// CLI entry point reading `ROWS` (`m.args[1]`, default `1000`) and optional `COLS` (`m.args[2]`).
 main(m: MainArgs) {
-  raw_rows = m.args[ARGV_ROWS] else #outOfBounds -> "1000";
+  raw_rows = if ARGV_ROWS < m.args.len { m.args[ARGV_ROWS] } else { "1000" };
   rows = parse_dim(raw_rows, DEFAULT_N);
-  raw_cols = m.args[ARGV_COLS] else #outOfBounds -> "";
+  raw_cols = if ARGV_COLS < m.args.len { m.args[ARGV_COLS] } else { "" };
   cols = parse_dim(raw_cols, rows);
   m.stdout <- run_bench(rows, cols);
 }

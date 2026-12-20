@@ -25,6 +25,8 @@ local b64_dec_byte(c: int) -> int = if c >= 65 && c <= 90 { c - 65 } else if c >
 local hex_enc_byte(n: int) -> int = if n < 10 { 48 + n } else { 87 + n };
 
 /// Maps a lowercase ASCII hex byte to its 4-bit nibble `0..=15`.
+local at_i(xs: [int], idx: int, fb: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { fb };
+
 local hex_dec_byte(c: int) -> int = if c >= 48 && c <= 57 { c - 48 } else if c >= 97 && c <= 102 {
   c - 87
 } else { 0 };
@@ -42,9 +44,9 @@ local encode_b64(src: [int], n: int) -> [int] {
     initial .i = 0;
     initial .out: [int] = [];
     while i + 3 <= n;
-    b0 = src[i] else #outOfBounds -> 0;
-    b1 = src[i + 1] else #outOfBounds -> 0;
-    b2 = src[i + 2] else #outOfBounds -> 0;
+    b0 = at_i(src, i, 0);
+    b1 = at_i(src, i + 1, 0);
+    b2 = at_i(src, i + 2, 0);
     v = bitOr(bitOr(shl(b0, 16), shl(b1, 8)), b2);
     out' = out
       .push(b64_enc_byte(bitAnd(shr(v, 18), SEXTET_MASK)))
@@ -55,8 +57,8 @@ local encode_b64(src: [int], n: int) -> [int] {
   };
   if full.i >= n { full.out } else {
     rem = n - full.i;
-    b0 = src[full.i] else #outOfBounds -> 0;
-    b1 = if rem == 2 { src[full.i + 1] else #outOfBounds -> 0 } else { 0 };
+    b0 = at_i(src, full.i, 0);
+    b1 = if rem == 2 { at_i(src, full.i + 1, 0) } else { 0 };
     v = bitOr(shl(b0, 16), shl(b1, 8));
     c2 = if rem == 2 { b64_enc_byte(bitAnd(shr(v, 6), SEXTET_MASK)) } else { ASCII_EQ };
     full.out
@@ -72,10 +74,10 @@ local decode_b64(b64: [int], bo: int) -> [int] = loop {
   initial .p = 0;
   initial .out: [int] = [];
   while p + 4 <= bo;
-  r0 = b64[p] else #outOfBounds -> 0;
-  r1 = b64[p + 1] else #outOfBounds -> 0;
-  r2 = b64[p + 2] else #outOfBounds -> ASCII_EQ;
-  r3 = b64[p + 3] else #outOfBounds -> ASCII_EQ;
+  r0 = at_i(b64, p, 0);
+  r1 = at_i(b64, p + 1, 0);
+  r2 = at_i(b64, p + 2, ASCII_EQ);
+  r3 = at_i(b64, p + 3, ASCII_EQ);
   c0 = b64_dec_byte(r0);
   c1 = b64_dec_byte(r1);
   c2 = if r2 == ASCII_EQ { 0 } else { b64_dec_byte(r2) };
@@ -91,7 +93,7 @@ local decode_b64(b64: [int], bo: int) -> [int] = loop {
 local encode_hex(src: [int], n: int) -> [int] = loop i {
   initial .out: [int] = [];
   while i < n;
-  b = src[i] else #outOfBounds -> 0;
+  b = at_i(src, i, 0);
   out' = out.push(hex_enc_byte(shr(b, 4))).push(hex_enc_byte(bitAnd(b, NIBBLE_MASK)));
 }.out;
 
@@ -100,8 +102,8 @@ local decode_hex(hex: [int], ho: int) -> [int] = loop {
   initial .k = 0;
   initial .out: [int] = [];
   while k + 2 <= ho;
-  hi = hex_dec_byte(hex[k] else #outOfBounds -> 48);
-  lo = hex_dec_byte(hex[k + 1] else #outOfBounds -> 48);
+  hi = hex_dec_byte(at_i(hex, k, 48));
+  lo = hex_dec_byte(at_i(hex, k + 1, 48));
   out' = out.push(bitOr(shl(hi, 4), lo));
   k' = k + 2;
 }.out;
@@ -118,22 +120,22 @@ run_w3_b64_hex(n: int) -> Utf8String {
   matched = loop k {
     initial .m = 0;
     while k < n;
-    s = src[k] else #outOfBounds -> -1;
-    m1 = if (b64_dec[k] else #outOfBounds -> -2) == s { m + 1 } else { m };
-    m' = if (hex_dec[k] else #outOfBounds -> -2) == s { m1 + 1 } else { m1 };
+    s = at_i(src, k, -1);
+    m1 = if at_i(b64_dec, k, -2) == s { m + 1 } else { m };
+    m' = if at_i(hex_dec, k, -2) == s { m1 + 1 } else { m1 };
   }.m;
   h1 = loop {
     initial .k = 0;
     initial .h = 23;
     while k < bo;
-    h' = mix_hash(h, b64[k] else #outOfBounds -> 0);
+    h' = mix_hash(h, at_i(b64, k, 0));
     k' = k + 7;
   }.h;
   h2 = loop {
     initial .k = 0;
     initial .h = h1;
     while k < ho;
-    h' = mix_hash(h, hex[k] else #outOfBounds -> 0);
+    h' = mix_hash(h, at_i(hex, k, 0));
     k' = k + 7;
   }.h;
   if matched == 2 * n && b64_dec.len() == n && hex_dec.len() == n {

@@ -68,7 +68,7 @@ local str_in_list(hay: [Utf8String], needle: Utf8String) -> bool = loop {
   initial i = IDX_ZERO;
   initial .found = false;
   while i < hay.len && !found;
-  found' = (hay[i] else #outOfBounds -> "") == needle;
+  found' = if i >= 0 && i < hay.len { hay[i] } else { "" } == needle;
   i' = i + STEP_ONE;
 }.found;
 
@@ -79,7 +79,7 @@ local format_cmd(tokens: [JsonVal], bench: Utf8String, n_val: int, zedc_bin: Utf
     initial i = IDX_ZERO;
     initial .out: [Utf8String] = [];
     while i < tokens.len;
-    raw = (tokens[i] else #outOfBounds -> j_null()).str_v;
+    raw = if i >= 0 && i < tokens.len { tokens[i] } else { j_null() }.str_v;
     t0 = if i == IDX_ZERO && raw == "zedc" { zedc_bin } else { raw };
     t1 = str_replace(str_replace(t0, "{root}", "."), "{build}", "build");
     out' = out.push(shell_quote(str_replace(str_replace(t1, "{bench}", bench), "{n}", n_s)));
@@ -235,7 +235,7 @@ local run_one_bench(
       initial i = IDX_ZERO;
       initial .kvs: [Utf8String] = [];
       while i < base_l.len;
-      f = base_l[i] else #outOfBounds -> JsonField(key: "", val: j_null());
+      f = if i >= 0 && i < base_l.len { base_l[i] } else { JsonField(key: "", val: j_null()) };
       kvs' = if str_in_list(sel_langs, f.key) { kvs } else {
         kvs.push(json_escape(f.key) ++ ":" ++ json_stringify(f.val))
       };
@@ -247,7 +247,8 @@ local run_one_bench(
       initial .ok = true;
       initial .log_s = "";
       while li < sel_langs.len;
-      one = run_one_lang(cfg, langs_map, bf.key, n_val, exp_sha, sel_langs[li] else #outOfBounds -> "");
+      lang_k = if li >= 0 && li < sel_langs.len { sel_langs[li] } else { "" };
+      one = run_one_lang(cfg, langs_map, bf.key, n_val, exp_sha, lang_k);
       kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
       ok' = ok && one[STEP_ONE];
       log_s' = log_s ++ one[IDX_LOG];
@@ -359,7 +360,7 @@ local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdi
         initial .log_s = "";
         initial .all_ok = true;
         while bi < benches.len;
-        bf = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
+        bf = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
         one = run_one_bench(cfg, langs_map, merge_res, sel_b, sel_l, bf);
         b_kvs' = if one[IDX_ZERO] != "" { b_kvs.push(one[IDX_ZERO]) } else { b_kvs };
         all_ok' = all_ok && one[STEP_ONE];

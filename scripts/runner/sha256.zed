@@ -147,16 +147,18 @@ local word_be_hex(w: int) -> Utf8String {
 }
 
 /// Expands one 64-byte block at byte offset `off` in `padded` into the 64-word schedule `W`.
+local at_u(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { ZERO };
+
 local expand_schedule(padded: [int], off: int) -> [int] {
   w16 = loop {
     initial j = ZERO;
     initial .w = [];
     while j < SHA256_BLOCK_WORDS;
     base = off + j * 4;
-    b0 = bitAnd(padded[base] else #outOfBounds -> ZERO, MASK_U8);
-    b1 = bitAnd(padded[base + ONE] else #outOfBounds -> ZERO, MASK_U8);
-    b2 = bitAnd(padded[base + 2] else #outOfBounds -> ZERO, MASK_U8);
-    b3 = bitAnd(padded[base + 3] else #outOfBounds -> ZERO, MASK_U8);
+    b0 = bitAnd(at_u(padded, base), MASK_U8);
+    b1 = bitAnd(at_u(padded, base + ONE), MASK_U8);
+    b2 = bitAnd(at_u(padded, base + 2), MASK_U8);
+    b3 = bitAnd(at_u(padded, base + 3), MASK_U8);
     word = bitOr(bitOr(shl(b0, SHIFT_24), shl(b1, SHIFT_16)), bitOr(shl(b2, BITS_PER_BYTE), b3));
     w' = w.push(word);
     j' = j + ONE;
@@ -165,10 +167,10 @@ local expand_schedule(padded: [int], off: int) -> [int] {
     initial j = SHA256_BLOCK_WORDS;
     initial .w = w16;
     while j < SHA256_ROUNDS;
-    w15 = w[j - 15] else #outOfBounds -> ZERO;
-    w2 = w[j - 2] else #outOfBounds -> ZERO;
-    w16_v = w[j - SHA256_BLOCK_WORDS] else #outOfBounds -> ZERO;
-    w7 = w[j - 7] else #outOfBounds -> ZERO;
+    w15 = at_u(w, j - 15);
+    w2 = at_u(w, j - 2);
+    w16_v = at_u(w, j - SHA256_BLOCK_WORDS);
+    w7 = at_u(w, j - 7);
     s0 = bitXor(bitXor(rotr32(w15, 7), rotr32(w15, 18)), shr(w15, 3));
     s1 = bitXor(bitXor(rotr32(w2, 17), rotr32(w2, 19)), shr(w2, 10));
     next = add32(add32(w16_v, s0), add32(w7, s1));
@@ -179,14 +181,14 @@ local expand_schedule(padded: [int], off: int) -> [int] {
 
 /// Compresses one 64-word schedule `w` into the 8-word SHA-256 state `h`.
 local compress_block(h: [int], w: [int], k: [int]) -> [int] {
-  h0 = h[ZERO] else #outOfBounds -> ZERO;
-  h1 = h[ONE] else #outOfBounds -> ZERO;
-  h2 = h[2] else #outOfBounds -> ZERO;
-  h3 = h[3] else #outOfBounds -> ZERO;
-  h4 = h[4] else #outOfBounds -> ZERO;
-  h5 = h[5] else #outOfBounds -> ZERO;
-  h6 = h[6] else #outOfBounds -> ZERO;
-  h7 = h[7] else #outOfBounds -> ZERO;
+  h0 = at_u(h, ZERO);
+  h1 = at_u(h, ONE);
+  h2 = at_u(h, 2);
+  h3 = at_u(h, 3);
+  h4 = at_u(h, 4);
+  h5 = at_u(h, 5);
+  h6 = at_u(h, 6);
+  h7 = at_u(h, 7);
   r = loop {
     initial i = ZERO;
     initial .a = h0;
@@ -201,8 +203,8 @@ local compress_block(h: [int], w: [int], k: [int]) -> [int] {
     s1 = bitXor(bitXor(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25));
     not_e = bitXor(e, MASK_U32);
     ch = bitXor(bitAnd(e, f), bitAnd(not_e, g));
-    ki = k[i] else #outOfBounds -> ZERO;
-    wi = w[i] else #outOfBounds -> ZERO;
+    ki = at_u(k, i);
+    wi = at_u(w, i);
     t1 = add32(add32(add32(hh, s1), add32(ch, ki)), wi);
     s0 = bitXor(bitXor(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22));
     maj = bitXor(bitXor(bitAnd(a, b), bitAnd(a, c)), bitAnd(b, c));
@@ -270,7 +272,7 @@ sha256_u8_hex(msg: [int]) -> Utf8String {
     initial i = ZERO;
     initial .out = "";
     while i < BITS_PER_BYTE;
-    out' = out ++ word_be_hex(h[i] else #outOfBounds -> ZERO);
+    out' = out ++ word_be_hex(at_u(h, i));
     i' = i + ONE;
   }.out
 }
@@ -282,7 +284,7 @@ sha256_str_hex(s: Utf8String) -> Utf8String {
     initial i = ZERO;
     initial .out = [];
     while i < n;
-    out' = out.push(s.byte_at(i) else #outOfBounds -> ZERO);
+    out' = out.push(match s.byte_at(i) { #outOfBounds -> ZERO, v -> v });
     i' = i + ONE;
   }.out;
   sha256_u8_hex(arr)
@@ -295,7 +297,7 @@ fnv1a64_str(s: Utf8String) -> int {
     initial i = ZERO;
     initial .h = FNV64_OFFSET_BASIS;
     while i < n;
-    b = s.byte_at(i) else #outOfBounds -> ZERO;
+    b = match s.byte_at(i) { #outOfBounds -> ZERO, v -> v };
     h' = bitAnd(bitXor(h, b) * FNV64_PRIME, MASK_U64);
     i' = i + ONE;
   }.h

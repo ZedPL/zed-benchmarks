@@ -57,7 +57,7 @@ local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -76,7 +76,7 @@ local parse_digits(s: Utf8String) -> int[0..] {
   loop i {
     initial .acc: int[0..] = 0;
     while i < len;
-    b = s.byte_at(i) else #outOfBounds -> ASCII_ZERO;
+    b = match s.byte_at(i) { #outOfBounds -> ASCII_ZERO, v -> v };
     d: int[0..=9] = if b >= ASCII_ZERO && b <= ASCII_NINE { b - ASCII_ZERO } else { 0 };
     acc' = acc * DEC_BASE + d;
   }.acc
@@ -190,8 +190,8 @@ local run_w2_csv(n: Cnt) -> Utf8String {
 }
 
 main(m: MainArgs) {
-  mode = m.args[1] else #outOfBounds -> "all";
-  arg2 = m.args[2] else #outOfBounds -> "";
+  mode = if m.args.len > 1 { m.args[1] } else { "all" };
+  arg2 = if m.args.len > 2 { m.args[2] } else { "" };
   out = if mode == "--test" { run_w1_json(128) ++ run_w2_csv(128) } else if mode == "w1" {
     run_w1_json(parse_uint(arg2, 16384))
   } else if mode == "w2" { run_w2_csv(parse_uint(arg2, 16384)) } else {

@@ -57,7 +57,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20]) -> int[0..=20] {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= 20 then next else 20;
@@ -205,11 +205,12 @@ local fannkuch12(
 };
 
 /// Uniquely-owned (`RC=1`) array update on a permutation `[Elem]` with empty `#outOfBounds` fallback.
-local set_perm(a: [Elem], i: Elem, v: Elem) -> [Elem] = a.set(i, v) else #outOfBounds -> [];
+local set_perm(a: [Elem], i: Elem, v: Elem) -> [Elem] = if i >= 0 && i < a.len { a.set(i, v) } else { a };
 
 /// Uniquely-owned (`RC=1`) array update on a countdown array `[int[0..=20]]`.
-local set_cnt(a: [int[0..=20]], i: int[0..=20], v: int[0..=20]) -> [int[0..=20]] = a.set(i, v)
-  else #outOfBounds -> [];
+local set_cnt(a: [int[0..=20]], i: int[0..=20], v: int[0..=20]) -> [int[0..=20]] = if i >= 0 && i < a.len {
+  a.set(i, v)
+} else { a };
 
 /// Builds the identity permutation `[0, 1, ..., n - 1]` for the `13 <= n <= 20` array path.
 local init_perm(i: int[0..=20], n: int[13..=20], acc: [Elem]) -> [Elem] = if i >= n then acc else init_perm(
@@ -228,14 +229,14 @@ local fill_counts(r: int[1..=20], count: [int[0..=20]]) -> [int[0..=20]] = if r
 
 /// Reverses closed prefix `perm[lo..=hi]` in place via Perceus uniquely-owned updates.
 local reverse_prefix(perm: [Elem], lo: Elem, hi: Elem) -> [Elem] = if lo >= hi { perm } else {
-  a = perm[lo] else #outOfBounds -> 0;
-  b = perm[hi] else #outOfBounds -> 0;
+  a = if lo >= 0 && lo < perm.len { perm[lo] } else { 0 };
+  b = if hi >= 0 && hi < perm.len { perm[hi] } else { 0 };
   reverse_prefix(set_perm(set_perm(perm, lo, b), hi, a), lo + 1, hi - 1)
 };
 
 /// Counts prefix reversals on a persistent-array copy [perm] until `perm[0] == 0`.
 local count_flips_arr(perm: [Elem], flips: int[0..]) -> int[0..] {
-  k = perm[0] else #outOfBounds -> 0;
+  k = if perm.len > 0 { perm[0] } else { 0 };
   if k == 0 then flips else count_flips_arr(reverse_prefix(perm, 0, k), flips + 1)
 }
 
@@ -243,7 +244,8 @@ local count_flips_arr(perm: [Elem], flips: int[0..]) -> int[0..] {
 local rotate_left(perm1: [Elem], i: Elem, r: int[1..=19], p0: Elem) -> [Elem] = if i >= r {
   set_perm(perm1, r, p0)
 } else {
-  nxt = perm1[i + 1] else #outOfBounds -> 0;
+  ip1 = i + 1;
+  nxt = if ip1 >= 0 && ip1 < perm1.len { perm1[ip1] } else { 0 };
   rotate_left(set_perm(perm1, i, nxt), i + 1, r, p0)
 };
 
@@ -253,9 +255,9 @@ local advance_arr(perm1: [Elem], count: [int[0..=20]], r: int[1..=20], n: int[13
   [int[0..=20]],
   int[1..=20],
 ) = if r >= n { (perm1, count, n) } else {
-  p0 = perm1[0] else #outOfBounds -> 0;
+  p0 = if perm1.len > 0 { perm1[0] } else { 0 };
   p_rot = rotate_left(perm1, 0, r, p0);
-  c_cur = count[r] else #outOfBounds -> 0;
+  c_cur = if r >= 0 && r < count.len { count[r] } else { 0 };
   c_next = if c_cur > 0 then c_cur - 1 else 0;
   c_upd = set_cnt(count, r, c_next);
   if c_next > 0 then (p_rot, c_upd, r) else advance_arr(p_rot, c_upd, r + 1, n)
@@ -272,7 +274,7 @@ local fannkuch_arr(
   checksum: int,
 ) -> (int, int[0..]) {
   c_filled = fill_counts(r, count);
-  first = perm1[0] else #outOfBounds -> 0;
+  first = if perm1.len > 0 { perm1[0] } else { 0 };
   flips = if first == 0 then 0 else count_flips_arr(perm1, 0);
   nmax = if flips > max_flips then flips else max_flips;
   nchk = if bitAnd(perm_count, 1) == 0 then checksum + flips else checksum - flips;
@@ -300,7 +302,7 @@ run_bench(raw_n: int[0..=20]) -> Utf8String {
 /// ## Params
 /// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "9";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "9" };
   n = parse_nonneg_int(raw_n, 9);
   out = run_bench(n);
   m.stdout <- out;

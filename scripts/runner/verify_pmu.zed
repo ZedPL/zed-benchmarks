@@ -48,24 +48,24 @@ local run_quadratic_control(n: int) -> int = loop {
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` for `run_linear_pipeline(doc)` via `SYS_perf_event_open`.
 local measure_linear_insns(doc: Utf8String) -> int {
-  fd = pmu_open() else _ -> -1;
+  fd = match pmu_open() { #pmuUnavailable -> -1, f -> f };
   if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else _ -> ();
+    _ = match pmu_start(fd) { #pmuUnavailable -> (), u -> u };
     sink = run_linear_pipeline(doc);
-    cnt = pmu_stop_read(fd) else _ -> -1;
-    _ = pmu_close(fd) else _ -> ();
+    cnt = match pmu_stop_read(fd) { #pmuUnavailable -> -1, #pmuMultiplexed -> -1, c -> c };
+    _ = match pmu_close(fd) { #pmuUnavailable -> (), u -> u };
     if sink > IDX_ZERO { cnt } else { -1 }
   }
 }
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` for `run_quadratic_control(n)` via `SYS_perf_event_open`.
 local measure_quad_insns(n: int) -> int {
-  fd = pmu_open() else _ -> -1;
+  fd = match pmu_open() { #pmuUnavailable -> -1, f -> f };
   if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else _ -> ();
+    _ = match pmu_start(fd) { #pmuUnavailable -> (), u -> u };
     sink = run_quadratic_control(n);
-    cnt = pmu_stop_read(fd) else _ -> -1;
-    _ = pmu_close(fd) else _ -> ();
+    cnt = match pmu_stop_read(fd) { #pmuUnavailable -> -1, #pmuMultiplexed -> -1, c -> c };
+    _ = match pmu_close(fd) { #pmuUnavailable -> (), u -> u };
     if sink >= IDX_ZERO { cnt } else { -1 }
   }
 }

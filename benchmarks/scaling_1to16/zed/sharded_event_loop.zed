@@ -122,7 +122,7 @@ local parse_events(s: Utf8String, fallback: EventCount) -> EventCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_EVENTS then next else MAX_EVENTS;
@@ -159,7 +159,7 @@ local new_chan() -> BoundedChan = {
 /// Pushes [v] into [q] if space permits, returning `(updated_queue, pushed)`.
 local rq_push(q: RingQueue, v: int) -> (RingQueue, bool) {
   if q.len >= Q_CAP { (q, false) } else {
-    d = q.data.set(q.tail, v) else #outOfBounds -> [];
+    d = if q.tail >= 0 && q.tail < q.data.len { q.data.set(q.tail, v) } else { q.data };
     nt = (q.tail + 1) mod Q_CAP;
     ({ data: d, head: q.head, tail: nt, len: q.len + 1 }, true)
   }
@@ -168,7 +168,7 @@ local rq_push(q: RingQueue, v: int) -> (RingQueue, bool) {
 /// Pops the oldest element from [q] if non-empty, returning `(updated_queue, val, ok)`.
 local rq_pop(q: RingQueue) -> (RingQueue, int, bool) {
   if q.len <= 0 { (q, 0, false) } else {
-    v = q.data[q.head] else #outOfBounds -> 0;
+    v = if q.head >= 0 && q.head < q.data.len { q.data[q.head] } else { 0 };
     nh = (q.head + 1) mod Q_CAP;
     ({ data: q.data, head: nh, tail: q.tail, len: q.len - 1 }, v, true)
   }
@@ -177,8 +177,8 @@ local rq_pop(q: RingQueue) -> (RingQueue, int, bool) {
 /// Pushes `(val, prio)` into bounded channel [c] if space permits.
 local chan_push(c: BoundedChan, val: int, prio: int) -> BoundedChan {
   if c.len >= CHAN_CAP { c } else {
-    vs = c.vals.set(c.tail, val) else #outOfBounds -> [];
-    ps = c.prios.set(c.tail, prio) else #outOfBounds -> [];
+    vs = if c.tail >= 0 && c.tail < c.vals.len { c.vals.set(c.tail, val) } else { c.vals };
+    ps = if c.tail >= 0 && c.tail < c.prios.len { c.prios.set(c.tail, prio) } else { c.prios };
     nt = (c.tail + 1) mod CHAN_CAP;
     { vals: vs, prios: ps, head: c.head, tail: nt, len: c.len + 1 }
   }
@@ -187,8 +187,8 @@ local chan_push(c: BoundedChan, val: int, prio: int) -> BoundedChan {
 /// Pops the oldest `(val, prio)` message from bounded channel [c] if non-empty.
 local chan_pop(c: BoundedChan) -> (BoundedChan, int, int, bool) {
   if c.len <= 0 { (c, 0, 0, false) } else {
-    v = c.vals[c.head] else #outOfBounds -> 0;
-    p = c.prios[c.head] else #outOfBounds -> 0;
+    v = if c.head >= 0 && c.head < c.vals.len { c.vals[c.head] } else { 0 };
+    p = if c.head >= 0 && c.head < c.prios.len { c.prios[c.head] } else { 0 };
     nh = (c.head + 1) mod CHAN_CAP;
     ({ vals: c.vals, prios: c.prios, head: nh, tail: c.tail, len: c.len - 1 }, v, p, true)
   }
@@ -364,7 +364,7 @@ run_bench(events_per_shard: EventCount) -> Utf8String {
 
 /// CLI entry point: `sharded_event_loop [--test | EVENTS_PER_SHARD]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "16384";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "16384" };
   n: EventCount = if arg1 == "--test" { TEST_EVENTS } else { parse_events(arg1, DEFAULT_EVENTS) };
   m.stdout <- run_bench(n);
 }

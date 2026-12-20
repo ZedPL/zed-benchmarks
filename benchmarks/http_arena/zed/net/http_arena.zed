@@ -83,10 +83,10 @@ local arena_exec_h1_req(
 ) -> [int] {
   mid = router_method_id(wire, req.method);
   resp = if mid == 0 && http_span_eq_str(wire, req.path, "/headers", false) {
-    rid_sp = http1_find_header(wire, req, "x-request-id") else #notFound -> ByteSpan();
-    tok_sp = http1_find_header(wire, req, "x-arena-token") else #notFound -> ByteSpan();
-    ck_sp = http1_find_header(wire, req, "cookie") else #notFound -> ByteSpan();
-    ua_sp = http1_find_header(wire, req, "user-agent") else #notFound -> ByteSpan();
+    rid_sp = match http1_find_header(wire, req, "x-request-id") { #notFound -> ByteSpan(), sp -> sp };
+    tok_sp = match http1_find_header(wire, req, "x-arena-token") { #notFound -> ByteSpan(), sp -> sp };
+    ck_sp = match http1_find_header(wire, req, "cookie") { #notFound -> ByteSpan(), sp -> sp };
+    ua_sp = match http1_find_header(wire, req, "user-agent") { #notFound -> ByteSpan(), sp -> sp };
     arena_handle_headers(
       wire.slice(rid_sp.off, rid_sp.off + rid_sp.len),
       wire.slice(tok_sp.off, tok_sp.off + tok_sp.len),
@@ -96,10 +96,10 @@ local arena_exec_h1_req(
       req.keep_alive,
     )
   } else {
-    ct_sp = http1_find_header(wire, req, "content-type") else #notFound -> ByteSpan();
-    inm_sp = http1_find_header(wire, req, "if-none-match") else #notFound -> ByteSpan();
+    ct_sp = match http1_find_header(wire, req, "content-type") { #notFound -> ByteSpan(), sp -> sp };
+    inm_sp = match http1_find_header(wire, req, "if-none-match") { #notFound -> ByteSpan(), sp -> sp };
     ae_sp = if allow_compress {
-      http1_find_header(wire, req, "accept-encoding") else #notFound -> ByteSpan()
+      match http1_find_header(wire, req, "accept-encoding") { #notFound -> ByteSpan(), sp -> sp }
     } else { ByteSpan() };
     arena_dispatch_http(
       router,
@@ -210,8 +210,8 @@ local arena_h2_run(
             acc' = http_append_bytes(acc, enc);
           }.acc;
           if step.ready_stream_id > 0 {
-            slot = step.conn.stream_idx.get(step.ready_stream_id) else #notFound -> -1;
-            st = step.conn.streams[slot] else #outOfBounds -> H2Stream();
+            slot = match step.conn.stream_idx.get(step.ready_stream_id) { #notFound -> -1, v -> v };
+            st = if slot >= 0 && slot < step.conn.streams.len { step.conn.streams[slot] } else { H2Stream() };
             res = on_stream(step.conn, step.ready_stream_id, st);
             c' = res.conn;
             out' = http_append_bytes(o1, res.wire);

@@ -216,7 +216,7 @@ local run_arena_suite(a: CliArgs, report_path: Utf8String, cdir: Utf8String) -> 
         initial .ok = true;
         initial .log = ba[IDX_LOG];
         while i < wls.len;
-        wl = wls[i] else #outOfBounds -> "";
+        wl = if i >= 0 && i < wls.len { wls[i] } else { "" };
         rz = bench_one_workload("build/http_arena/zed", "zed", wl, iters, samples, req_pmu);
         rc = bench_one_workload("build/http_arena/c", "c", wl, iters, samples, req_pmu);
         both_ran = rz[IDX_ZERO] != "" && rc[IDX_ZERO] != "";

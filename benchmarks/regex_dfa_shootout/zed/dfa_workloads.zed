@@ -65,7 +65,7 @@ dfa_log_parse(buf: ByteBuf) -> PackedRes {
     initial matches: Pos = 0;
     initial h: U48 = HASH_SEED;
     while i < n;
-    b: Byte = buf[i] else #outOfBounds -> 0;
+    b: Byte = if i < buf.len { buf[i] } else { 0 };
     if st == 8 {
       if in_cls(b, PATH_LO, PATH_HI) {
         st' = 8;
@@ -147,7 +147,7 @@ dfa_email_url(buf: ByteBuf) -> PackedRes {
     initial matches: Pos = 0;
     initial h: U48 = HASH_SEED;
     while i < lim;
-    b: Byte = if i < n { buf[i] else #outOfBounds -> 0 } else { 0 };
+    b: Byte = if i < n && i < buf.len { buf[i] } else { 0 };
     if st == 1 {
       st' = if in_cls(b, LOCAL_LO, LOCAL_HI) { 1 } else if b == 64 { 2 } else { 0 };
     } else if st == 18 {
@@ -199,7 +199,7 @@ dfa_redos_ab(chunks: ChunkBuf, nbytes: Pos) -> PackedRes {
     initial matches: Pos = 0;
     initial h: U48 = HASH_SEED;
     while w < nwords;
-    word: U56 = chunks[w] else #outOfBounds -> 0;
+    word: U56 = if w < chunks.len { chunks[w] } else { 0 };
     if w < full_words && word == SEVEN_A {
       if st == 0 {
         st' = 1;

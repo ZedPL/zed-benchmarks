@@ -58,6 +58,14 @@ local mk_h2_wire() -> [int] {
 }
 
 /// Runs [steps] iterations of the 8-stream multiplexed HTTP/2 benchmark.
+local now_or(fb: int) -> int = match now() {
+  #permissionDenied -> fb,
+  #intOverflow -> fb,
+  #timeout -> fb,
+  #ioError -> fb,
+  t -> t,
+};
+
 local run_h2_batch(fx: H2Fixture, acc: FnvAcc, steps: int) -> FnvAcc = loop i {
   initial .a = acc;
   while i < steps;
@@ -80,27 +88,27 @@ local run_h2_timed(fx: H2Fixture, iters: int) -> TimedOut {
     s7 = base + (if 7 < rem then 1 else 0);
     s8 = base + (if 8 < rem then 1 else 0);
     s9 = base + (if 9 < rem then 1 else 0);
-    t0 = now() else _ -> 0;
+    t0 = now_or(0);
     a1 = run_h2_batch(fx, FnvAcc(), s0);
-    t1 = now() else _ -> t0;
+    t1 = now_or(t0);
     a2 = run_h2_batch(fx, a1, s1);
-    t2 = now() else _ -> t1;
+    t2 = now_or(t1);
     a3 = run_h2_batch(fx, a2, s2);
-    t3 = now() else _ -> t2;
+    t3 = now_or(t2);
     a4 = run_h2_batch(fx, a3, s3);
-    t4 = now() else _ -> t3;
+    t4 = now_or(t3);
     a5 = run_h2_batch(fx, a4, s4);
-    t5 = now() else _ -> t4;
+    t5 = now_or(t4);
     a6 = run_h2_batch(fx, a5, s5);
-    t6 = now() else _ -> t5;
+    t6 = now_or(t5);
     a7 = run_h2_batch(fx, a6, s6);
-    t7 = now() else _ -> t6;
+    t7 = now_or(t6);
     a8 = run_h2_batch(fx, a7, s7);
-    t8 = now() else _ -> t7;
+    t8 = now_or(t7);
     a9 = run_h2_batch(fx, a8, s8);
-    t9 = now() else _ -> t8;
+    t9 = now_or(t8);
     a10 = run_h2_batch(fx, a9, s9);
-    t10 = now() else _ -> t9;
+    t10 = now_or(t9);
     raw = [
       per_req_ns(t1 - t0, s0, 8),
       per_req_ns(t2 - t1, s1, 8),

@@ -28,14 +28,14 @@ local run_alloc(n: int) -> int = loop step {
   sum = loop k {
     initial .tot = 0;
     while k < n;
-    tot' = tot + (buf[k] else #outOfBounds -> 0);
+    tot' = tot + if k < buf.len { buf[k] } else { 0 };
   };
   acc' = acc + sum.tot;
 }.acc;
 
 main(m: MainArgs) {
-  mode = m.args[1] else #outOfBounds -> "quad";
-  arg_n = m.args[2] else #outOfBounds -> "128";
+  mode = if m.args.len > 1 { m.args[1] } else { "quad" };
+  arg_n = if m.args.len > 2 { m.args[2] } else { "128" };
   n = parse_uint(arg_n, 128);
   v = if mode == "alloc" { run_alloc(n) } else { run_quad(n) };
   safe_v: int[0..] = if v < 0 { 0 } else { v };

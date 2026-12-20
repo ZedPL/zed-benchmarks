@@ -171,7 +171,8 @@ qpack_static_find(name: [int], value: [int]) -> (int, int) {
       && loop j {
         initial .eq = true;
         while j < name.len && eq;
-        eq' = name[j] == (sn.byte_at(j) else #outOfBounds -> -2);
+        sb = match sn.byte_at(j) { #outOfBounds -> -2, b -> b };
+        eq' = name[j] == sb;
       }.eq;
     if n_ok {
       nm' = if nm == -1 then i else nm;
@@ -180,7 +181,8 @@ qpack_static_find(name: [int], value: [int]) -> (int, int) {
         && loop j {
           initial .eq = true;
           while j < value.len && eq;
-          eq' = value[j] == (sv.byte_at(j) else #outOfBounds -> -2);
+          vb = match sv.byte_at(j) { #outOfBounds -> -2, b -> b };
+          eq' = value[j] == vb;
         }.eq;
       if v_ok {
         ex' = i;

@@ -79,7 +79,8 @@ local has_nul_byte(s: Utf8String) -> bool {
     initial i = IDX_ZERO;
     initial .found = false;
     while i < n && !found;
-    found' = (s.byte_at(i) else #outOfBounds -> STEP_ONE) == IDX_ZERO;
+    b = match s.byte_at(i) { #outOfBounds -> STEP_ONE, v -> v };
+    found' = b == IDX_ZERO;
     i' = i + STEP_ONE;
   }.found
 }
@@ -94,7 +95,7 @@ local to_cstr(s: Utf8String, cap: int[1..=65536]) -> i64 {
         initial i = IDX_ZERO;
         initial .acc = IDX_ZERO;
         while i < n;
-        b = s.byte_at(i) else #outOfBounds -> IDX_ZERO;
+        b = match s.byte_at(i) { #outOfBounds -> IDX_ZERO, v -> v };
         addr = max(min(buf + i, PTR_MAX), PTR_MIN);
         p = c_memset(addr, b, STEP_ONE) else #lost -> IDX_ZERO;
         acc' = acc + if p == IDX_ZERO { IDX_ZERO } else { STEP_ONE };
@@ -161,7 +162,7 @@ write_text(path: Utf8String, body: Utf8String) -> bool {
       initial i = IDX_ZERO;
       initial .acc = IDX_ZERO;
       while i < n;
-      b = body.byte_at(i) else #outOfBounds -> IDX_ZERO;
+      b = match body.byte_at(i) { #outOfBounds -> IDX_ZERO, v -> v };
       rc = c_fputc(b, fp) else #lost -> -1;
       acc' = acc + if rc < IDX_ZERO { IDX_ZERO } else { STEP_ONE };
       i' = i + STEP_ONE;
@@ -187,9 +188,9 @@ run_captured(cmd: Utf8String, tag: Utf8String) -> CmdResult {
   safe = sanitize_tag(tag);
   out_f = TMP_DIR ++ "/" ++ safe ++ ".out";
   err_f = TMP_DIR ++ "/" ++ safe ++ ".err";
-  t0 = (clockNow() else _ -> (IDX_ZERO, IDX_ZERO))[STEP_ONE];
+  t0 = match clockNow() { (_, ns) -> ns, _ -> IDX_ZERO };
   rc = exec_shell_raw("(" ++ cmd ++ ") >" ++ shell_quote(out_f) ++ " 2>" ++ shell_quote(err_f));
-  t1 = (clockNow() else _ -> (IDX_ZERO, IDX_ZERO))[STEP_ONE];
+  t1 = match clockNow() { (_, ns) -> ns, _ -> IDX_ZERO };
   wall_ms = if t1 > t0 { f64(t1 - t0) / NS_PER_MS } else { 0.0 };
   CmdResult(exit_code: rc, stdout: read_text_or(out_f, ""), stderr: read_text_or(err_f, ""), wall_ms:)
 }
@@ -221,8 +222,10 @@ run_perf_stat(cmd: Utf8String, pin_cores: Utf8String, tag: Utf8String) -> PmuCou
     ++ shell_quote(pinned)
     ++ " 2>&1 >/dev/null | awk -F, '/instructions/{i=$1}/cycles/{c=$1}END{print int(i+0), int(c+0)}'";
   parts = shell_line(aw, tag, "0 0").split(" ");
-  ins = parse_int(parts[IDX_ZERO] else #outOfBounds -> "0") else #invalidInt -> IDX_ZERO;
-  cyc = parse_int(parts[STEP_ONE] else #outOfBounds -> "0") else #invalidInt -> IDX_ZERO;
+  p0 = if parts.len > IDX_ZERO { parts[IDX_ZERO] } else { "0" };
+  p1 = if parts.len > STEP_ONE { parts[STEP_ONE] } else { "0" };
+  ins = parse_int(p0) else #invalidInt -> IDX_ZERO;
+  cyc = parse_int(p1) else #invalidInt -> IDX_ZERO;
   ipc = if cyc > IDX_ZERO { f64(ins) / f64(cyc) } else { 0.0 };
   PmuCounters(
     instructions: ins,

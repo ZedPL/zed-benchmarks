@@ -101,6 +101,12 @@ struct H2StepOut { conn: H2Conn, replies: [H2Frame] = [], ready_stream_id: int =
 struct H2RespFramesOut { conn: H2Conn, wire: [int] = [], unsent_body: [int] = [] }
 
 /// Initializes a new RFC 9113 [H2Conn] with default flow-control windows and HPACK contexts.
+local at_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+
+local st_at(xs: [H2Stream], idx: int) -> H2Stream = if idx >= 0 && idx < xs.len { xs[idx] } else {
+  H2Stream()
+};
+
 h2_conn_new() -> H2Conn = H2Conn(hpack_enc: hpack_context_new(4096), hpack_dec: hpack_context_new(4096));
 
 /// Returns `true` iff [buf] starting at [off] begins with the 24-byte RFC 9113 client preface.
@@ -154,7 +160,7 @@ h2_ping_frame(opaque8: [int], ack: bool) -> H2Frame = H2Frame(
   frame_type: H2_PING,
   flags: if ack then H2_FLAG_ACK else 0,
   stream_id: 0,
-  payload: for i in 0..<8 { bitAnd(opaque8[i] else #outOfBounds -> 0, 255) },
+  payload: for i in 0..<8 { bitAnd(at_i(opaque8, i), 255) },
 );
 
 /// Builds an HTTP/2 `WINDOW_UPDATE` frame for [stream_id] with [increment].
@@ -237,7 +243,7 @@ local h2_close_stream(conn: H2Conn, slot: int, st0: H2Stream) -> H2Conn {
 /// Opens or looks up client stream [sid] inside [conn], enforcing RFC 9113 odd monotonic IDs and concurrency
 /// cap.
 local h2_open_stream(conn: H2Conn, sid: int, enforce_client_id: bool) -> (H2Conn, int) | #h2ProtocolError {
-  existing = conn.stream_idx.get(sid) else #notFound -> -1;
+  existing = match conn.stream_idx.get(sid) { #notFound -> -1, v -> v };
   if existing >= 0 { (conn, existing) } else if enforce_client_id
     && (sid <= conn.last_client_stream_id || bitAnd(sid, 1) == 0) {
     #h2ProtocolError
@@ -273,8 +279,7 @@ local h2_apply_settings(conn: H2Conn, f: H2Frame) -> H2StepOut | #h2ProtocolErro
       initial .err = 0;
       while i * 6 < f.payload.len && err == 0;
       off = i * 6;
-      id = shl(bitAnd(f.payload[off] else #outOfBounds -> 0, 255), 8)
-        + bitAnd(f.payload[off + 1] else #outOfBounds -> 0, 255);
+      id = shl(bitAnd(at_i(f.payload, off), 255), 8) + bitAnd(at_i(f.payload, off + 1), 255);
       val = h2_u32be(f.payload, off + 2);
       if id == 1 {
         c' = c with { hpack_enc = hpack_set_max_size(c.hpack_enc, val) };
@@ -318,7 +323,7 @@ local h2_apply_headers(conn: H2Conn, f: H2Frame, is_cont: bool) -> H2StepOut
       frag -> match h2_open_stream(conn, f.stream_id, !is_cont) {
         #h2ProtocolError -> #h2ProtocolError,
         (c1, slot) -> {
-          st0 = c1.streams[slot] else #outOfBounds -> H2Stream();
+          st0 = st_at(c1.streams, slot);
           total_len = (if is_cont then st0.header_frag.len else 0) + frag.len;
           if !is_cont && (st0.state == 5 || st0.state == 6) { #h2StreamClosed } else if total_len
             > c1.max_header_block_bytes { #h2ProtocolError } else {
@@ -364,9 +369,9 @@ local h2_apply_data(conn: H2Conn, f: H2Frame) -> H2StepOut
   match h2_strip_pad_prio(f.payload, f.flags, false) {
     #h2ProtocolError -> #h2ProtocolError,
     data -> {
-      slot = conn.stream_idx.get(f.stream_id) else #notFound -> -1;
+      slot = match conn.stream_idx.get(f.stream_id) { #notFound -> -1, v -> v };
       if slot < 0 { #h2StreamClosed } else {
-        st0 = conn.streams[slot] else #outOfBounds -> H2Stream();
+        st0 = st_at(conn.streams, slot);
         flen = f.payload.len;
         if st0.state != 3 && st0.state != 4 { #h2StreamClosed } else if flen > conn.recv_window
           || flen > st0.recv_window { #h2FlowControlError } else {
@@ -393,9 +398,9 @@ local h2_apply_window_update(conn: H2Conn, f: H2Frame) -> H2StepOut | #h2Protoco
       H2StepOut(conn: conn with { send_window = conn.send_window + inc })
     }
   } else {
-    slot = conn.stream_idx.get(f.stream_id) else #notFound -> -1;
+    slot = match conn.stream_idx.get(f.stream_id) { #notFound -> -1, v -> v };
     if slot < 0 { #h2ProtocolError } else {
-      st0 = conn.streams[slot] else #outOfBounds -> H2Stream();
+      st0 = st_at(conn.streams, slot);
       if st0.send_window + inc > 2147483647 { #h2FlowControlError } else {
         H2StepOut(conn: h2_put_stream(conn, slot, st0 with { send_window = st0.send_window + inc }))
       }
@@ -416,22 +421,22 @@ h2_conn_step(conn: H2Conn, f: H2Frame) -> H2StepOut
       1 -> h2_apply_headers(conn, f, false),
       2 -> {
         dep = bitAnd(h2_u32be(f.payload, 0), 2147483647);
-        wt = bitAnd(f.payload[4] else #outOfBounds -> 0, 255) + 1;
+        wt = bitAnd(at_i(f.payload, 4), 255) + 1;
         if dep == f.stream_id { #h2ProtocolError } else {
           match h2_open_stream(conn, f.stream_id, false) {
             #h2ProtocolError -> #h2ProtocolError,
             (c1, slot) -> {
-              st0 = c1.streams[slot] else #outOfBounds -> H2Stream();
+              st0 = st_at(c1.streams, slot);
               H2StepOut(conn: h2_put_stream(c1, slot, st0 with { dep_stream = dep, weight = wt }))
             },
           }
         }
       },
       3 -> {
-        slot = conn.stream_idx.get(f.stream_id) else #notFound -> -1;
+        slot = match conn.stream_idx.get(f.stream_id) { #notFound -> -1, v -> v };
         next_rst = conn.rst_count + 1;
         if slot < 0 || next_rst > conn.max_rst_streams { #h2ProtocolError } else {
-          st0 = conn.streams[slot] else #outOfBounds -> H2Stream();
+          st0 = st_at(conn.streams, slot);
           H2StepOut(conn: h2_close_stream(conn with { rst_count = next_rst }, slot, st0))
         }
       },
@@ -469,16 +474,14 @@ h2_encode_response(
   no_body_or_tr = body.len == 0 && trailers.len == 0;
   w0 = h2_append_hblock([], stream_id, enc_h.wire, no_body_or_tr, conn.max_frame_size);
   mfs = conn.max_frame_size;
-  slot = conn.stream_idx.get(stream_id) else #notFound -> -1;
-  st_win = if slot >= 0 { (conn.streams[slot] else #outOfBounds -> H2Stream()).send_window } else {
-    conn.initial_window_size
-  };
+  slot = match conn.stream_idx.get(stream_id) { #notFound -> -1, v -> v };
+  st_win = if slot >= 0 { st_at(conn.streams, slot).send_window } else { conn.initial_window_size };
   avail = if conn.send_window < st_win then conn.send_window else st_win;
   (w1, sent) = h2_append_data_windowed(w0, stream_id, body, trailers.len > 0, mfs, avail);
   unsent = if sent < body.len then body.slice(sent, body.len) else [];
   c_win = conn with { hpack_enc = enc_h.ctx, send_window = conn.send_window - sent };
   c_st = if slot >= 0 {
-    st0 = c_win.streams[slot] else #outOfBounds -> H2Stream();
+    st0 = st_at(c_win.streams, slot);
     st1 = st0 with { send_window = st0.send_window - sent };
     if unsent.len == 0 && st1.state == 5 { h2_close_stream(c_win, slot, st1) } else {
       h2_put_stream(c_win, slot, st1)

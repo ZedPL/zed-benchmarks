@@ -12,7 +12,7 @@ local is_safe_http_path(req_path: Utf8String) -> bool = if !str_starts_with(req_
     initial i = IDX_ZERO;
     initial .ok = true;
     while i < n && ok;
-    b = req_path.byte_at(i) else #outOfBounds -> IDX_ZERO;
+    b = match req_path.byte_at(i) { #outOfBounds -> IDX_ZERO, v -> v };
     ok' = b > BYTE_SPACE && b != BYTE_CR && b != BYTE_LF && b < 127;
     i' = i + STEP_ONE;
   }.ok
@@ -28,9 +28,17 @@ probe_loopback_http(port: int[1..=65535], req_path: Utf8String) -> Utf8String = 
     #timeout -> "",
     sock -> {
       req = "GET " ++ req_path ++ " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
-      _ = netTcpSend(sock, req) else _ -> IDX_ZERO;
-      resp = netTcpRecv(sock, HTTP_RECV_MAX_BYTES) else _ -> "";
-      _ = netClose(sock) else _ -> ();
+      _ = match netTcpSend(sock, req) { _ -> () };
+      resp = match netTcpRecv(sock, HTTP_RECV_MAX_BYTES) {
+        #permissionDenied -> "",
+        #ioError -> "",
+        #timeout -> "",
+        #notFound -> "",
+        #invalidUtf8 -> "",
+        #invalidLimit -> "",
+        s -> s,
+      };
+      _ = match netClose(sock) { _ -> () };
       resp
     },
   }

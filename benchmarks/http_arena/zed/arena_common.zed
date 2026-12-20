@@ -113,7 +113,7 @@ parse_uint_arg(s: Utf8String, fallback: int) -> int {
       initial .done = false;
       while i < s.byte_len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           acc' = if acc <= 100000000 then acc * 10 + (b - 48) else 1000000000;
           saw' = true;
@@ -132,7 +132,7 @@ parse_cli(args: [Utf8String], def_workload: Utf8String) -> CliOpts = loop {
   initial .opts = CliOpts(workload: def_workload);
   while i < args.len;
   a = args[i];
-  nxt = args[i + 1] else #outOfBounds -> "";
+  nxt = at_s(args, i + 1);
   if a == "--workload" && i + 1 < args.len {
     opts' = opts with { workload = nxt };
     i' = i + 2;
@@ -162,6 +162,10 @@ per_req_ns(dt: int, steps: int, rpi: int) -> int {
   if d > 0 && dt > 0 then dt div d else 0
 }
 
+local at_s(xs: [Utf8String], idx: int) -> Utf8String = if idx >= 0 && idx < xs.len { xs[idx] } else { "" };
+
+local at_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+
 /// Computes exact quantiles from raw batch per-request latency samples [raw].
 summarize_latencies(acc: FnvAcc, elapsed_ns: int, raw: [int]) -> TimedOut {
   nz = loop i {
@@ -178,12 +182,12 @@ summarize_latencies(acc: FnvAcc, elapsed_ns: int, raw: [int]) -> TimedOut {
     ins = loop {
       initial .a = arr;
       initial .j = i;
-      while j > 0 && (a[j - 1] else #outOfBounds -> 0) > key;
-      prev = a[j - 1] else #outOfBounds -> 0;
-      a' = a.set(j, prev) else #outOfBounds -> [];
+      while j > 0 && at_i(a, j - 1) > key;
+      prev = at_i(a, j - 1);
+      a' = if j >= 0 && j < a.len { a.set(j, prev) } else { a };
       j' = j - 1;
     };
-    arr' = ins.a.set(ins.j, key) else #outOfBounds -> [];
+    arr' = if ins.j >= 0 && ins.j < ins.a.len { ins.a.set(ins.j, key) } else { ins.a };
   }.arr;
   m = sl.len;
   i50 = max(0, min(m - 1, (m * 50 + 99) div 100 - 1));
@@ -192,9 +196,9 @@ summarize_latencies(acc: FnvAcc, elapsed_ns: int, raw: [int]) -> TimedOut {
   TimedOut(
     acc:,
     elapsed_ns: if elapsed_ns > 0 then elapsed_ns else 0,
-    p50_ns: sl[i50] else #outOfBounds -> 0,
-    p99_ns: sl[i99] else #outOfBounds -> 0,
-    p999_ns: sl[i999] else #outOfBounds -> 0,
+    p50_ns: at_i(sl, i50),
+    p99_ns: at_i(sl, i99),
+    p999_ns: at_i(sl, i999),
     batches: m,
     samples: sl,
   )

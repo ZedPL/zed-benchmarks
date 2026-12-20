@@ -38,7 +38,7 @@ local run_alloc(n: int) -> int = loop {
     k' = k + 1;
     buf'
   };
-  v = snap[step] else #outOfBounds -> 0;
+  v = if step >= 0 && step < snap.len { snap[step] } else { 0 };
   acc' = acc + v;
   step' = step + 1;
   acc'
@@ -80,7 +80,7 @@ local parse_n(s: Utf8String) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           acc' = acc * DEC_BASE + (b - ASCII_ZERO);
           saw' = true;
@@ -95,8 +95,8 @@ local parse_n(s: Utf8String) -> int {
 
 /// Entrypoint: `neg_controls quad|alloc <N>`.
 main(m: MainArgs) {
-  mode = m.args[1] else #outOfBounds -> "quad";
-  arg2 = m.args[2] else #outOfBounds -> "128";
+  mode = if m.args.len > 1 { m.args[1] } else { "quad" };
+  arg2 = if m.args.len > 2 { m.args[2] } else { "128" };
   n = parse_n(arg2);
   out = if mode == "alloc" { run_alloc(n) } else { run_quad(n) };
   m.stdout <- "neg mode=" ++ mode ++ " n=" ++ fmt_nonneg(n) ++ " out=" ++ fmt_nonneg(out) ++ "\n";

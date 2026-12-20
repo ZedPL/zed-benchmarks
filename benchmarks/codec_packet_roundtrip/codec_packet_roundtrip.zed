@@ -160,10 +160,12 @@ local init_payload_buf(i: PayloadLen, acc: [Byte]) -> [Byte] = if i >= MAX_PAYLO
 };
 
 /// Reads one byte from [buf] at [idx], returning `0` on out-of-bounds.
-local get_byte(buf: [Byte], idx: FrameIdx) -> Byte = buf[idx] else #outOfBounds -> 0;
+local get_byte(buf: [Byte], idx: FrameIdx) -> Byte = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
 
 /// Writes one byte [v] into [buf] at [idx] using Perceus in-place reuse when unique.
-local set_byte(buf: [Byte], idx: FrameIdx, v: Byte) -> [Byte] = buf.set(idx, v) else #outOfBounds -> [];
+local set_byte(buf: [Byte], idx: FrameIdx, v: Byte) -> [Byte] = if idx >= 0 && idx < buf.len {
+  buf.set(idx, v)
+} else { [] };
 
 /// Reads a little-endian unsigned 16-bit integer from [buf] starting at [off].
 local read_u16_le(buf: [Byte], off: HeaderOff) -> U16 {
@@ -418,7 +420,7 @@ local parse_frame_cnt(s: Utf8String, fallback: FrameCnt) -> FrameCnt {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DECIMAL_BASE + (b - ASCII_ZERO);
           acc' = min(next, MAX_FRAMES);
@@ -453,7 +455,7 @@ run_bench(n_frames: FrameCnt) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `10000`) and writing the summary line.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "10000";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "10000" };
   n = parse_frame_cnt(raw_n, DEFAULT_FRAMES);
   m.stdout <- run_bench(n);
 }

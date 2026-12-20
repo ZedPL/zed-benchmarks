@@ -135,7 +135,7 @@ chk_hash_slice(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
   loop i {
     initial h: M31 = CHK_HASH_SEED;
     while i < n;
-    b = buf[start + i] else #outOfBounds -> 0;
+    b = buf_at(buf, start + i);
     s = h * CHK_MUL + b + 1;
     t = bitAnd(s, CHK_MOD) + shr(s, 31);
     u = bitAnd(t, CHK_MOD) + shr(t, 31);
@@ -155,13 +155,19 @@ make_zero_buf(cap: Pos) -> ByteBuf {
 }
 
 /// Resets a preallocated buffer for a new reverse-encoding pass (`buf[0] = buf.len`).
-rev_reset(buf: ByteBuf) -> ByteBuf = buf.set(0, min(buf.len, 1048575)) else #outOfBounds -> [];
+local buf_at(buf: ByteBuf, idx: int) -> Pos = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+
+local buf_set(buf: ByteBuf, idx: int, v: Pos) -> ByteBuf = if idx >= 0 && idx < buf.len {
+  buf.set(idx, v)
+} else { buf };
+
+rev_reset(buf: ByteBuf) -> ByteBuf = buf_set(buf, 0, min(buf.len, 1048575));
 
 /// Commits the final reverse write cursor `pos` to `buf[0]`.
-rev_commit(buf: ByteBuf, pos: Pos) -> ByteBuf = buf.set(0, pos) else #outOfBounds -> [];
+rev_commit(buf: ByteBuf, pos: Pos) -> ByteBuf = buf_set(buf, 0, pos);
 
 /// Returns the current reverse write cursor stored in `buf[0]`.
-rev_pos(buf: ByteBuf) -> Pos = buf[0] else #outOfBounds -> min(buf.len, 1048575);
+rev_pos(buf: ByteBuf) -> Pos = if buf.len > 0 { buf[0] } else { min(buf.len, 1048575) };
 
 /// ZigZag-encodes a signed 60-bit integer for proto3 `sint64`.
 zigzag_encode(v: I60) -> U62 = if v >= 0 { v * 2 } else { (0 - v) * 2 - 1 };
@@ -171,14 +177,14 @@ zigzag_decode(u: U62) -> I62 = if bitAnd(u, 1) == 0 { shr(u, 1) } else { 0 - shr
 
 /// Decodes a `<= 42-bit` varint in ONE pass, returning `(next_pos << 42) | val` (pure leaf).
 dec_varint_u42(buf: ByteBuf, pos: Pos, end: Pos) -> U62 {
-  b0 = buf[pos] else #outOfBounds -> 0;
+  b0 = buf_at(buf, pos);
   if b0 < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + b0 } else {
-    b1 = buf[pos + 1] else #outOfBounds -> 0;
+    b1 = buf_at(buf, pos + 1);
     if b1 < VARINT_CONT {
       v1 = bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7));
       shl(min(pos + 2, 1048575), 42) + v1
     } else {
-      b2 = buf[pos + 2] else #outOfBounds -> 0;
+      b2 = buf_at(buf, pos + 2);
       if b2 < VARINT_CONT {
         v2 = bitOr(bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7)), shl(b2, 14));
         shl(min(pos + 3, 1048575), 42) + v2
@@ -192,7 +198,7 @@ dec_varint_u42(buf: ByteBuf, pos: Pos, end: Pos) -> U62 {
           initial shift: int[21..=63] = 21;
           initial done = false;
           while !done && idx < end && shift < 42 && step < 10;
-          b = buf[idx] else #outOfBounds -> 0;
+          b = buf_at(buf, idx);
           acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), MASK_U42);
           idx' = min(idx + 1, 1048575);
           shift' = min(shift + 7, 63);
@@ -206,12 +212,12 @@ dec_varint_u42(buf: ByteBuf, pos: Pos, end: Pos) -> U62 {
 
 /// Decodes a `LEN` prefix at `p0`, returning `(span_end << 20) | span_start` (pure leaf).
 dec_len_span(buf: ByteBuf, p0: Pos, end: Pos) -> U62 {
-  b0 = buf[p0] else #outOfBounds -> 0;
+  b0 = buf_at(buf, p0);
   if b0 < VARINT_CONT {
     s0 = min(p0 + 1, 1048575);
     shl(min(s0 + b0, 1048575), 20) + s0
   } else {
-    b1 = buf[p0 + 1] else #outOfBounds -> 0;
+    b1 = buf_at(buf, p0 + 1);
     if b1 < VARINT_CONT {
       s1 = min(p0 + 2, 1048575);
       ln1 = bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7));
@@ -223,7 +229,7 @@ dec_len_span(buf: ByteBuf, p0: Pos, end: Pos) -> U62 {
         initial shift: int[14..=63] = 14;
         initial done = false;
         while !done && idx < end && shift < 28 && step < 10;
-        b = buf[idx] else #outOfBounds -> 0;
+        b = buf_at(buf, idx);
         acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), 1048575);
         idx' = min(idx + 1, 1048575);
         shift' = min(shift + 7, 63);
@@ -236,9 +242,9 @@ dec_len_span(buf: ByteBuf, p0: Pos, end: Pos) -> U62 {
 
 /// Decodes a varint's scalar integer value with 1–2 byte fast paths (pure leaf, up to 62 bits).
 dec_varint_val(buf: ByteBuf, pos: Pos, end: Pos) -> U62 {
-  b0 = buf[pos] else #outOfBounds -> 0;
+  b0 = buf_at(buf, pos);
   if b0 < VARINT_CONT { b0 } else {
-    b1 = buf[pos + 1] else #outOfBounds -> 0;
+    b1 = buf_at(buf, pos + 1);
     if b1 < VARINT_CONT { bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)) } else {
       loop step {
         initial idx: Pos = min(pos + 2, 1048575);
@@ -246,7 +252,7 @@ dec_varint_val(buf: ByteBuf, pos: Pos, end: Pos) -> U62 {
         initial shift: int[14..=63] = 14;
         initial done = false;
         while !done && idx < end && shift < 62 && step < 10;
-        b = buf[idx] else #outOfBounds -> 0;
+        b = buf_at(buf, idx);
         acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), MASK_U62);
         idx' = min(idx + 1, 1048575);
         shift' = min(shift + 7, 63);
@@ -259,15 +265,15 @@ dec_varint_val(buf: ByteBuf, pos: Pos, end: Pos) -> U62 {
 
 /// Returns the byte index immediately following the varint at `pos` (pure leaf).
 dec_varint_next(buf: ByteBuf, pos: Pos, end: Pos) -> Pos {
-  b0 = buf[pos] else #outOfBounds -> 0;
+  b0 = buf_at(buf, pos);
   if b0 < VARINT_CONT { min(pos + 1, 1048575) } else {
-    b1 = buf[pos + 1] else #outOfBounds -> 0;
+    b1 = buf_at(buf, pos + 1);
     if b1 < VARINT_CONT { min(pos + 2, 1048575) } else {
       loop step {
         initial idx: Pos = min(pos + 2, 1048575);
         initial done = false;
         while !done && idx < end && step < 10;
-        b = buf[idx] else #outOfBounds -> 0;
+        b = buf_at(buf, idx);
         idx' = min(idx + 1, 1048575);
         done' = b < VARINT_CONT;
         idx'
@@ -278,31 +284,31 @@ dec_varint_next(buf: ByteBuf, pos: Pos, end: Pos) -> Pos {
 
 /// Decodes an unrolled 4-byte little-endian `fixed32` at `pos` (pure leaf, unboxed `i64`).
 dec_fixed32(buf: ByteBuf, pos: Pos) -> U32 {
-  b0 = bitAnd(buf[pos] else #outOfBounds -> 0, MASK_U8);
-  b1 = bitAnd(buf[pos + 1] else #outOfBounds -> 0, MASK_U8);
-  b2 = bitAnd(buf[pos + 2] else #outOfBounds -> 0, MASK_U8);
-  b3 = bitAnd(buf[pos + 3] else #outOfBounds -> 0, MASK_U8);
+  b0 = bitAnd(buf_at(buf, pos), MASK_U8);
+  b1 = bitAnd(buf_at(buf, pos + 1), MASK_U8);
+  b2 = bitAnd(buf_at(buf, pos + 2), MASK_U8);
+  b3 = bitAnd(buf_at(buf, pos + 3), MASK_U8);
   bitOr(bitOr(b0, shl(b1, 8)), bitOr(shl(b2, 16), shl(b3, 24)))
 }
 
 /// Skips a single Protobuf field value according to `wire_type` (pure leaf, zero calls).
 skip_field(buf: ByteBuf, pos: Pos, end: Pos, wire_type: int[0..=7]) -> Pos = if wire_type == WIRE_VARINT {
-  b0 = buf[pos] else #outOfBounds -> 0;
+  b0 = buf_at(buf, pos);
   if b0 < VARINT_CONT { min(pos + 1, 1048575) } else {
     loop step {
       initial idx: Pos = min(pos + 1, 1048575);
       initial done = false;
       while !done && idx < end && step < 10;
-      b = buf[idx] else #outOfBounds -> 0;
+      b = buf_at(buf, idx);
       idx' = min(idx + 1, 1048575);
       done' = b < VARINT_CONT;
       idx'
     }
   }
 } else if wire_type == WIRE_I64 { min(pos + 8, 1048575) } else if wire_type == WIRE_LEN {
-  b0 = buf[pos] else #outOfBounds -> 0;
+  b0 = buf_at(buf, pos);
   if b0 < VARINT_CONT { min(pos + 1 + b0, 1048575) } else {
-    b1 = buf[pos + 1] else #outOfBounds -> 0;
+    b1 = buf_at(buf, pos + 1);
     if b1 < VARINT_CONT { min(pos + 2 + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 1048575) } else {
       loop step {
         initial idx: Pos = min(pos + 2, 1048575);
@@ -310,7 +316,7 @@ skip_field(buf: ByteBuf, pos: Pos, end: Pos, wire_type: int[0..=7]) -> Pos = if 
         initial shift: int[14..=63] = 14;
         initial done = false;
         while !done && idx < end && shift < 28 && step < 10;
-        b = buf[idx] else #outOfBounds -> 0;
+        b = buf_at(buf, idx);
         acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), shift)), 1048575);
         idx' = min(idx + 1, 1048575);
         shift' = min(shift + 7, 63);

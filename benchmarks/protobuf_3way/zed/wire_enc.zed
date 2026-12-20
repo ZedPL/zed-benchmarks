@@ -36,6 +36,10 @@ var_step(pos: Pos, field_num: int[1..=2047], v: U62) -> Pos {
 }
 
 /// Writes a non-negative varint ending at `pos` + tag (pure leaf, no `buf[0]` touch).
+local buf_set(buf: ByteBuf, idx: int, v: Pos) -> ByteBuf = if idx >= 0 && idx < buf.len {
+  buf.set(idx, v)
+} else { buf };
+
 rev_put_varint_at(
   buf: ByteBuf,
   pos: Pos,
@@ -65,11 +69,11 @@ rev_put_varint_at(
       tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
         shr(tg, 7)
       };
-      b' = b.set(tp + i, tb) else #outOfBounds -> [];
+      b' = buf_set(b, tp + i, tb);
     } else {
       low = bitAnd(cur, VARINT_MASK);
       byte = if i + 1 < n + tlen { bitOr(low, VARINT_CONT) } else { low };
-      b' = b.set(tp + i, byte) else #outOfBounds -> [];
+      b' = buf_set(b, tp + i, byte);
       cur' = shr(cur, 7);
     };
     b'
@@ -89,9 +93,9 @@ rev_put_fixed32_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], v: U32) -> 
       tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
         shr(tg, 7)
       };
-      b' = b.set(tp + i, tb) else #outOfBounds -> [];
+      b' = buf_set(b, tp + i, tb);
     } else {
-      b' = b.set(tp + i, bitAnd(cur, MASK_U8)) else #outOfBounds -> [];
+      b' = buf_set(b, tp + i, bitAnd(cur, MASK_U8));
       cur' = shr(cur, 8);
     };
     b'
@@ -111,10 +115,10 @@ rev_put_fixed64_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], lo: U32, hi
       tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
         shr(tg, 7)
       };
-      b' = b.set(tp + i, tb) else #outOfBounds -> [];
+      b' = buf_set(b, tp + i, tb);
     } else {
       cur = if i == tlen + 4 { hi } else { word };
-      b' = b.set(tp + i, bitAnd(cur, MASK_U8)) else #outOfBounds -> [];
+      b' = buf_set(b, tp + i, bitAnd(cur, MASK_U8));
       word' = shr(cur, 8);
     };
     b'
@@ -132,8 +136,8 @@ rev_put_str_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], s: Utf8String) 
   filled = loop i {
     initial b: ByteBuf = buf;
     while i < n;
-    ch = s.byte_at(i) else #outOfBounds -> 0;
-    b' = b.set(base + i, ch) else #outOfBounds -> [];
+    ch = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+    b' = buf_set(b, base + i, ch);
     b'
   };
   loop j {
@@ -144,11 +148,11 @@ rev_put_str_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], s: Utf8String) 
       tb = if tlen == 1 { tg } else if j == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
         shr(tg, 7)
       };
-      b' = b.set(tp + j, tb) else #outOfBounds -> [];
+      b' = buf_set(b, tp + j, tb);
     } else {
       low = bitAnd(lcur, VARINT_MASK);
       lb = if j + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-      b' = b.set(tp + j, lb) else #outOfBounds -> [];
+      b' = buf_set(b, tp + j, lb);
       lcur' = shr(lcur, 7);
     };
     b'
@@ -166,8 +170,8 @@ rev_put_bytes_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], raw: ByteBuf)
   filled = loop i {
     initial b: ByteBuf = buf;
     while i < n;
-    ch = raw[i] else #outOfBounds -> 0;
-    b' = b.set(base + i, ch) else #outOfBounds -> [];
+    ch = if i < raw.len { raw[i] } else { 0 };
+    b' = buf_set(b, base + i, ch);
     b'
   };
   loop j {
@@ -178,11 +182,11 @@ rev_put_bytes_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], raw: ByteBuf)
       tb = if tlen == 1 { tg } else if j == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
         shr(tg, 7)
       };
-      b' = b.set(tp + j, tb) else #outOfBounds -> [];
+      b' = buf_set(b, tp + j, tb);
     } else {
       low = bitAnd(lcur, VARINT_MASK);
       lb = if j + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-      b' = b.set(tp + j, lb) else #outOfBounds -> [];
+      b' = buf_set(b, tp + j, lb);
       lcur' = shr(lcur, 7);
     };
     b'
@@ -204,11 +208,11 @@ rev_wrap_len_at(buf: ByteBuf, pos: Pos, end_pos: Pos, field_num: int[1..=2047]) 
       tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
         shr(tg, 7)
       };
-      b' = b.set(tp + i, tb) else #outOfBounds -> [];
+      b' = buf_set(b, tp + i, tb);
     } else {
       low = bitAnd(lcur, VARINT_MASK);
       lb = if i + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-      b' = b.set(tp + i, lb) else #outOfBounds -> [];
+      b' = buf_set(b, tp + i, lb);
       lcur' = shr(lcur, 7);
     };
     b'
@@ -219,28 +223,28 @@ rev_wrap_len_at(buf: ByteBuf, pos: Pos, end_pos: Pos, field_num: int[1..=2047]) 
 rev_put_packed_varints(buf: ByteBuf, field_num: int[1..=2047], vals: [U32]) -> ByteBuf {
   vlen = min(vals.len, 1048575);
   if vlen == 0 { buf } else {
-    end_pos = buf[0] else #outOfBounds -> min(buf.len, 1048575);
+    end_pos = if buf.len > 0 { buf[0] } else { min(buf.len, 1048575) };
     b_body = loop i {
       initial cur: ByteBuf = buf;
       initial pos: Pos = end_pos;
       while i < vlen;
-      v = vals[max(vlen - 1 - i, 0)] else #outOfBounds -> 0;
+      vi = max(vlen - 1 - i, 0);
+      v = if vi < vals.len { vals[vi] } else { 0 };
       step_b: ByteBuf = if v < VARINT_CONT {
         p = max(pos - 1, 0);
         pos' = p;
-        cur.set(p, v) else #outOfBounds -> []
+        buf_set(cur, p, v)
       } else if v < 16384 {
         p = max(pos - 2, 0);
         pos' = p;
-        b1: ByteBuf = cur.set(p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT)) else #outOfBounds -> [];
-        b1.set(p + 1, shr(v, 7)) else #outOfBounds -> []
+        b1: ByteBuf = buf_set(cur, p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
+        buf_set(b1, p + 1, shr(v, 7))
       } else if v < 2097152 {
         p = max(pos - 3, 0);
         pos' = p;
-        b1: ByteBuf = cur.set(p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT)) else #outOfBounds -> [];
-        b2: ByteBuf = b1.set(p + 1, bitOr(bitAnd(shr(v, 7), VARINT_MASK), VARINT_CONT))
-          else #outOfBounds -> [];
-        b2.set(p + 2, shr(v, 14)) else #outOfBounds -> []
+        b1: ByteBuf = buf_set(cur, p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
+        b2: ByteBuf = buf_set(b1, p + 1, bitOr(bitAnd(shr(v, 7), VARINT_MASK), VARINT_CONT));
+        buf_set(b2, p + 2, shr(v, 14))
       } else {
         n: int[4..=5] = if v < 268435456 { 4 } else { 5 };
         p = max(pos - n, 0);
@@ -251,15 +255,15 @@ rev_put_packed_varints(buf: ByteBuf, field_num: int[1..=2047], vals: [U32]) -> B
           while j < n;
           low = bitAnd(bv, VARINT_MASK);
           bt = if j + 1 < n { bitOr(low, VARINT_CONT) } else { low };
-          bb' = bb.set(p + j, bt) else #outOfBounds -> [];
+          bb' = buf_set(bb, p + j, bt);
           bv' = shr(bv, 7);
           bb'
         }
       };
-      cur' = if i + 1 == vlen { step_b.set(0, pos') else #outOfBounds -> [] } else { step_b };
+      cur' = if i + 1 == vlen { buf_set(step_b, 0, pos') } else { step_b };
       cur'
     };
-    p0 = b_body[0] else #outOfBounds -> end_pos;
+    p0 = if b_body.len > 0 { b_body[0] } else { end_pos };
     n = max(end_pos - p0, 0);
     ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
     tg = shl(field_num, 3) + WIRE_LEN;
@@ -273,15 +277,15 @@ rev_put_packed_varints(buf: ByteBuf, field_num: int[1..=2047], vals: [U32]) -> B
         tb = if tlen == 1 { tg } else if k == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
           shr(tg, 7)
         };
-        b' = b.set(tp + k, tb) else #outOfBounds -> [];
+        b' = buf_set(b, tp + k, tb);
       } else {
         low = bitAnd(lcur, VARINT_MASK);
         lb = if k + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-        b' = b.set(tp + k, lb) else #outOfBounds -> [];
+        b' = buf_set(b, tp + k, lb);
         lcur' = shr(lcur, 7);
       };
       b'
     };
-    b_hdr.set(0, tp) else #outOfBounds -> []
+    buf_set(b_hdr, 0, tp)
   }
 }

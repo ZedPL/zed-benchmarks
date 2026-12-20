@@ -30,8 +30,8 @@ local run_all() -> Utf8String = [
 
 /// CLI entry point: `ml_zed [--test | all | w1..w3 [N]]`.
 main(m: MainArgs) {
-  mode = m.args[1] else #outOfBounds -> "all";
-  arg2 = m.args[2] else #outOfBounds -> "";
+  mode = if m.args.len > 1 { m.args[1] } else { "all" };
+  arg2 = if m.args.len > 2 { m.args[2] } else { "" };
   out = if mode == "--test" { run_tests() } else if mode == "w1" {
     run_w1_q4k_gemv(parse_uint(arg2, DEF_W1))
   } else if mode == "w2" { run_w2_fused_mlp_vjp(parse_uint(arg2, DEF_W2)) } else if mode == "w3" {

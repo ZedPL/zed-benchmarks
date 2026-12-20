@@ -45,7 +45,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=100000]) -> int[0..=1000
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -79,29 +79,30 @@ local gen_seq(len: int[0..=100000], seed: U31) = loop i {
 ///
 /// ## Returns
 /// `D[m][n]`, the final-row checksum, and the final-column checksum.
+local sym_at(xs: [Sym], idx: int) -> Sym = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+
 local edit_table(a: [Sym], b: [Sym], m: int[0..=100000], n: int[0..=100000]) -> (Cost, U56, U56) {
   d[i in 1..=m][j in 1..=n] = min(
     min(d[i - 1][j] + 1, d[i][j - 1] + 1),
-    d[i - 1][j - 1]
-      + (if (a[i - 1] else #outOfBounds -> 0) == (b[j - 1] else #outOfBounds -> 0) then 0 else 1),
+    d[i - 1][j - 1] + (if sym_at(a, i - 1) == sym_at(b, j - 1) then 0 else 1),
   )
     with d[0][j in 0..=n] = j,
     d[i in 1..=m][0] = i;
   row_chk = loop j {
     initial chk: U56 = 0;
     while j <= n;
-    v = d[m][j] else #notFound -> 0;
+    v = match d[m][j] { #notFound -> 0, x -> x };
     chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
     chk'
   };
   col_chk = loop i {
     initial chk: U56 = 0;
     while i <= m;
-    v = d[i][n] else #notFound -> 0;
+    v = match d[i][n] { #notFound -> 0, x -> x };
     chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
     chk'
   };
-  dist = d[m][n] else #notFound -> 0;
+  dist = match d[m][n] { #notFound -> 0, x -> x };
   (min(max(dist, 0), MAX_N), row_chk, col_chk)
 }
 
@@ -136,7 +137,7 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
 /// ## Params
 /// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "1000";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "1000" };
   n = parse_nonneg_int(raw_n, 1000);
   out = run_bench(n);
   m.stdout <- out;
