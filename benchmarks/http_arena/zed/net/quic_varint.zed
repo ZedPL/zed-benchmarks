@@ -1,0 +1,134 @@
+//! QUIC RFC 9000 §16 variable-length integer (varint) and packet-header wire helpers.
+//!
+//! Split out of `net/quic_frame.zed` to keep each QUIC framing module strictly under 500 LOC.
+
+import net.http_types.{http_append_bytes};
+
+/// Reads octet [idx] from [buf], masked to `0..=255`, returning `0` when out of bounds.
+q_byte(buf: [int], idx: int) -> int = if idx >= 0 && idx < buf.len { bitAnd(buf[idx], 255) } else { 0 };
+
+/// Encodes a 62-bit unsigned integer [val] (`0 ..= 2^62 - 1`) in RFC 9000 §16 format onto [dst].
+q_append_varint_impl(dst: [int], val: int) -> [int] | #quicVarintOverflow {
+    if val < 0 || val > 4611686018427387903 { #quicVarintOverflow } else if val <= 63 {
+        dst.push(val)
+    } else if val <= 16383 {
+        dst.push(bitOr(0x40, bitAnd(shr(val, 8), 63))).push(bitAnd(val, 255))
+    } else if val <= 1073741823 {
+        dst
+            .push(bitOr(0x80, bitAnd(shr(val, 24), 63)))
+            .push(bitAnd(shr(val, 16), 255))
+            .push(bitAnd(shr(val, 8), 255))
+            .push(bitAnd(val, 255))
+    } else {
+        dst
+            .push(bitOr(0xC0, bitAnd(shr(val, 56), 63)))
+            .push(bitAnd(shr(val, 48), 255))
+            .push(bitAnd(shr(val, 40), 255))
+            .push(bitAnd(shr(val, 32), 255))
+            .push(bitAnd(shr(val, 24), 255))
+            .push(bitAnd(shr(val, 16), 255))
+            .push(bitAnd(shr(val, 8), 255))
+            .push(bitAnd(val, 255))
+    }
+}
+
+/// Decodes an RFC 9000 §16 variable-length integer starting at [off] in [buf], returning `(value, next_off)`.
+q_decode_varint_raw(buf: [int], off: int) -> (int, int) | #incomplete {
+    if off < 0 || off >= buf.len { #incomplete } else {
+        b0 = bitAnd(buf[off], 255);
+        prefix = shr(b0, 6);
+        vlen = if prefix == 0 then 1 else if prefix == 1 then 2 else if prefix == 2 then 4 else 8;
+        if off + vlen > buf.len { #incomplete } else {
+            val = loop i {
+                initial .v = bitAnd(b0, 63);
+                while i + 1 < vlen;
+                v' = shl(v, 8) + q_byte(buf, off + 1 + i);
+            }.v;
+            (val, off + vlen)
+        }
+    }
+}
+
+/// Appends QUIC varint [v] onto [dst], returning an empty vector on overflow.
+q_vi_or_empty(dst: [int], v: int) -> [int] = match q_append_varint_impl(dst, v) {
+    #quicVarintOverflow -> @sentinel [],
+    out -> out,
+};
+
+/// Skips [count] consecutive QUIC variable-length integers in [buf] from [start], or `-1` on EOF.
+q_skip_varints(buf: [int], start: int, count: int) -> int = loop i {
+    initial .p = start;
+    while i < count && p >= 0;
+    p' = match q_decode_varint_raw(buf, p) { #incomplete -> -1, (_, nx) -> nx };
+}.p;
+
+/// Computes minimal wire byte length (`1..=4`) for QUIC packet number [pn].
+q_pn_len(pn: int) -> int[1..=4] = if pn <= 255 { 1 } else if pn <= 65535 { 2 } else if pn <= 16777215 {
+    3
+} else { 4 };
+
+/// Appends [pn] encoded as [plen] big-endian bytes onto [dst].
+q_append_pn(dst: [int], pn: int, plen: int[1..=4]) -> [int] = loop i {
+    initial .o = dst;
+    while i < plen;
+    rem = plen - 1 - i;
+    shift = if rem > 0 then rem * 8 else 0;
+    o' = o.push(bitAnd(shr(pn, shift), 255));
+}.o;
+
+/// Reads a big-endian [nbytes]-byte integer (`1..=4`) starting at [off] in [buf].
+q_read_be(buf: [int], off: int, nbytes: int[1..=4]) -> int = loop i {
+    initial .v = 0;
+    while i < nbytes;
+    v' = shl(v, 8) + q_byte(buf, off + i);
+}.v;
+
+/// Encodes an RFC 9000 §17.2 Long Header QUIC packet (`Initial`, `0-RTT`, `Handshake`, or `Retry`).
+q_encode_long_pkt(
+    pkt_type: int[0..=3],
+    version: int,
+    dcid: [int],
+    scid: [int],
+    token: [int],
+    packet_num: int,
+    payload: [int],
+) -> [int] | #quicProtocolError {
+    if dcid.len > 20 || scid.len > 20 || packet_num < 0 || packet_num > 4294967295 {
+        #quicProtocolError
+    } else {
+        pn_len = q_pn_len(packet_num);
+        first = bitOr(0xC0, bitOr(shl(pkt_type, 4), pn_len - 1));
+        p0 = [
+            first,
+            bitAnd(shr(version, 24), 255),
+            bitAnd(shr(version, 16), 255),
+            bitAnd(shr(version, 8), 255),
+            bitAnd(version, 255),
+            dcid.len,
+        ];
+        p1 = http_append_bytes(http_append_bytes(p0, dcid).push(scid.len), scid);
+        p2 = if pkt_type == 0 {
+            match q_append_varint_impl(p1, token.len) {
+                #quicVarintOverflow -> [],
+                tk -> http_append_bytes(tk, token),
+            }
+        } else { p1 };
+        if pkt_type == 3 { http_append_bytes(p2, payload) } else {
+            match q_append_varint_impl(p2, pn_len + payload.len) {
+                #quicVarintOverflow -> #quicProtocolError,
+                p3 -> http_append_bytes(q_append_pn(p3, packet_num, pn_len), payload),
+            }
+        }
+    }
+}
+
+/// Encodes an RFC 9000 §17.3 Short Header (`1-RTT`) QUIC packet.
+q_encode_short_pkt(dcid: [int], packet_num: int, key_phase: bool, payload: [int]) -> [int]
+    | #quicProtocolError {
+    if dcid.len > 20 || packet_num < 0 || packet_num > 4294967295 { #quicProtocolError } else {
+        pn_len = q_pn_len(packet_num);
+        first = bitOr(0x40, bitOr(if key_phase then 0x04 else 0, pn_len - 1));
+        p0 = http_append_bytes([first], dcid);
+        http_append_bytes(q_append_pn(p0, packet_num, pn_len), payload)
+    }
+}

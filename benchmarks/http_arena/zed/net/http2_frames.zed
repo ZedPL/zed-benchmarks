@@ -1,0 +1,181 @@
+//! HTTP/2 RFC 9113 control-frame payload encoders, raw frame decoder, and response/header wire helpers.
+//!
+//! Split out of `net/http2.zed` to keep each HTTP/2 module strictly under 500 LOC.
+
+import net.hpack.{HpackContext, hpack_decode, hpack_encode, hpack_set_max_size};
+import net.http2_helpers.{
+    h2_append_data_windowed,
+    h2_append_hblock,
+    h2_push_u32be,
+    h2_strip_pad_prio,
+    h2_u32be,
+    h2_validate_frame_meta,
+};
+import net.http_types.{HttpHeader, http_append_bytes, http_append_uint, http_str_bytes};
+
+/// Safely reads octet [idx] from [xs], returning `0` when out of bounds.
+h2_at_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+
+/// Encodes `(id, value)` HTTP/2 `SETTINGS` [pairs] into 6-byte big-endian entries.
+p_set(pairs: [(int, int)]) -> [int] = loop i {
+    initial .out: [int] = [];
+    while i < pairs.len;
+    (id, val) = pairs[i];
+    out' = h2_push_u32be(out.push(bitAnd(shr(id, 8), 255)).push(bitAnd(id, 255)), val);
+}.out;
+
+/// Normalizes an 8-byte opaque payload for an HTTP/2 `PING` frame.
+p_ping(opaque8: [int]) -> [int] = loop i {
+    initial .p: [int] = [];
+    while i < 8;
+    p' = p.push(bitAnd(h2_at_i(opaque8, i), 255));
+}.p;
+
+/// Encodes the 4-byte payload of an HTTP/2 `WINDOW_UPDATE` frame.
+p_wu(increment: int) -> [int] = h2_push_u32be([], bitAnd(increment, 2147483647));
+
+/// Encodes the 4-byte payload of an HTTP/2 `RST_STREAM` frame.
+p_rst(error_code: int) -> [int] = h2_push_u32be([], error_code);
+
+/// Encodes the payload of an HTTP/2 `GOAWAY` frame ([last_stream_id], [error_code], and [debug]).
+p_go(last_stream_id: int, error_code: int, debug: [int]) -> [int] = http_append_bytes(
+    h2_push_u32be(h2_push_u32be([], bitAnd(last_stream_id, 2147483647)), error_code),
+    debug,
+);
+
+/// Encodes the 5-byte payload of an HTTP/2 `PRIORITY` frame.
+p_prio(dep_stream: int, exclusive: bool, weight: int) -> [int] {
+    dep = bitOr(bitAnd(dep_stream, 2147483647), if exclusive then 2147483648 else 0);
+    w = if weight < 1 then 0 else if weight > 256 then 255 else weight - 1;
+    h2_push_u32be([], dep).push(w)
+}
+
+/// Encodes the payload of an HTTP/2 `PUSH_PROMISE` frame ([promised_id] + [header_block]).
+p_pp(promised_id: int, header_block: [int]) -> [int] = http_append_bytes(
+    h2_push_u32be([], bitAnd(promised_id, 2147483647)),
+    header_block,
+);
+
+/// Decodes one RFC 9113 frame header and payload at [off] in [buf], returning
+/// `(frame_type, flags, stream_id, payload, next_off)`.
+p_dec(buf: [int], off: int, max_frame_size: int) -> (int, int, int, [int], int)
+    | #incomplete
+    | #h2FrameSizeError
+    | #h2ProtocolError {
+    if off < 0 || off + 9 > buf.len { #incomplete } else {
+        plen = shl(bitAnd(buf[off], 255), 16) + shl(bitAnd(buf[off + 1], 255), 8) + bitAnd(buf[off + 2], 255);
+        ft = bitAnd(buf[off + 3], 255);
+        fl = bitAnd(buf[off + 4], 255);
+        sid = bitAnd(h2_u32be(buf, off + 5), 2147483647);
+        if plen > max_frame_size { #h2FrameSizeError } else if off + 9 + plen > buf.len { #incomplete } else {
+            err = h2_validate_frame_meta(ft, fl, sid, plen);
+            if err == 1 { #h2ProtocolError } else if err == 2 { #h2FrameSizeError } else {
+                (ft, fl, sid, buf.slice(off + 9, off + 9 + plen), off + 9 + plen)
+            }
+        }
+    }
+}
+
+/// Validates and applies `SETTINGS` entries in [payload], returning
+/// `(hpack_enc, initial_window_size, max_frame_size, win_delta)`.
+p_set_w(
+    payload: [int],
+    hpack_enc: HpackContext,
+    init_win: int,
+    max_fs: int,
+    max_active_win: int,
+    has_active: bool,
+) -> (HpackContext, int, int, int) | #h2ProtocolError | #h2FlowControlError {
+    lp = loop i {
+        initial .enc = hpack_enc;
+        initial .iws = init_win;
+        initial .mfs = max_fs;
+        initial .mw = max_active_win;
+        initial .err = 0;
+        while i * 6 < payload.len && err == 0;
+        off = i * 6;
+        id = shl(bitAnd(h2_at_i(payload, off), 255), 8) + bitAnd(h2_at_i(payload, off + 1), 255);
+        val = h2_u32be(payload, off + 2);
+        if id == 1 {
+            enc' = hpack_set_max_size(enc, val);
+        } else if id == 4 && val > 2147483647 {
+            err' = 2;
+        } else if id == 4 {
+            delta = val - iws;
+            if has_active && mw + delta > 2147483647 {
+                err' = 2;
+            } else {
+                mw' = mw + delta;
+                iws' = val;
+            };
+        } else if id == 5 && (val < 16384 || val > 16777215) {
+            err' = 1;
+        } else if id == 5 {
+            mfs' = val;
+        };
+    };
+    if lp.err == 1 { #h2ProtocolError } else if lp.err == 2 { #h2FlowControlError } else {
+        (lp.enc, lp.iws, lp.mfs, lp.iws - init_win)
+    }
+}
+
+/// Reassembles and optionally HPACK-decodes a `HEADERS` or `CONTINUATION` payload fragment.
+///
+/// Returns `(hpack_dec, decoded_headers, pending_frag, end_headers)`.
+p_hdr(
+    hpack_dec: HpackContext,
+    cur_frag: [int],
+    payload: [int],
+    flags: int,
+    is_cont: bool,
+    max_block_bytes: int,
+) -> (HpackContext, [HttpHeader], [int], bool) | #h2ProtocolError | #h2CompressionError {
+    match if is_cont then payload else h2_strip_pad_prio(payload, flags, true) {
+        #h2ProtocolError -> #h2ProtocolError,
+        frag -> {
+            total_len = (if is_cont then cur_frag.len else 0) + frag.len;
+            if total_len > max_block_bytes { #h2ProtocolError } else {
+                comb = if is_cont then http_append_bytes(cur_frag, frag) else frag;
+                end_hdrs = bitAnd(flags, 4) != 0;
+                if end_hdrs {
+                    match hpack_decode(hpack_dec, comb, 128) {
+                        #hpackError -> #h2CompressionError,
+                        dec -> (dec.ctx, dec.headers, [], true),
+                    }
+                } else { (hpack_dec, [], comb, false) }
+            }
+        },
+    }
+}
+
+/// Encodes HTTP/2 response `HEADERS`, windowed `DATA`, and optional trailing `HEADERS`.
+///
+/// Returns `(hpack_enc_out, wire_bytes, unsent_body, bytes_sent)`.
+p_resp(
+    hpack_enc: HpackContext,
+    stream_id: int,
+    status: int,
+    headers: [HttpHeader],
+    body: [int],
+    trailers: [HttpHeader],
+    mfs: int,
+    avail: int,
+) -> (HpackContext, [int], [int], int) {
+    all_h = loop i {
+        initial .acc = [HttpHeader(name: http_str_bytes(":status"), value: http_append_uint([], status))];
+        while i < headers.len;
+        acc' = acc.push(headers[i]);
+    }.acc;
+    enc_h = hpack_encode(hpack_enc, all_h, true);
+    w0 = h2_append_hblock([], stream_id, enc_h.wire, body.len == 0 && trailers.len == 0, mfs);
+    (w1, sent) = h2_append_data_windowed(w0, stream_id, body, trailers.len > 0, mfs, avail);
+    unsent = if sent < body.len then body.slice(sent, body.len) else [];
+    if unsent.len > 0 || trailers.len == 0 { (enc_h.ctx, w1, unsent, sent) } else {
+        enc_t = hpack_encode(enc_h.ctx, trailers, true);
+        w2 = h2_append_hblock(w1, stream_id, enc_t.wire, true, mfs);
+        (enc_t.ctx, w2, [], sent)
+    }
+}
+
+/// Reads a 31-bit big-endian unsigned integer from [buf] at [off].
+h2_u31(buf: [int], off: int) -> int = bitAnd(h2_u32be(buf, off), 2147483647);
