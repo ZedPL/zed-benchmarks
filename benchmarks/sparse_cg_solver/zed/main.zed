@@ -71,7 +71,7 @@ local get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else {
 local get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
 
 local get_ptr(xs: [int[0..=100000]], i: int) -> int[0..=100000] = if i >= 0 && i < xs.len { xs[i] } else {
-  0
+    0
 };
 
 local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
@@ -85,232 +85,232 @@ local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK))
 /// non-empty literals for row `0` (`m >= 2`) so `row_ptr`/`col_idx` allocate as `FlatI64` and `values`
 /// allocates as `FlatF64`.
 local build_poisson_csr(m: int[2..=128]) -> ([int[0..=100000]], [int[0..=16384]], [f64], int[0..=100000]) {
-  n: int[1..=16384] = m * m;
-  res = loop {
-    initial .idx: int[0..=16384] = 1;
-    initial .row_ptr: [int[0..=100000]] = [0, 3];
-    initial .col_idx: [int[0..=16384]] = [0, 1, m];
-    initial .values: [f64] = [4.0, -1.0, -1.0];
-    initial .pos: int[0..=100000] = 3;
-    while idx < n;
-    r = idx div m;
-    c = idx mod m;
-    c1 = if r > 0 then col_idx.push(min(max(idx - m, 0), MAX_N)) else col_idx;
-    v1 = if r > 0 then values.push(-1.0) else values;
-    p1 = if r > 0 then min(pos + 1, MAX_NNZ) else pos;
-    c2 = if c > 0 then c1.push(min(max(idx - 1, 0), MAX_N)) else c1;
-    v2 = if c > 0 then v1.push(-1.0) else v1;
-    p2 = if c > 0 then min(p1 + 1, MAX_NNZ) else p1;
-    c3 = c2.push(idx);
-    v3 = v2.push(4.0);
-    p3 = min(p2 + 1, MAX_NNZ);
-    c4 = if c + 1 < m then c3.push(min(idx + 1, MAX_N)) else c3;
-    v4 = if c + 1 < m then v3.push(-1.0) else v3;
-    p4 = if c + 1 < m then min(p3 + 1, MAX_NNZ) else p3;
-    c5 = if r + 1 < m then c4.push(min(idx + m, MAX_N)) else c4;
-    v5 = if r + 1 < m then v4.push(-1.0) else v4;
-    p5 = if r + 1 < m then min(p4 + 1, MAX_NNZ) else p4;
-    idx' = min(idx + 1, MAX_N);
-    col_idx' = c5;
-    values' = v5;
-    pos' = p5;
-    row_ptr' = row_ptr.push(p5);
-  };
-  (res.row_ptr, res.col_idx, res.values, res.pos)
+    n: int[1..=16384] = m * m;
+    res = loop {
+        initial .idx: int[0..=16384] = 1;
+        initial .row_ptr: [int[0..=100000]] = [0, 3];
+        initial .col_idx: [int[0..=16384]] = [0, 1, m];
+        initial .values: [f64] = [4.0, -1.0, -1.0];
+        initial .pos: int[0..=100000] = 3;
+        while idx < n;
+        r = idx div m;
+        c = idx mod m;
+        c1 = if r > 0 then col_idx.push(min(max(idx - m, 0), MAX_N)) else col_idx;
+        v1 = if r > 0 then values.push(-1.0) else values;
+        p1 = if r > 0 then min(pos + 1, MAX_NNZ) else pos;
+        c2 = if c > 0 then c1.push(min(max(idx - 1, 0), MAX_N)) else c1;
+        v2 = if c > 0 then v1.push(-1.0) else v1;
+        p2 = if c > 0 then min(p1 + 1, MAX_NNZ) else p1;
+        c3 = c2.push(idx);
+        v3 = v2.push(4.0);
+        p3 = min(p2 + 1, MAX_NNZ);
+        c4 = if c + 1 < m then c3.push(min(idx + 1, MAX_N)) else c3;
+        v4 = if c + 1 < m then v3.push(-1.0) else v3;
+        p4 = if c + 1 < m then min(p3 + 1, MAX_NNZ) else p3;
+        c5 = if r + 1 < m then c4.push(min(idx + m, MAX_N)) else c4;
+        v5 = if r + 1 < m then v4.push(-1.0) else v4;
+        p5 = if r + 1 < m then min(p4 + 1, MAX_NNZ) else p4;
+        idx' = min(idx + 1, MAX_N);
+        col_idx' = c5;
+        values' = v5;
+        pos' = p5;
+        row_ptr' = row_ptr.push(p5);
+    };
+    (res.row_ptr, res.col_idx, res.values, res.pos)
 }
 
 /// Tail-recursive general CSR row dot product (used for final residual verification).
 local csr_row_dot(
-  k: int[0..=100000],
-  end: int[0..=100000],
-  col_idx: [int[0..=16384]],
-  values: [f64],
-  x: [f64],
-  s: f64,
+    k: int[0..=100000],
+    end: int[0..=100000],
+    col_idx: [int[0..=16384]],
+    values: [f64],
+    x: [f64],
+    s: f64,
 ) -> f64 = if k < end {
-  v = get_f(values, k);
-  c = get_i(col_idx, k);
-  xv = get_f(x, c);
-  csr_row_dot(min(k + 1, MAX_NNZ), end, col_idx, values, x, s + v * xv)
+    v = get_f(values, k);
+    c = get_i(col_idx, k);
+    xv = get_f(x, c);
+    csr_row_dot(min(k + 1, MAX_NNZ), end, col_idx, values, x, s + v * xv)
 } else { s };
 
 /// Single-loop tail-recursive fused CSR SpMV `ap = A * p` (`RC == 1`) plus `dot(p, ap)` with zero per-row
 /// call overhead and left-to-right IEEE-754 rounding.
 local csr_spmv_dot_tco(
-  i: int[0..=16384],
-  n: int[1..=16384],
-  k: int[0..=100000],
-  end: int[0..=100000],
-  row_ptr: [int[0..=100000]],
-  col_idx: [int[0..=16384]],
-  values: [f64],
-  p: [f64],
-  ap: [f64],
-  acc: f64,
-  p_ap: f64,
+    i: int[0..=16384],
+    n: int[1..=16384],
+    k: int[0..=100000],
+    end: int[0..=100000],
+    row_ptr: [int[0..=100000]],
+    col_idx: [int[0..=16384]],
+    values: [f64],
+    p: [f64],
+    ap: [f64],
+    acc: f64,
+    p_ap: f64,
 ) -> ([f64], f64) = if k + 5 <= end {
-  v0 = get_f(values, k);
-  c0 = get_i(col_idx, k);
-  p0 = get_f(p, c0);
-  v1 = get_f(values, k + 1);
-  c1 = get_i(col_idx, k + 1);
-  p1 = get_f(p, c1);
-  v2 = get_f(values, k + 2);
-  c2 = get_i(col_idx, k + 2);
-  p2 = get_f(p, c2);
-  v3 = get_f(values, k + 3);
-  c3 = get_i(col_idx, k + 3);
-  p3 = get_f(p, c3);
-  v4 = get_f(values, k + 4);
-  c4 = get_i(col_idx, k + 4);
-  p4 = get_f(p, c4);
-  na = acc + v0 * p0 + v1 * p1 + v2 * p2 + v3 * p3 + v4 * p4;
-  nk = min(k + 5, MAX_NNZ);
-  if nk == end {
-    pi = get_f(p, i);
-    ap1: [f64] = set_f(ap, i, na);
-    ni = min(i + 1, MAX_N);
-    npap = p_ap + pi * na;
-    if ni >= n { (ap1, npap) } else {
-      nend = get_ptr(row_ptr, ni + 1);
-      csr_spmv_dot_tco(ni, n, end, nend, row_ptr, col_idx, values, p, ap1, 0.0, npap)
-    }
-  } else { csr_spmv_dot_tco(i, n, nk, end, row_ptr, col_idx, values, p, ap, na, p_ap) }
+    v0 = get_f(values, k);
+    c0 = get_i(col_idx, k);
+    p0 = get_f(p, c0);
+    v1 = get_f(values, k + 1);
+    c1 = get_i(col_idx, k + 1);
+    p1 = get_f(p, c1);
+    v2 = get_f(values, k + 2);
+    c2 = get_i(col_idx, k + 2);
+    p2 = get_f(p, c2);
+    v3 = get_f(values, k + 3);
+    c3 = get_i(col_idx, k + 3);
+    p3 = get_f(p, c3);
+    v4 = get_f(values, k + 4);
+    c4 = get_i(col_idx, k + 4);
+    p4 = get_f(p, c4);
+    na = acc + v0 * p0 + v1 * p1 + v2 * p2 + v3 * p3 + v4 * p4;
+    nk = min(k + 5, MAX_NNZ);
+    if nk == end {
+        pi = get_f(p, i);
+        ap1: [f64] = set_f(ap, i, na);
+        ni = min(i + 1, MAX_N);
+        npap = p_ap + pi * na;
+        if ni >= n { (ap1, npap) } else {
+            nend = get_ptr(row_ptr, ni + 1);
+            csr_spmv_dot_tco(ni, n, end, nend, row_ptr, col_idx, values, p, ap1, 0.0, npap)
+        }
+    } else { csr_spmv_dot_tco(i, n, nk, end, row_ptr, col_idx, values, p, ap, na, p_ap) }
 } else if k < end {
-  v = get_f(values, k);
-  c = get_i(col_idx, k);
-  pv = get_f(p, c);
-  csr_spmv_dot_tco(i, n, min(k + 1, MAX_NNZ), end, row_ptr, col_idx, values, p, ap, acc + v * pv, p_ap)
+    v = get_f(values, k);
+    c = get_i(col_idx, k);
+    pv = get_f(p, c);
+    csr_spmv_dot_tco(i, n, min(k + 1, MAX_NNZ), end, row_ptr, col_idx, values, p, ap, acc + v * pv, p_ap)
 } else {
-  pi = get_f(p, i);
-  ap1: [f64] = set_f(ap, i, acc);
-  ni = min(i + 1, MAX_N);
-  npap = p_ap + pi * acc;
-  if ni >= n { (ap1, npap) } else {
-    nend = get_ptr(row_ptr, ni + 1);
-    csr_spmv_dot_tco(ni, n, end, nend, row_ptr, col_idx, values, p, ap1, 0.0, npap)
-  }
+    pi = get_f(p, i);
+    ap1: [f64] = set_f(ap, i, acc);
+    ni = min(i + 1, MAX_N);
+    npap = p_ap + pi * acc;
+    if ni >= n { (ap1, npap) } else {
+        nend = get_ptr(row_ptr, ni + 1);
+        csr_spmv_dot_tco(ni, n, end, nend, row_ptr, col_idx, values, p, ap1, 0.0, npap)
+    }
 };
 
 /// Tail-recursive CSR SpMV `y = A * x` in place (`RC == 1`).
 local csr_spmv_tco(
-  i: int[0..=16384],
-  n: int[1..=16384],
-  start: int[0..=100000],
-  row_ptr: [int[0..=100000]],
-  col_idx: [int[0..=16384]],
-  values: [f64],
-  x: [f64],
-  y: [f64],
+    i: int[0..=16384],
+    n: int[1..=16384],
+    start: int[0..=100000],
+    row_ptr: [int[0..=100000]],
+    col_idx: [int[0..=16384]],
+    values: [f64],
+    x: [f64],
+    y: [f64],
 ) -> [f64] = if i >= n { y } else {
-  end = get_ptr(row_ptr, i + 1);
-  acc = csr_row_dot(start, end, col_idx, values, x, 0.0);
-  y1 = set_f(y, i, acc);
-  csr_spmv_tco(min(i + 1, MAX_N), n, end, row_ptr, col_idx, values, x, y1)
+    end = get_ptr(row_ptr, i + 1);
+    acc = csr_row_dot(start, end, col_idx, values, x, 0.0);
+    y1 = set_f(y, i, acc);
+    csr_spmv_tco(min(i + 1, MAX_N), n, end, row_ptr, col_idx, values, x, y1)
 };
 
 /// Tail-recursive 4x-unrolled fused `x += alpha * p`, `r -= alpha * ap`, and `rs_new = dot(r, r)`
 /// (`RC == 1`).
 local cg_update_xr_tco(
-  i: int[0..=16384],
-  n: int[1..=16384],
-  x: [f64],
-  r: [f64],
-  p: [f64],
-  ap: [f64],
-  alpha: f64,
-  rs: f64,
+    i: int[0..=16384],
+    n: int[1..=16384],
+    x: [f64],
+    r: [f64],
+    p: [f64],
+    ap: [f64],
+    alpha: f64,
+    rs: f64,
 ) -> ([f64], [f64], f64) = if i + 4 <= n {
-  r0 = get_f(r, i) - alpha * get_f(ap, i);
-  r1 = get_f(r, i + 1) - alpha * get_f(ap, i + 1);
-  r2 = get_f(r, i + 2) - alpha * get_f(ap, i + 2);
-  r3 = get_f(r, i + 3) - alpha * get_f(ap, i + 3);
-  x0 = get_f(x, i) + alpha * get_f(p, i);
-  x1 = get_f(x, i + 1) + alpha * get_f(p, i + 1);
-  x2 = get_f(x, i + 2) + alpha * get_f(p, i + 2);
-  x3 = get_f(x, i + 3) + alpha * get_f(p, i + 3);
-  xa: [f64] = set_f(x, i, x0);
-  xb: [f64] = set_f(xa, i + 1, x1);
-  xc: [f64] = set_f(xb, i + 2, x2);
-  xd: [f64] = set_f(xc, i + 3, x3);
-  ra: [f64] = set_f(r, i, r0);
-  rb: [f64] = set_f(ra, i + 1, r1);
-  rc: [f64] = set_f(rb, i + 2, r2);
-  rd: [f64] = set_f(rc, i + 3, r3);
-  nrs = rs + r0 * r0 + r1 * r1 + r2 * r2 + r3 * r3;
-  cg_update_xr_tco(min(i + 4, MAX_N), n, xd, rd, p, ap, alpha, nrs)
+    r0 = get_f(r, i) - alpha * get_f(ap, i);
+    r1 = get_f(r, i + 1) - alpha * get_f(ap, i + 1);
+    r2 = get_f(r, i + 2) - alpha * get_f(ap, i + 2);
+    r3 = get_f(r, i + 3) - alpha * get_f(ap, i + 3);
+    x0 = get_f(x, i) + alpha * get_f(p, i);
+    x1 = get_f(x, i + 1) + alpha * get_f(p, i + 1);
+    x2 = get_f(x, i + 2) + alpha * get_f(p, i + 2);
+    x3 = get_f(x, i + 3) + alpha * get_f(p, i + 3);
+    xa: [f64] = set_f(x, i, x0);
+    xb: [f64] = set_f(xa, i + 1, x1);
+    xc: [f64] = set_f(xb, i + 2, x2);
+    xd: [f64] = set_f(xc, i + 3, x3);
+    ra: [f64] = set_f(r, i, r0);
+    rb: [f64] = set_f(ra, i + 1, r1);
+    rc: [f64] = set_f(rb, i + 2, r2);
+    rd: [f64] = set_f(rc, i + 3, r3);
+    nrs = rs + r0 * r0 + r1 * r1 + r2 * r2 + r3 * r3;
+    cg_update_xr_tco(min(i + 4, MAX_N), n, xd, rd, p, ap, alpha, nrs)
 } else if i < n {
-  ri = get_f(r, i) - alpha * get_f(ap, i);
-  xi = get_f(x, i) + alpha * get_f(p, i);
-  nx = set_f(x, i, xi);
-  nr = set_f(r, i, ri);
-  cg_update_xr_tco(min(i + 1, MAX_N), n, nx, nr, p, ap, alpha, rs + ri * ri)
+    ri = get_f(r, i) - alpha * get_f(ap, i);
+    xi = get_f(x, i) + alpha * get_f(p, i);
+    nx = set_f(x, i, xi);
+    nr = set_f(r, i, ri);
+    cg_update_xr_tco(min(i + 1, MAX_N), n, nx, nr, p, ap, alpha, rs + ri * ri)
 } else { (x, r, rs) };
 
 /// Tail-recursive 4x-unrolled `p[i] = r[i] + beta * p[i]` in place (`RC == 1`).
 local xpay_tco(i: int[0..=16384], n: int[1..=16384], p: [f64], r: [f64], beta: f64) -> [f64] = if i + 4 <= n {
-  v0 = get_f(r, i) + beta * get_f(p, i);
-  v1 = get_f(r, i + 1) + beta * get_f(p, i + 1);
-  v2 = get_f(r, i + 2) + beta * get_f(p, i + 2);
-  v3 = get_f(r, i + 3) + beta * get_f(p, i + 3);
-  pa: [f64] = set_f(p, i, v0);
-  pb: [f64] = set_f(pa, i + 1, v1);
-  pc: [f64] = set_f(pb, i + 2, v2);
-  pd: [f64] = set_f(pc, i + 3, v3);
-  xpay_tco(min(i + 4, MAX_N), n, pd, r, beta)
+    v0 = get_f(r, i) + beta * get_f(p, i);
+    v1 = get_f(r, i + 1) + beta * get_f(p, i + 1);
+    v2 = get_f(r, i + 2) + beta * get_f(p, i + 2);
+    v3 = get_f(r, i + 3) + beta * get_f(p, i + 3);
+    pa: [f64] = set_f(p, i, v0);
+    pb: [f64] = set_f(pa, i + 1, v1);
+    pc: [f64] = set_f(pb, i + 2, v2);
+    pd: [f64] = set_f(pc, i + 3, v3);
+    xpay_tco(min(i + 4, MAX_N), n, pd, r, beta)
 } else if i < n {
-  vi = get_f(r, i) + beta * get_f(p, i);
-  np = set_f(p, i, vi);
-  xpay_tco(min(i + 1, MAX_N), n, np, r, beta)
+    vi = get_f(r, i) + beta * get_f(p, i);
+    np = set_f(p, i, vi);
+    xpay_tco(min(i + 1, MAX_N), n, np, r, beta)
 } else { p };
 
 /// Initializes RHS `b` and working CG vectors `(x, r, p, ap)` plus `b_norm_sq`. Seeds each vector with
 /// element `0` so all 5 arrays allocate directly as unboxed `FlatF64`.
 local build_cg_state(n: int[1..=16384]) -> ([f64], [f64], [f64], [f64], [f64], f64) {
-  s0 = next_rng(LCG_SEED);
-  b0 = f64(s0 mod RHS_SPAN - RHS_BIAS) * RHS_SCALE;
-  res = loop {
-    initial .i: int[0..=16384] = 1;
-    initial .b: [f64] = [b0];
-    initial .x: [f64] = [0.0];
-    initial .r: [f64] = [b0];
-    initial .p: [f64] = [b0];
-    initial .ap: [f64] = [0.0];
-    initial .rng = s0;
-    initial .bn2 = b0 * b0;
-    while i < n;
-    s1 = next_rng(rng);
-    bi = f64(s1 mod RHS_SPAN - RHS_BIAS) * RHS_SCALE;
-    b' = b.push(bi);
-    x' = x.push(0.0);
-    r' = r.push(bi);
-    p' = p.push(bi);
-    ap' = ap.push(0.0);
-    rng' = s1;
-    bn2' = bn2 + bi * bi;
-    i' = min(i + 1, MAX_N);
-  };
-  (res.b, res.x, res.r, res.p, res.ap, res.bn2)
+    s0 = next_rng(LCG_SEED);
+    b0 = f64(s0 mod RHS_SPAN - RHS_BIAS) * RHS_SCALE;
+    res = loop {
+        initial .i: int[0..=16384] = 1;
+        initial .b: [f64] = [b0];
+        initial .x: [f64] = [0.0];
+        initial .r: [f64] = [b0];
+        initial .p: [f64] = [b0];
+        initial .ap: [f64] = [0.0];
+        initial .rng = s0;
+        initial .bn2 = b0 * b0;
+        while i < n;
+        s1 = next_rng(rng);
+        bi = f64(s1 mod RHS_SPAN - RHS_BIAS) * RHS_SCALE;
+        b' = b.push(bi);
+        x' = x.push(0.0);
+        r' = r.push(bi);
+        p' = p.push(bi);
+        ap' = ap.push(0.0);
+        rng' = s1;
+        bn2' = bn2 + bi * bi;
+        i' = min(i + 1, MAX_N);
+    };
+    (res.b, res.x, res.r, res.p, res.ap, res.bn2)
 }
 
 /// Truncates a finite `f64` value toward zero into an exact signed integer.
 local trunc_f64(x: f64) -> int {
-  neg = x < 0.0;
-  ax = if neg then 0.0 - x else x;
-  ext = loop bit {
-    initial .rem = ax;
-    initial .q = 0;
-    initial .bf = BIT_F_52;
-    initial .bi = BIT_I_52;
-    while bit < BIT_LOOP_53;
-    if rem >= bf {
-      rem' = rem - bf;
-      q' = q + bi;
+    neg = x < 0.0;
+    ax = if neg then 0.0 - x else x;
+    ext = loop bit {
+        initial .rem = ax;
+        initial .q = 0;
+        initial .bf = BIT_F_52;
+        initial .bi = BIT_I_52;
+        while bit < BIT_LOOP_53;
+        if rem >= bf {
+            rem' = rem - bf;
+            q' = q + bi;
+        };
+        bf' = bf * 0.5;
+        bi' = bi div 2;
     };
-    bf' = bf * 0.5;
-    bi' = bi div 2;
-  };
-  if neg then 0 - ext.q else ext.q
+    if neg then 0 - ext.q else ext.q
 }
 
 /// Rounds finite `f64` [x] half-away-from-zero to nearest integer.
@@ -318,55 +318,55 @@ local round_half_away(x: f64) -> int = if x >= 0.0 then trunc_f64(x + 0.5) else 
 
 /// Executes zero-allocation-per-iteration Conjugate Gradient and verifies true relative residual.
 local run_cg_solver(m: int[2..=128]) -> (int, int, int, int, int, f64, int) {
-  n: int[1..=16384] = m * m;
-  (row_ptr, col_idx, values, nnz) = build_poisson_csr(m);
-  (b, x0, r0, p0, ap0, b_norm_sq) = build_cg_state(n);
-  tol_sq = REL_TOL * REL_TOL * b_norm_sq;
-  solved = loop {
-    initial .x = x0;
-    initial .r = r0;
-    initial .p = p0;
-    initial .ap = ap0;
-    initial .rs_old = b_norm_sq;
-    initial .iters: int[0..=2000] = 0;
-    while iters < MAX_ITERS && rs_old > tol_sq;
-    end0 = get_ptr(row_ptr, 1);
-    (ap1, p_ap) = csr_spmv_dot_tco(0, n, 0, end0, row_ptr, col_idx, values, p, ap, 0.0, 0.0);
-    alpha = rs_old / p_ap;
-    (x1, r1, rs_new) = cg_update_xr_tco(0, n, x, r, p, ap1, alpha, 0.0);
-    x' = x1;
-    r' = r1;
-    ap' = ap1;
-    iters' = min(iters + 1, MAX_ITERS);
-    rs_old' = rs_new;
-    p' = if rs_new > tol_sq then xpay_tco(0, n, p, r1, rs_new / rs_old) else p;
-  };
-  ax = csr_spmv_tco(0, n, 0, row_ptr, col_idx, values, solved.x, solved.ap);
-  norms = loop {
-    initial .i: int[0..=16384] = 0;
-    initial .res2 = 0.0;
-    initial .xn2 = 0.0;
-    while i < n;
-    bi = get_f(b, i);
-    axi = get_f(ax, i);
-    d = bi - axi;
-    xi = get_f(solved.x, i);
-    res2' = res2 + d * d;
-    xn2' = xn2 + xi * xi;
-    i' = min(i + 1, MAX_N);
-  };
-  true_rel_res = sqrt(norms.res2 / b_norm_sq);
-  x_norm = sqrt(norms.xn2);
-  step = n div 16;
-  chk = loop s {
-    initial .h = FNV1A_OFFSET_32;
-    while s < 16;
-    xs = get_f(solved.x, s * step);
-    h' = fnv1a_step(h, round_half_away(xs * 1000.0));
-  }.h;
-  res_ok = if true_rel_res <= REL_TOL * 10.0 then 1 else 0;
-  res_e12 = trunc_f64(true_rel_res * 1.0e12);
-  (n, nnz, solved.iters, res_ok, res_e12, x_norm, chk)
+    n: int[1..=16384] = m * m;
+    (row_ptr, col_idx, values, nnz) = build_poisson_csr(m);
+    (b, x0, r0, p0, ap0, b_norm_sq) = build_cg_state(n);
+    tol_sq = REL_TOL * REL_TOL * b_norm_sq;
+    solved = loop {
+        initial .x = x0;
+        initial .r = r0;
+        initial .p = p0;
+        initial .ap = ap0;
+        initial .rs_old = b_norm_sq;
+        initial .iters: int[0..=2000] = 0;
+        while iters < MAX_ITERS && rs_old > tol_sq;
+        end0 = get_ptr(row_ptr, 1);
+        (ap1, p_ap) = csr_spmv_dot_tco(0, n, 0, end0, row_ptr, col_idx, values, p, ap, 0.0, 0.0);
+        alpha = rs_old / p_ap;
+        (x1, r1, rs_new) = cg_update_xr_tco(0, n, x, r, p, ap1, alpha, 0.0);
+        x' = x1;
+        r' = r1;
+        ap' = ap1;
+        iters' = min(iters + 1, MAX_ITERS);
+        rs_old' = rs_new;
+        p' = if rs_new > tol_sq then xpay_tco(0, n, p, r1, rs_new / rs_old) else p;
+    };
+    ax = csr_spmv_tco(0, n, 0, row_ptr, col_idx, values, solved.x, solved.ap);
+    norms = loop {
+        initial .i: int[0..=16384] = 0;
+        initial .res2 = 0.0;
+        initial .xn2 = 0.0;
+        while i < n;
+        bi = get_f(b, i);
+        axi = get_f(ax, i);
+        d = bi - axi;
+        xi = get_f(solved.x, i);
+        res2' = res2 + d * d;
+        xn2' = xn2 + xi * xi;
+        i' = min(i + 1, MAX_N);
+    };
+    true_rel_res = sqrt(norms.res2 / b_norm_sq);
+    x_norm = sqrt(norms.xn2);
+    step = n div 16;
+    chk = loop s {
+        initial .h = FNV1A_OFFSET_32;
+        while s < 16;
+        xs = get_f(solved.x, s * step);
+        h' = fnv1a_step(h, round_half_away(xs * 1000.0));
+    }.h;
+    res_ok = if true_rel_res <= REL_TOL * 10.0 then 1 else 0;
+    res_e12 = trunc_f64(true_rel_res * 1.0e12);
+    (n, nnz, solved.iters, res_ok, res_e12, x_norm, chk)
 }
 
 /// Maps a decimal digit `0..=9` to its single ASCII character.
@@ -374,96 +374,96 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
+    if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
 );
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_RADIX then dec_digit(v) else fmt_uint(v div DEC_RADIX)
-  ++ dec_digit(v mod DEC_RADIX);
+    ++ dec_digit(v mod DEC_RADIX);
 
 /// Formats a signed integer in base-10 ASCII.
 local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
 
 /// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
 local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+    == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
 
 /// Formats finite `f64` [x] to 6 decimal places (`%.6f`, round-half-away-from-zero).
 local fmt_f6(x: f64) -> Utf8String {
-  neg = x < 0.0;
-  q = round_half_away((if neg then 0.0 - x else x) * FMT_SCALE_F);
-  ip = q div FMT_SCALE;
-  fp = q mod FMT_SCALE;
-  pad = loop k {
-    initial .rem = fp;
-    initial .s = "";
-    while k < 6;
-    d = rem mod DEC_RADIX;
-    dig: int[0..=9] = if d is int[0..=9] then d else 0;
-    s' = dec_digit(dig) ++ s;
-    rem' = rem div DEC_RADIX;
-  }.s;
-  (if neg && q > 0 then "-" else "") ++ fmt_int(ip) ++ "." ++ pad
+    neg = x < 0.0;
+    q = round_half_away((if neg then 0.0 - x else x) * FMT_SCALE_F);
+    ip = q div FMT_SCALE;
+    fp = q mod FMT_SCALE;
+    pad = loop k {
+        initial .rem = fp;
+        initial .s = "";
+        while k < 6;
+        d = rem mod DEC_RADIX;
+        dig: int[0..=9] = if d is int[0..=9] then d else 0;
+        s' = dec_digit(dig) ++ s;
+        rem' = rem div DEC_RADIX;
+    }.s;
+    (if neg && q > 0 then "-" else "") ++ fmt_int(ip) ++ "." ++ pad
 }
 
 /// Parses a leading grid side `M` clamped to `[MIN_M, MAX_M]`, returning [fallback] if empty.
 local parse_grid_m(s: Utf8String, fallback: int[2..=128]) -> int[2..=128] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=128] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_RADIX + (b - ASCII_ZERO);
-          acc' = if next <= MAX_M then next else MAX_M;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=128] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_M then next else MAX_M;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_M then MIN_M else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_M then MIN_M else v
+    }
 }
 
 /// Benchmark entry point for `zedc bench --require-pmu`.
 bench_sparse_cg(m: int) -> int {
-  clamped: int[2..=128] = if m < MIN_M then MIN_M else if m > MAX_M then MAX_M else m;
-  (_, _, _, _, _, _, chk) = run_cg_solver(clamped);
-  chk
+    clamped: int[2..=128] = if m < MIN_M then MIN_M else if m > MAX_M then MAX_M else m;
+    (_, _, _, _, _, _, chk) = run_cg_solver(clamped);
+    chk
 }
 
 /// Runs `sparse_cg_solver` for grid side [m] and formats the canonical single-line summary.
 run_bench(m: int[2..=128]) -> Utf8String {
-  (n, nnz, iters, res_ok, res_e12, x_norm, chk) = run_cg_solver(m);
-  chk_u: int[0..] = if chk >= 0 then chk else 0;
-  "m="
-    ++ fmt_int(m)
-    ++ " n="
-    ++ fmt_int(n)
-    ++ " nnz="
-    ++ fmt_int(nnz)
-    ++ " iters="
-    ++ fmt_int(iters)
-    ++ " res_ok="
-    ++ fmt_int(res_ok)
-    ++ " res_e12="
-    ++ fmt_int(res_e12)
-    ++ " x_norm="
-    ++ fmt_f6(x_norm)
-    ++ " chk="
-    ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
-    ++ "\n"
+    (n, nnz, iters, res_ok, res_e12, x_norm, chk) = run_cg_solver(m);
+    chk_u: int[0..] = if chk >= 0 then chk else 0;
+    "m="
+        ++ fmt_int(m)
+        ++ " n="
+        ++ fmt_int(n)
+        ++ " nnz="
+        ++ fmt_int(nnz)
+        ++ " iters="
+        ++ fmt_int(iters)
+        ++ " res_ok="
+        ++ fmt_int(res_ok)
+        ++ " res_e12="
+        ++ fmt_int(res_e12)
+        ++ " x_norm="
+        ++ fmt_f6(x_norm)
+        ++ " chk="
+        ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading grid side `M` from `m.args[1]` (default `128`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_m = if 1 < m.args.len { m.args[1] } else { "128" };
-  side = parse_grid_m(raw_m, DEFAULT_M);
-  m.stdout <- run_bench(side);
+    raw_m = if 1 < m.args.len { m.args[1] } else { "128" };
+    side = parse_grid_m(raw_m, DEFAULT_M);
+    m.stdout <- run_bench(side);
 }

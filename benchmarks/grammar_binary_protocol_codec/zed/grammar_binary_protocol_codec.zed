@@ -7,9 +7,9 @@
 
 /// Fixed 14-byte wire header (`2 + 4 + 8 = 14 B`, register-packed `SmallBytes` fast path).
 struct TelemetryHeader grammar {
-  magic: u16 with endian(#big)
-  seq: u32 with endian(#little)
-  timestamp: u64 with endian(#big)
+    magic: u16 with endian(#big)
+    seq: u32 with endian(#little)
+    timestamp: u64 with endian(#big)
 }
 
 local type FrameCnt = int[0..=2000000];
@@ -71,87 +71,87 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_uint(s: Utf8String, fallback: FrameCnt) -> FrameCnt {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: FrameCnt = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next > MAX_N { MAX_N } else { next };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: FrameCnt = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next > MAX_N { MAX_N } else { next };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// Verifies that a truncated 3-byte buffer triggers `#syntaxError` (`1` = rejected as expected).
 local check_truncated_reject() -> int[0..=1] {
-  short = Bytes(0x5A, 0x4C, 0x01);
-  f = TelemetryHeader.parseBytes(short)
-    else #syntaxError(_) -> @sentinel TelemetryHeader(magic: 0, seq: 99, timestamp: 0);
-  if f.magic == 0 && f.seq == 99 { 1 } else { 0 }
+    short = Bytes(0x5A, 0x4C, 0x01);
+    f = TelemetryHeader.parseBytes(short)
+        else #syntaxError(_) -> @sentinel TelemetryHeader(magic: 0, seq: 99, timestamp: 0);
+    if f.magic == 0 && f.seq == 99 { 1 } else { 0 }
 }
 
 /// Runs `n` deterministic 14-byte grammar encode/decode/validate/checksum roundtrips.
 local run_roundtrip(n: FrameCnt) -> (int[0..], int[0..], HashVal) {
-  res = loop i {
-    initial .state: U31 = INIT_SEED;
-    initial .fault_ctr: int[0..=30] = 0;
-    initial .seq_acc: int[0..] = 3;
-    initial .ts_base: int[0..] = BASE_TS;
-    initial .valid: int[0..] = 0;
-    initial .hash: HashVal = 0;
-    while i < n;
-    next_state: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
-    magic = if fault_ctr == FAULT_REM { BAD_MAGIC } else { PROTO_MAGIC };
-    ts = ts_base + bitAnd(next_state, 63);
-    wire = TelemetryHeader(magic:, seq: seq_acc, timestamp: ts).serializeBytes;
-    hdr = TelemetryHeader.parseBytes(wire)
-      else #syntaxError(_) -> @sentinel TelemetryHeader(magic: 0, seq: 0, timestamp: 0);
-    h_magic = hdr.magic;
-    is_ok = h_magic == PROTO_MAGIC;
-    valid' = if is_ok { valid + 1 } else { valid };
-    mix = if is_ok { hdr.seq + hdr.timestamp mod 10007 + 17 } else { h_magic + i + 1 };
-    hash' = (hash * HASH_MUL + mix) mod HASH_MOD;
-    state' = next_state;
-    fault_ctr' = if fault_ctr < FAULT_REM { fault_ctr + 1 } else { 0 };
-    seq_acc' = seq_acc + 7;
-    ts_base' = ts_base + 125;
-  };
-  diff = n - res.valid;
-  bad: int[0..] = if diff >= 0 { diff } else { 0 };
-  (res.valid, bad, res.hash)
+    res = loop i {
+        initial .state: U31 = INIT_SEED;
+        initial .fault_ctr: int[0..=30] = 0;
+        initial .seq_acc: int[0..] = 3;
+        initial .ts_base: int[0..] = BASE_TS;
+        initial .valid: int[0..] = 0;
+        initial .hash: HashVal = 0;
+        while i < n;
+        next_state: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
+        magic = if fault_ctr == FAULT_REM { BAD_MAGIC } else { PROTO_MAGIC };
+        ts = ts_base + bitAnd(next_state, 63);
+        wire = TelemetryHeader(magic:, seq: seq_acc, timestamp: ts).serializeBytes;
+        hdr = TelemetryHeader.parseBytes(wire)
+            else #syntaxError(_) -> @sentinel TelemetryHeader(magic: 0, seq: 0, timestamp: 0);
+        h_magic = hdr.magic;
+        is_ok = h_magic == PROTO_MAGIC;
+        valid' = if is_ok { valid + 1 } else { valid };
+        mix = if is_ok { hdr.seq + hdr.timestamp mod 10007 + 17 } else { h_magic + i + 1 };
+        hash' = (hash * HASH_MUL + mix) mod HASH_MOD;
+        state' = next_state;
+        fault_ctr' = if fault_ctr < FAULT_REM { fault_ctr + 1 } else { 0 };
+        seq_acc' = seq_acc + 7;
+        ts_base' = ts_base + 125;
+    };
+    diff = n - res.valid;
+    bad: int[0..] = if diff >= 0 { diff } else { 0 };
+    (res.valid, bad, res.hash)
 }
 
 /// CLI entry point: `grammar_codec_zed [--test | N]`.
 main(m: MainArgs) {
-  arg1 = if m.args.len > 1 { m.args[1] } else { "65536" };
-  n = if arg1 == "--test" { TEST_N } else { parse_uint(arg1, DEFAULT_N) };
-  trunc_err = check_truncated_reject();
-  (valid, bad, hash) = run_roundtrip(n);
-  m.stdout <- "frames="
-    ++ fmt_nonneg(n)
-    ++ " valid="
-    ++ fmt_nonneg(valid)
-    ++ " bad="
-    ++ fmt_nonneg(bad)
-    ++ " trunc_err="
-    ++ fmt_nonneg(trunc_err)
-    ++ " hash="
-    ++ fmt_nonneg(hash)
-    ++ "\n";
+    arg1 = if m.args.len > 1 { m.args[1] } else { "65536" };
+    n = if arg1 == "--test" { TEST_N } else { parse_uint(arg1, DEFAULT_N) };
+    trunc_err = check_truncated_reject();
+    (valid, bad, hash) = run_roundtrip(n);
+    m.stdout <- "frames="
+        ++ fmt_nonneg(n)
+        ++ " valid="
+        ++ fmt_nonneg(valid)
+        ++ " bad="
+        ++ fmt_nonneg(bad)
+        ++ " trunc_err="
+        ++ fmt_nonneg(trunc_err)
+        ++ " hash="
+        ++ fmt_nonneg(hash)
+        ++ "\n";
 }

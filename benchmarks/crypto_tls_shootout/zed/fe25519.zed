@@ -21,220 +21,220 @@ local A24 = 121665;
 
 @cryptosafe
 fe_add(a: Fe, b: Fe) -> Fe = Fe(
-  f0: a.f0 + b.f0,
-  f1: a.f1 + b.f1,
-  f2: a.f2 + b.f2,
-  f3: a.f3 + b.f3,
-  f4: a.f4 + b.f4,
-  f5: a.f5 + b.f5,
-  f6: a.f6 + b.f6,
-  f7: a.f7 + b.f7,
-  f8: a.f8 + b.f8,
-  f9: a.f9 + b.f9,
+    f0: a.f0 + b.f0,
+    f1: a.f1 + b.f1,
+    f2: a.f2 + b.f2,
+    f3: a.f3 + b.f3,
+    f4: a.f4 + b.f4,
+    f5: a.f5 + b.f5,
+    f6: a.f6 + b.f6,
+    f7: a.f7 + b.f7,
+    f8: a.f8 + b.f8,
+    f9: a.f9 + b.f9,
 );
 
 @cryptosafe
 fe_sub(a: Fe, b: Fe) -> Fe = Fe(
-  f0: a.f0 - b.f0,
-  f1: a.f1 - b.f1,
-  f2: a.f2 - b.f2,
-  f3: a.f3 - b.f3,
-  f4: a.f4 - b.f4,
-  f5: a.f5 - b.f5,
-  f6: a.f6 - b.f6,
-  f7: a.f7 - b.f7,
-  f8: a.f8 - b.f8,
-  f9: a.f9 - b.f9,
+    f0: a.f0 - b.f0,
+    f1: a.f1 - b.f1,
+    f2: a.f2 - b.f2,
+    f3: a.f3 - b.f3,
+    f4: a.f4 - b.f4,
+    f5: a.f5 - b.f5,
+    f6: a.f6 - b.f6,
+    f7: a.f7 - b.f7,
+    f8: a.f8 - b.f8,
+    f9: a.f9 - b.f9,
 );
 
 @cryptosafe
 fe_carry(h0: int, h1: int, h2: int, h3: int, h4: int, h5: int, h6: int, h7: int, h8: int, h9: int) -> Fe {
-  c0 = shr(h0 + shl(1, 25), 26);
-  n1 = h1 + c0;
-  n0 = h0 - shl(c0, 26);
-  c4 = shr(h4 + shl(1, 25), 26);
-  n5 = h5 + c4;
-  n4 = h4 - shl(c4, 26);
-  c1 = shr(n1 + shl(1, 24), 25);
-  n2 = h2 + c1;
-  n1b = n1 - shl(c1, 25);
-  c5 = shr(n5 + shl(1, 24), 25);
-  n6 = h6 + c5;
-  n5b = n5 - shl(c5, 25);
-  c2 = shr(n2 + shl(1, 25), 26);
-  n3 = h3 + c2;
-  n2b = n2 - shl(c2, 26);
-  c6 = shr(n6 + shl(1, 25), 26);
-  n7 = h7 + c6;
-  n6b = n6 - shl(c6, 26);
-  c3 = shr(n3 + shl(1, 24), 25);
-  n4b = n4 + c3;
-  n3b = n3 - shl(c3, 25);
-  c7 = shr(n7 + shl(1, 24), 25);
-  n8 = h8 + c7;
-  n7b = n7 - shl(c7, 25);
-  c4b = shr(n4b + shl(1, 25), 26);
-  n5c = n5b + c4b;
-  n4c = n4b - shl(c4b, 26);
-  c8 = shr(n8 + shl(1, 25), 26);
-  n9 = h9 + c8;
-  n8b = n8 - shl(c8, 26);
-  c9 = shr(n9 + shl(1, 24), 25);
-  n0b = n0 + c9 * 19;
-  n9b = n9 - shl(c9, 25);
-  c0b = shr(n0b + shl(1, 25), 26);
-  Fe(
-    f0: n0b - shl(c0b, 26),
-    f1: n1b + c0b,
-    f2: n2b,
-    f3: n3b,
-    f4: n4c,
-    f5: n5c,
-    f6: n6b,
-    f7: n7b,
-    f8: n8b,
-    f9: n9b,
-  )
+    c0 = shr(h0 + shl(1, 25), 26);
+    n1 = h1 + c0;
+    n0 = h0 - shl(c0, 26);
+    c4 = shr(h4 + shl(1, 25), 26);
+    n5 = h5 + c4;
+    n4 = h4 - shl(c4, 26);
+    c1 = shr(n1 + shl(1, 24), 25);
+    n2 = h2 + c1;
+    n1b = n1 - shl(c1, 25);
+    c5 = shr(n5 + shl(1, 24), 25);
+    n6 = h6 + c5;
+    n5b = n5 - shl(c5, 25);
+    c2 = shr(n2 + shl(1, 25), 26);
+    n3 = h3 + c2;
+    n2b = n2 - shl(c2, 26);
+    c6 = shr(n6 + shl(1, 25), 26);
+    n7 = h7 + c6;
+    n6b = n6 - shl(c6, 26);
+    c3 = shr(n3 + shl(1, 24), 25);
+    n4b = n4 + c3;
+    n3b = n3 - shl(c3, 25);
+    c7 = shr(n7 + shl(1, 24), 25);
+    n8 = h8 + c7;
+    n7b = n7 - shl(c7, 25);
+    c4b = shr(n4b + shl(1, 25), 26);
+    n5c = n5b + c4b;
+    n4c = n4b - shl(c4b, 26);
+    c8 = shr(n8 + shl(1, 25), 26);
+    n9 = h9 + c8;
+    n8b = n8 - shl(c8, 26);
+    c9 = shr(n9 + shl(1, 24), 25);
+    n0b = n0 + c9 * 19;
+    n9b = n9 - shl(c9, 25);
+    c0b = shr(n0b + shl(1, 25), 26);
+    Fe(
+        f0: n0b - shl(c0b, 26),
+        f1: n1b + c0b,
+        f2: n2b,
+        f3: n3b,
+        f4: n4c,
+        f5: n5c,
+        f6: n6b,
+        f7: n7b,
+        f8: n8b,
+        f9: n9b,
+    )
 }
 
 @cryptosafe
 local fe_mul_lo(f: Fe, g: Fe) -> FeHalf {
-  f1_2 = 2 * f.f1;
-  f3_2 = 2 * f.f3;
-  f5_2 = 2 * f.f5;
-  f7_2 = 2 * f.f7;
-  f9_2 = 2 * f.f9;
-  g1 = 19 * g.f1;
-  g2 = 19 * g.f2;
-  g3 = 19 * g.f3;
-  g4 = 19 * g.f4;
-  g5 = 19 * g.f5;
-  g6 = 19 * g.f6;
-  g7 = 19 * g.f7;
-  g8 = 19 * g.f8;
-  g9 = 19 * g.f9;
-  h0 = f.f0 * g.f0
-    + f1_2 * g9
-    + f.f2 * g8
-    + f3_2 * g7
-    + f.f4 * g6
-    + f5_2 * g5
-    + f.f6 * g4
-    + f7_2 * g3
-    + f.f8 * g2
-    + f9_2 * g1;
-  h1 = f.f0 * g.f1
-    + f.f1 * g.f0
-    + f.f2 * g9
-    + f.f3 * g8
-    + f.f4 * g7
-    + f.f5 * g6
-    + f.f6 * g5
-    + f.f7 * g4
-    + f.f8 * g3
-    + f.f9 * g2;
-  h2 = f.f0 * g.f2
-    + f1_2 * g.f1
-    + f.f2 * g.f0
-    + f3_2 * g9
-    + f.f4 * g8
-    + f5_2 * g7
-    + f.f6 * g6
-    + f7_2 * g5
-    + f.f8 * g4
-    + f9_2 * g3;
-  h3 = f.f0 * g.f3
-    + f.f1 * g.f2
-    + f.f2 * g.f1
-    + f.f3 * g.f0
-    + f.f4 * g9
-    + f.f5 * g8
-    + f.f6 * g7
-    + f.f7 * g6
-    + f.f8 * g5
-    + f.f9 * g4;
-  h4 = f.f0 * g.f4
-    + f1_2 * g.f3
-    + f.f2 * g.f2
-    + f3_2 * g.f1
-    + f.f4 * g.f0
-    + f5_2 * g9
-    + f.f6 * g8
-    + f7_2 * g7
-    + f.f8 * g6
-    + f9_2 * g5;
-  FeHalf(v0: h0, v1: h1, v2: h2, v3: h3, v4: h4)
+    f1_2 = 2 * f.f1;
+    f3_2 = 2 * f.f3;
+    f5_2 = 2 * f.f5;
+    f7_2 = 2 * f.f7;
+    f9_2 = 2 * f.f9;
+    g1 = 19 * g.f1;
+    g2 = 19 * g.f2;
+    g3 = 19 * g.f3;
+    g4 = 19 * g.f4;
+    g5 = 19 * g.f5;
+    g6 = 19 * g.f6;
+    g7 = 19 * g.f7;
+    g8 = 19 * g.f8;
+    g9 = 19 * g.f9;
+    h0 = f.f0 * g.f0
+        + f1_2 * g9
+        + f.f2 * g8
+        + f3_2 * g7
+        + f.f4 * g6
+        + f5_2 * g5
+        + f.f6 * g4
+        + f7_2 * g3
+        + f.f8 * g2
+        + f9_2 * g1;
+    h1 = f.f0 * g.f1
+        + f.f1 * g.f0
+        + f.f2 * g9
+        + f.f3 * g8
+        + f.f4 * g7
+        + f.f5 * g6
+        + f.f6 * g5
+        + f.f7 * g4
+        + f.f8 * g3
+        + f.f9 * g2;
+    h2 = f.f0 * g.f2
+        + f1_2 * g.f1
+        + f.f2 * g.f0
+        + f3_2 * g9
+        + f.f4 * g8
+        + f5_2 * g7
+        + f.f6 * g6
+        + f7_2 * g5
+        + f.f8 * g4
+        + f9_2 * g3;
+    h3 = f.f0 * g.f3
+        + f.f1 * g.f2
+        + f.f2 * g.f1
+        + f.f3 * g.f0
+        + f.f4 * g9
+        + f.f5 * g8
+        + f.f6 * g7
+        + f.f7 * g6
+        + f.f8 * g5
+        + f.f9 * g4;
+    h4 = f.f0 * g.f4
+        + f1_2 * g.f3
+        + f.f2 * g.f2
+        + f3_2 * g.f1
+        + f.f4 * g.f0
+        + f5_2 * g9
+        + f.f6 * g8
+        + f7_2 * g7
+        + f.f8 * g6
+        + f9_2 * g5;
+    FeHalf(v0: h0, v1: h1, v2: h2, v3: h3, v4: h4)
 }
 
 @cryptosafe
 local fe_mul_hi(f: Fe, g: Fe) -> FeHalf {
-  f1_2 = 2 * f.f1;
-  f3_2 = 2 * f.f3;
-  f5_2 = 2 * f.f5;
-  f7_2 = 2 * f.f7;
-  f9_2 = 2 * f.f9;
-  g6 = 19 * g.f6;
-  g7 = 19 * g.f7;
-  g8 = 19 * g.f8;
-  g9 = 19 * g.f9;
-  h5 = f.f0 * g.f5
-    + f.f1 * g.f4
-    + f.f2 * g.f3
-    + f.f3 * g.f2
-    + f.f4 * g.f1
-    + f.f5 * g.f0
-    + f.f6 * g9
-    + f.f7 * g8
-    + f.f8 * g7
-    + f.f9 * g6;
-  h6 = f.f0 * g.f6
-    + f1_2 * g.f5
-    + f.f2 * g.f4
-    + f3_2 * g.f3
-    + f.f4 * g.f2
-    + f5_2 * g.f1
-    + f.f6 * g.f0
-    + f7_2 * g9
-    + f.f8 * g8
-    + f9_2 * g7;
-  h7 = f.f0 * g.f7
-    + f.f1 * g.f6
-    + f.f2 * g.f5
-    + f.f3 * g.f4
-    + f.f4 * g.f3
-    + f.f5 * g.f2
-    + f.f6 * g.f1
-    + f.f7 * g.f0
-    + f.f8 * g9
-    + f.f9 * g8;
-  h8 = f.f0 * g.f8
-    + f1_2 * g.f7
-    + f.f2 * g.f6
-    + f3_2 * g.f5
-    + f.f4 * g.f4
-    + f5_2 * g.f3
-    + f.f6 * g.f2
-    + f7_2 * g.f1
-    + f.f8 * g.f0
-    + f9_2 * g9;
-  h9 = f.f0 * g.f9
-    + f.f1 * g.f8
-    + f.f2 * g.f7
-    + f.f3 * g.f6
-    + f.f4 * g.f5
-    + f.f5 * g.f4
-    + f.f6 * g.f3
-    + f.f7 * g.f2
-    + f.f8 * g.f1
-    + f.f9 * g.f0;
-  FeHalf(v0: h5, v1: h6, v2: h7, v3: h8, v4: h9)
+    f1_2 = 2 * f.f1;
+    f3_2 = 2 * f.f3;
+    f5_2 = 2 * f.f5;
+    f7_2 = 2 * f.f7;
+    f9_2 = 2 * f.f9;
+    g6 = 19 * g.f6;
+    g7 = 19 * g.f7;
+    g8 = 19 * g.f8;
+    g9 = 19 * g.f9;
+    h5 = f.f0 * g.f5
+        + f.f1 * g.f4
+        + f.f2 * g.f3
+        + f.f3 * g.f2
+        + f.f4 * g.f1
+        + f.f5 * g.f0
+        + f.f6 * g9
+        + f.f7 * g8
+        + f.f8 * g7
+        + f.f9 * g6;
+    h6 = f.f0 * g.f6
+        + f1_2 * g.f5
+        + f.f2 * g.f4
+        + f3_2 * g.f3
+        + f.f4 * g.f2
+        + f5_2 * g.f1
+        + f.f6 * g.f0
+        + f7_2 * g9
+        + f.f8 * g8
+        + f9_2 * g7;
+    h7 = f.f0 * g.f7
+        + f.f1 * g.f6
+        + f.f2 * g.f5
+        + f.f3 * g.f4
+        + f.f4 * g.f3
+        + f.f5 * g.f2
+        + f.f6 * g.f1
+        + f.f7 * g.f0
+        + f.f8 * g9
+        + f.f9 * g8;
+    h8 = f.f0 * g.f8
+        + f1_2 * g.f7
+        + f.f2 * g.f6
+        + f3_2 * g.f5
+        + f.f4 * g.f4
+        + f5_2 * g.f3
+        + f.f6 * g.f2
+        + f7_2 * g.f1
+        + f.f8 * g.f0
+        + f9_2 * g9;
+    h9 = f.f0 * g.f9
+        + f.f1 * g.f8
+        + f.f2 * g.f7
+        + f.f3 * g.f6
+        + f.f4 * g.f5
+        + f.f5 * g.f4
+        + f.f6 * g.f3
+        + f.f7 * g.f2
+        + f.f8 * g.f1
+        + f.f9 * g.f0;
+    FeHalf(v0: h5, v1: h6, v2: h7, v3: h8, v4: h9)
 }
 
 @cryptosafe
 fe_mul(f: Fe, g: Fe) -> Fe {
-  lo = fe_mul_lo(f, g);
-  hi = fe_mul_hi(f, g);
-  fe_carry(lo.v0, lo.v1, lo.v2, lo.v3, lo.v4, hi.v0, hi.v1, hi.v2, hi.v3, hi.v4)
+    lo = fe_mul_lo(f, g);
+    hi = fe_mul_hi(f, g);
+    fe_carry(lo.v0, lo.v1, lo.v2, lo.v3, lo.v4, hi.v0, hi.v1, hi.v2, hi.v3, hi.v4)
 }
 
 @cryptosafe
@@ -242,139 +242,139 @@ fe_sq(f: Fe) -> Fe = fe_mul(f, f);
 
 @cryptosafe
 fe_sq_n(f: Fe, cnt: int[1..=100]) -> Fe = loop i {
-  initial .x = f;
-  while i < cnt;
-  x' = fe_sq(x);
+    initial .x = f;
+    while i < cnt;
+    x' = fe_sq(x);
 }.x;
 
 @cryptosafe
 fe_mul_a24(f: Fe) -> Fe = fe_carry(
-  f.f0 * A24,
-  f.f1 * A24,
-  f.f2 * A24,
-  f.f3 * A24,
-  f.f4 * A24,
-  f.f5 * A24,
-  f.f6 * A24,
-  f.f7 * A24,
-  f.f8 * A24,
-  f.f9 * A24,
+    f.f0 * A24,
+    f.f1 * A24,
+    f.f2 * A24,
+    f.f3 * A24,
+    f.f4 * A24,
+    f.f5 * A24,
+    f.f6 * A24,
+    f.f7 * A24,
+    f.f8 * A24,
+    f.f9 * A24,
 );
 
 @cryptosafe
 fe_cswap(a: Fe, b: Fe, bit: int) -> FePair {
-  m = 0 - bitAnd(bit, 1);
-  FePair(
-    a: Fe(
-      f0: ct_select(m, b.f0, a.f0),
-      f1: ct_select(m, b.f1, a.f1),
-      f2: ct_select(m, b.f2, a.f2),
-      f3: ct_select(m, b.f3, a.f3),
-      f4: ct_select(m, b.f4, a.f4),
-      f5: ct_select(m, b.f5, a.f5),
-      f6: ct_select(m, b.f6, a.f6),
-      f7: ct_select(m, b.f7, a.f7),
-      f8: ct_select(m, b.f8, a.f8),
-      f9: ct_select(m, b.f9, a.f9),
-    ),
-    b: Fe(
-      f0: ct_select(m, a.f0, b.f0),
-      f1: ct_select(m, a.f1, b.f1),
-      f2: ct_select(m, a.f2, b.f2),
-      f3: ct_select(m, a.f3, b.f3),
-      f4: ct_select(m, a.f4, b.f4),
-      f5: ct_select(m, a.f5, b.f5),
-      f6: ct_select(m, a.f6, b.f6),
-      f7: ct_select(m, a.f7, b.f7),
-      f8: ct_select(m, a.f8, b.f8),
-      f9: ct_select(m, a.f9, b.f9),
-    ),
-  )
+    m = 0 - bitAnd(bit, 1);
+    FePair(
+        a: Fe(
+            f0: ct_select(m, b.f0, a.f0),
+            f1: ct_select(m, b.f1, a.f1),
+            f2: ct_select(m, b.f2, a.f2),
+            f3: ct_select(m, b.f3, a.f3),
+            f4: ct_select(m, b.f4, a.f4),
+            f5: ct_select(m, b.f5, a.f5),
+            f6: ct_select(m, b.f6, a.f6),
+            f7: ct_select(m, b.f7, a.f7),
+            f8: ct_select(m, b.f8, a.f8),
+            f9: ct_select(m, b.f9, a.f9),
+        ),
+        b: Fe(
+            f0: ct_select(m, a.f0, b.f0),
+            f1: ct_select(m, a.f1, b.f1),
+            f2: ct_select(m, a.f2, b.f2),
+            f3: ct_select(m, a.f3, b.f3),
+            f4: ct_select(m, a.f4, b.f4),
+            f5: ct_select(m, a.f5, b.f5),
+            f6: ct_select(m, a.f6, b.f6),
+            f7: ct_select(m, a.f7, b.f7),
+            f8: ct_select(m, a.f8, b.f8),
+            f9: ct_select(m, a.f9, b.f9),
+        ),
+    )
 }
 
 @cryptosafe
 fe_invert(z: Fe) -> Fe {
-  z2 = fe_sq(z);
-  z9 = fe_mul(fe_sq_n(z2, 2), z);
-  z11 = fe_mul(z9, z2);
-  z2_5_0 = fe_mul(fe_sq(z11), z9);
-  z2_10_0 = fe_mul(fe_sq_n(z2_5_0, 5), z2_5_0);
-  z2_20_0 = fe_mul(fe_sq_n(z2_10_0, 10), z2_10_0);
-  z2_40_0 = fe_mul(fe_sq_n(z2_20_0, 20), z2_20_0);
-  z2_50_0 = fe_mul(fe_sq_n(z2_40_0, 10), z2_10_0);
-  z2_100_0 = fe_mul(fe_sq_n(z2_50_0, 50), z2_50_0);
-  z2_200_0 = fe_mul(fe_sq_n(z2_100_0, 100), z2_100_0);
-  z2_250_0 = fe_mul(fe_sq_n(z2_200_0, 50), z2_50_0);
-  fe_mul(fe_sq_n(z2_250_0, 5), z11)
+    z2 = fe_sq(z);
+    z9 = fe_mul(fe_sq_n(z2, 2), z);
+    z11 = fe_mul(z9, z2);
+    z2_5_0 = fe_mul(fe_sq(z11), z9);
+    z2_10_0 = fe_mul(fe_sq_n(z2_5_0, 5), z2_5_0);
+    z2_20_0 = fe_mul(fe_sq_n(z2_10_0, 10), z2_10_0);
+    z2_40_0 = fe_mul(fe_sq_n(z2_20_0, 20), z2_20_0);
+    z2_50_0 = fe_mul(fe_sq_n(z2_40_0, 10), z2_10_0);
+    z2_100_0 = fe_mul(fe_sq_n(z2_50_0, 50), z2_50_0);
+    z2_200_0 = fe_mul(fe_sq_n(z2_100_0, 100), z2_100_0);
+    z2_250_0 = fe_mul(fe_sq_n(z2_200_0, 50), z2_50_0);
+    fe_mul(fe_sq_n(z2_250_0, 5), z11)
 }
 
 @cryptosafe
 fe_from_w8(u: W8) -> Fe {
-  u7 = bitAnd(u.w7, 0x7FFF_FFFF);
-  fe_carry(
-    bitAnd(u.w0, M26),
-    bitAnd(bitOr(shr(u.w0, 26), shl(u.w1, 6)), M25),
-    bitAnd(bitOr(shr(u.w1, 19), shl(u.w2, 13)), M26),
-    bitAnd(bitOr(shr(u.w2, 13), shl(u.w3, 19)), M25),
-    bitAnd(shr(u.w3, 6), M26),
-    bitAnd(u.w4, M25),
-    bitAnd(bitOr(shr(u.w4, 25), shl(u.w5, 7)), M26),
-    bitAnd(bitOr(shr(u.w5, 19), shl(u.w6, 13)), M25),
-    bitAnd(bitOr(shr(u.w6, 12), shl(u7, 20)), M26),
-    bitAnd(shr(u7, 6), M25),
-  )
+    u7 = bitAnd(u.w7, 0x7FFF_FFFF);
+    fe_carry(
+        bitAnd(u.w0, M26),
+        bitAnd(bitOr(shr(u.w0, 26), shl(u.w1, 6)), M25),
+        bitAnd(bitOr(shr(u.w1, 19), shl(u.w2, 13)), M26),
+        bitAnd(bitOr(shr(u.w2, 13), shl(u.w3, 19)), M25),
+        bitAnd(shr(u.w3, 6), M26),
+        bitAnd(u.w4, M25),
+        bitAnd(bitOr(shr(u.w4, 25), shl(u.w5, 7)), M26),
+        bitAnd(bitOr(shr(u.w5, 19), shl(u.w6, 13)), M25),
+        bitAnd(bitOr(shr(u.w6, 12), shl(u7, 20)), M26),
+        bitAnd(shr(u7, 6), M25),
+    )
 }
 
 @cryptosafe
 fe_to_w8(h: Fe) -> W8 {
-  r = fe_carry(h.f0, h.f1, h.f2, h.f3, h.f4, h.f5, h.f6, h.f7, h.f8, h.f9);
-  q0 = shr(r.f0 + 19, 26);
-  q1 = shr(r.f1 + q0, 25);
-  q2 = shr(r.f2 + q1, 26);
-  q3 = shr(r.f3 + q2, 25);
-  q4 = shr(r.f4 + q3, 26);
-  q5 = shr(r.f5 + q4, 25);
-  q6 = shr(r.f6 + q5, 26);
-  q7 = shr(r.f7 + q6, 25);
-  q8 = shr(r.f8 + q7, 26);
-  q = shr(r.f9 + q8, 25);
-  a0 = r.f0 + 19 * q;
-  c0 = shr(a0, 26);
-  b0 = a0 - shl(c0, 26);
-  a1 = r.f1 + c0;
-  c1 = shr(a1, 25);
-  b1 = a1 - shl(c1, 25);
-  a2 = r.f2 + c1;
-  c2 = shr(a2, 26);
-  b2 = a2 - shl(c2, 26);
-  a3 = r.f3 + c2;
-  c3 = shr(a3, 25);
-  b3 = a3 - shl(c3, 25);
-  a4 = r.f4 + c3;
-  c4 = shr(a4, 26);
-  b4 = a4 - shl(c4, 26);
-  a5 = r.f5 + c4;
-  c5 = shr(a5, 25);
-  b5 = a5 - shl(c5, 25);
-  a6 = r.f6 + c5;
-  c6 = shr(a6, 26);
-  b6 = a6 - shl(c6, 26);
-  a7 = r.f7 + c6;
-  c7 = shr(a7, 25);
-  b7 = a7 - shl(c7, 25);
-  a8 = r.f8 + c7;
-  c8 = shr(a8, 26);
-  b8 = a8 - shl(c8, 26);
-  a9 = r.f9 + c8;
-  b9 = a9 - shl(shr(a9, 25), 25);
-  W8(
-    w0: bitAnd(bitOr(b0, shl(b1, 26)), U32_MASK),
-    w1: bitAnd(bitOr(shr(b1, 6), shl(b2, 19)), U32_MASK),
-    w2: bitAnd(bitOr(shr(b2, 13), shl(b3, 13)), U32_MASK),
-    w3: bitAnd(bitOr(shr(b3, 19), shl(b4, 6)), U32_MASK),
-    w4: bitAnd(bitOr(b5, shl(b6, 25)), U32_MASK),
-    w5: bitAnd(bitOr(shr(b6, 7), shl(b7, 19)), U32_MASK),
-    w6: bitAnd(bitOr(shr(b7, 13), shl(b8, 12)), U32_MASK),
-    w7: bitAnd(bitOr(shr(b8, 20), shl(b9, 6)), U32_MASK),
-  )
+    r = fe_carry(h.f0, h.f1, h.f2, h.f3, h.f4, h.f5, h.f6, h.f7, h.f8, h.f9);
+    q0 = shr(r.f0 + 19, 26);
+    q1 = shr(r.f1 + q0, 25);
+    q2 = shr(r.f2 + q1, 26);
+    q3 = shr(r.f3 + q2, 25);
+    q4 = shr(r.f4 + q3, 26);
+    q5 = shr(r.f5 + q4, 25);
+    q6 = shr(r.f6 + q5, 26);
+    q7 = shr(r.f7 + q6, 25);
+    q8 = shr(r.f8 + q7, 26);
+    q = shr(r.f9 + q8, 25);
+    a0 = r.f0 + 19 * q;
+    c0 = shr(a0, 26);
+    b0 = a0 - shl(c0, 26);
+    a1 = r.f1 + c0;
+    c1 = shr(a1, 25);
+    b1 = a1 - shl(c1, 25);
+    a2 = r.f2 + c1;
+    c2 = shr(a2, 26);
+    b2 = a2 - shl(c2, 26);
+    a3 = r.f3 + c2;
+    c3 = shr(a3, 25);
+    b3 = a3 - shl(c3, 25);
+    a4 = r.f4 + c3;
+    c4 = shr(a4, 26);
+    b4 = a4 - shl(c4, 26);
+    a5 = r.f5 + c4;
+    c5 = shr(a5, 25);
+    b5 = a5 - shl(c5, 25);
+    a6 = r.f6 + c5;
+    c6 = shr(a6, 26);
+    b6 = a6 - shl(c6, 26);
+    a7 = r.f7 + c6;
+    c7 = shr(a7, 25);
+    b7 = a7 - shl(c7, 25);
+    a8 = r.f8 + c7;
+    c8 = shr(a8, 26);
+    b8 = a8 - shl(c8, 26);
+    a9 = r.f9 + c8;
+    b9 = a9 - shl(shr(a9, 25), 25);
+    W8(
+        w0: bitAnd(bitOr(b0, shl(b1, 26)), U32_MASK),
+        w1: bitAnd(bitOr(shr(b1, 6), shl(b2, 19)), U32_MASK),
+        w2: bitAnd(bitOr(shr(b2, 13), shl(b3, 13)), U32_MASK),
+        w3: bitAnd(bitOr(shr(b3, 19), shl(b4, 6)), U32_MASK),
+        w4: bitAnd(bitOr(b5, shl(b6, 25)), U32_MASK),
+        w5: bitAnd(bitOr(shr(b6, 7), shl(b7, 19)), U32_MASK),
+        w6: bitAnd(bitOr(shr(b7, 13), shl(b8, 12)), U32_MASK),
+        w7: bitAnd(bitOr(shr(b8, 20), shl(b9, 6)), U32_MASK),
+    )
 }

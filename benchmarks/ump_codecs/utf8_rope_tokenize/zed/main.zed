@@ -50,45 +50,44 @@ local ASCII_HEX_ALPHA_BIAS = 87;
 
 /// Pairwise balanced reduction concatenating a non-empty `[Utf8String]` slice in `O(N log K)`.
 local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
-  if chunks.len == 0 { "" } else {
-    cur = loop step {
-      initial acc = chunks;
-      while acc.len > 1;
-      n = acc.len;
-      next = loop i {
-        initial out: [Utf8String] = [];
-        while i * 2 < n;
-        idx = i * 2;
-        left = if idx < acc.len { acc[idx] } else { "" };
-        merged = if idx + 1 < n {
-          right = acc[idx + 1];
-          left ++ right
-        } else { left };
-        out' = out.push(merged);
-        out'
-      };
-      acc' = next;
-      acc'
-    };
-    if cur.len > 0 { cur[0] } else { "" }
-  }
+    if chunks.len == 0 { "" } else {
+        cur = loop step {
+            initial acc = chunks;
+            while acc.len > 1;
+            n = acc.len;
+            next = loop i {
+                initial out: [Utf8String] = [];
+                while i * 2 < n;
+                idx = i * 2;
+                left = if idx < acc.len { acc[idx] } else { "" };
+                merged = if idx + 1 < n {
+                    right = acc[idx + 1];
+                    left ++ right
+                } else { left };
+                out' = out.push(merged);
+                out'
+            };
+            acc' = next;
+            acc'
+        };
+        if cur.len > 0 { cur[0] } else { "" }
+    }
 }
 
 /// Builds a deterministic comma-delimited mixed-case `Utf8String` with [n] padded tokens in `O(N log N)`.
 local build_raw_text(n: int) -> Utf8String {
-  chunks = loop i {
-    initial out: [Utf8String] = [];
-    while i < n;
-    kind = i mod TEMPLATE_COUNT;
-    d = dec_digit(i mod DEC_BASE);
-    tok = if kind == 0 { "  Tok" ++ d ++ "A  " } else if kind == 1 { "  Hi" ++ d ++ " " } else if kind == 2 {
-      " Alpha" ++ d ++ "X "
-    } else { " Ok" ++ d ++ "  " };
-    piece = if i == 0 { tok } else { "," ++ tok };
-    out' = out.push(piece);
-    out'
-  };
-  "  " ++ concat_str_balanced(chunks) ++ "  "
+    chunks = loop i {
+        initial out: [Utf8String] = [];
+        while i < n;
+        kind = i mod TEMPLATE_COUNT;
+        d = dec_digit(i mod DEC_BASE);
+        tok = if kind == 0 { "  Tok" ++ d ++ "A  " } else if kind == 1 { "  Hi" ++ d ++ " " } else if kind
+            == 2 { " Alpha" ++ d ++ "X " } else { " Ok" ++ d ++ "  " };
+        piece = if i == 0 { tok } else { "," ++ tok };
+        out' = out.push(piece);
+        out'
+    };
+    "  " ++ concat_str_balanced(chunks) ++ "  "
 }
 
 /// Stage 1: trims outer whitespace, lowercases, and appends a canonical sentinel token.
@@ -96,37 +95,37 @@ local normalize_text(raw: Utf8String) -> Utf8String = raw.trim().lower() ++ ",en
 
 /// Stage 2: splits normalized text on `","` and trims each token.
 local tokenize_csv(norm: Utf8String) -> [Utf8String] {
-  parts = norm.split(",");
-  for p in parts { p.trim() }
+    parts = norm.split(",");
+    for p in parts { p.trim() }
 }
 
 /// Stage 3: keeps tokens with byte length at least `MIN_TOKEN_LEN` via `.where`.
 local filter_tokens(tokens: [Utf8String]) -> Map(int[0..], Utf8String) = tokens.where(
-  t -> t.byte_len >= MIN_TOKEN_LEN,
+    t -> t.byte_len >= MIN_TOKEN_LEN,
 );
 
 /// Folds one token's bytes into a running 32-bit FNV-1a hash.
 local fnv1a_step_str(h0: int, s: Utf8String) -> int = loop i {
-  initial h = h0;
-  while i < s.byte_len;
-  b = s.byte_at(i);
-  h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
-  h'
+    initial h = h0;
+    while i < s.byte_len;
+    b = s.byte_at(i);
+    h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
+    h'
 };
 
 /// Stage 4: computes `(kept_count, fnv1a_32)` over [tokens].
 local checksum_tokens(tokens: Map(int[0..], Utf8String)) -> (int, int) {
-  chk = tokens.fold(FNV1A_OFFSET_32, (h, t) -> fnv1a_step_str(h, t));
-  (tokens.len, chk)
+    chk = tokens.fold(FNV1A_OFFSET_32, (h, t) -> fnv1a_step_str(h, t));
+    (tokens.len, chk)
 }
 
 /// Executes all 4 `Utf8String` / Rope stages for [n] tokens.
 local run_pipeline(n: int) -> (int, int) {
-  raw = build_raw_text(n);
-  norm = normalize_text(raw);
-  toks = tokenize_csv(norm);
-  kept = filter_tokens(toks);
-  checksum_tokens(kept)
+    raw = build_raw_text(n);
+    norm = normalize_text(raw);
+    toks = tokenize_csv(norm);
+    kept = filter_tokens(toks);
+    checksum_tokens(kept)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -134,12 +133,12 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_ALPHA_BIAS + n },
+    if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_ALPHA_BIAS + n },
 );
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -147,50 +146,50 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
 local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem == 0 { acc } else {
-  fmt_hex8(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc)
+    fmt_hex8(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc)
 };
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=262144] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=262144] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=262144] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`).
 bench_utf8_rope_tokenize(n: int) -> int {
-  (_, chk) = run_pipeline(n);
-  chk
+    (_, chk) = run_pipeline(n);
+    chk
 }
 
 /// Runs `utf8_rope_tokenize` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=262144]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (kept, chk) = run_pipeline(n);
-  chk_u: int[0..] = if chk >= 0 { chk } else { 0 };
-  "n=" ++ fmt_int(n) ++ " kept=" ++ fmt_int(kept) ++ " chk=" ++ fmt_hex8(chk_u, HEX32_DIGITS, "") ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (kept, chk) = run_pipeline(n);
+    chk_u: int[0..] = if chk >= 0 { chk } else { 0 };
+    "n=" ++ fmt_int(n) ++ " kept=" ++ fmt_int(kept) ++ " chk=" ++ fmt_hex8(chk_u, HEX32_DIGITS, "") ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

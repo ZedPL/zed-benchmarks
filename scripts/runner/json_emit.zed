@@ -2,17 +2,17 @@
 
 import runner.json_parse.{JsonField, JsonVal, j_null};
 import runner.str_util.{
-  BYTE_BSLASH,
-  BYTE_CR,
-  BYTE_DQUOTE,
-  BYTE_LF,
-  BYTE_TAB,
-  IDX_ZERO,
-  STEP_ONE,
-  fmt_fixed,
-  is_finite_f64,
-  str_byte_slice,
-  str_join,
+    BYTE_BSLASH,
+    BYTE_CR,
+    BYTE_DQUOTE,
+    BYTE_LF,
+    BYTE_TAB,
+    IDX_ZERO,
+    STEP_ONE,
+    fmt_fixed,
+    is_finite_f64,
+    str_byte_slice,
+    str_join,
 };
 
 /// ASCII control character upper bound (exclusive).
@@ -26,66 +26,66 @@ BYTE_FF = 12;
 
 /// Escapes a UTF-8 string into a valid RFC 8259 quoted JSON string literal.
 json_escape(s: Utf8String) -> Utf8String {
-  n = s.byte_len;
-  res = loop {
-    initial i = IDX_ZERO;
-    initial .seg_start = IDX_ZERO;
-    initial .parts: [Utf8String] = ["\""];
-    while i < n;
-    b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { IDX_ZERO };
-    esc = escape_json_byte(b);
-    if esc != "" {
-      p1 = if i > seg_start { parts.push(str_byte_slice(s, seg_start, i)) } else { parts };
-      parts' = p1.push(esc);
-      seg_start' = i + STEP_ONE;
-      i' = i + STEP_ONE;
-    } else {
-      i' = i + STEP_ONE;
-    }
-  };
-  final_parts = if n > res.seg_start { res.parts.push(str_byte_slice(s, res.seg_start, n)).push("\"") } else {
-    res.parts.push("\"")
-  };
-  str_join(final_parts, "")
+    n = s.byte_len;
+    res = loop {
+        initial i = IDX_ZERO;
+        initial .seg_start = IDX_ZERO;
+        initial .parts: [Utf8String] = ["\""];
+        while i < n;
+        b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { IDX_ZERO };
+        esc = escape_json_byte(b);
+        if esc != "" {
+            p1 = if i > seg_start { parts.push(str_byte_slice(s, seg_start, i)) } else { parts };
+            parts' = p1.push(esc);
+            seg_start' = i + STEP_ONE;
+            i' = i + STEP_ONE;
+        } else {
+            i' = i + STEP_ONE;
+        }
+    };
+    final_parts = if n > res.seg_start {
+        res.parts.push(str_byte_slice(s, res.seg_start, n)).push("\"")
+    } else { res.parts.push("\"") };
+    str_join(final_parts, "")
 }
 
 /// Maps bytes needing JSON escaping to their escape sequence, or `""` for pass-through bytes.
 local escape_json_byte(b: int[0..=255]) -> Utf8String = if b == BYTE_DQUOTE { "\\\"" } else if b
-  == BYTE_BSLASH { "\\\\" } else if b == BYTE_LF { "\\n" } else if b == BYTE_CR { "\\r" } else if b
-  == BYTE_TAB { "\\t" } else if b == BYTE_BS { "\\b" } else if b == BYTE_FF { "\\f" } else if b >= IDX_ZERO
-  && b < CTRL_LIMIT { "\\u00" ++ byte_to_hex(b) } else { "" };
+    == BYTE_BSLASH { "\\\\" } else if b == BYTE_LF { "\\n" } else if b == BYTE_CR { "\\r" } else if b
+    == BYTE_TAB { "\\t" } else if b == BYTE_BS { "\\b" } else if b == BYTE_FF { "\\f" } else if b >= IDX_ZERO
+    && b < CTRL_LIMIT { "\\u00" ++ byte_to_hex(b) } else { "" };
 
 /// Serializes `JsonVal` `v` into valid RFC 8259 JSON.
 json_stringify(v: JsonVal) -> Utf8String = json_stringify_compact(v);
 
 /// Serializes `JsonVal` `v` into compact single-line RFC 8259 JSON.
 json_stringify_compact(v: JsonVal) -> Utf8String = match v.kind {
-  #jNull -> "null",
-  #jBool -> if v.bool_v { "true" } else { "false" },
-  #jNum -> v.num_raw,
-  #jStr -> json_escape(v.str_v),
-  #jArr -> {
-    items = loop {
-      initial i = IDX_ZERO;
-      initial .out: [Utf8String] = [];
-      while i < v.arr_v.len;
-      elem = if i >= 0 && i < v.arr_v.len { v.arr_v[i] } else { j_null() };
-      out' = out.push(json_stringify_compact(elem));
-      i' = i + STEP_ONE;
-    }.out;
-    "[" ++ str_join(items, ",") ++ "]"
-  },
-  #jObj -> {
-    items = loop {
-      initial i = IDX_ZERO;
-      initial .out: [Utf8String] = [];
-      while i < v.obj_v.len;
-      f = if i >= 0 && i < v.obj_v.len { v.obj_v[i] } else { JsonField(key: "", val: j_null()) };
-      out' = out.push(json_escape(f.key) ++ ":" ++ json_stringify_compact(f.val));
-      i' = i + STEP_ONE;
-    }.out;
-    "{" ++ str_join(items, ",") ++ "}"
-  },
+    #jNull -> "null",
+    #jBool -> if v.bool_v { "true" } else { "false" },
+    #jNum -> v.num_raw,
+    #jStr -> json_escape(v.str_v),
+    #jArr -> {
+        items = loop {
+            initial i = IDX_ZERO;
+            initial .out: [Utf8String] = [];
+            while i < v.arr_v.len;
+            elem = if i >= 0 && i < v.arr_v.len { v.arr_v[i] } else { j_null() };
+            out' = out.push(json_stringify_compact(elem));
+            i' = i + STEP_ONE;
+        }.out;
+        "[" ++ str_join(items, ",") ++ "]"
+    },
+    #jObj -> {
+        items = loop {
+            initial i = IDX_ZERO;
+            initial .out: [Utf8String] = [];
+            while i < v.obj_v.len;
+            f = if i >= 0 && i < v.obj_v.len { v.obj_v[i] } else { JsonField(key: "", val: j_null()) };
+            out' = out.push(json_escape(f.key) ++ ":" ++ json_stringify_compact(f.val));
+            i' = i + STEP_ONE;
+        }.out;
+        "{" ++ str_join(items, ",") ++ "}"
+    },
 };
 
 /// Formats a `JsonField` helper for constructing JSON objects concisely.
@@ -93,15 +93,15 @@ jf(key: Utf8String, val: JsonVal) -> JsonField = JsonField(key:, val:);
 
 /// Formats an integer into a `JsonVal` number node.
 j_int(v: int) -> JsonVal = JsonVal(
-  kind: #jNum,
-  bool_v: false,
-  num_raw: show(v),
-  str_v: "",
-  arr_v: [],
-  obj_v: [],
+    kind: #jNum,
+    bool_v: false,
+    num_raw: show(v),
+    str_v: "",
+    arr_v: [],
+    obj_v: [],
 );
 
 /// Formats a finite floating-point number with `decimals` digits, or `null` for `NaN`/`Inf`.
 j_f64(v: f64, decimals: int) -> JsonVal = if !is_finite_f64(v) { j_null() } else {
-  JsonVal(kind: #jNum, bool_v: false, num_raw: fmt_fixed(v, decimals), str_v: "", arr_v: [], obj_v: [])
+    JsonVal(kind: #jNum, bool_v: false, num_raw: fmt_fixed(v, decimals), str_v: "", arr_v: [], obj_v: [])
 };

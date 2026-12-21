@@ -113,18 +113,18 @@ local clamp_sum(v: int[-409600000000..=409600000000]) -> AggSum = max(min(v, MAX
 
 /// Packs `(key, min_v, max_v, ewma)` into a single 57-bit [MetaWord].
 local pack_meta(key: GroupKey, min_v: MetricVal, max_v: MetricVal, ewma: EwmaVal) -> MetaWord = key
-  + min_v * MIN_MUL
-  + max_v * MAX_MUL
-  + ewma * EWMA_MUL;
+    + min_v * MIN_MUL
+    + max_v * MAX_MUL
+    + ewma * EWMA_MUL;
 
 /// Decodes one skewed streaming event `(key, val, is_adjust)` from LCG states `(s1, s2)`.
 local decode_event(s1: U31, s2: U31) -> (GroupKey, MetricVal, bool) {
-  key_raw = shr(s1, 2);
-  key: GroupKey = if bitAnd(s1, HOT_SELECT_MASK) != 0 { 1 + bitAnd(key_raw, HOT_KEY_MASK) } else {
-    1 + bitAnd(key_raw, FULL_KEY_MASK)
-  };
-  val: MetricVal = bitAnd(shr(s2, 4), VAL_MASK);
-  (key, val, bitAnd(s2, OP_MASK) >= ADJUST_THRESH)
+    key_raw = shr(s1, 2);
+    key: GroupKey = if bitAnd(s1, HOT_SELECT_MASK) != 0 { 1 + bitAnd(key_raw, HOT_KEY_MASK) } else {
+        1 + bitAnd(key_raw, FULL_KEY_MASK)
+    };
+    val: MetricVal = bitAnd(shr(s2, 4), VAL_MASK);
+    (key, val, bitAnd(s2, OP_MASK) >= ADJUST_THRESH)
 }
 
 /// Folds a non-negative integer [v] (masked to 31 bits) into checksum [acc].
@@ -132,163 +132,163 @@ local fold_u31(acc: U31, v: AggSum) -> U31 = bitAnd(acc * CHECKSUM_MUL + bitAnd(
 
 /// Folds one group's aggregate state into the running 31-bit checksum [acc].
 local fold_group(
-  acc: U31,
-  key: GroupKey,
-  count: EventCnt,
-  sum: AggSum,
-  min_v: MetricVal,
-  max_v: MetricVal,
-  ewma: EwmaVal,
+    acc: U31,
+    key: GroupKey,
+    count: EventCnt,
+    sum: AggSum,
+    min_v: MetricVal,
+    max_v: MetricVal,
+    ewma: EwmaVal,
 ) -> U31 {
-  abs_sum = if sum < 0 { 0 - sum } else { sum };
-  sign_bit: AggSum = if sum < 0 { 1 } else { 0 };
-  a1 = fold_u31(acc, key);
-  a2 = fold_u31(a1, count);
-  a3 = fold_u31(a2, abs_sum);
-  a4 = fold_u31(a3, sign_bit);
-  a5 = fold_u31(a4, min_v);
-  a6 = fold_u31(a5, max_v);
-  fold_u31(a6, ewma)
+    abs_sum = if sum < 0 { 0 - sum } else { sum };
+    sign_bit: AggSum = if sum < 0 { 1 } else { 0 };
+    a1 = fold_u31(acc, key);
+    a2 = fold_u31(a1, count);
+    a3 = fold_u31(a2, abs_sum);
+    a4 = fold_u31(a3, sign_bit);
+    a5 = fold_u31(a4, min_v);
+    a6 = fold_u31(a5, max_v);
+    fold_u31(a6, ewma)
 }
 
 /// Allocates a zero-filled [TABLE_SIZE]-element `[MetaWord]` array.
 local init_meta() -> [MetaWord] = loop i {
-  initial out: [MetaWord] = [];
-  while i < TABLE_SIZE;
-  out' = out.push(0);
-  out'
+    initial out: [MetaWord] = [];
+    while i < TABLE_SIZE;
+    out' = out.push(0);
+    out'
 };
 
 /// Allocates a zero-filled [TABLE_SIZE]-element `[EventCnt]` array.
 local init_counts() -> [EventCnt] = loop i {
-  initial out: [EventCnt] = [];
-  while i < TABLE_SIZE;
-  out' = out.push(0);
-  out'
+    initial out: [EventCnt] = [];
+    while i < TABLE_SIZE;
+    out' = out.push(0);
+    out'
 };
 
 /// Allocates a zero-filled [TABLE_SIZE]-element `[AggSum]` array.
 local init_sums() -> [AggSum] = loop i {
-  initial out: [AggSum] = [];
-  while i < TABLE_SIZE;
-  out' = out.push(0);
-  out'
+    initial out: [AggSum] = [];
+    while i < TABLE_SIZE;
+    out' = out.push(0);
+    out'
 };
 
 /// Runs [n_events] streaming `ADD`/`ADJUST` events with packed `RC == 1` arrays for in-place updates.
 local run_stream(n_events: EventCnt) -> (AggTable, U31) {
-  fin = loop idx {
-    initial .lcg: U31 = LCG_SEED;
-    initial .checksum: U31 = 0;
-    initial .meta = init_meta();
-    initial .counts = init_counts();
-    initial .sums = init_sums();
-    while idx < n_events;
-    s1 = next_lcg(lcg);
-    s2 = next_lcg(s1);
-    lcg' = s2;
-    (key, val, is_adjust) = decode_event(s1, s2);
-    slot0: SlotIdx = bitAnd(key * HASH_MUL, TABLE_MASK);
-    w0 = if slot0 < meta.len { meta[slot0] } else { 0 };
-    k0 = bitAnd(w0, KEY_MASK);
-    (slot, cur_w) = if k0 == 0 || k0 == key { (slot0, w0) } else {
-      probed = loop p {
-        initial .pslot: SlotIdx = bitAnd(slot0 + 1, TABLE_MASK);
-        initial .pw: MetaWord = 0;
-        initial .found = false;
-        while !found && p < TABLE_SIZE;
-        w = if pslot < meta.len { meta[pslot] } else { 0 };
-        k = bitAnd(w, KEY_MASK);
-        if k == 0 || k == key {
-          pw' = w;
-          found' = true;
-        } else {
-          pslot' = bitAnd(pslot + 1, TABLE_MASK);
+    fin = loop idx {
+        initial .lcg: U31 = LCG_SEED;
+        initial .checksum: U31 = 0;
+        initial .meta = init_meta();
+        initial .counts = init_counts();
+        initial .sums = init_sums();
+        while idx < n_events;
+        s1 = next_lcg(lcg);
+        s2 = next_lcg(s1);
+        lcg' = s2;
+        (key, val, is_adjust) = decode_event(s1, s2);
+        slot0: SlotIdx = bitAnd(key * HASH_MUL, TABLE_MASK);
+        w0 = if slot0 < meta.len { meta[slot0] } else { 0 };
+        k0 = bitAnd(w0, KEY_MASK);
+        (slot, cur_w) = if k0 == 0 || k0 == key { (slot0, w0) } else {
+            probed = loop p {
+                initial .pslot: SlotIdx = bitAnd(slot0 + 1, TABLE_MASK);
+                initial .pw: MetaWord = 0;
+                initial .found = false;
+                while !found && p < TABLE_SIZE;
+                w = if pslot < meta.len { meta[pslot] } else { 0 };
+                k = bitAnd(w, KEY_MASK);
+                if k == 0 || k == key {
+                    pw' = w;
+                    found' = true;
+                } else {
+                    pslot' = bitAnd(pslot + 1, TABLE_MASK);
+                };
+            };
+            (probed.pslot, probed.pw)
         };
-      };
-      (probed.pslot, probed.pw)
+        is_snap = bitAnd(idx, SNAP_MASK) == SNAP_MASK;
+        val_q8: EwmaVal = val * EWMA_SCALE;
+        if cur_w == 0 {
+            delta = val - VAL_OFFSET;
+            meta' = if slot < meta.len { meta.set(slot, pack_meta(key, val, val, val_q8)) } else { meta };
+            counts' = if slot < counts.len { counts.set(slot, 1) } else { counts };
+            sums' = if slot < sums.len { sums.set(slot, delta) } else { sums };
+            if is_snap {
+                checksum' = fold_group(checksum, key, 1, delta, val, val, val_q8);
+            };
+        } else if is_adjust {
+            cur_sum = if slot < sums.len { sums[slot] } else { 0 };
+            s_v = clamp_sum(cur_sum + shr(val, 2) - ADJ_OFFSET);
+            oew: EwmaVal = bitAnd(shr(cur_w, 37), 1048575);
+            ew_v: EwmaVal = shr(oew * EWMA_ADJ_KEEP + val_q8, 4);
+            nm = bitAnd(cur_w, LOW37_MASK) + ew_v * EWMA_MUL;
+            meta' = if slot < meta.len { meta.set(slot, nm) } else { meta };
+            sums' = if slot < sums.len { sums.set(slot, s_v) } else { sums };
+            if is_snap {
+                oc = if slot < counts.len { counts[slot] } else { 0 };
+                omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
+                omx: MetricVal = bitAnd(shr(cur_w, 25), VAL_MASK);
+                checksum' = fold_group(checksum, key, oc, s_v, omn, omx, ew_v);
+            };
+        } else {
+            cur_c = if slot < counts.len { counts[slot] } else { 0 };
+            cur_s = if slot < sums.len { sums[slot] } else { 0 };
+            c_v = min(cur_c + 1, MAX_EVENTS);
+            s_v = clamp_sum(cur_s + val - VAL_OFFSET);
+            omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
+            omx: MetricVal = bitAnd(shr(cur_w, 25), VAL_MASK);
+            oew: EwmaVal = bitAnd(shr(cur_w, 37), 1048575);
+            mn_v = if val < omn { val } else { omn };
+            mx_v = if val > omx { val } else { omx };
+            ew_v: EwmaVal = shr(oew * EWMA_ADD_KEEP + val_q8, 3);
+            meta' = if slot < meta.len { meta.set(slot, pack_meta(key, mn_v, mx_v, ew_v)) } else { meta };
+            counts' = if slot < counts.len { counts.set(slot, c_v) } else { counts };
+            sums' = if slot < sums.len { sums.set(slot, s_v) } else { sums };
+            if is_snap {
+                checksum' = fold_group(checksum, key, c_v, s_v, mn_v, mx_v, ew_v);
+            };
+        };
     };
-    is_snap = bitAnd(idx, SNAP_MASK) == SNAP_MASK;
-    val_q8: EwmaVal = val * EWMA_SCALE;
-    if cur_w == 0 {
-      delta = val - VAL_OFFSET;
-      meta' = if slot < meta.len { meta.set(slot, pack_meta(key, val, val, val_q8)) } else { meta };
-      counts' = if slot < counts.len { counts.set(slot, 1) } else { counts };
-      sums' = if slot < sums.len { sums.set(slot, delta) } else { sums };
-      if is_snap {
-        checksum' = fold_group(checksum, key, 1, delta, val, val, val_q8);
-      };
-    } else if is_adjust {
-      cur_sum = if slot < sums.len { sums[slot] } else { 0 };
-      s_v = clamp_sum(cur_sum + shr(val, 2) - ADJ_OFFSET);
-      oew: EwmaVal = bitAnd(shr(cur_w, 37), 1048575);
-      ew_v: EwmaVal = shr(oew * EWMA_ADJ_KEEP + val_q8, 4);
-      nm = bitAnd(cur_w, LOW37_MASK) + ew_v * EWMA_MUL;
-      meta' = if slot < meta.len { meta.set(slot, nm) } else { meta };
-      sums' = if slot < sums.len { sums.set(slot, s_v) } else { sums };
-      if is_snap {
-        oc = if slot < counts.len { counts[slot] } else { 0 };
-        omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
-        omx: MetricVal = bitAnd(shr(cur_w, 25), VAL_MASK);
-        checksum' = fold_group(checksum, key, oc, s_v, omn, omx, ew_v);
-      };
-    } else {
-      cur_c = if slot < counts.len { counts[slot] } else { 0 };
-      cur_s = if slot < sums.len { sums[slot] } else { 0 };
-      c_v = min(cur_c + 1, MAX_EVENTS);
-      s_v = clamp_sum(cur_s + val - VAL_OFFSET);
-      omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
-      omx: MetricVal = bitAnd(shr(cur_w, 25), VAL_MASK);
-      oew: EwmaVal = bitAnd(shr(cur_w, 37), 1048575);
-      mn_v = if val < omn { val } else { omn };
-      mx_v = if val > omx { val } else { omx };
-      ew_v: EwmaVal = shr(oew * EWMA_ADD_KEEP + val_q8, 3);
-      meta' = if slot < meta.len { meta.set(slot, pack_meta(key, mn_v, mx_v, ew_v)) } else { meta };
-      counts' = if slot < counts.len { counts.set(slot, c_v) } else { counts };
-      sums' = if slot < sums.len { sums.set(slot, s_v) } else { sums };
-      if is_snap {
-        checksum' = fold_group(checksum, key, c_v, s_v, mn_v, mx_v, ew_v);
-      };
+    tbl: AggTable = {
+        .meta = fin.meta;
+        .counts = fin.counts;
+        .sums = fin.sums;
     };
-  };
-  tbl: AggTable = {
-    .meta = fin.meta;
-    .counts = fin.counts;
-    .sums = fin.sums;
-  };
-  (tbl, fin.checksum)
+    (tbl, fin.checksum)
 }
 
 /// Scans all [TABLE_SIZE] hash-table slots in canonical order to produce the final [BenchSummary].
 local reduce_table(tbl: AggTable, snap_ck: U31) -> BenchSummary {
-  fin = loop slot {
-    initial .groups: SlotCnt = 0;
-    initial .total_count: EventCnt = 0;
-    initial .total_sum: AggSum = 0;
-    initial .checksum: U31 = snap_ck;
-    while slot < TABLE_SIZE;
-    w = if slot < tbl.meta.len { tbl.meta[slot] } else { 0 };
-    if w != 0 {
-      k_raw = bitAnd(w, KEY_MASK);
-      k: GroupKey = if k_raw is GroupKey { k_raw } else { 0 };
-      c = if slot < tbl.counts.len { tbl.counts[slot] } else { 0 };
-      sm = if slot < tbl.sums.len { tbl.sums[slot] } else { 0 };
-      mn: MetricVal = bitAnd(shr(w, 13), VAL_MASK);
-      mx: MetricVal = bitAnd(shr(w, 25), VAL_MASK);
-      ew: EwmaVal = bitAnd(shr(w, 37), 1048575);
-      groups' = min(groups + 1, TABLE_SIZE);
-      total_count' = min(total_count + c, MAX_EVENTS);
-      total_sum' = clamp_sum(total_sum + sm);
-      checksum' = fold_group(checksum, k, c, sm, mn, mx, ew);
+    fin = loop slot {
+        initial .groups: SlotCnt = 0;
+        initial .total_count: EventCnt = 0;
+        initial .total_sum: AggSum = 0;
+        initial .checksum: U31 = snap_ck;
+        while slot < TABLE_SIZE;
+        w = if slot < tbl.meta.len { tbl.meta[slot] } else { 0 };
+        if w != 0 {
+            k_raw = bitAnd(w, KEY_MASK);
+            k: GroupKey = if k_raw is GroupKey { k_raw } else { 0 };
+            c = if slot < tbl.counts.len { tbl.counts[slot] } else { 0 };
+            sm = if slot < tbl.sums.len { tbl.sums[slot] } else { 0 };
+            mn: MetricVal = bitAnd(shr(w, 13), VAL_MASK);
+            mx: MetricVal = bitAnd(shr(w, 25), VAL_MASK);
+            ew: EwmaVal = bitAnd(shr(w, 37), 1048575);
+            groups' = min(groups + 1, TABLE_SIZE);
+            total_count' = min(total_count + c, MAX_EVENTS);
+            total_sum' = clamp_sum(total_sum + sm);
+            checksum' = fold_group(checksum, k, c, sm, mn, mx, ew);
+        };
     };
-  };
-  res: BenchSummary = {
-    .groups = fin.groups;
-    .total_count = fin.total_count;
-    .total_sum = fin.total_sum;
-    .checksum = fin.checksum;
-  };
-  res
+    res: BenchSummary = {
+        .groups = fin.groups;
+        .total_count = fin.total_count;
+        .total_sum = fin.total_sum;
+        .checksum = fin.checksum;
+    };
+    res
 }
 
 /// Maps a single decimal digit `0..=9` to its ASCII character.
@@ -296,60 +296,60 @@ local dec_digit(d: Digit) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation.
 local fmt_nonneg_rec(v: AggSum, acc: Utf8String) -> Utf8String = if v <= 0 { acc } else {
-  d = v mod DECIMAL_BASE;
-  digit: Digit = if d is Digit { d } else { 0 };
-  fmt_nonneg_rec(v div DECIMAL_BASE, dec_digit(digit) ++ acc)
+    d = v mod DECIMAL_BASE;
+    digit: Digit = if d is Digit { d } else { 0 };
+    fmt_nonneg_rec(v div DECIMAL_BASE, dec_digit(digit) ++ acc)
 };
 
 /// Formats a signed integer [v] as a decimal string.
 local fmt_signed(v: AggSum) -> Utf8String = if v == 0 { "0" } else {
-  if v < 0 { "-" ++ fmt_nonneg_rec(0 - v, "") } else { fmt_nonneg_rec(v, "") }
+    if v < 0 { "-" ++ fmt_nonneg_rec(0 - v, "") } else { fmt_nonneg_rec(v, "") }
 };
 
 /// Parses CLI argument [s] into a bounded event count, falling back to [fallback].
 local parse_event_cnt(s: Utf8String, fallback: EventCnt) -> EventCnt {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: EventCnt = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DECIMAL_BASE + (b - ASCII_ZERO);
-          acc' = min(next, MAX_EVENTS);
-          saw' = true;
-        } else {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: EventCnt = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DECIMAL_BASE + (b - ASCII_ZERO);
+                    acc' = min(next, MAX_EVENTS);
+                    saw' = true;
+                } else {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// Runs the complete `incremental_agg_updates` benchmark for [n_events] events and formats stdout.
 run_bench(n_events: EventCnt) -> Utf8String {
-  (tbl1, snap_ck) = run_stream(n_events);
-  s = reduce_table(tbl1, snap_ck);
-  "events="
-    ++ fmt_signed(n_events)
-    ++ " groups="
-    ++ fmt_signed(s.groups)
-    ++ " count="
-    ++ fmt_signed(s.total_count)
-    ++ " sum="
-    ++ fmt_signed(s.total_sum)
-    ++ " checksum="
-    ++ fmt_signed(s.checksum)
-    ++ "\n"
+    (tbl1, snap_ck) = run_stream(n_events);
+    s = reduce_table(tbl1, snap_ck);
+    "events="
+        ++ fmt_signed(n_events)
+        ++ " groups="
+        ++ fmt_signed(s.groups)
+        ++ " count="
+        ++ fmt_signed(s.total_count)
+        ++ " sum="
+        ++ fmt_signed(s.total_sum)
+        ++ " checksum="
+        ++ fmt_signed(s.checksum)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `100000`) and writing the summary line.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "100000" };
-  n = parse_event_cnt(raw_n, DEFAULT_EVENTS);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "100000" };
+    n = parse_event_cnt(raw_n, DEFAULT_EVENTS);
+    m.stdout <- run_bench(n);
 }

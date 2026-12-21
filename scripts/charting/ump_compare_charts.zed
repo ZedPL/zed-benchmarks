@@ -7,30 +7,30 @@ import libzed.charting.scale.{Scale, fmt_f64, scale_map, scale_new};
 import libzed.charting.scene.{SceneNode, Style, style_fill};
 import libzed.math.num.{int_to_f64};
 import charting.primitives.{
-  chart_header,
-  header_legend,
-  line_node,
-  map_ticks,
-  max_label_px,
-  pill_label,
-  rect_node,
-  tufte_panel,
-  txt_node,
+    chart_header,
+    header_legend,
+    line_node,
+    map_ticks,
+    max_label_px,
+    pill_label,
+    rect_node,
+    tufte_panel,
+    txt_node,
 };
 import charting.style.{
-  AuditedSvg,
-  BAR_RX,
-  COLORS,
-  FONT_AXIS_LABEL,
-  FONT_TICK,
-  dashed_style,
-  fmt_bytes,
-  fmt_pct,
-  fmt_ratio,
-  log10_ticks,
-  new_canvas,
-  push_layer,
-  render_audited_svg,
+    AuditedSvg,
+    BAR_RX,
+    COLORS,
+    FONT_AXIS_LABEL,
+    FONT_TICK,
+    dashed_style,
+    fmt_bytes,
+    fmt_pct,
+    fmt_ratio,
+    log10_ticks,
+    new_canvas,
+    push_layer,
+    render_audited_svg,
 };
 import charting.ump_compare_model.{UmpBenchRow, UmpCompareReport, empty_ump_row, ump_display_name};
 import runner.str_util.{IDX_ZERO};
@@ -97,231 +97,239 @@ MIN_HEAP_MAX = 1024.0;
 
 /// Builds a custom-colored pill badge (`12px` bold) for `0 B` elided highlights.
 local elided_pill(x: f64, y: f64, txt: Utf8String) -> [SceneNode] {
-  w = max_label_px([txt], FONT_TICK, true) + 10.0;
-  bh = FONT_TICK + 6.0;
-  [
-    rect_node(
-      x - 5.0,
-      y - FONT_TICK + 1.0,
-      w,
-      bh,
-      4.0,
-      Style(fill: COLOR_ELIDED_BG, stroke: COLOR_ELIDED, stroke_width: 0.9, opacity: 0.96, dash_array: ""),
-    ),
-    txt_node(x, y, txt, FONT_TICK, true, COLOR_ELIDED, #start),
-  ]
+    w = max_label_px([txt], FONT_TICK, true) + 10.0;
+    bh = FONT_TICK + 6.0;
+    [
+        rect_node(
+            x - 5.0,
+            y - FONT_TICK + 1.0,
+            w,
+            bh,
+            4.0,
+            Style(
+                fill: COLOR_ELIDED_BG,
+                stroke: COLOR_ELIDED,
+                stroke_width: 0.9,
+                opacity: 0.96,
+                dash_array: "",
+            ),
+        ),
+        txt_node(x, y, txt, FONT_TICK, true, COLOR_ELIDED, #start),
+    ]
 }
 
 /// Computes the left plot origin `px` from the widest benchmark display name.
 local compute_left_x(rows: [UmpBenchRow]) -> f64 {
-  lbls = loop i {
-    initial .acc: [Utf8String] = [];
-    while i < rows.len;
-    r = rows[i];
-    acc' = acc.push(ump_display_name(r.key));
-  }.acc;
-  LEFT_PAD + max_label_px(lbls, FONT_TICK, true) + LABEL_GAP
+    lbls = loop i {
+        initial .acc: [Utf8String] = [];
+        while i < rows.len;
+        r = rows[i];
+        acc' = acc.push(ump_display_name(r.key));
+    }.acc;
+    LEFT_PAD + max_label_px(lbls, FONT_TICK, true) + LABEL_GAP
 }
 
 /// Computes the maximum `before_vs_c` / `after_vs_c` ratio across `rows` (at least `2.0x`).
 local max_wall_ratio(rows: [UmpBenchRow]) -> f64 = loop i {
-  initial .hi = 2.0;
-  while i < rows.len;
-  r = rows[i];
-  hi' = fmax(hi, fmax(r.before_vs_c, r.after_vs_c));
+    initial .hi = 2.0;
+    while i < rows.len;
+    r = rows[i];
+    hi' = fmax(hi, fmax(r.before_vs_c, r.after_vs_c));
 }.hi;
 
 /// Computes the maximum heap allocation bytes across `rows` (at least `MIN_HEAP_MAX`).
 local max_heap_bytes(rows: [UmpBenchRow]) -> f64 = loop i {
-  initial .hi = MIN_HEAP_MAX;
-  while i < rows.len;
-  r = rows[i];
-  hi' = fmax(hi, fmax(r.before_heap_bytes, r.after_heap_bytes));
+    initial .hi = MIN_HEAP_MAX;
+    while i < rows.len;
+    r = rows[i];
+    hi' = fmax(hi, fmax(r.before_heap_bytes, r.after_heap_bytes));
 }.hi;
 
 /// Renders bottom X-axis tick labels and axis title for horizontal bar charts.
 local horiz_x_axis(
-  px: f64,
-  py: f64,
-  pw: f64,
-  ph: f64,
-  sc_x: Scale,
-  ticks: [f64],
-  labels: [Utf8String],
-  x_title: Utf8String,
+    px: f64,
+    py: f64,
+    pw: f64,
+    ph: f64,
+    sc_x: Scale,
+    ticks: [f64],
+    labels: [Utf8String],
+    x_title: Utf8String,
 ) -> [SceneNode] {
-  xs = map_ticks(sc_x, ticks);
-  base = loop i {
-    initial .acc: [SceneNode] = [];
-    while i < ticks.len;
-    tx = if i < xs.len { xs[i] } else { px };
-    lbl = if i < labels.len { labels[i] } else { "" };
-    acc' = acc.push(txt_node(tx, py + ph + 20.0, lbl, FONT_TICK, false, COLORS[#sub], #middle));
-  }.acc;
-  base.push(txt_node(px + pw * 0.5, py + ph + 48.0, x_title, FONT_AXIS_LABEL, true, COLORS[#muted], #middle))
+    xs = map_ticks(sc_x, ticks);
+    base = loop i {
+        initial .acc: [SceneNode] = [];
+        while i < ticks.len;
+        tx = if i < xs.len { xs[i] } else { px };
+        lbl = if i < labels.len { labels[i] } else { "" };
+        acc' = acc.push(txt_node(tx, py + ph + 20.0, lbl, FONT_TICK, false, COLORS[#sub], #middle));
+    }.acc;
+    base.push(
+        txt_node(px + pw * 0.5, py + ph + 48.0, x_title, FONT_AXIS_LABEL, true, COLORS[#muted], #middle),
+    )
 }
 
 /// Renders one horizontal paired row for the speedup chart (`BEFORE-UMP` vs `AFTER-UMP` vs `C11`).
 local speedup_row_nodes(r: UmpBenchRow, row_y: f64, px: f64, sc_x: Scale, hi_cap: f64) -> [SceneNode] {
-  b_cl = fmax(SPEEDUP_LO, if r.before_vs_c > hi_cap { hi_cap } else { r.before_vs_c });
-  a_cl = fmax(SPEEDUP_LO, if r.after_vs_c > hi_cap { hi_cap } else { r.after_vs_c });
-  bw = fmax(MIN_BAR_PX, scale_map(sc_x, b_cl) - px);
-  aw = fmax(MIN_BAR_PX, scale_map(sc_x, a_cl) - px);
-  by = row_y + ROW_TOP_OFF;
-  ay = by + BAR_H + BAR_GAP;
-  lbl = txt_node(
-    px - LABEL_GAP,
-    row_y + ROW_LABEL_OFF,
-    ump_display_name(r.key),
-    FONT_TICK,
-    true,
-    COLORS[#ink],
-    #end,
-  );
-  b_bar = rect_node(px, by, bw, BAR_H, BAR_RX, style_fill(COLOR_BEFORE));
-  a_bar = rect_node(px, ay, aw, BAR_H, BAR_RX, style_fill(COLOR_AFTER));
-  tip_x = px + fmax(bw, aw) + PILL_GAP;
-  ann = fmt_ratio(r.after_vs_c) ++ " vs C  (" ++ fmt_ratio(r.speedup_x) ++ " faster)";
-  [lbl, b_bar, a_bar].concat(pill_label(tip_x, row_y + ROW_LABEL_OFF, ann, COLOR_AFTER, true, #start, true))
+    b_cl = fmax(SPEEDUP_LO, if r.before_vs_c > hi_cap { hi_cap } else { r.before_vs_c });
+    a_cl = fmax(SPEEDUP_LO, if r.after_vs_c > hi_cap { hi_cap } else { r.after_vs_c });
+    bw = fmax(MIN_BAR_PX, scale_map(sc_x, b_cl) - px);
+    aw = fmax(MIN_BAR_PX, scale_map(sc_x, a_cl) - px);
+    by = row_y + ROW_TOP_OFF;
+    ay = by + BAR_H + BAR_GAP;
+    lbl = txt_node(
+        px - LABEL_GAP,
+        row_y + ROW_LABEL_OFF,
+        ump_display_name(r.key),
+        FONT_TICK,
+        true,
+        COLORS[#ink],
+        #end,
+    );
+    b_bar = rect_node(px, by, bw, BAR_H, BAR_RX, style_fill(COLOR_BEFORE));
+    a_bar = rect_node(px, ay, aw, BAR_H, BAR_RX, style_fill(COLOR_AFTER));
+    tip_x = px + fmax(bw, aw) + PILL_GAP;
+    ann = fmt_ratio(r.after_vs_c) ++ " vs C  (" ++ fmt_ratio(r.speedup_x) ++ " faster)";
+    [lbl, b_bar, a_bar].concat(pill_label(tip_x, row_y + ROW_LABEL_OFF, ann, COLOR_AFTER, true, #start, true))
 }
 
 /// Renders SVG 1: BEFORE-UMP vs AFTER-UMP vs C11 normalized wall-time speedup chart (fail-closed audited).
 render_ump_speedup_svg(rep: UmpCompareReport) -> AuditedSvg {
-  title = "UMP Compiler Speedup — Zed BEFORE vs AFTER vs GCC -O3 C11";
-  sub = "Normalized wall time vs C11 (1.00x = C parity, lower is faster)  |  Geomean speedup: "
-    ++ fmt_ratio(rep.geomean_speedup_x)
-    ++ "  |  AFTER/C geomean: "
-    ++ fmt_ratio(rep.geomean_after_vs_c);
-  (hdr, hdr_y) = chart_header(CHART_W, title, sub);
-  (leg, leg_y, leg_ok) = header_legend(
-    CHART_W,
-    hdr_y + 4.0,
-    ["Zed BEFORE-UMP", "Zed AFTER-UMP", "GCC -O3 C11 (1.00x)"],
-    [COLOR_BEFORE, COLOR_AFTER, COLOR_C_REF],
-  );
-  px = compute_left_x(rep.rows);
-  pw = CHART_W - px - RIGHT_GUTTER;
-  py = leg_y + 26.0;
-  ph = int_to_f64(if rep.rows.len > IDX_ZERO { rep.rows.len } else { 1 }) * ROW_PITCH + 12.0;
-  hi_raw = max_wall_ratio(rep.rows);
-  hi_cap = hi_raw * 1.25;
-  sc_x = scale_new(#log(base: 10.0), SPEEDUP_LO, hi_cap, px, px + pw);
-  tks = log10_ticks(SPEEDUP_LO, hi_cap);
-  xs = map_ticks(sc_x, tks);
-  tl = loop k {
-    initial .acc: [Utf8String] = [];
-    while k < tks.len;
-    acc' = acc.push(fmt_ratio(tks[k]));
-  }.acc;
-  ref_x = scale_map(sc_x, 1.0);
-  panel = tufte_panel(px, py, pw, ph, "Normalized Wall Time vs C11 (Log10 Scale)", xs, [])
-    .concat(horiz_x_axis(px, py, pw, ph, sc_x, tks, tl, "Wall Time Ratio vs C11 (1.00x = C parity)"))
-    .push(line_node(ref_x, py, ref_x, py + ph, dashed_style(COLOR_C_REF, 1.4)));
-  bars = loop i {
-    initial .acc: [SceneNode] = [];
-    while i < rep.rows.len;
-    r = rep.rows[i];
-    acc' = acc.concat(speedup_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x, hi_cap));
-  }.acc;
-  s0 = new_canvas(CHART_W, py + ph + BOTTOM_PAD, title, sub);
-  s1 = push_layer(s0, "header", hdr);
-  s2 = push_layer(s1, "legend", leg);
-  s3 = push_layer(s2, "panel", panel);
-  s4 = push_layer(s3, "bars", bars);
-  render_audited_svg(s4, leg_ok)
+    title = "UMP Compiler Speedup — Zed BEFORE vs AFTER vs GCC -O3 C11";
+    sub = "Normalized wall time vs C11 (1.00x = C parity, lower is faster)  |  Geomean speedup: "
+        ++ fmt_ratio(rep.geomean_speedup_x)
+        ++ "  |  AFTER/C geomean: "
+        ++ fmt_ratio(rep.geomean_after_vs_c);
+    (hdr, hdr_y) = chart_header(CHART_W, title, sub);
+    (leg, leg_y, leg_ok) = header_legend(
+        CHART_W,
+        hdr_y + 4.0,
+        ["Zed BEFORE-UMP", "Zed AFTER-UMP", "GCC -O3 C11 (1.00x)"],
+        [COLOR_BEFORE, COLOR_AFTER, COLOR_C_REF],
+    );
+    px = compute_left_x(rep.rows);
+    pw = CHART_W - px - RIGHT_GUTTER;
+    py = leg_y + 26.0;
+    ph = int_to_f64(if rep.rows.len > IDX_ZERO { rep.rows.len } else { 1 }) * ROW_PITCH + 12.0;
+    hi_raw = max_wall_ratio(rep.rows);
+    hi_cap = hi_raw * 1.25;
+    sc_x = scale_new(#log(base: 10.0), SPEEDUP_LO, hi_cap, px, px + pw);
+    tks = log10_ticks(SPEEDUP_LO, hi_cap);
+    xs = map_ticks(sc_x, tks);
+    tl = loop k {
+        initial .acc: [Utf8String] = [];
+        while k < tks.len;
+        acc' = acc.push(fmt_ratio(tks[k]));
+    }.acc;
+    ref_x = scale_map(sc_x, 1.0);
+    panel = tufte_panel(px, py, pw, ph, "Normalized Wall Time vs C11 (Log10 Scale)", xs, [])
+        .concat(horiz_x_axis(px, py, pw, ph, sc_x, tks, tl, "Wall Time Ratio vs C11 (1.00x = C parity)"))
+        .push(line_node(ref_x, py, ref_x, py + ph, dashed_style(COLOR_C_REF, 1.4)));
+    bars = loop i {
+        initial .acc: [SceneNode] = [];
+        while i < rep.rows.len;
+        r = rep.rows[i];
+        acc' = acc.concat(speedup_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x, hi_cap));
+    }.acc;
+    s0 = new_canvas(CHART_W, py + ph + BOTTOM_PAD, title, sub);
+    s1 = push_layer(s0, "header", hdr);
+    s2 = push_layer(s1, "legend", leg);
+    s3 = push_layer(s2, "panel", panel);
+    s4 = push_layer(s3, "bars", bars);
+    render_audited_svg(s4, leg_ok)
 }
 
 /// Generates 5 evenly spaced linear ticks `[0, 0.25*hi, 0.5*hi, 0.75*hi, hi]` for heap bytes.
 local heap_linear_ticks(hi: f64) -> ([f64], [Utf8String]) {
-  tks = [0.0, hi * 0.25, hi * 0.5, hi * 0.75, hi];
-  lbls = loop i {
-    initial .acc: [Utf8String] = [];
-    while i < tks.len;
-    v = tks[i];
-    acc' = acc.push(fmt_bytes(v));
-  }.acc;
-  (tks, lbls)
+    tks = [0.0, hi * 0.25, hi * 0.5, hi * 0.75, hi];
+    lbls = loop i {
+        initial .acc: [Utf8String] = [];
+        while i < tks.len;
+        v = tks[i];
+        acc' = acc.push(fmt_bytes(v));
+    }.acc;
+    (tks, lbls)
 }
 
 /// Renders one horizontal paired row for the heap allocation elision chart.
 local heap_row_nodes(r: UmpBenchRow, row_y: f64, px: f64, sc_x: Scale) -> [SceneNode] {
-  bw = if r.before_heap_bytes > 0.0 { fmax(MIN_BAR_PX, scale_map(sc_x, r.before_heap_bytes) - px) } else {
-    0.0
-  };
-  aw = if r.after_heap_bytes > 0.0 { fmax(MIN_BAR_PX, scale_map(sc_x, r.after_heap_bytes) - px) } else {
-    0.0
-  };
-  by = row_y + ROW_TOP_OFF;
-  ay = by + BAR_H + BAR_GAP;
-  lbl = txt_node(
-    px - LABEL_GAP,
-    row_y + ROW_LABEL_OFF,
-    ump_display_name(r.key),
-    FONT_TICK,
-    true,
-    COLORS[#ink],
-    #end,
-  );
-  b_bar: [SceneNode] = if bw > 0.0 { [rect_node(px, by, bw, BAR_H, BAR_RX, style_fill(COLOR_BEFORE))] } else {
-    []
-  };
-  a_bar: [SceneNode] = if aw > 0.0 { [rect_node(px, ay, aw, BAR_H, BAR_RX, style_fill(COLOR_AFTER))] } else {
-    []
-  };
-  tip_x = px + fmax(bw, aw) + PILL_GAP;
-  badge = if r.elided_zero_heap { elided_pill(tip_x, row_y + ROW_LABEL_OFF, "0 B ELIDED (-100%)") } else {
-    txt = fmt_bytes(r.after_heap_bytes) ++ " (-" ++ fmt_pct(fmax(0.0, r.heap_reduction_pct)) ++ ")";
-    pill_label(tip_x, row_y + ROW_LABEL_OFF, txt, COLOR_AFTER, true, #start, true)
-  };
-  [lbl].concat(b_bar).concat(a_bar).concat(badge)
+    bw = if r.before_heap_bytes > 0.0 { fmax(MIN_BAR_PX, scale_map(sc_x, r.before_heap_bytes) - px) } else {
+        0.0
+    };
+    aw = if r.after_heap_bytes > 0.0 { fmax(MIN_BAR_PX, scale_map(sc_x, r.after_heap_bytes) - px) } else {
+        0.0
+    };
+    by = row_y + ROW_TOP_OFF;
+    ay = by + BAR_H + BAR_GAP;
+    lbl = txt_node(
+        px - LABEL_GAP,
+        row_y + ROW_LABEL_OFF,
+        ump_display_name(r.key),
+        FONT_TICK,
+        true,
+        COLORS[#ink],
+        #end,
+    );
+    b_bar: [SceneNode] = if bw > 0.0 {
+        [rect_node(px, by, bw, BAR_H, BAR_RX, style_fill(COLOR_BEFORE))]
+    } else { [] };
+    a_bar: [SceneNode] = if aw > 0.0 {
+        [rect_node(px, ay, aw, BAR_H, BAR_RX, style_fill(COLOR_AFTER))]
+    } else { [] };
+    tip_x = px + fmax(bw, aw) + PILL_GAP;
+    badge = if r.elided_zero_heap { elided_pill(tip_x, row_y + ROW_LABEL_OFF, "0 B ELIDED (-100%)") } else {
+        txt = fmt_bytes(r.after_heap_bytes) ++ " (-" ++ fmt_pct(fmax(0.0, r.heap_reduction_pct)) ++ ")";
+        pill_label(tip_x, row_y + ROW_LABEL_OFF, txt, COLOR_AFTER, true, #start, true)
+    };
+    [lbl].concat(b_bar).concat(a_bar).concat(badge)
 }
 
 /// Renders SVG 2: BEFORE-UMP vs AFTER-UMP heap allocation elision chart highlighting `0 B` deforestations.
 render_ump_heap_elision_svg(rep: UmpCompareReport) -> AuditedSvg {
-  title = "UMP Heap Allocation Elision — Zed BEFORE vs AFTER";
-  zh_n = fmt_f64(int_to_f64(rep.zero_heap_count), IDX_ZERO);
-  tot_n = fmt_f64(int_to_f64(rep.rows.len), IDX_ZERO);
-  sub = "Heap bytes allocated per benchmark  |  Total reduction: -"
-    ++ fmt_pct(fmax(0.0, rep.total_heap_reduction_pct))
-    ++ "  |  "
-    ++ zh_n
-    ++ "/"
-    ++ tot_n
-    ++ " benchmarks elided to 0 B";
-  (hdr, hdr_y) = chart_header(CHART_W, title, sub);
-  (leg, leg_y, leg_ok) = header_legend(
-    CHART_W,
-    hdr_y + 4.0,
-    ["BEFORE-UMP Heap Bytes", "AFTER-UMP Heap Bytes", "0 B Deforested (Elided)"],
-    [COLOR_BEFORE, COLOR_AFTER, COLOR_ELIDED],
-  );
-  px = compute_left_x(rep.rows);
-  pw = CHART_W - px - RIGHT_GUTTER;
-  py = leg_y + 26.0;
-  ph = int_to_f64(if rep.rows.len > IDX_ZERO { rep.rows.len } else { 1 }) * ROW_PITCH + 12.0;
-  hi = max_heap_bytes(rep.rows) * 1.1;
-  sc_x = scale_new(#linear, 0.0, hi, px, px + pw);
-  (tks, tl) = heap_linear_ticks(hi);
-  xs = map_ticks(sc_x, tks);
-  panel = tufte_panel(
-    px,
-    py,
-    pw,
-    ph,
-    "Heap Bytes Allocated (Lower Is Better; 0 B = Full Deforestation)",
-    xs,
-    [],
-  ).concat(horiz_x_axis(px, py, pw, ph, sc_x, tks, tl, "Allocated Heap Memory (Bytes)"));
-  bars = loop i {
-    initial .acc: [SceneNode] = [];
-    while i < rep.rows.len;
-    r = rep.rows[i];
-    acc' = acc.concat(heap_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x));
-  }.acc;
-  s0 = new_canvas(CHART_W, py + ph + BOTTOM_PAD, title, sub);
-  s1 = push_layer(s0, "header", hdr);
-  s2 = push_layer(s1, "legend", leg);
-  s3 = push_layer(s2, "panel", panel);
-  s4 = push_layer(s3, "bars", bars);
-  render_audited_svg(s4, leg_ok)
+    title = "UMP Heap Allocation Elision — Zed BEFORE vs AFTER";
+    zh_n = fmt_f64(int_to_f64(rep.zero_heap_count), IDX_ZERO);
+    tot_n = fmt_f64(int_to_f64(rep.rows.len), IDX_ZERO);
+    sub = "Heap bytes allocated per benchmark  |  Total reduction: -"
+        ++ fmt_pct(fmax(0.0, rep.total_heap_reduction_pct))
+        ++ "  |  "
+        ++ zh_n
+        ++ "/"
+        ++ tot_n
+        ++ " benchmarks elided to 0 B";
+    (hdr, hdr_y) = chart_header(CHART_W, title, sub);
+    (leg, leg_y, leg_ok) = header_legend(
+        CHART_W,
+        hdr_y + 4.0,
+        ["BEFORE-UMP Heap Bytes", "AFTER-UMP Heap Bytes", "0 B Deforested (Elided)"],
+        [COLOR_BEFORE, COLOR_AFTER, COLOR_ELIDED],
+    );
+    px = compute_left_x(rep.rows);
+    pw = CHART_W - px - RIGHT_GUTTER;
+    py = leg_y + 26.0;
+    ph = int_to_f64(if rep.rows.len > IDX_ZERO { rep.rows.len } else { 1 }) * ROW_PITCH + 12.0;
+    hi = max_heap_bytes(rep.rows) * 1.1;
+    sc_x = scale_new(#linear, 0.0, hi, px, px + pw);
+    (tks, tl) = heap_linear_ticks(hi);
+    xs = map_ticks(sc_x, tks);
+    panel = tufte_panel(
+        px,
+        py,
+        pw,
+        ph,
+        "Heap Bytes Allocated (Lower Is Better; 0 B = Full Deforestation)",
+        xs,
+        [],
+    ).concat(horiz_x_axis(px, py, pw, ph, sc_x, tks, tl, "Allocated Heap Memory (Bytes)"));
+    bars = loop i {
+        initial .acc: [SceneNode] = [];
+        while i < rep.rows.len;
+        r = rep.rows[i];
+        acc' = acc.concat(heap_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x));
+    }.acc;
+    s0 = new_canvas(CHART_W, py + ph + BOTTOM_PAD, title, sub);
+    s1 = push_layer(s0, "header", hdr);
+    s2 = push_layer(s1, "legend", leg);
+    s3 = push_layer(s2, "panel", panel);
+    s4 = push_layer(s3, "bars", bars);
+    render_audited_svg(s4, leg_ok)
 }

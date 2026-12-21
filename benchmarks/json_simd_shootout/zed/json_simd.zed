@@ -5,32 +5,32 @@
 //! and `"qty"` field-sum extraction via zero-copy `Bytes.slice`.
 
 import swar_stage1.{
-  ERR_BAD_ESCAPE,
-  ERR_BAD_LITERAL,
-  ERR_BAD_NUMBER,
-  ERR_CTRL_IN_STR,
-  ERR_DEPTH_OVERFLOW,
-  ERR_MISMATCH_BRACKET,
-  ERR_MISSING_COLON,
-  ERR_OK,
-  ERR_TRAILING_COMMA,
-  ERR_TRAILING_GARBAGE,
-  ERR_UNCLOSED_STR,
-  ERR_UNQUOTED_KEY,
-  FNV_OFFSET,
-  TOK_COLON,
-  TOK_COMMA,
-  TOK_LBRACE,
-  TOK_LBRACK,
-  TOK_RBRACE,
-  TOK_RBRACK,
-  TOK_STR_START,
-  all_ws,
-  fnv_i64,
-  make_buf,
-  scan_stage1_swar,
-  skip_ws,
-  trim_ws_end,
+    ERR_BAD_ESCAPE,
+    ERR_BAD_LITERAL,
+    ERR_BAD_NUMBER,
+    ERR_CTRL_IN_STR,
+    ERR_DEPTH_OVERFLOW,
+    ERR_MISMATCH_BRACKET,
+    ERR_MISSING_COLON,
+    ERR_OK,
+    ERR_TRAILING_COMMA,
+    ERR_TRAILING_GARBAGE,
+    ERR_UNCLOSED_STR,
+    ERR_UNQUOTED_KEY,
+    FNV_OFFSET,
+    TOK_COLON,
+    TOK_COMMA,
+    TOK_LBRACE,
+    TOK_LBRACK,
+    TOK_RBRACE,
+    TOK_RBRACK,
+    TOK_STR_START,
+    all_ws,
+    fnv_i64,
+    make_buf,
+    scan_stage1_swar,
+    skip_ws,
+    trim_ws_end,
 };
 
 local CTX_OBJ = 1;
@@ -68,7 +68,7 @@ local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 
 /// Formats a non-negative integer as decimal ASCII.
 local fmt_u(v: int[0..]) -> Utf8String = if v < DEC_BASE { from_codepoint(ASCII_ZERO + v) } else {
-  fmt_u(v div DEC_BASE) ++ from_codepoint(ASCII_ZERO + v mod DEC_BASE)
+    fmt_u(v div DEC_BASE) ++ from_codepoint(ASCII_ZERO + v mod DEC_BASE)
 };
 
 /// Formats any signed integer as decimal ASCII.
@@ -76,14 +76,14 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_u(-v) } else { fmt_u
 
 /// Formats a 4-bit hex nibble.
 local hex_nib(d: int[0..=15]) -> Utf8String = if d < DEC_BASE { from_codepoint(ASCII_ZERO + d) } else {
-  from_codepoint(ASCII_HEX_BIAS + d)
+    from_codepoint(ASCII_HEX_BIAS + d)
 };
 
 /// Formats the low 32 bits of [v] as an 8-digit lowercase hex string.
 local fmt_hex8(v: int, rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem == 0 { acc } else {
-  d = bitAnd(v, 15);
-  nib = if d is int[0..=15] then hex_nib(d) else "0";
-  fmt_hex8(shr(v, 4), rem - 1, nib ++ acc)
+    d = bitAnd(v, 15);
+    nib = if d is int[0..=15] then hex_nib(d) else "0";
+    fmt_hex8(shr(v, 4), rem - 1, nib ++ acc)
 };
 
 /// Parses a bounded unsigned integer CLI argument.
@@ -92,97 +92,97 @@ local b_at(bs: Bytes, idx: int) -> int = if idx >= 0 && idx < bs.len { bs[idx] }
 local i_at(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
 
 local i_set(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
-  xs
+    xs
 };
 
 local parse_uint(s: Utf8String, fallback: int, hi: int) -> int {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    r = loop i {
-      initial .acc = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          nxt = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if nxt > hi then hi else nxt;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        r = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    nxt = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if nxt > hi then hi else nxt;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if r.saw then r.acc else fallback
-  }
+        if r.saw then r.acc else fallback
+    }
 }
 
 /// Validates an RFC 8259 non-negative integer in `[lo, hi)`. Returns value `>= 0` or `-ERR_BAD_NUMBER`.
 local parse_json_uint(bs: Bytes, lo: int, hi: int) -> int {
-  if lo >= hi { -ERR_BAD_NUMBER } else {
-    d0 = b_at(bs, lo);
-    if d0 < 48 || d0 > 57 || d0 == 48 && lo + 1 < hi { -ERR_BAD_NUMBER } else {
-      r = loop {
-        initial .i = lo;
-        initial .acc = 0;
-        initial .ok = true;
-        while i < hi && ok;
-        c = b_at(bs, i);
-        if c >= 48 && c <= 57 {
-          acc' = acc * 10 + (c - 48);
-          i' = i + 1;
-        } else {
-          ok' = false;
-        };
-      };
-      if r.ok then r.acc else -ERR_BAD_NUMBER
+    if lo >= hi { -ERR_BAD_NUMBER } else {
+        d0 = b_at(bs, lo);
+        if d0 < 48 || d0 > 57 || d0 == 48 && lo + 1 < hi { -ERR_BAD_NUMBER } else {
+            r = loop {
+                initial .i = lo;
+                initial .acc = 0;
+                initial .ok = true;
+                while i < hi && ok;
+                c = b_at(bs, i);
+                if c >= 48 && c <= 57 {
+                    acc' = acc * 10 + (c - 48);
+                    i' = i + 1;
+                } else {
+                    ok' = false;
+                };
+            };
+            if r.ok then r.acc else -ERR_BAD_NUMBER
+        }
     }
-  }
 }
 
 /// Validates a JSON primitive (`true`, `false`, `null`, or integer) in `[lo, hi)`. Returns non-negative
 /// integer value (or `0` for bool/null), or `-err_code < 0` on error.
 local validate_prim(bs: Bytes, lo: int, hi: int) -> int {
-  s = skip_ws(bs, lo, hi);
-  e = trim_ws_end(bs, s, hi);
-  len = e - s;
-  if len <= 0 { -ERR_BAD_LITERAL } else {
-    b0 = b_at(bs, s);
-    if b0 >= 48 && b0 <= 57 { parse_json_uint(bs, s, e) } else if b0 == 45 {
-      if parse_json_uint(bs, s + 1, e) < 0 then -ERR_BAD_NUMBER else 0
-    } else if b0 == 116 && len == 4 {
-      ok = b_at(bs, s + 1) == 114 && b_at(bs, s + 2) == 117 && b_at(bs, s + 3) == 101;
-      if ok then 0 else -ERR_BAD_LITERAL
-    } else if b0 == 102 && len == 5 {
-      ok = b_at(bs, s + 1) == 97
-        && b_at(bs, s + 2) == 108
-        && b_at(bs, s + 3) == 115
-        && b_at(bs, s + 4) == 101;
-      if ok then 0 else -ERR_BAD_LITERAL
-    } else if b0 == 110 && len == 4 {
-      ok = b_at(bs, s + 1) == 117 && b_at(bs, s + 2) == 108 && b_at(bs, s + 3) == 108;
-      if ok then 0 else -ERR_BAD_LITERAL
-    } else { -ERR_BAD_LITERAL }
-  }
+    s = skip_ws(bs, lo, hi);
+    e = trim_ws_end(bs, s, hi);
+    len = e - s;
+    if len <= 0 { -ERR_BAD_LITERAL } else {
+        b0 = b_at(bs, s);
+        if b0 >= 48 && b0 <= 57 { parse_json_uint(bs, s, e) } else if b0 == 45 {
+            if parse_json_uint(bs, s + 1, e) < 0 then -ERR_BAD_NUMBER else 0
+        } else if b0 == 116 && len == 4 {
+            ok = b_at(bs, s + 1) == 114 && b_at(bs, s + 2) == 117 && b_at(bs, s + 3) == 101;
+            if ok then 0 else -ERR_BAD_LITERAL
+        } else if b0 == 102 && len == 5 {
+            ok = b_at(bs, s + 1) == 97
+                && b_at(bs, s + 2) == 108
+                && b_at(bs, s + 3) == 115
+                && b_at(bs, s + 4) == 101;
+            if ok then 0 else -ERR_BAD_LITERAL
+        } else if b0 == 110 && len == 4 {
+            ok = b_at(bs, s + 1) == 117 && b_at(bs, s + 2) == 108 && b_at(bs, s + 3) == 108;
+            if ok then 0 else -ERR_BAD_LITERAL
+        } else { -ERR_BAD_LITERAL }
+    }
 }
 
 /// Identifies tracked keys via zero-copy `Bytes.slice`: `1` for `"amount"`, `2` for `"qty"`, `0` other.
 local match_query_key(bs: Bytes, k_lo: int, k_hi: int) -> int {
-  len = k_hi - k_lo;
-  b0 = b_at(bs, k_lo);
-  if len == 6 && b0 == 97 {
-    sl = bs.slice(k_lo, k_hi);
-    ok = b_at(sl, 1) == 109
-      && b_at(sl, 2) == 111
-      && b_at(sl, 3) == 117
-      && b_at(sl, 4) == 110
-      && b_at(sl, 5) == 116;
-    if ok then 1 else 0
-  } else if len == 3 && b0 == 113 {
-    sl = bs.slice(k_lo, k_hi);
-    if b_at(sl, 1) == 116 && b_at(sl, 2) == 121 then 2 else 0
-  } else { 0 }
+    len = k_hi - k_lo;
+    b0 = b_at(bs, k_lo);
+    if len == 6 && b0 == 97 {
+        sl = bs.slice(k_lo, k_hi);
+        ok = b_at(sl, 1) == 109
+            && b_at(sl, 2) == 111
+            && b_at(sl, 3) == 117
+            && b_at(sl, 4) == 110
+            && b_at(sl, 5) == 116;
+        if ok then 1 else 0
+    } else if len == 3 && b0 == 113 {
+        sl = bs.slice(k_lo, k_hi);
+        if b_at(sl, 1) == 116 && b_at(sl, 2) == 121 then 2 else 0
+    } else { 0 }
 }
 
 /// Checks whether closing a container of type [want] matches top of [stack] at [sp].
@@ -190,260 +190,260 @@ local can_close(stack: [int], sp: int, want: int) -> bool = sp > 0 && i_at(stack
 
 /// Finalizes Stage 2 result, verifying balanced brackets and zero trailing garbage.
 local finish_stage2(
-  stack: [int],
-  err: int,
-  sp: int,
-  ti: int,
-  tlen: int,
-  bs: Bytes,
-  lp: int,
-  n: int,
-  sa: int,
-  sq: int,
+    stack: [int],
+    err: int,
+    sp: int,
+    ti: int,
+    tlen: int,
+    bs: Bytes,
+    lp: int,
+    n: int,
+    sa: int,
+    sq: int,
 ) -> ([int], int, int, int) = if err != ERR_OK { (stack, err, 0, 0) } else if sp != 0 {
-  (stack, ERR_MISMATCH_BRACKET, 0, 0)
+    (stack, ERR_MISMATCH_BRACKET, 0, 0)
 } else if ti < tlen || lp < n && !all_ws(bs, lp, n) { (stack, ERR_TRAILING_GARBAGE, 0, 0) } else {
-  (stack, ERR_OK, sa, sq)
+    (stack, ERR_OK, sa, sq)
 };
 
 /// Classifies a Stage 2 syntax error for unexpected `(st, kind, ws_ok)`.
 local stage2_err(st: int, kind: int, ws_ok: bool) -> int = if st == 1 || st == 4 {
-  if kind == TOK_RBRACE && st == 4 then ERR_TRAILING_COMMA else ERR_UNQUOTED_KEY
+    if kind == TOK_RBRACE && st == 4 then ERR_TRAILING_COMMA else ERR_UNQUOTED_KEY
 } else if st == 2 { ERR_MISSING_COLON } else if st == 0 || st == 5 { ERR_BAD_LITERAL } else if ws_ok
-  && (kind == TOK_RBRACE || kind == TOK_RBRACK) { ERR_MISMATCH_BRACKET } else { ERR_TRAILING_GARBAGE };
+    && (kind == TOK_RBRACE || kind == TOK_RBRACK) { ERR_MISMATCH_BRACKET } else { ERR_TRAILING_GARBAGE };
 
 /// Stage 2: Fail-closed RFC 8259 validator + fused `"amount"`/`"qty"` field-sum over [tape].
 local validate_stage2(bs: Bytes, tape: [int], tlen: int, stack_in: [int], fp: int) -> ([int], int, int, int) {
-  r = loop {
-    initial .ti = 0;
-    initial .sp = 0;
-    initial .st = 0;
-    initial .lp = fp;
-    initial .kt = 0;
-    initial .sa = 0;
-    initial .sq = 0;
-    initial .err = ERR_OK;
-    initial .done = false;
-    initial .stack = stack_in;
-    while ti < tlen && err == ERR_OK && !done;
-    tok = i_at(tape, ti);
-    pos = shr(tok, 8);
-    kind = bitAnd(tok, 0xFF);
-    ws_ok = lp >= pos || all_ws(bs, lp, pos);
-    is_key = st == 1 || st == 4;
-    is_val = st == 0 || st == 5;
-    if kind == TOK_RBRACE && (st == 1 || st == 3) || kind == TOK_RBRACK && (st == 5 || st == 3) {
-      if !ws_ok {
-        err' = ERR_TRAILING_GARBAGE;
-      } else if !can_close(stack, sp, if kind == TOK_RBRACE then CTX_OBJ else CTX_ARR) {
-        err' = ERR_MISMATCH_BRACKET;
-      } else {
-        sp' = sp - 1;
-        lp' = pos + 1;
-        ti' = ti + 1;
-        st' = 3;
-        done' = sp == 1;
-      };
-    } else if kind == TOK_STR_START && ws_ok && (is_key || is_val) {
-      ep = shr(i_at(tape, ti + 1), 8);
-      kt' = if is_key then match_query_key(bs, pos + 1, ep) else 0;
-      lp' = ep + 1;
-      ti' = ti + 2;
-      st' = if is_key then 2 else 3;
-      done' = !is_key && sp == 0;
-    } else if st == 2 && kind == TOK_COLON && ws_ok {
-      lp' = pos + 1;
-      ti' = ti + 1;
-      st' = 0;
-    } else if is_val && (kind == TOK_LBRACE || kind == TOK_LBRACK) && ws_ok {
-      if sp >= MAX_DEPTH {
-        err' = ERR_DEPTH_OVERFLOW;
-      } else {
-        stack' = i_set(stack, sp, if kind == TOK_LBRACE then CTX_OBJ else CTX_ARR);
-        sp' = sp + 1;
-        lp' = pos + 1;
-        ti' = ti + 1;
-        st' = if kind == TOK_LBRACE then 1 else 5;
-        kt' = 0;
-      };
-    } else if is_val && (kind == TOK_COMMA || kind == TOK_RBRACE || kind == TOK_RBRACK) {
-      if ws_ok {
-        err' = ERR_TRAILING_COMMA;
-      } else {
-        pv = validate_prim(bs, lp, pos);
-        if pv < 0 {
-          err' = -pv;
+    r = loop {
+        initial .ti = 0;
+        initial .sp = 0;
+        initial .st = 0;
+        initial .lp = fp;
+        initial .kt = 0;
+        initial .sa = 0;
+        initial .sq = 0;
+        initial .err = ERR_OK;
+        initial .done = false;
+        initial .stack = stack_in;
+        while ti < tlen && err == ERR_OK && !done;
+        tok = i_at(tape, ti);
+        pos = shr(tok, 8);
+        kind = bitAnd(tok, 0xFF);
+        ws_ok = lp >= pos || all_ws(bs, lp, pos);
+        is_key = st == 1 || st == 4;
+        is_val = st == 0 || st == 5;
+        if kind == TOK_RBRACE && (st == 1 || st == 3) || kind == TOK_RBRACK && (st == 5 || st == 3) {
+            if !ws_ok {
+                err' = ERR_TRAILING_GARBAGE;
+            } else if !can_close(stack, sp, if kind == TOK_RBRACE then CTX_OBJ else CTX_ARR) {
+                err' = ERR_MISMATCH_BRACKET;
+            } else {
+                sp' = sp - 1;
+                lp' = pos + 1;
+                ti' = ti + 1;
+                st' = 3;
+                done' = sp == 1;
+            };
+        } else if kind == TOK_STR_START && ws_ok && (is_key || is_val) {
+            ep = shr(i_at(tape, ti + 1), 8);
+            kt' = if is_key then match_query_key(bs, pos + 1, ep) else 0;
+            lp' = ep + 1;
+            ti' = ti + 2;
+            st' = if is_key then 2 else 3;
+            done' = !is_key && sp == 0;
+        } else if st == 2 && kind == TOK_COLON && ws_ok {
+            lp' = pos + 1;
+            ti' = ti + 1;
+            st' = 0;
+        } else if is_val && (kind == TOK_LBRACE || kind == TOK_LBRACK) && ws_ok {
+            if sp >= MAX_DEPTH {
+                err' = ERR_DEPTH_OVERFLOW;
+            } else {
+                stack' = i_set(stack, sp, if kind == TOK_LBRACE then CTX_OBJ else CTX_ARR);
+                sp' = sp + 1;
+                lp' = pos + 1;
+                ti' = ti + 1;
+                st' = if kind == TOK_LBRACE then 1 else 5;
+                kt' = 0;
+            };
+        } else if is_val && (kind == TOK_COMMA || kind == TOK_RBRACE || kind == TOK_RBRACK) {
+            if ws_ok {
+                err' = ERR_TRAILING_COMMA;
+            } else {
+                pv = validate_prim(bs, lp, pos);
+                if pv < 0 {
+                    err' = -pv;
+                } else {
+                    sa' = sa + (if kt == 1 then pv else 0);
+                    sq' = sq + (if kt == 2 then pv else 0);
+                    kt' = 0;
+                    lp' = pos;
+                    st' = 3;
+                };
+            };
+        } else if st == 3 && ws_ok && kind == TOK_COMMA && sp > 0 {
+            lp' = pos + 1;
+            ti' = ti + 1;
+            st' = if i_at(stack, sp - 1) == CTX_OBJ then 4 else 0;
         } else {
-          sa' = sa + (if kt == 1 then pv else 0);
-          sq' = sq + (if kt == 2 then pv else 0);
-          kt' = 0;
-          lp' = pos;
-          st' = 3;
+            err' = stage2_err(st, kind, ws_ok);
         };
-      };
-    } else if st == 3 && ws_ok && kind == TOK_COMMA && sp > 0 {
-      lp' = pos + 1;
-      ti' = ti + 1;
-      st' = if i_at(stack, sp - 1) == CTX_OBJ then 4 else 0;
-    } else {
-      err' = stage2_err(st, kind, ws_ok);
     };
-  };
-  finish_stage2(r.stack, r.err, r.sp, r.ti, tlen, bs, r.lp, bs.len, r.sa, r.sq)
+    finish_stage2(r.stack, r.err, r.sp, r.ti, tlen, bs, r.lp, bs.len, r.sa, r.sq)
 }
 
 /// Runs full two-stage parse+validate+sum over [bs] reusing [tape] and [stack].
 local parse_doc(bs: Bytes, tape: [int], stack: [int]) -> ([int], [int], int, int, int, int) {
-  (t1, tlen, e1) = scan_stage1_swar(bs, tape);
-  if e1 != ERR_OK { (t1, stack, e1, tlen, 0, 0) } else if tlen <= 0 {
-    (t1, stack, ERR_BAD_LITERAL, 0, 0, 0)
-  } else {
-    fp = shr(i_at(t1, 0), 8);
-    if fp > 0 && !all_ws(bs, 0, fp) { (t1, stack, ERR_TRAILING_GARBAGE, tlen, 0, 0) } else {
-      (s1, e2, sa, sq) = validate_stage2(bs, t1, tlen, stack, fp);
-      (t1, s1, e2, tlen, sa, sq)
+    (t1, tlen, e1) = scan_stage1_swar(bs, tape);
+    if e1 != ERR_OK { (t1, stack, e1, tlen, 0, 0) } else if tlen <= 0 {
+        (t1, stack, ERR_BAD_LITERAL, 0, 0, 0)
+    } else {
+        fp = shr(i_at(t1, 0), 8);
+        if fp > 0 && !all_ws(bs, 0, fp) { (t1, stack, ERR_TRAILING_GARBAGE, tlen, 0, 0) } else {
+            (s1, e2, sa, sq) = validate_stage2(bs, t1, tlen, stack, fp);
+            (t1, s1, e2, tlen, sa, sq)
+        }
     }
-  }
 }
 
 /// Generates one deterministic JSON order/telemetry record for index [k] and RNG state [rng].
 local build_record(k: int, rng: int) -> (Utf8String, int) {
-  r1 = next_rng(rng);
-  r2 = next_rng(r1);
-  c1 = from_codepoint(ASCII_A + r1 mod 26);
-  c2 = from_codepoint(ASCII_A + r2 mod 26);
-  ok_s = if r1 mod 2 == 0 then "true" else "false";
-  rec = "{\"id\":"
-    ++ fmt_int(1000 + k)
-    ++ ",\"sku\":\"item-\\\""
-    ++ c1
-    ++ "\\\\"
-    ++ c2
-    ++ "\\\"-val\",\"ok\":"
-    ++ ok_s
-    ++ ",\"note\":null,\"amount\":"
-    ++ fmt_int(r1 mod 9000 + 100)
-    ++ ",\"qty\":"
-    ++ fmt_int(r2 mod 19 + 1)
-    ++ ",\"tags\":["
-    ++ fmt_int(r1 mod 97)
-    ++ ","
-    ++ fmt_int(r2 mod 97)
-    ++ ","
-    ++ fmt_int((r1 + r2) mod 97)
-    ++ "]}";
-  (rec, r2)
+    r1 = next_rng(rng);
+    r2 = next_rng(r1);
+    c1 = from_codepoint(ASCII_A + r1 mod 26);
+    c2 = from_codepoint(ASCII_A + r2 mod 26);
+    ok_s = if r1 mod 2 == 0 then "true" else "false";
+    rec = "{\"id\":"
+        ++ fmt_int(1000 + k)
+        ++ ",\"sku\":\"item-\\\""
+        ++ c1
+        ++ "\\\\"
+        ++ c2
+        ++ "\\\"-val\",\"ok\":"
+        ++ ok_s
+        ++ ",\"note\":null,\"amount\":"
+        ++ fmt_int(r1 mod 9000 + 100)
+        ++ ",\"qty\":"
+        ++ fmt_int(r2 mod 19 + 1)
+        ++ ",\"tags\":["
+        ++ fmt_int(r1 mod 97)
+        ++ ","
+        ++ fmt_int(r2 mod 97)
+        ++ ","
+        ++ fmt_int((r1 + r2) mod 97)
+        ++ "]}";
+    (rec, r2)
 }
 
 /// Generates the deterministic `[N]` JSON payload as `Bytes`.
 local build_payload(n_recs: int) -> Bytes {
-  r = loop i {
-    initial .parts: [Utf8String] = [];
-    initial .rng = 42;
-    while i < n_recs;
-    (rec, nrng) = build_record(i, rng);
-    parts' = parts.push(rec);
-    rng' = nrng;
-  };
-  ("[" ++ r.parts.concat(",") ++ "]").bytes()
+    r = loop i {
+        initial .parts: [Utf8String] = [];
+        initial .rng = 42;
+        while i < n_recs;
+        (rec, nrng) = build_record(i, rng);
+        parts' = parts.push(rec);
+        rng' = nrng;
+    };
+    ("[" ++ r.parts.concat(",") ++ "]").bytes()
 }
 
 /// Runs all 10 fail-closed malformed-JSON negative controls and returns count of expected rejections.
 local run_neg_controls() -> int {
-  cases = [
-    "{\"a\":\"unterminated}",
-    "{\"a\":\"bad\\xescape\"}",
-    "{\"a\":\"line1\nline2\"}",
-    "{\"a\":1,}",
-    "{\"a\":[1,2}}",
-    "{a:1}",
-    "{\"a\" 1}",
-    "{\"a\":tru}",
-    "{\"a\":012}",
-    "{\"a\":1} extra",
-  ];
-  expect = [
-    ERR_UNCLOSED_STR,
-    ERR_BAD_ESCAPE,
-    ERR_CTRL_IN_STR,
-    ERR_TRAILING_COMMA,
-    ERR_MISMATCH_BRACKET,
-    ERR_UNQUOTED_KEY,
-    ERR_MISSING_COLON,
-    ERR_BAD_LITERAL,
-    ERR_BAD_NUMBER,
-    ERR_TRAILING_GARBAGE,
-  ];
-  r = loop i {
-    initial .passed = 0;
-    initial .tape = make_buf(64);
-    initial .stack = make_buf(MAX_DEPTH);
-    while i < 10;
-    s = cases[i];
-    exp = expect[i];
-    (t1, s1, err, _, _, _) = parse_doc(s.bytes(), tape, stack);
-    tape' = t1;
-    stack' = s1;
-    if err == exp {
-      passed' = passed + 1;
+    cases = [
+        "{\"a\":\"unterminated}",
+        "{\"a\":\"bad\\xescape\"}",
+        "{\"a\":\"line1\nline2\"}",
+        "{\"a\":1,}",
+        "{\"a\":[1,2}}",
+        "{a:1}",
+        "{\"a\" 1}",
+        "{\"a\":tru}",
+        "{\"a\":012}",
+        "{\"a\":1} extra",
+    ];
+    expect = [
+        ERR_UNCLOSED_STR,
+        ERR_BAD_ESCAPE,
+        ERR_CTRL_IN_STR,
+        ERR_TRAILING_COMMA,
+        ERR_MISMATCH_BRACKET,
+        ERR_UNQUOTED_KEY,
+        ERR_MISSING_COLON,
+        ERR_BAD_LITERAL,
+        ERR_BAD_NUMBER,
+        ERR_TRAILING_GARBAGE,
+    ];
+    r = loop i {
+        initial .passed = 0;
+        initial .tape = make_buf(64);
+        initial .stack = make_buf(MAX_DEPTH);
+        while i < 10;
+        s = cases[i];
+        exp = expect[i];
+        (t1, s1, err, _, _, _) = parse_doc(s.bytes(), tape, stack);
+        tape' = t1;
+        stack' = s1;
+        if err == exp {
+            passed' = passed + 1;
+        };
     };
-  };
-  r.passed
+    r.passed
 }
 
 /// Runs the benchmark for [n_recs] records across [reps] tape-reusing passes.
 local run_bench(n_recs: int, reps: int, neg_ok: int) -> Utf8String {
-  bs = build_payload(n_recs);
-  r = loop i {
-    initial .tape = make_buf(n_recs * 36 + 16);
-    initial .stack = make_buf(MAX_DEPTH);
-    initial .tot_tok = 0;
-    initial .tot_amt = 0;
-    initial .tot_qty = 0;
-    initial .last_err = ERR_OK;
-    while i < reps;
-    (t1, s1, err, tlen, sa, sq) = parse_doc(bs, tape, stack);
-    tape' = t1;
-    stack' = s1;
-    tot_tok' = tot_tok + tlen;
-    tot_amt' = tot_amt + sa;
-    tot_qty' = tot_qty + sq;
-    if err != ERR_OK {
-      last_err' = err;
+    bs = build_payload(n_recs);
+    r = loop i {
+        initial .tape = make_buf(n_recs * 36 + 16);
+        initial .stack = make_buf(MAX_DEPTH);
+        initial .tot_tok = 0;
+        initial .tot_amt = 0;
+        initial .tot_qty = 0;
+        initial .last_err = ERR_OK;
+        while i < reps;
+        (t1, s1, err, tlen, sa, sq) = parse_doc(bs, tape, stack);
+        tape' = t1;
+        stack' = s1;
+        tot_tok' = tot_tok + tlen;
+        tot_amt' = tot_amt + sa;
+        tot_qty' = tot_qty + sq;
+        if err != ERR_OK {
+            last_err' = err;
+        };
     };
-  };
-  h0 = fnv_i64(FNV_OFFSET, n_recs);
-  h1 = fnv_i64(h0, r.tot_tok);
-  h2 = fnv_i64(h1, r.tot_amt);
-  h3 = fnv_i64(h2, r.tot_qty);
-  h4 = fnv_i64(h3, neg_ok);
-  "json_simd n="
-    ++ fmt_int(n_recs)
-    ++ " r="
-    ++ fmt_int(reps)
-    ++ " bytes="
-    ++ fmt_int(bs.len)
-    ++ " tokens="
-    ++ fmt_int(r.tot_tok)
-    ++ " amount="
-    ++ fmt_int(r.tot_amt)
-    ++ " qty="
-    ++ fmt_int(r.tot_qty)
-    ++ " err="
-    ++ fmt_int(r.last_err)
-    ++ " neg="
-    ++ fmt_int(neg_ok)
-    ++ "/10 chk="
-    ++ fmt_hex8(h4, 8, "")
-    ++ "\n"
+    h0 = fnv_i64(FNV_OFFSET, n_recs);
+    h1 = fnv_i64(h0, r.tot_tok);
+    h2 = fnv_i64(h1, r.tot_amt);
+    h3 = fnv_i64(h2, r.tot_qty);
+    h4 = fnv_i64(h3, neg_ok);
+    "json_simd n="
+        ++ fmt_int(n_recs)
+        ++ " r="
+        ++ fmt_int(reps)
+        ++ " bytes="
+        ++ fmt_int(bs.len)
+        ++ " tokens="
+        ++ fmt_int(r.tot_tok)
+        ++ " amount="
+        ++ fmt_int(r.tot_amt)
+        ++ " qty="
+        ++ fmt_int(r.tot_qty)
+        ++ " err="
+        ++ fmt_int(r.last_err)
+        ++ " neg="
+        ++ fmt_int(neg_ok)
+        ++ "/10 chk="
+        ++ fmt_hex8(h4, 8, "")
+        ++ "\n"
 }
 
 /// CLI entrypoint: `json_simd [N] [R]` (defaults: `N=1024`, `R=25`).
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "1024" };
-  raw_r = if m.args.len > 2 { m.args[2] } else { "25" };
-  n = parse_uint(raw_n, DEFAULT_N, MAX_N);
-  reps = parse_uint(raw_r, DEFAULT_R, MAX_R);
-  neg_ok = run_neg_controls();
-  m.stdout <- run_bench(n, reps, neg_ok);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "1024" };
+    raw_r = if m.args.len > 2 { m.args[2] } else { "25" };
+    n = parse_uint(raw_n, DEFAULT_N, MAX_N);
+    reps = parse_uint(raw_r, DEFAULT_R, MAX_R);
+    neg_ok = run_neg_controls();
+    m.stdout <- run_bench(n, reps, neg_ok);
 }

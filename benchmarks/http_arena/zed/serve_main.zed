@@ -8,33 +8,33 @@
 import net.http1.{http1_find_header, http1_parse_pipeline, http1_request_body, http1_serialize_response};
 import net.http_compress.{http_compress_response};
 import net.http_arena_core.{
-  ArenaDb,
-  arena_db_get,
-  arena_db_new,
-  arena_handle_headers,
-  arena_resp,
-  arena_static_files,
+    ArenaDb,
+    arena_db_get,
+    arena_db_new,
+    arena_handle_headers,
+    arena_resp,
+    arena_static_files,
 };
 import net.http_types.{
-  ByteSpan,
-  HttpLimits,
-  HttpRequestView,
-  HttpResponse,
-  http_append_bytes,
-  http_bytes_starts_with,
-  http_crc32,
-  http_parse_int_bytes,
-  http_span_eq_str,
-  http_str_bytes,
+    ByteSpan,
+    HttpLimits,
+    HttpRequestView,
+    HttpResponse,
+    http_append_bytes,
+    http_bytes_starts_with,
+    http_crc32,
+    http_parse_int_bytes,
+    http_span_eq_str,
+    http_str_bytes,
 };
 import net.router.{StaticEntry, json_append_kv_int, json_encode_db_row, json_encode_message, static_serve};
 
 /// Converts a raw byte vector [bs] into a lossless `Bytes` buffer for binary TCP wire transmission.
 local ints_to_bytes(bs: [int]) -> Bytes = loop i {
-  initial .out = Bytes();
-  while i < bs.len;
-  b = bitAnd(bs[i], 255);
-  out' = out.concat(Bytes(b));
+    initial .out = Bytes();
+    while i < bs.len;
+    b = bitAnd(bs[i], 255);
+    out' = out.concat(Bytes(b));
 }.out;
 
 /// Converts a raw `Bytes` socket payload [raw] into an integer byte vector `[int]`.
@@ -42,204 +42,204 @@ local bytes_to_ints(raw: Bytes) -> [int] = for i in 0..<raw.len { raw[i] };
 
 /// Extracts the value following CLI [flag] from [args], or returns [fallback].
 local cli_flag_str(args: [Utf8String], flag: Utf8String, fallback: Utf8String) -> Utf8String = loop i {
-  initial .val = fallback;
-  while i + 1 < args.len;
-  a = args[i];
-  val' = if a == flag then args[i + 1] else val;
+    initial .val = fallback;
+    while i + 1 < args.len;
+    a = args[i];
+    val' = if a == flag then args[i + 1] else val;
 }.val;
 
 /// Extracts header [name] value bytes from [wire]/[req], returning empty if absent.
 local hdr_bytes(wire: [int], req: HttpRequestView, name: Utf8String) -> [int] {
-  sp = http1_find_header(wire, req, name) else #notFound -> @sentinel ByteSpan();
-  wire.slice(sp.off, sp.off + sp.len)
+    sp = http1_find_header(wire, req, name) else #notFound -> @sentinel ByteSpan();
+    wire.slice(sp.off, sp.off + sp.len)
 }
 
 /// Handles `/upload` raw Content-Length and chunked payloads with deterministic byte sum and CRC-32.
 local serve_upload(body: [int], keep_alive: bool) -> HttpResponse {
-  bsum = loop i {
-    initial .s = 0;
-    while i < body.len;
-    s' = s + bitAnd(body[i], 0xFF);
-  }.s;
-  j0 = json_append_kv_int([123], "bytes", body.len, true);
-  j1 = json_append_kv_int(j0, "sum", bsum, false);
-  j2 = json_append_kv_int(j1, "crc32", http_crc32(body), false);
-  jb = json_append_kv_int(j2, "parts", 1, false).push(125);
-  arena_resp(200, keep_alive, http_str_bytes("application/json"), jb)
+    bsum = loop i {
+        initial .s = 0;
+        while i < body.len;
+        s' = s + bitAnd(body[i], 0xFF);
+    }.s;
+    j0 = json_append_kv_int([123], "bytes", body.len, true);
+    j1 = json_append_kv_int(j0, "sum", bsum, false);
+    j2 = json_append_kv_int(j1, "crc32", http_crc32(body), false);
+    jb = json_append_kv_int(j2, "parts", 1, false).push(125);
+    arena_resp(200, keep_alive, http_str_bytes("application/json"), jb)
 }
 
 /// Matches `/users/:id/posts/:post_id` and encodes JSON `{"user":<id>,"post":<post_id>}`.
 local serve_user_post(path: [int], keep_alive: bool) -> HttpResponse {
-  ct_txt = http_str_bytes("text/plain; charset=utf-8");
-  rest = path.slice(7, path.len);
-  s1 = loop i {
-    initial .pos = -1;
-    while i < rest.len && pos < 0;
-    pos' = if rest[i] == 47 then i else -1;
-  }.pos;
-  if s1 <= 0 || s1 + 7 >= rest.len {
-    arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found"))
-  } else if !http_bytes_starts_with(rest.slice(s1, rest.len), "/posts/", false) {
-    arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found"))
-  } else {
-    uid = http_parse_int_bytes(rest.slice(0, s1)) else #badRequest -> @sentinel 0;
-    pid = http_parse_int_bytes(rest.slice(s1 + 7, rest.len)) else #badRequest -> @sentinel 0;
-    j0 = json_append_kv_int([123], "user", uid, true);
-    jb = json_append_kv_int(j0, "post", pid, false).push(125);
-    arena_resp(200, keep_alive, http_str_bytes("application/json"), jb)
-  }
+    ct_txt = http_str_bytes("text/plain; charset=utf-8");
+    rest = path.slice(7, path.len);
+    s1 = loop i {
+        initial .pos = -1;
+        while i < rest.len && pos < 0;
+        pos' = if rest[i] == 47 then i else -1;
+    }.pos;
+    if s1 <= 0 || s1 + 7 >= rest.len {
+        arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found"))
+    } else if !http_bytes_starts_with(rest.slice(s1, rest.len), "/posts/", false) {
+        arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found"))
+    } else {
+        uid = http_parse_int_bytes(rest.slice(0, s1)) else #badRequest -> @sentinel 0;
+        pid = http_parse_int_bytes(rest.slice(s1 + 7, rest.len)) else #badRequest -> @sentinel 0;
+        j0 = json_append_kv_int([123], "user", uid, true);
+        jb = json_append_kv_int(j0, "post", pid, false).push(125);
+        arena_resp(200, keep_alive, http_str_bytes("application/json"), jb)
+    }
 }
 
 /// Dispatches one parsed live TCP HTTP/1.1 request against all HttpArena routes.
 local serve_dispatch_req(files: [StaticEntry], db: ArenaDb, wire: [int], req: HttpRequestView) -> [int] {
-  is_get = http_span_eq_str(wire, req.method, "GET", false);
-  is_post = http_span_eq_str(wire, req.method, "POST", false);
-  ct_txt = http_str_bytes("text/plain; charset=utf-8");
-  ct_json = http_str_bytes("application/json");
-  resp = if http_span_eq_str(wire, req.path, "/baseline11", false) {
-    if is_get || is_post {
-      body = http1_request_body(wire, req);
-      out_b = if body.len > 0 then body else http_str_bytes("Hello, World!");
-      arena_resp(200, req.keep_alive, ct_txt, out_b)
-    } else { arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed")) }
-  } else if http_span_eq_str(wire, req.path, "/json", false) {
-    if is_get { arena_resp(200, req.keep_alive, ct_json, json_encode_message("Hello, World!")) } else {
-      arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed"))
-    }
-  } else if http_span_eq_str(wire, req.path, "/db", false) {
-    if is_get { arena_resp(200, req.keep_alive, ct_json, json_encode_db_row(1, arena_db_get(db, 1))) } else {
-      arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed"))
-    }
-  } else if http_span_eq_str(wire, req.path, "/headers", false) {
-    if is_get {
-      arena_handle_headers(
-        hdr_bytes(wire, req, "x-request-id"),
-        hdr_bytes(wire, req, "x-arena-token"),
-        hdr_bytes(wire, req, "cookie"),
-        hdr_bytes(wire, req, "user-agent"),
-        req.headers.len,
-        req.keep_alive,
-      )
-    } else { arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed")) }
-  } else if http_span_eq_str(wire, req.path, "/upload", false) {
-    if is_post { serve_upload(http1_request_body(wire, req), req.keep_alive) } else {
-      arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed"))
-    }
-  } else {
-    path = wire.slice(req.path.off, req.path.off + req.path.len);
-    if http_bytes_starts_with(path, "/users/", false) {
-      if is_get { serve_user_post(path, req.keep_alive) } else {
-        arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed"))
-      }
-    } else if http_bytes_starts_with(path, "/static/", false) {
-      if is_get {
-        rel = path.slice(8, path.len);
-        match static_serve(files, rel, hdr_bytes(wire, req, "if-none-match")) {
-          #forbidden -> arena_resp(403, req.keep_alive, ct_txt, http_str_bytes("forbidden")),
-          #notFound -> arena_resp(404, req.keep_alive, ct_txt, http_str_bytes("not found")),
-          sr -> sr with { keep_alive = req.keep_alive },
+    is_get = http_span_eq_str(wire, req.method, "GET", false);
+    is_post = http_span_eq_str(wire, req.method, "POST", false);
+    ct_txt = http_str_bytes("text/plain; charset=utf-8");
+    ct_json = http_str_bytes("application/json");
+    resp = if http_span_eq_str(wire, req.path, "/baseline11", false) {
+        if is_get || is_post {
+            body = http1_request_body(wire, req);
+            out_b = if body.len > 0 then body else http_str_bytes("Hello, World!");
+            arena_resp(200, req.keep_alive, ct_txt, out_b)
+        } else { arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed")) }
+    } else if http_span_eq_str(wire, req.path, "/json", false) {
+        if is_get { arena_resp(200, req.keep_alive, ct_json, json_encode_message("Hello, World!")) } else {
+            arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed"))
         }
-      } else { arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed")) }
-    } else { arena_resp(404, req.keep_alive, ct_txt, http_str_bytes("not found")) }
-  };
-  ae = hdr_bytes(wire, req, "accept-encoding");
-  final_resp = if resp.status == 200 && resp.body.len > 0 && ae.len > 0 then http_compress_response(
-    resp,
-    ae,
-  ) else resp;
-  http1_serialize_response(final_resp, false) else #badRequest -> @sentinel []
+    } else if http_span_eq_str(wire, req.path, "/db", false) {
+        if is_get {
+            arena_resp(200, req.keep_alive, ct_json, json_encode_db_row(1, arena_db_get(db, 1)))
+        } else { arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed")) }
+    } else if http_span_eq_str(wire, req.path, "/headers", false) {
+        if is_get {
+            arena_handle_headers(
+                hdr_bytes(wire, req, "x-request-id"),
+                hdr_bytes(wire, req, "x-arena-token"),
+                hdr_bytes(wire, req, "cookie"),
+                hdr_bytes(wire, req, "user-agent"),
+                req.headers.len,
+                req.keep_alive,
+            )
+        } else { arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed")) }
+    } else if http_span_eq_str(wire, req.path, "/upload", false) {
+        if is_post { serve_upload(http1_request_body(wire, req), req.keep_alive) } else {
+            arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed"))
+        }
+    } else {
+        path = wire.slice(req.path.off, req.path.off + req.path.len);
+        if http_bytes_starts_with(path, "/users/", false) {
+            if is_get { serve_user_post(path, req.keep_alive) } else {
+                arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed"))
+            }
+        } else if http_bytes_starts_with(path, "/static/", false) {
+            if is_get {
+                rel = path.slice(8, path.len);
+                match static_serve(files, rel, hdr_bytes(wire, req, "if-none-match")) {
+                    #forbidden -> arena_resp(403, req.keep_alive, ct_txt, http_str_bytes("forbidden")),
+                    #notFound -> arena_resp(404, req.keep_alive, ct_txt, http_str_bytes("not found")),
+                    sr -> sr with { keep_alive = req.keep_alive },
+                }
+            } else { arena_resp(405, req.keep_alive, ct_txt, http_str_bytes("method not allowed")) }
+        } else { arena_resp(404, req.keep_alive, ct_txt, http_str_bytes("not found")) }
+    };
+    ae = hdr_bytes(wire, req, "accept-encoding");
+    final_resp = if resp.status == 200 && resp.body.len > 0 && ae.len > 0 then http_compress_response(
+        resp,
+        ae,
+    ) else resp;
+    http1_serialize_response(final_resp, false) else #badRequest -> @sentinel []
 }
 
 /// Parses and responds to a pipelined HTTP/1.1 TCP read buffer, returning `(response_wire, keep_alive)`.
 local handle_live_buf(files: [StaticEntry], db: ArenaDb, wire: [int], lim: HttpLimits) -> ([int], bool) {
-  empty_rs: [HttpRequestView] = [];
-  (err_st, reqs) = match http1_parse_pipeline(wire, lim) {
-    #badRequest -> (400, empty_rs),
-    #payloadTooLarge -> (413, empty_rs),
-    #headersTooLarge -> (431, empty_rs),
-    #incomplete -> (400, empty_rs),
-    rs -> (0, rs),
-  };
-  if err_st != 0 {
-    err_r = arena_resp(
-      err_st,
-      false,
-      http_str_bytes("text/plain; charset=utf-8"),
-      http_str_bytes("request rejected"),
-    );
-    (http1_serialize_response(err_r, false) else #badRequest -> @sentinel [], false)
-  } else {
-    lp = loop i {
-      initial .out: [int] = [];
-      initial .ka = true;
-      while i < reqs.len;
-      req = reqs[i];
-      out' = http_append_bytes(out, serve_dispatch_req(files, db, wire, req));
-      ka' = req.keep_alive;
+    empty_rs: [HttpRequestView] = [];
+    (err_st, reqs) = match http1_parse_pipeline(wire, lim) {
+        #badRequest -> (400, empty_rs),
+        #payloadTooLarge -> (413, empty_rs),
+        #headersTooLarge -> (431, empty_rs),
+        #incomplete -> (400, empty_rs),
+        rs -> (0, rs),
     };
-    (lp.out, lp.ka)
-  }
+    if err_st != 0 {
+        err_r = arena_resp(
+            err_st,
+            false,
+            http_str_bytes("text/plain; charset=utf-8"),
+            http_str_bytes("request rejected"),
+        );
+        (http1_serialize_response(err_r, false) else #badRequest -> @sentinel [], false)
+    } else {
+        lp = loop i {
+            initial .out: [int] = [];
+            initial .ka = true;
+            while i < reqs.len;
+            req = reqs[i];
+            out' = http_append_bytes(out, serve_dispatch_req(files, db, wire, req));
+            ka' = req.keep_alive;
+        };
+        (lp.out, lp.ka)
+    }
 }
 
 /// Tail-recursively serves persistent HTTP/1.1 keep-alive requests on socket [cli] until EOF or close.
 local serve_conn_loop(cli: int, files: [StaticEntry], db: ArenaDb, lim: HttpLimits, n: int) -> int {
-  if n >= 1024 { n } else {
-    raw_r = netTcpRecvBytes(cli, 65536);
-    raw = if raw_r is Bytes { raw_r } else { Bytes() };
-    if raw.len == 0 { n } else {
-      (out_b, ka) = handle_live_buf(files, db, bytes_to_ints(raw), lim);
-      out_raw = ints_to_bytes(out_b);
-      sent = if out_raw.len > 0 {
-        sr = netTcpSendBytes(cli, out_raw);
-        if sr is int { sr } else { -1 }
-      } else { 0 };
-      if !ka || sent <= 0 { n + 1 } else { serve_conn_loop(cli, files, db, lim, n + 1) }
+    if n >= 1024 { n } else {
+        raw_r = netTcpRecvBytes(cli, 65536);
+        raw = if raw_r is Bytes { raw_r } else { Bytes() };
+        if raw.len == 0 { n } else {
+            (out_b, ka) = handle_live_buf(files, db, bytes_to_ints(raw), lim);
+            out_raw = ints_to_bytes(out_b);
+            sent = if out_raw.len > 0 {
+                sr = netTcpSendBytes(cli, out_raw);
+                if sr is int { sr } else { -1 }
+            } else { 0 };
+            if !ka || sent <= 0 { n + 1 } else { serve_conn_loop(cli, files, db, lim, n + 1) }
+        }
     }
-  }
 }
 
 /// Tail-recursively accepts and serves up to [max_conns] TCP connections (0 = unlimited) on [lis].
 local accept_loop(
-  lis: int,
-  files: [StaticEntry],
-  db: ArenaDb,
-  lim: HttpLimits,
-  served: int,
-  max_conns: int,
+    lis: int,
+    files: [StaticEntry],
+    db: ArenaDb,
+    lim: HttpLimits,
+    served: int,
+    max_conns: int,
 ) -> int {
-  if max_conns > 0 && served >= max_conns { served } else {
-    cli_r = netTcpAccept(lis);
-    cli = if cli_r is int { cli_r } else { -1 };
-    if cli < 0 { served } else {
-      _r = serve_conn_loop(cli, files, db, lim, 0);
-      _k = match netClose(cli) { _ -> #ok };
-      accept_loop(lis, files, db, lim, served + 1, max_conns)
+    if max_conns > 0 && served >= max_conns { served } else {
+        cli_r = netTcpAccept(lis);
+        cli = if cli_r is int { cli_r } else { -1 };
+        if cli < 0 { served } else {
+            _r = serve_conn_loop(cli, files, db, lim, 0);
+            _k = match netClose(cli) { _ -> #ok };
+            accept_loop(lis, files, db, lim, served + 1, max_conns)
+        }
     }
-  }
 }
 
 /// Capability-gated live loopback TCP server entrypoint (`--serve --port <P> [--max-conns <N>]`).
 main(m: MainArgs) {
-  port_s = cli_flag_str(m.args, "--port", "8080");
-  mc_s = cli_flag_str(m.args, "--max-conns", "2");
-  max_conns = http_parse_int_bytes(http_str_bytes(mc_s)) else #badRequest -> @sentinel 2;
-  addr_req = "127.0.0.1:" ++ port_s;
-  lis_r = netTcpListen(addr_req);
-  lis = if lis_r is int { lis_r } else { -1 };
-  if lis < 0 {
-    m.stderr <- "ERROR: netTcpListen failed on " ++ addr_req ++ "\n";
-  } else {
-    bound_r = netLocalAddr(lis);
-    bound = if bound_r is Utf8String { bound_r } else { addr_req };
-    m.stdout <- "LISTENING " ++ bound ++ "\n";
-    _served = accept_loop(
-      lis,
-      arena_static_files(),
-      arena_db_new(100),
-      HttpLimits(max_pipeline: 64),
-      0,
-      max_conns,
-    );
-    _cl = match netClose(lis) { _ -> #ok };
-  };
+    port_s = cli_flag_str(m.args, "--port", "8080");
+    mc_s = cli_flag_str(m.args, "--max-conns", "2");
+    max_conns = http_parse_int_bytes(http_str_bytes(mc_s)) else #badRequest -> @sentinel 2;
+    addr_req = "127.0.0.1:" ++ port_s;
+    lis_r = netTcpListen(addr_req);
+    lis = if lis_r is int { lis_r } else { -1 };
+    if lis < 0 {
+        m.stderr <- "ERROR: netTcpListen failed on " ++ addr_req ++ "\n";
+    } else {
+        bound_r = netLocalAddr(lis);
+        bound = if bound_r is Utf8String { bound_r } else { addr_req };
+        m.stdout <- "LISTENING " ++ bound ++ "\n";
+        _served = accept_loop(
+            lis,
+            arena_static_files(),
+            arena_db_new(100),
+            HttpLimits(max_pipeline: 64),
+            0,
+            max_conns,
+        );
+        _cl = match netClose(lis) { _ -> #ok };
+    };
 }

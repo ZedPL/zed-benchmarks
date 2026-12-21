@@ -21,80 +21,80 @@ SOLVER_ITERS = 10;
 
 /// Flat SoA storage for `n` rigid bodies and optional thin plate collider.
 struct WorldState {
-  n: int,
-  has_plate: bool,
-  plate_z: f64,
-  plate_hz: f64,
-  plate_half_xy: f64,
-  px: [f64],
-  py: [f64],
-  pz: [f64],
-  prev_z: [f64],
-  vx: [f64],
-  vy: [f64],
-  vz: [f64],
-  qw: [f64],
-  qx: [f64],
-  qy: [f64],
-  qz: [f64],
-  wx: [f64],
-  wy: [f64],
-  wz: [f64],
-  hx: [f64],
-  hy: [f64],
-  hz: [f64],
-  inv_m: [f64],
-  inv_i: [f64],
-  shape: [int],
-  sleep_t: [int],
-  cluster_id: [int],
-  recoveries: int,
-  tunneled: int,
+    n: int,
+    has_plate: bool,
+    plate_z: f64,
+    plate_hz: f64,
+    plate_half_xy: f64,
+    px: [f64],
+    py: [f64],
+    pz: [f64],
+    prev_z: [f64],
+    vx: [f64],
+    vy: [f64],
+    vz: [f64],
+    qw: [f64],
+    qx: [f64],
+    qy: [f64],
+    qz: [f64],
+    wx: [f64],
+    wy: [f64],
+    wz: [f64],
+    hx: [f64],
+    hy: [f64],
+    hz: [f64],
+    inv_m: [f64],
+    inv_i: [f64],
+    shape: [int],
+    sleep_t: [int],
+    cluster_id: [int],
+    recoveries: int,
+    tunneled: int,
 }
 
 /// Flat SoA storage for breakable `FIXED` glue links between pairs of rigid bodies.
 struct GlueLinks {
-  count: int,
-  la: [int],
-  lb: [int],
-  rest_dx: [f64],
-  rest_dy: [f64],
-  rest_dz: [f64],
-  thresh: [f64],
-  broken: [int],
-  broken_count: int,
-  pre_impact_sag: f64,
-  impacted: bool,
+    count: int,
+    la: [int],
+    lb: [int],
+    rest_dx: [f64],
+    rest_dy: [f64],
+    rest_dz: [f64],
+    thresh: [f64],
+    broken: [int],
+    broken_count: int,
+    pre_impact_sag: f64,
+    impacted: bool,
 }
 
 /// Flat SoA storage for deterministic narrowphase contact pairs (preallocated arena).
 struct ContactArena {
-  cap: int,
-  count: int,
-  ca: [int],
-  cb: [int],
-  nx: [f64],
-  ny: [f64],
-  nz: [f64],
-  pen: [f64],
-  jn: [f64],
-  color: [int],
+    cap: int,
+    count: int,
+    ca: [int],
+    cb: [int],
+    nx: [f64],
+    ny: [f64],
+    nz: [f64],
+    pen: [f64],
+    jn: [f64],
+    color: [int],
 }
 
 /// Allocates a flat `f64` array of length [n] filled with [val].
 make_f64_arr(n: int, val: f64) -> [f64] = loop i {
-  initial out: [f64] = [];
-  while i < n;
-  out' = out.push(val);
-  out'
+    initial out: [f64] = [];
+    while i < n;
+    out' = out.push(val);
+    out'
 };
 
 /// Allocates a flat `int` array of length [n] filled with [val].
 make_int_arr(n: int, val: int) -> [int] = loop i {
-  initial out: [int] = [];
-  while i < n;
-  out' = out.push(val);
-  out'
+    initial out: [int] = [];
+    while i < n;
+    out' = out.push(val);
+    out'
 };
 
 /// Safe indexed read on `[f64]` returning `0.0` if out of bounds.
@@ -111,29 +111,29 @@ iset(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.se
 
 /// Creates an empty `GlueLinks` SoA container for scenes without glue constraints.
 empty_glue() -> GlueLinks = GlueLinks(
-  count: 0,
-  la: [],
-  lb: [],
-  rest_dx: [],
-  rest_dy: [],
-  rest_dz: [],
-  thresh: [],
-  broken: [],
-  broken_count: 0,
-  pre_impact_sag: 0.0,
-  impacted: false,
+    count: 0,
+    la: [],
+    lb: [],
+    rest_dx: [],
+    rest_dy: [],
+    rest_dz: [],
+    thresh: [],
+    broken: [],
+    broken_count: 0,
+    pre_impact_sag: 0.0,
+    impacted: false,
 );
 
 /// Creates a preallocated `ContactArena` with capacity [cap] for zero-allocation stepping.
 make_contact_arena(cap: int) -> ContactArena = ContactArena(
-  cap:,
-  count: 0,
-  ca: make_int_arr(cap, 0),
-  cb: make_int_arr(cap, 0),
-  nx: make_f64_arr(cap, 0.0),
-  ny: make_f64_arr(cap, 0.0),
-  nz: make_f64_arr(cap, 1.0),
-  pen: make_f64_arr(cap, 0.0),
-  jn: make_f64_arr(cap, 0.0),
-  color: make_int_arr(cap, 0),
+    cap:,
+    count: 0,
+    ca: make_int_arr(cap, 0),
+    cb: make_int_arr(cap, 0),
+    nx: make_f64_arr(cap, 0.0),
+    ny: make_f64_arr(cap, 0.0),
+    nz: make_f64_arr(cap, 1.0),
+    pen: make_f64_arr(cap, 0.0),
+    jn: make_f64_arr(cap, 0.0),
+    color: make_int_arr(cap, 0),
 );

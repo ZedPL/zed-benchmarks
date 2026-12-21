@@ -24,91 +24,91 @@ DEC_RATIO = 2;
 
 /// Runs the full linear pipeline (JSON parse + stats/geomean + Markdown render + SHA-256) on `doc`.
 local run_linear_pipeline(doc: Utf8String) -> int {
-  root = json_parse(doc) else #jsonError -> @sentinel j_obj([]);
-  md = render_bench_report(root, "");
-  dig = sha256_str_hex(md);
-  dig.byte_len
+    root = json_parse(doc) else #jsonError -> @sentinel j_obj([]);
+    md = render_bench_report(root, "");
+    dig = sha256_str_hex(md);
+    dig.byte_len
 }
 
 /// Intentional `O(n^2)` negative-control kernel that MUST exceed the `10.5x` ceiling on `1x -> 8x`.
 local run_quadratic_control(n: int) -> int = loop {
-  initial i = IDX_ZERO;
-  initial .acc = IDX_ZERO;
-  while i < n;
-  inner = loop {
-    initial j = IDX_ZERO;
-    initial .s = IDX_ZERO;
-    while j < n;
-    s' = s + bitXor(i, j);
-    j' = j + STEP_ONE;
-  }.s;
-  acc' = acc + inner;
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .acc = IDX_ZERO;
+    while i < n;
+    inner = loop {
+        initial j = IDX_ZERO;
+        initial .s = IDX_ZERO;
+        while j < n;
+        s' = s + bitXor(i, j);
+        j' = j + STEP_ONE;
+    }.s;
+    acc' = acc + inner;
+    i' = i + STEP_ONE;
 }.acc;
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` for `run_linear_pipeline(doc)` via `SYS_perf_event_open`.
 local measure_linear_insns(doc: Utf8String) -> int {
-  fd = pmu_open() else #pmuUnavailable -> @sentinel -1;
-  if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else #pmuUnavailable -> @sentinel (());
-    sink = run_linear_pipeline(doc);
-    cnt = pmu_stop_read(fd) else (#pmuUnavailable | #pmuMultiplexed) -> @sentinel -1;
-    _ = pmu_close(fd) else #pmuUnavailable -> @sentinel (());
-    if sink > IDX_ZERO { cnt } else { -1 }
-  }
+    fd = pmu_open() else #pmuUnavailable -> @sentinel -1;
+    if fd < IDX_ZERO { -1 } else {
+        _ = pmu_start(fd) else #pmuUnavailable -> @sentinel (());
+        sink = run_linear_pipeline(doc);
+        cnt = pmu_stop_read(fd) else (#pmuUnavailable | #pmuMultiplexed) -> @sentinel -1;
+        _ = pmu_close(fd) else #pmuUnavailable -> @sentinel (());
+        if sink > IDX_ZERO { cnt } else { -1 }
+    }
 }
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` for `run_quadratic_control(n)` via `SYS_perf_event_open`.
 local measure_quad_insns(n: int) -> int {
-  fd = pmu_open() else #pmuUnavailable -> @sentinel -1;
-  if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else #pmuUnavailable -> @sentinel (());
-    sink = run_quadratic_control(n);
-    cnt = pmu_stop_read(fd) else (#pmuUnavailable | #pmuMultiplexed) -> @sentinel -1;
-    _ = pmu_close(fd) else #pmuUnavailable -> @sentinel (());
-    if sink >= IDX_ZERO { cnt } else { -1 }
-  }
+    fd = pmu_open() else #pmuUnavailable -> @sentinel -1;
+    if fd < IDX_ZERO { -1 } else {
+        _ = pmu_start(fd) else #pmuUnavailable -> @sentinel (());
+        sink = run_quadratic_control(n);
+        cnt = pmu_stop_read(fd) else (#pmuUnavailable | #pmuMultiplexed) -> @sentinel -1;
+        _ = pmu_close(fd) else #pmuUnavailable -> @sentinel (());
+        if sink >= IDX_ZERO { cnt } else { -1 }
+    }
 }
 
 /// Runs the real hardware-PMU `1x -> 8x` scaling gate and quadratic negative control (`0` = PASS).
 main(m: MainArgs) -> int {
-  doc_1x = build_synthetic_bench_json(SCALE_1X);
-  doc_8x = build_synthetic_bench_json(SCALE_8X);
-  ins_1x = measure_linear_insns(doc_1x);
-  ins_8x = measure_linear_insns(doc_8x);
-  q_1x = measure_quad_insns(QUAD_1X);
-  q_8x = measure_quad_insns(QUAD_8X);
-  if ins_1x <= IDX_ZERO || ins_8x <= IDX_ZERO || q_1x <= IDX_ZERO || q_8x <= IDX_ZERO {
-    m.stdout <- "PMU_ERROR: hardware PERF_COUNT_HW_INSTRUCTIONS unavailable\n";
-    2
-  } else {
-    lin_ratio = f64(ins_8x) / f64(ins_1x);
-    quad_ratio = f64(q_8x) / f64(q_1x);
-    lin_ok = pmu_linear_pass(ins_1x, ins_8x);
-    lin_pref = pmu_linear_preferred(ins_1x, ins_8x);
-    quad_rejected = !pmu_linear_pass(q_1x, q_8x);
-    lin_msg = "PMU_LINEAR 1x="
-      ++ show(ins_1x)
-      ++ " 8x="
-      ++ show(ins_8x)
-      ++ " ratio="
-      ++ fmt_fixed(lin_ratio, DEC_RATIO)
-      ++ "x preferred="
-      ++ if lin_pref { "true" } else { "false" }
-      ++ " pass="
-      ++ if lin_ok { "PASS" } else { "FAIL" }
-      ++ "\n";
-    m.stdout <- lin_msg;
-    quad_msg = "PMU_QUAD_NEG_CTRL 1x="
-      ++ show(q_1x)
-      ++ " 8x="
-      ++ show(q_8x)
-      ++ " ratio="
-      ++ fmt_fixed(quad_ratio, DEC_RATIO)
-      ++ "x rejected="
-      ++ if quad_rejected { "PASS" } else { "FAIL" }
-      ++ "\n";
-    m.stdout <- quad_msg;
-    if lin_ok && quad_rejected { IDX_ZERO } else { STEP_ONE }
-  }
+    doc_1x = build_synthetic_bench_json(SCALE_1X);
+    doc_8x = build_synthetic_bench_json(SCALE_8X);
+    ins_1x = measure_linear_insns(doc_1x);
+    ins_8x = measure_linear_insns(doc_8x);
+    q_1x = measure_quad_insns(QUAD_1X);
+    q_8x = measure_quad_insns(QUAD_8X);
+    if ins_1x <= IDX_ZERO || ins_8x <= IDX_ZERO || q_1x <= IDX_ZERO || q_8x <= IDX_ZERO {
+        m.stdout <- "PMU_ERROR: hardware PERF_COUNT_HW_INSTRUCTIONS unavailable\n";
+        2
+    } else {
+        lin_ratio = f64(ins_8x) / f64(ins_1x);
+        quad_ratio = f64(q_8x) / f64(q_1x);
+        lin_ok = pmu_linear_pass(ins_1x, ins_8x);
+        lin_pref = pmu_linear_preferred(ins_1x, ins_8x);
+        quad_rejected = !pmu_linear_pass(q_1x, q_8x);
+        lin_msg = "PMU_LINEAR 1x="
+            ++ show(ins_1x)
+            ++ " 8x="
+            ++ show(ins_8x)
+            ++ " ratio="
+            ++ fmt_fixed(lin_ratio, DEC_RATIO)
+            ++ "x preferred="
+            ++ if lin_pref { "true" } else { "false" }
+            ++ " pass="
+            ++ if lin_ok { "PASS" } else { "FAIL" }
+            ++ "\n";
+        m.stdout <- lin_msg;
+        quad_msg = "PMU_QUAD_NEG_CTRL 1x="
+            ++ show(q_1x)
+            ++ " 8x="
+            ++ show(q_8x)
+            ++ " ratio="
+            ++ fmt_fixed(quad_ratio, DEC_RATIO)
+            ++ "x rejected="
+            ++ if quad_rejected { "PASS" } else { "FAIL" }
+            ++ "\n";
+        m.stdout <- quad_msg;
+        if lin_ok && quad_rejected { IDX_ZERO } else { STEP_ONE }
+    }
 }

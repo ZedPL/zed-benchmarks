@@ -23,49 +23,49 @@ local EXP_MAP = 553560104;
 
 /// Formats one parity report row.
 local fmt_row(name: Utf8String, wlen: int, got: int, exp: int) -> Utf8String {
-  st = if got == exp { "PASS" } else { "FAIL" };
-  "PARITY\tzed\t"
-    ++ name
-    ++ "\t"
-    ++ int_to_str(wlen)
-    ++ "\t"
-    ++ int_to_str(got)
-    ++ "\t"
-    ++ int_to_str(exp)
-    ++ "\t"
-    ++ st
-    ++ "\n"
+    st = if got == exp { "PASS" } else { "FAIL" };
+    "PARITY\tzed\t"
+        ++ name
+        ++ "\t"
+        ++ int_to_str(wlen)
+        ++ "\t"
+        ++ int_to_str(got)
+        ++ "\t"
+        ++ int_to_str(exp)
+        ++ "\t"
+        ++ st
+        ++ "\n"
 }
 
 /// Runs encode + decode self-parity across all 5 Proto3 workloads.
 main(m: MainArgs) -> int {
-  inp = build_bench_inputs();
-  b0 = make_zero_buf(BUF_CAP);
+    inp = build_bench_inputs();
+    b0 = make_zero_buf(BUF_CAP);
 
-  b1 = enc_telemetry(b0, inp);
-  p1 = rev_pos(b1);
-  c1 = dec_telemetry(b1, p1, BUF_CAP);
-  m.stdout <- fmt_row("telemetry_flat", BUF_CAP - p1, c1, EXP_TEL);
+    b1 = enc_telemetry(b0, inp);
+    p1 = rev_pos(b1);
+    c1 = dec_telemetry(b1, p1, BUF_CAP);
+    m.stdout <- fmt_row("telemetry_flat", BUF_CAP - p1, c1, EXP_TEL);
 
-  b2 = enc_packed(b1, inp.deltas, inp.samples);
-  p2 = rev_pos(b2);
-  c2 = dec_packed(b2, p2, BUF_CAP);
-  m.stdout <- fmt_row("packed_varints", BUF_CAP - p2, c2, EXP_PACKED);
+    b2 = enc_packed(b1, inp.deltas, inp.samples);
+    p2 = rev_pos(b2);
+    c2 = dec_packed(b2, p2, BUF_CAP);
+    m.stdout <- fmt_row("packed_varints", BUF_CAP - p2, c2, EXP_PACKED);
 
-  b3 = enc_tree(b2);
-  p3 = rev_pos(b3);
-  c3 = dec_tree(b3, p3, BUF_CAP);
-  m.stdout <- fmt_row("deep_nested_tree", BUF_CAP - p3, c3, EXP_TREE);
+    b3 = enc_tree(b2);
+    p3 = rev_pos(b3);
+    c3 = dec_tree(b3, p3, BUF_CAP);
+    m.stdout <- fmt_row("deep_nested_tree", BUF_CAP - p3, c3, EXP_TREE);
 
-  b4 = enc_wide(b3, inp);
-  p4 = rev_pos(b4);
-  c4 = dec_wide_selective(b4, p4, BUF_CAP);
-  m.stdout <- fmt_row("wide_selective_route", BUF_CAP - p4, c4, EXP_WIDE);
+    b4 = enc_wide(b3, inp);
+    p4 = rev_pos(b4);
+    c4 = dec_wide_selective(b4, p4, BUF_CAP);
+    m.stdout <- fmt_row("wide_selective_route", BUF_CAP - p4, c4, EXP_WIDE);
 
-  b5 = enc_map(b4, inp);
-  p5 = rev_pos(b5);
-  c5 = dec_map(b5, p5, BUF_CAP);
-  m.stdout <- fmt_row("map_and_strings", BUF_CAP - p5, c5, EXP_MAP);
+    b5 = enc_map(b4, inp);
+    p5 = rev_pos(b5);
+    c5 = dec_map(b5, p5, BUF_CAP);
+    m.stdout <- fmt_row("map_and_strings", BUF_CAP - p5, c5, EXP_MAP);
 
-  if c1 == EXP_TEL && c2 == EXP_PACKED && c3 == EXP_TREE && c4 == EXP_WIDE && c5 == EXP_MAP { 0 } else { 1 }
+    if c1 == EXP_TEL && c2 == EXP_PACKED && c3 == EXP_TREE && c4 == EXP_WIDE && c5 == EXP_MAP { 0 } else { 1 }
 }

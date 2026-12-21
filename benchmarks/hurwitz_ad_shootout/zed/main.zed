@@ -20,28 +20,28 @@ local DEF_W4 = 100000;
 
 /// Runs all 4 workloads at compact deterministic sizes for exact parity testing against C11.
 local run_tests() -> Utf8String = [
-  run_w1_complex_jvp(512),
-  run_w2_quat_vjp(256),
-  run_w3_oct_grad(128),
-  run_w4_hurwitz_hvp(256),
+    run_w1_complex_jvp(512),
+    run_w2_quat_vjp(256),
+    run_w3_oct_grad(128),
+    run_w4_hurwitz_hvp(256),
 ].concat("");
 
 /// Runs all 4 workloads at full benchmark scale.
 local run_all() -> Utf8String = [
-  run_w1_complex_jvp(DEF_W1),
-  run_w2_quat_vjp(DEF_W2),
-  run_w3_oct_grad(DEF_W3),
-  run_w4_hurwitz_hvp(DEF_W4),
+    run_w1_complex_jvp(DEF_W1),
+    run_w2_quat_vjp(DEF_W2),
+    run_w3_oct_grad(DEF_W3),
+    run_w4_hurwitz_hvp(DEF_W4),
 ].concat("");
 
 /// CLI entry point: `hurwitz_ad_zed [--test | all | w1..w4 [N]]`.
 main(m: MainArgs) {
-  mode = if m.args.len > 1 { m.args[1] } else { "all" };
-  arg2 = if m.args.len > 2 { m.args[2] } else { "" };
-  out = if mode == "--test" { run_tests() } else if mode == "w1" {
-    run_w1_complex_jvp(parse_uint(arg2, DEF_W1))
-  } else if mode == "w2" { run_w2_quat_vjp(parse_uint(arg2, DEF_W2)) } else if mode == "w3" {
-    run_w3_oct_grad(parse_uint(arg2, DEF_W3))
-  } else if mode == "w4" { run_w4_hurwitz_hvp(parse_uint(arg2, DEF_W4)) } else { run_all() };
-  m.stdout <- out;
+    mode = if m.args.len > 1 { m.args[1] } else { "all" };
+    arg2 = if m.args.len > 2 { m.args[2] } else { "" };
+    out = if mode == "--test" { run_tests() } else if mode == "w1" {
+        run_w1_complex_jvp(parse_uint(arg2, DEF_W1))
+    } else if mode == "w2" { run_w2_quat_vjp(parse_uint(arg2, DEF_W2)) } else if mode == "w3" {
+        run_w3_oct_grad(parse_uint(arg2, DEF_W3))
+    } else if mode == "w4" { run_w4_hurwitz_hvp(parse_uint(arg2, DEF_W4)) } else { run_all() };
+    m.stdout <- out;
 }

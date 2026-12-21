@@ -67,127 +67,127 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps 4-bit nibble `0..=15` to lowercase ASCII hex.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
+    if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
 );
 
 /// Formats any non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
-  v div DEC_BASE,
+    v div DEC_BASE,
 )
-  ++ dec_digit(v mod DEC_BASE);
+    ++ dec_digit(v mod DEC_BASE);
 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+    == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
 
 /// Parses a leading CLI item count (`16..=2_000_000`) from [s], returning [fallback] if empty.
 local parse_items(s: Utf8String, fallback: ItemCount) -> ItemCount {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=2000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_ITEMS then next else MAX_ITEMS;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=2000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_ITEMS then next else MAX_ITEMS;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_ITEMS then MIN_ITEMS else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_ITEMS then MIN_ITEMS else v
+    }
 }
 
 /// Allocates a zero-initialized bucket array of length `NUM_BUCKETS`.
 local make_buckets() -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < NUM_BUCKETS;
-  out' = out.push(0);
+    initial .out: [int] = [];
+    while i < NUM_BUCKETS;
+    out' = out.push(0);
 }.out;
 
 /// Aggregates [items] deterministic keyed records into 64 hash buckets for shard [sid].
 local run_shard(sid: int, items: ItemCount) -> HashShardDigest {
-  seed0 = bitAnd(LCG_SEED_BASE + sid * SHARD_SEED_STRIDE, LCG_MASK);
-  fin = loop i {
-    initial rng = seed0;
-    initial .bsum = make_buckets();
-    initial .bcnt = make_buckets();
-    while i < items;
-    nr = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
-    b = bitAnd(shr(nr, KEY_SHIFT), BUCKET_MASK);
-    val = shr(nr, VAL_SHIFT) mod VAL_MOD + 1;
-    old_s = if b >= 0 && b < bsum.len { bsum[b] } else { 0 };
-    old_c = if b >= 0 && b < bcnt.len { bcnt[b] } else { 0 };
-    bsum' = if b >= 0 && b < bsum.len { bsum.set(b, old_s + val) } else { bsum };
-    bcnt' = if b >= 0 && b < bcnt.len { bcnt.set(b, old_c + 1) } else { bcnt };
-    rng' = nr;
-  };
-  agg = loop b {
-    initial .tcnt = 0;
-    initial .tsum = 0;
-    initial .mb = 0;
-    initial .chk: U56 = 0;
-    while b < NUM_BUCKETS;
-    bs = if b < fin.bsum.len { fin.bsum[b] } else { 0 };
-    bc = if b < fin.bcnt.len { fin.bcnt[b] } else { 0 };
-    tcnt' = tcnt + bc;
-    tsum' = tsum + bs;
-    mb' = if bs > mb { bs } else { mb };
-    chk' = bitAnd(chk * CHK_MULT + bs + bc * CNT_WEIGHT, MASK56);
-  };
-  HashShardDigest(total_cnt: agg.tcnt, total_sum: agg.tsum, max_bucket: agg.mb, chk: agg.chk)
+    seed0 = bitAnd(LCG_SEED_BASE + sid * SHARD_SEED_STRIDE, LCG_MASK);
+    fin = loop i {
+        initial rng = seed0;
+        initial .bsum = make_buckets();
+        initial .bcnt = make_buckets();
+        while i < items;
+        nr = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+        b = bitAnd(shr(nr, KEY_SHIFT), BUCKET_MASK);
+        val = shr(nr, VAL_SHIFT) mod VAL_MOD + 1;
+        old_s = if b >= 0 && b < bsum.len { bsum[b] } else { 0 };
+        old_c = if b >= 0 && b < bcnt.len { bcnt[b] } else { 0 };
+        bsum' = if b >= 0 && b < bsum.len { bsum.set(b, old_s + val) } else { bsum };
+        bcnt' = if b >= 0 && b < bcnt.len { bcnt.set(b, old_c + 1) } else { bcnt };
+        rng' = nr;
+    };
+    agg = loop b {
+        initial .tcnt = 0;
+        initial .tsum = 0;
+        initial .mb = 0;
+        initial .chk: U56 = 0;
+        while b < NUM_BUCKETS;
+        bs = if b < fin.bsum.len { fin.bsum[b] } else { 0 };
+        bc = if b < fin.bcnt.len { fin.bcnt[b] } else { 0 };
+        tcnt' = tcnt + bc;
+        tsum' = tsum + bs;
+        mb' = if bs > mb { bs } else { mb };
+        chk' = bitAnd(chk * CHK_MULT + bs + bc * CNT_WEIGHT, MASK56);
+    };
+    HashShardDigest(total_cnt: agg.tcnt, total_sum: agg.tsum, max_bucket: agg.mb, chk: agg.chk)
 }
 
 /// Builds `[0, 1, ..., NUM_SHARDS - 1]` for parallel map-reduce hash shard dispatch.
 local make_shard_ids() -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < NUM_SHARDS;
-  out' = out.push(i);
+    initial .out: [int] = [];
+    while i < NUM_SHARDS;
+    out' = out.push(i);
 }.out;
 
 /// Executes `par_mapreduce_hash` across 16 shards of [items] items and formats canonical stdout.
 run_mapreduce(items: ItemCount) -> Utf8String {
-  shards = for sid in make_shard_ids() { run_shard(sid, items) };
-  c_arr = for s in shards { s.total_cnt };
-  s_arr = for s in shards { s.total_sum };
-  m_arr = for s in shards { s.max_bucket };
-  tcnt = c_arr >< (+) else #empty -> @sentinel 0;
-  tsum = s_arr >< (+) else #empty -> @sentinel 0;
-  mb = m_arr >< max else #empty -> @sentinel 0;
-  chk = loop i {
-    initial .acc: U56 = 0;
-    while i < shards.len;
-    sd = shards[i];
-    acc' = bitAnd(acc + sd.chk, MASK56);
-  }.acc;
-  parts: [Utf8String] = [
-    "shards=",
-    fmt_nonneg(NUM_SHARDS),
-    " items_per_shard=",
-    fmt_nonneg(items),
-    " total_cnt=",
-    fmt_nonneg(max(tcnt, 0)),
-    " total_sum=",
-    fmt_nonneg(max(tsum, 0)),
-    " max_bucket=",
-    fmt_nonneg(max(mb, 0)),
-    " chk=",
-    fmt_hex14(chk, HEX_DIGITS, ""),
-    "\n",
-  ];
-  parts.concat("")
+    shards = for sid in make_shard_ids() { run_shard(sid, items) };
+    c_arr = for s in shards { s.total_cnt };
+    s_arr = for s in shards { s.total_sum };
+    m_arr = for s in shards { s.max_bucket };
+    tcnt = c_arr >< (+) else #empty -> @sentinel 0;
+    tsum = s_arr >< (+) else #empty -> @sentinel 0;
+    mb = m_arr >< max else #empty -> @sentinel 0;
+    chk = loop i {
+        initial .acc: U56 = 0;
+        while i < shards.len;
+        sd = shards[i];
+        acc' = bitAnd(acc + sd.chk, MASK56);
+    }.acc;
+    parts: [Utf8String] = [
+        "shards=",
+        fmt_nonneg(NUM_SHARDS),
+        " items_per_shard=",
+        fmt_nonneg(items),
+        " total_cnt=",
+        fmt_nonneg(max(tcnt, 0)),
+        " total_sum=",
+        fmt_nonneg(max(tsum, 0)),
+        " max_bucket=",
+        fmt_nonneg(max(mb, 0)),
+        " chk=",
+        fmt_hex14(chk, HEX_DIGITS, ""),
+        "\n",
+    ];
+    parts.concat("")
 }
 
 /// CLI entry point: `par_mapreduce_hash [--test | ITEMS_PER_SHARD]`.
 main(m: MainArgs) {
-  arg1 = if m.args.len > 1 { m.args[1] } else { "32768" };
-  n: ItemCount = if arg1 == "--test" { TEST_ITEMS } else { parse_items(arg1, DEFAULT_ITEMS) };
-  m.stdout <- run_mapreduce(n);
+    arg1 = if m.args.len > 1 { m.args[1] } else { "32768" };
+    n: ItemCount = if arg1 == "--test" { TEST_ITEMS } else { parse_items(arg1, DEFAULT_ITEMS) };
+    m.stdout <- run_mapreduce(n);
 }

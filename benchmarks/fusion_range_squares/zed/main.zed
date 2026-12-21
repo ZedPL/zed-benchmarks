@@ -19,48 +19,48 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Parses a leading non-negative CLI size (`0..=20_000_000`) from [s], returning [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=20000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=20000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// Source-free range generator producing `n` bounded squares `(i mod 1021)^2`.
 gen_squares(n: int[0..=20000000]) -> [int[0..=1040400]] = loop i {
-  initial out: [int[0..=1040400]] = [];
-  while i < n;
-  r = i mod SQ_MOD;
-  out' = out.push(r * r);
-  out'
+    initial out: [int[0..=1040400]] = [];
+    while i < n;
+    r = i mod SQ_MOD;
+    out' = out.push(r * r);
+    out'
 };
 
 /// Consumer folding the sum of all elements in [zs].
 sum_all(zs: [int[0..=1040400]]) -> int[0..] = loop i {
-  initial acc: int[0..] = 0;
-  while i < zs.len;
-  acc' = acc + zs[i];
-  acc'
+    initial acc: int[0..] = 0;
+    while i < zs.len;
+    acc' = acc + zs[i];
+    acc'
 };
 
 /// Composes the range generator and consumer without manual loop fusion.
@@ -68,21 +68,21 @@ pipeline_range(n: int[0..=20000000]) -> int[0..] = sum_all(gen_squares(n));
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising zero-RAM range fusion.
 bench_fusion_range_squares(n: int) -> int {
-  bounded: int[0..=20000000] = if n < 0 { 0 } else if n > MAX_N { MAX_N } else { n };
-  pipeline_range(bounded)
+    bounded: int[0..=20000000] = if n < 0 { 0 } else if n > MAX_N { MAX_N } else { n };
+    pipeline_range(bounded)
 }
 
 /// Runs `fusion_range_squares` for [raw_n] (clamped to `8..=20_000_000`) and formats stdout.
 run_bench(raw_n: int[0..=20000000]) -> Utf8String {
-  n: int[8..=20000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
-  total = pipeline_range(n);
-  "n=" ++ fmt_nonneg(n) ++ " sum=" ++ fmt_nonneg(total) ++ "\n"
+    n: int[8..=20000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
+    total = pipeline_range(n);
+    "n=" ++ fmt_nonneg(n) ++ " sum=" ++ fmt_nonneg(total) ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `2000000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "2000000" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "2000000" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    out = run_bench(n);
+    m.stdout <- out;
 }

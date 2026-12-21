@@ -51,34 +51,34 @@ local ZERO = 0.0;
 
 /// Single pair term of the N-dimensional Rosenbrock objective.
 local rosen_term(a: f64, b: f64) -> f64 {
-  diff_sq = b - a * a;
-  a_minus_one = a - ONE;
-  ROSEN_SCALE * (diff_sq * diff_sq) + a_minus_one * a_minus_one
+    diff_sq = b - a * a;
+    a_minus_one = a - ONE;
+    ROSEN_SCALE * (diff_sq * diff_sq) + a_minus_one * a_minus_one
 }
 
 /// Performs one fused reverse-mode AD gradient descent step in-place without a gradient buffer.
 local rosen_step(x: [f64], n: int[2..=1000000]) -> [f64] {
-  x_first = if x.len > 0 { x[0] } else { ZERO };
-  last = n - 1;
-  res = loop i {
-    initial .xs = x;
-    initial .xi = x_first;
-    initial .prev_db = ZERO;
-    while i < last;
-    ip1 = i + 1;
-    xn = if ip1 < xs.len { xs[ip1] } else { ZERO };
-    (da, db) = grad(rosen_term, xi, xn);
-    xs' = if i < xs.len { xs.set(i, xi - STEP_SIZE * (prev_db + da)) } else { xs };
-    xi' = xn;
-    prev_db' = db;
-  };
-  if last < res.xs.len { res.xs.set(last, res.xi - STEP_SIZE * res.prev_db) } else { res.xs }
+    x_first = if x.len > 0 { x[0] } else { ZERO };
+    last = n - 1;
+    res = loop i {
+        initial .xs = x;
+        initial .xi = x_first;
+        initial .prev_db = ZERO;
+        while i < last;
+        ip1 = i + 1;
+        xn = if ip1 < xs.len { xs[ip1] } else { ZERO };
+        (da, db) = grad(rosen_term, xi, xn);
+        xs' = if i < xs.len { xs.set(i, xi - STEP_SIZE * (prev_db + da)) } else { xs };
+        xi' = xn;
+        prev_db' = db;
+    };
+    if last < res.xs.len { res.xs.set(last, res.xi - STEP_SIZE * res.prev_db) } else { res.xs }
 }
 
 /// Quantizes `v` to micro-units (`round(v * 1e6)`), matching the C reference `quantize_f64`.
 local quantize_f64(v: f64) -> int {
-  scaled = v * QUANT_SCALE;
-  if scaled >= ZERO then trunc(scaled + HALF) else trunc(scaled - HALF)
+    scaled = v * QUANT_SCALE;
+    if scaled >= ZERO then trunc(scaled + HALF) else trunc(scaled - HALF)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its ASCII character.
@@ -86,110 +86,110 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A + n,
+    if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A + n,
 );
 
 /// Formats a non-negative integer in base 10.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
-  v div DEC_BASE,
+    v div DEC_BASE,
 )
-  ++ dec_digit(v mod DEC_BASE);
+    ++ dec_digit(v mod DEC_BASE);
 
 /// Formats a signed integer in base 10.
 local fmt_signed(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_nonneg(0 - v) else fmt_nonneg(v);
 
 /// Formats a 56-bit unsigned checksum as 14 lowercase hex digits.
 local fmt_hex14(v: int[0..=72057594037927935], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 { acc } else { fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(v mod HEX_BASE) ++ acc) };
+    == 0 { acc } else { fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(v mod HEX_BASE) ++ acc) };
 
 /// Parses a non-negative integer from [s], clamped to `MIN_N..=MAX_N` with [fallback].
 local parse_n(s: Utf8String, fallback: int[2..=1000000]) -> int[2..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N then next else MAX_N;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N then next else MAX_N;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_N then MIN_N else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_N then MIN_N else v
+    }
 }
 
 /// Evaluates final objective, gradient L2 norm squared, and quantized checksum in one fused pass.
 local rosen_eval_summary(x: [f64], n: int[2..=1000000]) -> (f64, f64, int[0..=72057594037927935]) {
-  x_first = if x.len > 0 { x[0] } else { ZERO };
-  last = n - 1;
-  acc = loop i {
-    initial .xi = x_first;
-    initial .prev_db = ZERO;
-    initial .loss = ZERO;
-    initial .gsq = ZERO;
-    initial .chk: int[0..=72057594037927935] = 0;
-    while i < last;
-    ip1 = i + 1;
-    xn = if ip1 < x.len { x[ip1] } else { ZERO };
-    (val, gpair) = vjp(rosen_term, xi, xn, ONE);
-    (da, db) = gpair;
-    gi = prev_db + da;
-    qx = quantize_f64(xi) + QUANT_BIAS;
-    xi' = xn;
-    prev_db' = db;
-    loss' = loss + val;
-    gsq' = gsq + gi * gi;
-    chk' = bitAnd(chk * CHK_MUL + bitAnd(qx, MASK56), MASK56);
-  };
-  g_last = acc.prev_db;
-  qx_last = quantize_f64(acc.xi) + QUANT_BIAS;
-  gsq_fin = acc.gsq + g_last * g_last;
-  chk_fin = bitAnd(acc.chk * CHK_MUL + bitAnd(qx_last, MASK56), MASK56);
-  (acc.loss, gsq_fin, chk_fin)
+    x_first = if x.len > 0 { x[0] } else { ZERO };
+    last = n - 1;
+    acc = loop i {
+        initial .xi = x_first;
+        initial .prev_db = ZERO;
+        initial .loss = ZERO;
+        initial .gsq = ZERO;
+        initial .chk: int[0..=72057594037927935] = 0;
+        while i < last;
+        ip1 = i + 1;
+        xn = if ip1 < x.len { x[ip1] } else { ZERO };
+        (val, gpair) = vjp(rosen_term, xi, xn, ONE);
+        (da, db) = gpair;
+        gi = prev_db + da;
+        qx = quantize_f64(xi) + QUANT_BIAS;
+        xi' = xn;
+        prev_db' = db;
+        loss' = loss + val;
+        gsq' = gsq + gi * gi;
+        chk' = bitAnd(chk * CHK_MUL + bitAnd(qx, MASK56), MASK56);
+    };
+    g_last = acc.prev_db;
+    qx_last = quantize_f64(acc.xi) + QUANT_BIAS;
+    gsq_fin = acc.gsq + g_last * g_last;
+    chk_fin = bitAnd(acc.chk * CHK_MUL + bitAnd(qx_last, MASK56), MASK56);
+    (acc.loss, gsq_fin, chk_fin)
 }
 
 /// Runs `STEPS` reverse-mode AD gradient descent steps on N-D Rosenbrock and returns the digest.
 run_bench(n: int[2..=1000000]) -> Utf8String {
-  x0 = loop i {
-    initial .arr: [f64] = [];
-    while i < n;
-    arr' = arr.push(INIT_BASE + INIT_STEP * f64(bitAnd(i, INIT_MASK)));
-  }.arr;
-  trained = loop step {
-    initial .x = x0;
-    while step < STEPS;
-    x' = rosen_step(x, n);
-  }.x;
-  (loss, gsq, chk0) = rosen_eval_summary(trained, n);
-  q_loss = quantize_f64(loss);
-  q_gnorm = quantize_f64(sqrt(gsq));
-  chk1 = bitAnd(chk0 * CHK_MUL + bitAnd(q_loss, MASK56), MASK56);
-  chk2 = bitAnd(chk1 * CHK_MUL + bitAnd(q_gnorm, MASK56), MASK56);
-  "n="
-    ++ fmt_nonneg(n)
-    ++ " steps="
-    ++ fmt_nonneg(STEPS)
-    ++ " loss_u6="
-    ++ fmt_signed(q_loss)
-    ++ " gnorm_u6="
-    ++ fmt_signed(q_gnorm)
-    ++ " chk="
-    ++ fmt_hex14(chk2, HEX_DIGITS, "")
-    ++ "\n"
+    x0 = loop i {
+        initial .arr: [f64] = [];
+        while i < n;
+        arr' = arr.push(INIT_BASE + INIT_STEP * f64(bitAnd(i, INIT_MASK)));
+    }.arr;
+    trained = loop step {
+        initial .x = x0;
+        while step < STEPS;
+        x' = rosen_step(x, n);
+    }.x;
+    (loss, gsq, chk0) = rosen_eval_summary(trained, n);
+    q_loss = quantize_f64(loss);
+    q_gnorm = quantize_f64(sqrt(gsq));
+    chk1 = bitAnd(chk0 * CHK_MUL + bitAnd(q_loss, MASK56), MASK56);
+    chk2 = bitAnd(chk1 * CHK_MUL + bitAnd(q_gnorm, MASK56), MASK56);
+    "n="
+        ++ fmt_nonneg(n)
+        ++ " steps="
+        ++ fmt_nonneg(STEPS)
+        ++ " loss_u6="
+        ++ fmt_signed(q_loss)
+        ++ " gnorm_u6="
+        ++ fmt_signed(q_gnorm)
+        ++ " chk="
+        ++ fmt_hex14(chk2, HEX_DIGITS, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = if m.args.len > 1 { m.args[1] } else { "4096" };
-  n = parse_n(raw, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw = if m.args.len > 1 { m.args[1] } else { "4096" };
+    n = parse_n(raw, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

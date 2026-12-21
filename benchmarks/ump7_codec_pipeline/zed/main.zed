@@ -79,7 +79,7 @@ struct Frame { tag: int, payload_len: int, value: int }
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_char(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_ALPHA_BIAS + n },
+    if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_ALPHA_BIAS + n },
 );
 
 /// Formats one byte `0..=255` as 2 lowercase ASCII hex characters.
@@ -87,68 +87,68 @@ local byte_to_hex(b: int[0..=255]) -> Utf8String = hex_char(b div HEX_BASE) ++ h
 
 /// Decodes one lowercase ASCII hex byte to its nibble value `0..=15`.
 local hex_nibble_val(b: int) -> int = if b >= ASCII_ZERO && b <= ASCII_NINE { b - ASCII_ZERO } else if b
-  >= ASCII_LOWER_A
-  && b <= ASCII_LOWER_F { b - ASCII_HEX_ALPHA_BIAS } else { 0 };
+    >= ASCII_LOWER_A
+    && b <= ASCII_LOWER_F { b - ASCII_HEX_ALPHA_BIAS } else { 0 };
 
 /// Pairwise balanced reduction concatenating a non-empty `[Bytes]` slice in `O(N log K)`.
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
-  if chunks.len == 0 { Bytes() } else {
-    cur = loop step {
-      initial acc = chunks;
-      while acc.len > 1;
-      n = acc.len;
-      next = loop i {
-        initial out: [Bytes] = [];
-        while i * 2 < n;
-        idx = i * 2;
-        left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
-        merged = if idx + 1 < n {
-          right = acc[idx + 1];
-          left.concat(right)
-        } else { left };
-        out' = out.push(merged);
-        out'
-      };
-      acc' = next;
-      acc'
-    };
-    if cur.len > 0 { cur[0] } else { Bytes() }
-  }
+    if chunks.len == 0 { Bytes() } else {
+        cur = loop step {
+            initial acc = chunks;
+            while acc.len > 1;
+            n = acc.len;
+            next = loop i {
+                initial out: [Bytes] = [];
+                while i * 2 < n;
+                idx = i * 2;
+                left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
+                merged = if idx + 1 < n {
+                    right = acc[idx + 1];
+                    left.concat(right)
+                } else { left };
+                out' = out.push(merged);
+                out'
+            };
+            acc' = next;
+            acc'
+        };
+        if cur.len > 0 { cur[0] } else { Bytes() }
+    }
 }
 
 /// Fused Stage 1 (producer): generates [n] packed `(tag, payload)` integers.
 local gen_packets(n: int) -> [int] = loop i {
-  initial out: [int] = [];
-  while i < n;
-  pkt = (i mod TAG_COUNT + 1) * TAG_SHIFT + bitAnd(i * VAL_MUL + VAL_ADD, U16_MASK);
-  out' = out.push(pkt);
-  out'
+    initial out: [int] = [];
+    while i < n;
+    pkt = (i mod TAG_COUNT + 1) * TAG_SHIFT + bitAnd(i * VAL_MUL + VAL_ADD, U16_MASK);
+    out' = out.push(pkt);
+    out'
 };
 
 /// Fused Stage 2 (filter): retains packets matching `TARGET_TAG`.
 local keep_target_packets(pkts: [int]) -> [int] = loop i {
-  initial out: [int] = [];
-  while i < pkts.len;
-  pkt = pkts[i];
-  out' = if pkt div TAG_SHIFT == TARGET_TAG { out.push(pkt) } else { out };
-  out'
+    initial out: [int] = [];
+    while i < pkts.len;
+    pkt = pkts[i];
+    out' = if pkt div TAG_SHIFT == TARGET_TAG { out.push(pkt) } else { out };
+    out'
 };
 
 /// Fused Stage 3 (transform): extracts and weights the 16-bit payload of each packet.
 local scale_payloads(pkts: [int]) -> [int] = loop i {
-  initial out: [int] = [];
-  while i < pkts.len;
-  pkt = pkts[i];
-  out' = out.push(bitAnd(pkt, U16_MASK) * PAYLOAD_SCALE + 1);
-  out'
+    initial out: [int] = [];
+    while i < pkts.len;
+    pkt = pkts[i];
+    out' = out.push(bitAnd(pkt, U16_MASK) * PAYLOAD_SCALE + 1);
+    out'
 };
 
 /// Fused Stage 4 (consumer): sums all weighted payloads.
 local sum_packets(vals: [int]) -> int = loop i {
-  initial acc = 0;
-  while i < vals.len;
-  acc' = acc + vals[i];
-  acc'
+    initial acc = 0;
+    while i < vals.len;
+    acc' = acc + vals[i];
+    acc'
 };
 
 /// Composes the 4-stage packet codec pipeline (deforested to `0 B` heap by `cross_fn_fuse`).
@@ -156,81 +156,83 @@ local fused_packet_pipeline(n: int) -> int = sum_packets(scale_payloads(keep_tar
 
 /// Builds [n] deterministic TLV frames encoded as lowercase ASCII hex `Bytes` in `O(n)` time.
 local build_raw_hex(n: int) -> Bytes {
-  parts = loop i {
-    initial out: [Utf8String] = [];
-    while i < n;
-    tag: int[0..=255] = i mod TAG_COUNT + 1;
-    val = bitAnd(i * VAL_MUL + VAL_ADD, U16_MASK);
-    hi: int[0..=255] = val div BYTE_SHIFT;
-    lo: int[0..=255] = bitAnd(val, BYTE_MASK);
-    frame_hex = [byte_to_hex(tag), byte_to_hex(TLV_PAYLOAD_LEN), byte_to_hex(hi), byte_to_hex(lo)].concat("");
-    out' = out.push(frame_hex);
-    out'
-  };
-  parts.concat("").bytes()
+    parts = loop i {
+        initial out: [Utf8String] = [];
+        while i < n;
+        tag: int[0..=255] = i mod TAG_COUNT + 1;
+        val = bitAnd(i * VAL_MUL + VAL_ADD, U16_MASK);
+        hi: int[0..=255] = val div BYTE_SHIFT;
+        lo: int[0..=255] = bitAnd(val, BYTE_MASK);
+        frame_hex = [byte_to_hex(tag), byte_to_hex(TLV_PAYLOAD_LEN), byte_to_hex(hi), byte_to_hex(lo)].concat(
+            "",
+        );
+        out' = out.push(frame_hex);
+        out'
+    };
+    parts.concat("").bytes()
 }
 
 local b_at(bs: Bytes, idx: int) -> int[0..=255] = if idx >= 0 && idx < bs.len { bs[idx] } else { 0 };
 
 /// Stage 1 (2-to-1): decodes ASCII hex `Bytes` into binary TLV `Bytes`.
 local decode_hex(raw: Bytes) -> Bytes {
-  pairs = raw.len div 2;
-  chunks = loop i {
-    initial out: [Bytes] = [];
-    while i * TLV_FRAME_BYTES < pairs;
-    base = i * TLV_FRAME_BYTES * 2;
-    b0: int[0..=255] = bitAnd(
-      hex_nibble_val(b_at(raw, base)) * HEX_BASE + hex_nibble_val(b_at(raw, base + 1)),
-      BYTE_MASK,
-    );
-    b1: int[0..=255] = bitAnd(
-      hex_nibble_val(b_at(raw, base + 2)) * HEX_BASE + hex_nibble_val(b_at(raw, base + 3)),
-      BYTE_MASK,
-    );
-    b2: int[0..=255] = bitAnd(
-      hex_nibble_val(b_at(raw, base + 4)) * HEX_BASE + hex_nibble_val(b_at(raw, base + 5)),
-      BYTE_MASK,
-    );
-    b3: int[0..=255] = bitAnd(
-      hex_nibble_val(b_at(raw, base + 6)) * HEX_BASE + hex_nibble_val(b_at(raw, base + 7)),
-      BYTE_MASK,
-    );
-    out' = out.push(Bytes(b0, b1, b2, b3));
-    out'
-  };
-  concat_bytes_balanced(chunks)
+    pairs = raw.len div 2;
+    chunks = loop i {
+        initial out: [Bytes] = [];
+        while i * TLV_FRAME_BYTES < pairs;
+        base = i * TLV_FRAME_BYTES * 2;
+        b0: int[0..=255] = bitAnd(
+            hex_nibble_val(b_at(raw, base)) * HEX_BASE + hex_nibble_val(b_at(raw, base + 1)),
+            BYTE_MASK,
+        );
+        b1: int[0..=255] = bitAnd(
+            hex_nibble_val(b_at(raw, base + 2)) * HEX_BASE + hex_nibble_val(b_at(raw, base + 3)),
+            BYTE_MASK,
+        );
+        b2: int[0..=255] = bitAnd(
+            hex_nibble_val(b_at(raw, base + 4)) * HEX_BASE + hex_nibble_val(b_at(raw, base + 5)),
+            BYTE_MASK,
+        );
+        b3: int[0..=255] = bitAnd(
+            hex_nibble_val(b_at(raw, base + 6)) * HEX_BASE + hex_nibble_val(b_at(raw, base + 7)),
+            BYTE_MASK,
+        );
+        out' = out.push(Bytes(b0, b1, b2, b3));
+        out'
+    };
+    concat_bytes_balanced(chunks)
 }
 
 /// Stage 2 (N-to-1): parses binary TLV `Bytes` into structured `[Frame]` records.
 local parse_tlv_frames(bin: Bytes) -> [Frame] {
-  n = bin.len;
-  loop step {
-    initial pos = 0;
-    initial out: [Frame] = [];
-    while pos + TLV_FRAME_BYTES <= n;
-    tag = b_at(bin, pos);
-    plen = b_at(bin, pos + 1);
-    hi = b_at(bin, pos + 2);
-    lo = b_at(bin, pos + 3);
-    out' = out.push(Frame(tag:, payload_len: plen, value: hi * BYTE_SHIFT + lo));
-    pos' = pos + TLV_PAYLOAD_LEN + plen;
-    out'
-  }
+    n = bin.len;
+    loop step {
+        initial pos = 0;
+        initial out: [Frame] = [];
+        while pos + TLV_FRAME_BYTES <= n;
+        tag = b_at(bin, pos);
+        plen = b_at(bin, pos + 1);
+        hi = b_at(bin, pos + 2);
+        lo = b_at(bin, pos + 3);
+        out' = out.push(Frame(tag:, payload_len: plen, value: hi * BYTE_SHIFT + lo));
+        pos' = pos + TLV_PAYLOAD_LEN + plen;
+        out'
+    }
 }
 
 /// Stage 3 (consumer): filters [frames] by [target_tag] and folds `(matched_count, value_sum)`.
 local sum_matching_frames(frames: [Frame], target_tag: int) -> (int, int) {
-  matched = frames.where(f -> f.tag == target_tag);
-  total = matched.fold(0, (acc, f) -> acc + f.value);
-  (matched.len, total)
+    matched = frames.where(f -> f.tag == target_tag);
+    total = matched.fold(0, (acc, f) -> acc + f.value);
+    (matched.len, total)
 }
 
 /// Runs the 3-stage wire codec pipeline (`Bytes -> Bytes -> [Frame] -> int`) for [n] frames.
 local wire_hex_tlv_pipeline(n: int) -> (int, int) {
-  raw_hex = build_raw_hex(n);
-  bin = decode_hex(raw_hex);
-  frames = parse_tlv_frames(bin);
-  sum_matching_frames(frames, TARGET_TAG)
+    raw_hex = build_raw_hex(n);
+    bin = decode_hex(raw_hex);
+    frames = parse_tlv_frames(bin);
+    sum_matching_frames(frames, TARGET_TAG)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -238,7 +240,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -246,26 +248,26 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=262144] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=262144] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=262144] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`ExpectZero`: `0 B` heap at `1x` and `8x`) for fused packet codec.
@@ -273,38 +275,38 @@ bench_zero_ump7_codec_fused(n: int) -> int = fused_packet_pipeline(n);
 
 /// PMU benchmark entry point (`O(n)`) for the 3-stage wire hex-TLV codec pipeline.
 bench_ump7_codec_wire(n: int) -> int {
-  (_, total) = wire_hex_tlv_pipeline(n);
-  total
+    (_, total) = wire_hex_tlv_pipeline(n);
+    total
 }
 
 /// Unit test verifying bit-exact parity between fused stream and wire codec at `N = 64`.
 test_ump7_codec_pipeline_smoke() -> bool {
-  fused_sum = fused_packet_pipeline(64);
-  (matched, wire_sum) = wire_hex_tlv_pipeline(64);
-  matched == 16 && fused_sum == wire_sum * PAYLOAD_SCALE + matched
+    fused_sum = fused_packet_pipeline(64);
+    (matched, wire_sum) = wire_hex_tlv_pipeline(64);
+    matched == 16 && fused_sum == wire_sum * PAYLOAD_SCALE + matched
 }
 
 /// Runs `ump7_codec_pipeline` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=262144]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  fused_sum = fused_packet_pipeline(n);
-  (matched, wire_sum) = wire_hex_tlv_pipeline(n);
-  [
-    "n=",
-    fmt_int(n),
-    " fused_sum=",
-    fmt_int(fused_sum),
-    " matched=",
-    fmt_int(matched),
-    " wire_sum=",
-    fmt_int(wire_sum),
-    "\n",
-  ].concat("")
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    fused_sum = fused_packet_pipeline(n);
+    (matched, wire_sum) = wire_hex_tlv_pipeline(n);
+    [
+        "n=",
+        fmt_int(n),
+        " fused_sum=",
+        fmt_int(fused_sum),
+        " matched=",
+        fmt_int(matched),
+        " wire_sum=",
+        fmt_int(wire_sum),
+        "\n",
+    ].concat("")
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `8192`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "8192" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "8192" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

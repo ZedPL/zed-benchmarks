@@ -15,43 +15,43 @@ local RESTITUTION = 0.15;
 
 /// Executes one GPU-friendly SoA symplectic Euler + Hurwitz quaternion step for body [idx].
 gpu_integrate_body(
-  pz0: f64,
-  vz0: f64,
-  qw0: f64,
-  qx0: f64,
-  qy0: f64,
-  qz0: f64,
-  wy0: f64,
-  hz: f64,
-  steps: int,
+    pz0: f64,
+    vz0: f64,
+    qw0: f64,
+    qx0: f64,
+    qy0: f64,
+    qz0: f64,
+    wy0: f64,
+    hz: f64,
+    steps: int,
 ) -> f64 {
-  fin = loop s {
-    initial .pz = pz0;
-    initial .vz = vz0;
-    initial .qw = qw0;
-    initial .qx = qx0;
-    initial .qy = qy0;
-    initial .qz = qz0;
-    while s < steps;
-    nvz = (vz + GRAVITY_Z * SUBSTEP_DT) * LIN_DAMP;
-    npz = pz + nvz * SUBSTEP_DT;
-    hit = npz < hz;
-    fpz = if hit { hz } else { npz };
-    fvz = if hit && nvz < 0.0 { -nvz * RESTITUTION } else { nvz };
-    hdt = HALF * SUBSTEP_DT;
-    dw = -qy * wy0 * hdt;
-    dy = qw * wy0 * hdt;
-    nqw = qw + dw;
-    nqy = qy + dy;
-    inv = 1.0 / sqrt(nqw * nqw + qx * qx + nqy * nqy + qz * qz);
-    pz' = fpz;
-    vz' = fvz;
-    qw' = nqw * inv;
-    qx' = qx * inv;
-    qy' = nqy * inv;
-    qz' = qz * inv;
-  };
-  fin.pz + fin.qw * 0.001 + fin.qy * 0.001
+    fin = loop s {
+        initial .pz = pz0;
+        initial .vz = vz0;
+        initial .qw = qw0;
+        initial .qx = qx0;
+        initial .qy = qy0;
+        initial .qz = qz0;
+        while s < steps;
+        nvz = (vz + GRAVITY_Z * SUBSTEP_DT) * LIN_DAMP;
+        npz = pz + nvz * SUBSTEP_DT;
+        hit = npz < hz;
+        fpz = if hit { hz } else { npz };
+        fvz = if hit && nvz < 0.0 { -nvz * RESTITUTION } else { nvz };
+        hdt = HALF * SUBSTEP_DT;
+        dw = -qy * wy0 * hdt;
+        dy = qw * wy0 * hdt;
+        nqw = qw + dw;
+        nqy = qy + dy;
+        inv = 1.0 / sqrt(nqw * nqw + qx * qx + nqy * nqy + qz * qz);
+        pz' = fpz;
+        vz' = fvz;
+        qw' = nqw * inv;
+        qx' = qx * inv;
+        qy' = nqy * inv;
+        qz' = qz * inv;
+    };
+    fin.pz + fin.qw * 0.001 + fin.qy * 0.001
 }
 
 /// GPU target entry point (`zedc build --target gpu --gpu-backend spirv|cuda gpu_kernel.zed`).

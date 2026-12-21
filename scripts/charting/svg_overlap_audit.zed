@@ -11,13 +11,13 @@ struct TextBox { x0: int, y0: int, x1: int, y1: int, font_px: int, body: Utf8Str
 
 /// Summary counts returned by auditing a single SVG file.
 struct SvgAuditResult {
-  text_count: int,
-  dark_canvas: bool,
-  has_zero_ms: bool,
-  small_fonts: int,
-  non_uniform_pills: int,
-  overlaps: int,
-  first_overlap: Utf8String,
+    text_count: int,
+    dark_canvas: bool,
+    has_zero_ms: bool,
+    small_fonts: int,
+    non_uniform_pills: int,
+    overlaps: int,
+    first_overlap: Utf8String,
 }
 
 /// Empty fallback `TextBox` for total indexed access.
@@ -25,24 +25,24 @@ local empty_box() -> TextBox = TextBox(x0: 0, y0: 0, x1: 0, y1: 0, font_px: 12, 
 
 /// Returns the first byte index of `needle` in `haystack` starting at `start`, or `-1`.
 local find_from(haystack: Utf8String, needle: Utf8String, start: int) -> int {
-  hn = haystack.byte_len;
-  nn = needle.byte_len;
-  if nn == 0 { start } else if start < 0 || start + nn > hn { -1 } else {
-    loop i {
-      initial .pos = -1;
-      while start + i <= hn - nn && pos < 0;
-      matched = loop j {
-        initial .ok = true;
-        while j < nn && ok;
-        hb = if start + i + j >= 0 && start + i + j < haystack.byte_len {
-          haystack.byte_at(start + i + j)
-        } else { -1 };
-        nb = needle.byte_at(j);
-        ok' = hb == nb;
-      }.ok;
-      pos' = if matched { start + i } else { pos };
-    }.pos
-  }
+    hn = haystack.byte_len;
+    nn = needle.byte_len;
+    if nn == 0 { start } else if start < 0 || start + nn > hn { -1 } else {
+        loop i {
+            initial .pos = -1;
+            while start + i <= hn - nn && pos < 0;
+            matched = loop j {
+                initial .ok = true;
+                while j < nn && ok;
+                hb = if start + i + j >= 0 && start + i + j < haystack.byte_len {
+                    haystack.byte_at(start + i + j)
+                } else { -1 };
+                nb = needle.byte_at(j);
+                ok' = hb == nb;
+            }.ok;
+            pos' = if matched { start + i } else { pos };
+        }.pos
+    }
 }
 
 /// Returns `true` when `haystack` contains `needle`.
@@ -50,249 +50,249 @@ local contains(haystack: Utf8String, needle: Utf8String) -> bool = find_from(hay
 
 /// Parses a signed decimal integer (truncating any fractional part) starting at `pos`.
 local parse_num_at(s: Utf8String, pos: int) -> int {
-  n = s.byte_len;
-  b0 = if pos >= 0 && pos < s.byte_len { s.byte_at(pos) } else { 0 };
-  st = if pos < n && b0 == 45 { pos + 1 } else { pos };
-  sign = if st > pos { -1 } else { 1 };
-  val = loop i {
-    initial .acc = 0;
-    initial .done = false;
-    while st + i < n && !done;
-    b = if st + i >= 0 && st + i < s.byte_len { s.byte_at(st + i) } else { 0 };
-    if b >= 48 && b <= 57 {
-      acc' = acc * 10 + (b - 48);
-    } else {
-      done' = true;
-    };
-  }.acc;
-  sign * val
+    n = s.byte_len;
+    b0 = if pos >= 0 && pos < s.byte_len { s.byte_at(pos) } else { 0 };
+    st = if pos < n && b0 == 45 { pos + 1 } else { pos };
+    sign = if st > pos { -1 } else { 1 };
+    val = loop i {
+        initial .acc = 0;
+        initial .done = false;
+        while st + i < n && !done;
+        b = if st + i >= 0 && st + i < s.byte_len { s.byte_at(st + i) } else { 0 };
+        if b >= 48 && b <= 57 {
+            acc' = acc * 10 + (b - 48);
+        } else {
+            done' = true;
+        };
+    }.acc;
+    sign * val
 }
 
 /// Extracts an integer attribute value (e.g. `x="123"`) within `[tag_start, tag_end)`, or `fallback`.
 local attr_int(s: Utf8String, tag_start: int, tag_end: int, key: Utf8String, fallback: int) -> int {
-  p = find_from(s, key, tag_start);
-  if p >= 0 && p < tag_end { parse_num_at(s, p + key.byte_len) } else { fallback }
+    p = find_from(s, key, tag_start);
+    if p >= 0 && p < tag_end { parse_num_at(s, p + key.byte_len) } else { fallback }
 }
 
 /// Extracts a quoted attribute string value within `[tag_start, tag_end)`, or `""`.
 local attr_str(s: Utf8String, tag_start: int, tag_end: int, key: Utf8String) -> Utf8String {
-  p = find_from(s, key, tag_start);
-  if p < 0 || p >= tag_end { "" } else {
-    v0 = p + key.byte_len;
-    v1 = find_from(s, "\"", v0);
-    if v1 < 0 || v1 > tag_end { "" } else { str_byte_slice(s, v0, v1) }
-  }
+    p = find_from(s, key, tag_start);
+    if p < 0 || p >= tag_end { "" } else {
+        v0 = p + key.byte_len;
+        v1 = find_from(s, "\"", v0);
+        if v1 < 0 || v1 > tag_end { "" } else { str_byte_slice(s, v0, v1) }
+    }
 }
 
 /// Estimates visible character count (decoding XML entities like `&amp;`, `&lt;`, `&gt;`).
 local visible_len(body: Utf8String) -> int {
-  n = body.byte_len;
-  loop i {
-    initial .cnt = 0;
-    initial .in_ent = false;
-    while i < n;
-    b = body.byte_at(i);
-    if in_ent {
-      if b == 59 {
-        in_ent' = false;
-      };
-    } else if b == 38 {
-      cnt' = cnt + 1;
-      in_ent' = true;
-    } else {
-      cnt' = cnt + 1;
-    };
-  }.cnt
+    n = body.byte_len;
+    loop i {
+        initial .cnt = 0;
+        initial .in_ent = false;
+        while i < n;
+        b = body.byte_at(i);
+        if in_ent {
+            if b == 59 {
+                in_ent' = false;
+            };
+        } else if b == 38 {
+            cnt' = cnt + 1;
+            in_ent' = true;
+        } else {
+            cnt' = cnt + 1;
+        };
+    }.cnt
 }
 
 /// Checks if two axis-aligned text boxes overlap strictly (with 1px tolerance).
 local boxes_overlap(a: TextBox, b: TextBox) -> bool = a.x0 + 1 < b.x1
-  && b.x0 + 1 < a.x1
-  && a.y0 + 1 < b.y1
-  && b.y0 + 1 < a.y1;
+    && b.x0 + 1 < a.x1
+    && a.y0 + 1 < b.y1
+    && b.y0 + 1 < a.y1;
 
 /// Collects all non-rotated `<text>` bounding boxes from an SVG document.
 local collect_text_boxes(svg: Utf8String) -> [TextBox] {
-  n = svg.byte_len;
-  loop step {
-    initial .pos = 0;
-    initial .out: [TextBox] = [];
-    while pos >= 0 && pos < n && step < 4096;
-    t0 = find_from(svg, "<text ", pos);
-    if t0 < 0 {
-      pos' = n;
-    } else {
-      gt = find_from(svg, ">", t0);
-      t1 = if gt >= 0 { find_from(svg, "</text>", gt + 1) } else { -1 };
-      if gt < 0 || t1 < 0 {
-        pos' = n;
-      } else {
-        rotated = find_from(svg, "rotate(", t0);
-        is_rot = rotated >= 0 && rotated < gt;
-        body = str_byte_slice(svg, gt + 1, t1);
-        fs = attr_int(svg, t0, gt, "font-size=\"", 12);
-        tx = attr_int(svg, t0, gt, " x=\"", 0);
-        ty = attr_int(svg, t0, gt, " y=\"", 0);
-        anc = attr_str(svg, t0, gt, "text-anchor=\"");
-        chars = visible_len(body);
-        w = chars * fs * 50 div 100;
-        h = fs * 78 div 100;
-        x0 = if anc == "middle" { tx - w div 2 } else if anc == "end" { tx - w } else { tx };
-        bx = TextBox(x0:, y0: ty - h, x1: x0 + w, y1: ty, font_px: fs, body:);
-        out' = if !is_rot && chars > 0 { out.push(bx) } else { out };
-        pos' = t1 + 7;
-      };
-    };
-  }.out
+    n = svg.byte_len;
+    loop step {
+        initial .pos = 0;
+        initial .out: [TextBox] = [];
+        while pos >= 0 && pos < n && step < 4096;
+        t0 = find_from(svg, "<text ", pos);
+        if t0 < 0 {
+            pos' = n;
+        } else {
+            gt = find_from(svg, ">", t0);
+            t1 = if gt >= 0 { find_from(svg, "</text>", gt + 1) } else { -1 };
+            if gt < 0 || t1 < 0 {
+                pos' = n;
+            } else {
+                rotated = find_from(svg, "rotate(", t0);
+                is_rot = rotated >= 0 && rotated < gt;
+                body = str_byte_slice(svg, gt + 1, t1);
+                fs = attr_int(svg, t0, gt, "font-size=\"", 12);
+                tx = attr_int(svg, t0, gt, " x=\"", 0);
+                ty = attr_int(svg, t0, gt, " y=\"", 0);
+                anc = attr_str(svg, t0, gt, "text-anchor=\"");
+                chars = visible_len(body);
+                w = chars * fs * 50 div 100;
+                h = fs * 78 div 100;
+                x0 = if anc == "middle" { tx - w div 2 } else if anc == "end" { tx - w } else { tx };
+                bx = TextBox(x0:, y0: ty - h, x1: x0 + w, y1: ty, font_px: fs, body:);
+                out' = if !is_rot && chars > 0 { out.push(bx) } else { out };
+                pos' = t1 + 7;
+            };
+        };
+    }.out
 }
 
 /// Counts legend pill `<rect ... rx="6" ...>` elements whose integer `width` differs by `> 1px` from the
 /// first pill width inside `<g id="legend">...</g>` (or across top-level `rx="6"` pills if no legend group).
 local count_non_uniform_pills(svg: Utf8String) -> int {
-  lg0 = find_from(svg, "<g id=\"legend\">", 0);
-  lg1 = if lg0 >= 0 { find_from(svg, "</g>", lg0) } else { -1 };
-  start_pos = if lg0 >= 0 && lg1 > lg0 { lg0 } else { 0 };
-  end_pos = if lg0 >= 0 && lg1 > lg0 { lg1 } else { svg.byte_len };
-  loop step {
-    initial .pos = start_pos;
-    initial .first_w = -1;
-    initial .mismatches = 0;
-    while pos >= 0 && pos < end_pos && step < 512;
-    r0 = find_from(svg, "<rect ", pos);
-    if r0 < 0 || r0 >= end_pos {
-      pos' = end_pos;
-    } else {
-      gt = find_from(svg, ">", r0);
-      if gt < 0 || gt > end_pos {
-        pos' = end_pos;
-      } else {
-        rx = attr_int(svg, r0, gt, " rx=\"", 0);
-        if rx == 6 {
-          rw = attr_int(svg, r0, gt, " width=\"", 0);
-          if first_w < 0 {
-            first_w' = rw;
-          } else {
-            diff = if rw >= first_w { rw - first_w } else { first_w - rw };
-            mismatches' = if diff > 1 { mismatches + 1 } else { mismatches };
-          };
+    lg0 = find_from(svg, "<g id=\"legend\">", 0);
+    lg1 = if lg0 >= 0 { find_from(svg, "</g>", lg0) } else { -1 };
+    start_pos = if lg0 >= 0 && lg1 > lg0 { lg0 } else { 0 };
+    end_pos = if lg0 >= 0 && lg1 > lg0 { lg1 } else { svg.byte_len };
+    loop step {
+        initial .pos = start_pos;
+        initial .first_w = -1;
+        initial .mismatches = 0;
+        while pos >= 0 && pos < end_pos && step < 512;
+        r0 = find_from(svg, "<rect ", pos);
+        if r0 < 0 || r0 >= end_pos {
+            pos' = end_pos;
+        } else {
+            gt = find_from(svg, ">", r0);
+            if gt < 0 || gt > end_pos {
+                pos' = end_pos;
+            } else {
+                rx = attr_int(svg, r0, gt, " rx=\"", 0);
+                if rx == 6 {
+                    rw = attr_int(svg, r0, gt, " width=\"", 0);
+                    if first_w < 0 {
+                        first_w' = rw;
+                    } else {
+                        diff = if rw >= first_w { rw - first_w } else { first_w - rw };
+                        mismatches' = if diff > 1 { mismatches + 1 } else { mismatches };
+                    };
+                };
+                pos' = gt + 1;
+            };
         };
-        pos' = gt + 1;
-      };
-    };
-  }.mismatches
+    }.mismatches
 }
 
 /// Audits a single SVG string for dark canvas, sub-12px fonts, `0.00 ms` placeholders, non-uniform legend
 /// pills, and overlapping `<text>` bounding boxes.
 audit_svg_string(svg: Utf8String) -> SvgAuditResult {
-  dark_canvas = contains(svg, "fill=\"#0f172a\" rx=\"12\"") || contains(svg, "fill=\"#0F172A\" rx=\"12\"");
-  has_zero_ms = contains(svg, ">0.00 ms<") || contains(svg, " 0.00 ms");
-  boxes = collect_text_boxes(svg);
-  small = loop i {
-    initial .cnt = 0;
-    while i < boxes.len;
-    b = boxes[i];
-    cnt' = if b.font_px < 12 { cnt + 1 } else { cnt };
-  }.cnt;
-  ov = loop i {
-    initial .cnt = 0;
-    initial .first = "";
-    while i < boxes.len;
-    a = boxes[i];
-    inner = loop j {
-      initial .c = 0;
-      initial .f = "";
-      while i + 1 + j < boxes.len;
-      bi = i + 1 + j;
-      b = if bi < boxes.len { boxes[bi] } else { empty_box() };
-      hit = boxes_overlap(a, b);
-      c' = if hit { c + 1 } else { c };
-      f' = if hit && f == "" { a.body ++ " <-> " ++ b.body } else { f };
+    dark_canvas = contains(svg, "fill=\"#0f172a\" rx=\"12\"") || contains(svg, "fill=\"#0F172A\" rx=\"12\"");
+    has_zero_ms = contains(svg, ">0.00 ms<") || contains(svg, " 0.00 ms");
+    boxes = collect_text_boxes(svg);
+    small = loop i {
+        initial .cnt = 0;
+        while i < boxes.len;
+        b = boxes[i];
+        cnt' = if b.font_px < 12 { cnt + 1 } else { cnt };
+    }.cnt;
+    ov = loop i {
+        initial .cnt = 0;
+        initial .first = "";
+        while i < boxes.len;
+        a = boxes[i];
+        inner = loop j {
+            initial .c = 0;
+            initial .f = "";
+            while i + 1 + j < boxes.len;
+            bi = i + 1 + j;
+            b = if bi < boxes.len { boxes[bi] } else { empty_box() };
+            hit = boxes_overlap(a, b);
+            c' = if hit { c + 1 } else { c };
+            f' = if hit && f == "" { a.body ++ " <-> " ++ b.body } else { f };
+        };
+        cnt' = cnt + inner.c;
+        first' = if first == "" && inner.f != "" { inner.f } else { first };
     };
-    cnt' = cnt + inner.c;
-    first' = if first == "" && inner.f != "" { inner.f } else { first };
-  };
-  SvgAuditResult(
-    text_count: boxes.len,
-    dark_canvas:,
-    has_zero_ms:,
-    small_fonts: small,
-    non_uniform_pills: count_non_uniform_pills(svg),
-    overlaps: ov.cnt,
-    first_overlap: ov.first,
-  )
+    SvgAuditResult(
+        text_count: boxes.len,
+        dark_canvas:,
+        has_zero_ms:,
+        small_fonts: small,
+        non_uniform_pills: count_non_uniform_pills(svg),
+        overlaps: ov.cnt,
+        first_overlap: ov.first,
+    )
 }
 
 /// Unit test: clean light SVG with uniform legend pills passes with zero overlaps and zero small fonts.
 test_clean_light_svg_passes() -> bool {
-  svg = "<svg><rect x=\"0\" y=\"0\" width=\"800\" height=\"400\" fill=\"#FFFFFF\" rx=\"0\"/>"
-    ++ "<g id=\"legend\">"
-    ++ "<rect x=\"40\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
-    ++ "<rect x=\"170\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
-    ++ "</g>"
-    ++ "<text x=\"40\" y=\"40\" font-size=\"19\">Title</text>"
-    ++ "<text x=\"40\" y=\"120\" font-size=\"13\">Subtitle</text></svg>";
-  r = audit_svg_string(svg);
-  r.text_count == 2
-    && !r.dark_canvas
-    && !r.has_zero_ms
-    && r.small_fonts == 0
-    && r.non_uniform_pills == 0
-    && r.overlaps == 0
-}
-
-/// Negative control: colliding `<text>`, dark canvas, small font, and non-uniform legend pills are rejected.
-test_neg_overlap_and_dark_rejected() -> bool {
-  svg = "<svg><rect width=\"900\" height=\"400\" fill=\"#0f172a\" rx=\"12\"/>"
-    ++ "<g id=\"legend\">"
-    ++ "<rect x=\"40\" y=\"60\" width=\"110\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\"/>"
-    ++ "<rect x=\"160\" y=\"60\" width=\"150\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\"/>"
-    ++ "</g>"
-    ++ "<text x=\"100\" y=\"100\" font-size=\"12\">Alpha Label</text>"
-    ++ "<text x=\"104\" y=\"101\" font-size=\"10\">Beta Label</text></svg>";
-  r = audit_svg_string(svg);
-  r.dark_canvas && r.small_fonts == 1 && r.non_uniform_pills == 1 && r.overlaps == 1
-}
-
-/// CLI entrypoint: audits every `.svg` path passed in `m.args[1..]`.
-main(m: MainArgs) -> int {
-  res = loop i {
-    initial .failed = 0;
-    initial .checked = 0;
-    while i + 1 < m.args.len;
-    path = m.args[i + 1];
-    if path.byte_len > 0 && path != "--" {
-      src = read_text_or(path, "");
-      r = audit_svg_string(src);
-      ok = src.byte_len > 0
+    svg = "<svg><rect x=\"0\" y=\"0\" width=\"800\" height=\"400\" fill=\"#FFFFFF\" rx=\"0\"/>"
+        ++ "<g id=\"legend\">"
+        ++ "<rect x=\"40\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
+        ++ "<rect x=\"170\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
+        ++ "</g>"
+        ++ "<text x=\"40\" y=\"40\" font-size=\"19\">Title</text>"
+        ++ "<text x=\"40\" y=\"120\" font-size=\"13\">Subtitle</text></svg>";
+    r = audit_svg_string(svg);
+    r.text_count == 2
         && !r.dark_canvas
         && !r.has_zero_ms
         && r.small_fonts == 0
         && r.non_uniform_pills == 0
-        && r.overlaps == 0;
-      status = if ok { "PASS" } else { "FAIL" };
-      detail = if r.overlaps > 0 { " first_overlap=[" ++ r.first_overlap ++ "]" } else { "" };
-      m.stdout <- status
-        ++ " "
-        ++ path
-        ++ " texts="
-        ++ show(r.text_count)
-        ++ " dark="
-        ++ show(r.dark_canvas)
-        ++ " zero_ms="
-        ++ show(r.has_zero_ms)
-        ++ " small_fonts="
-        ++ show(r.small_fonts)
-        ++ " bad_pills="
-        ++ show(r.non_uniform_pills)
-        ++ " overlaps="
-        ++ show(r.overlaps)
-        ++ detail
-        ++ "\n";
-      checked' = checked + 1;
-      failed' = if ok { failed } else { failed + 1 };
+        && r.overlaps == 0
+}
+
+/// Negative control: colliding `<text>`, dark canvas, small font, and non-uniform legend pills are rejected.
+test_neg_overlap_and_dark_rejected() -> bool {
+    svg = "<svg><rect width=\"900\" height=\"400\" fill=\"#0f172a\" rx=\"12\"/>"
+        ++ "<g id=\"legend\">"
+        ++ "<rect x=\"40\" y=\"60\" width=\"110\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\"/>"
+        ++ "<rect x=\"160\" y=\"60\" width=\"150\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\"/>"
+        ++ "</g>"
+        ++ "<text x=\"100\" y=\"100\" font-size=\"12\">Alpha Label</text>"
+        ++ "<text x=\"104\" y=\"101\" font-size=\"10\">Beta Label</text></svg>";
+    r = audit_svg_string(svg);
+    r.dark_canvas && r.small_fonts == 1 && r.non_uniform_pills == 1 && r.overlaps == 1
+}
+
+/// CLI entrypoint: audits every `.svg` path passed in `m.args[1..]`.
+main(m: MainArgs) -> int {
+    res = loop i {
+        initial .failed = 0;
+        initial .checked = 0;
+        while i + 1 < m.args.len;
+        path = m.args[i + 1];
+        if path.byte_len > 0 && path != "--" {
+            src = read_text_or(path, "");
+            r = audit_svg_string(src);
+            ok = src.byte_len > 0
+                && !r.dark_canvas
+                && !r.has_zero_ms
+                && r.small_fonts == 0
+                && r.non_uniform_pills == 0
+                && r.overlaps == 0;
+            status = if ok { "PASS" } else { "FAIL" };
+            detail = if r.overlaps > 0 { " first_overlap=[" ++ r.first_overlap ++ "]" } else { "" };
+            m.stdout <- status
+                ++ " "
+                ++ path
+                ++ " texts="
+                ++ show(r.text_count)
+                ++ " dark="
+                ++ show(r.dark_canvas)
+                ++ " zero_ms="
+                ++ show(r.has_zero_ms)
+                ++ " small_fonts="
+                ++ show(r.small_fonts)
+                ++ " bad_pills="
+                ++ show(r.non_uniform_pills)
+                ++ " overlaps="
+                ++ show(r.overlaps)
+                ++ detail
+                ++ "\n";
+            checked' = checked + 1;
+            failed' = if ok { failed } else { failed + 1 };
+        };
     };
-  };
-  m.stdout <- "SVG_AUDIT_SUMMARY checked=" ++ show(res.checked) ++ " failed=" ++ show(res.failed) ++ "\n";
-  if res.failed == 0 && res.checked > 0 { 0 } else { 1 }
+    m.stdout <- "SVG_AUDIT_SUMMARY checked=" ++ show(res.checked) ++ " failed=" ++ show(res.failed) ++ "\n";
+    if res.failed == 0 && res.checked > 0 { 0 } else { 1 }
 }

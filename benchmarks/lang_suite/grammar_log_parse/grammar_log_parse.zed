@@ -5,12 +5,12 @@
 //! aggregates severity-weighted metrics using a total singleton-key constant map.
 
 struct LogFrame grammar {
-  magic: u16 with endian(#big)
-  level: u8
-  flags: u8
-  ts: u32 with endian(#little)
-  code: u16 with endian(#big)
-  val: u32 with endian(#little)
+    magic: u16 with endian(#big)
+    level: u8
+    flags: u8
+    ts: u32 with endian(#little)
+    code: u16 with endian(#big)
+    val: u32 with endian(#little)
 }
 
 local LEVEL_WEIGHT = { 0 -> 1, 1 -> 2, 2 -> 5, 3 -> 13 };
@@ -24,32 +24,39 @@ local MAGIC_BAD: int[0..=65535] = 0xDEAD;
 local VAL_MOD: int[1..=1000003] = 1000003;
 
 local parse_and_score(wire: Bytes) -> int[0..=1000002] {
-  frame = LogFrame.parseBytes(wire)
-    else #syntaxError(_) -> @sentinel LogFrame(magic: MAGIC_BAD, level: 0, flags: 0, ts: 0, code: 0, val: 0);
-  if frame.magic != MAGIC_OK { 7 } else {
-    lvl: int[0..=3] = frame.level mod 4;
-    w: int[1..=13] = LEVEL_WEIGHT[lvl];
-    (frame.ts + frame.val + frame.code * 3 + frame.flags) * w mod VAL_MOD
-  }
+    frame = LogFrame.parseBytes(wire)
+        else #syntaxError(_) -> @sentinel LogFrame(
+            magic: MAGIC_BAD,
+            level: 0,
+            flags: 0,
+            ts: 0,
+            code: 0,
+            val: 0,
+        );
+    if frame.magic != MAGIC_OK { 7 } else {
+        lvl: int[0..=3] = frame.level mod 4;
+        w: int[1..=13] = LEVEL_WEIGHT[lvl];
+        (frame.ts + frame.val + frame.code * 3 + frame.flags) * w mod VAL_MOD
+    }
 }
 
 bench_grammar_log_parse(n: int[0..=1048576]) -> int[0..=1000002] {
-  res = loop i {
-    initial .acc: int[0..=1000002] = 0;
-    while i < n;
-    magic = if i mod 16 == 15 { MAGIC_BAD } else { MAGIC_OK };
-    wire = LogFrame(
-      magic:,
-      level: i mod 4,
-      flags: (i * 5 + 1) mod 256,
-      ts: 1000 + i * 17,
-      code: (i * 13 + 7) mod 65536,
-      val: (i * 97 + 31) mod 100000,
-    ).serializeBytes;
-    score = parse_and_score(wire);
-    acc' = (acc * 31 + score) mod VAL_MOD;
-  };
-  res.acc
+    res = loop i {
+        initial .acc: int[0..=1000002] = 0;
+        while i < n;
+        magic = if i mod 16 == 15 { MAGIC_BAD } else { MAGIC_OK };
+        wire = LogFrame(
+            magic:,
+            level: i mod 4,
+            flags: (i * 5 + 1) mod 256,
+            ts: 1000 + i * 17,
+            code: (i * 13 + 7) mod 65536,
+            val: (i * 97 + 31) mod 100000,
+        ).serializeBytes;
+        score = parse_and_score(wire);
+        acc' = (acc * 31 + score) mod VAL_MOD;
+    };
+    res.acc
 }
 
 main() -> int = bench_grammar_log_parse(DEFAULT_N);

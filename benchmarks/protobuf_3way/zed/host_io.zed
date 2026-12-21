@@ -36,77 +36,77 @@ c_free: (ptr: i64) -> () | #lost;
 
 /// Copies a `Utf8String` into a NUL-terminated heap C string buffer.
 local to_cstr(s: Utf8String) -> int {
-  n = s.byte_len;
-  if n <= 0 || n > MAX_PATH_BYTES { 0 } else {
-    buf = c_calloc(n + 1, 1) else #lost -> @sentinel 0;
-    if buf == 0 { 0 } else {
-      _ = loop i {
-        initial acc = 0;
-        while i < n;
-        b = s.byte_at(i);
-        addr = max(min(buf + i, PTR_MAX), PTR_MIN);
-        p = c_memset(addr, b, 1) else #lost -> @sentinel 0;
-        acc' = acc + if p == 0 { 0 } else { 1 };
-        acc'
-      };
-      buf
+    n = s.byte_len;
+    if n <= 0 || n > MAX_PATH_BYTES { 0 } else {
+        buf = c_calloc(n + 1, 1) else #lost -> @sentinel 0;
+        if buf == 0 { 0 } else {
+            _ = loop i {
+                initial acc = 0;
+                while i < n;
+                b = s.byte_at(i);
+                addr = max(min(buf + i, PTR_MAX), PTR_MIN);
+                p = c_memset(addr, b, 1) else #lost -> @sentinel 0;
+                acc' = acc + if p == 0 { 0 } else { 1 };
+                acc'
+            };
+            buf
+        }
     }
-  }
 }
 
 /// Opens a C `FILE*` stream for `path` with `mode` (`"rb"` / `"wb"`).
 local c_open_file(path: Utf8String, mode: Utf8String) -> int {
-  pbuf = to_cstr(path);
-  mbuf = to_cstr(mode);
-  p64 = max(min(pbuf, PTR_MAX), PTR_MIN);
-  m64 = max(min(mbuf, PTR_MAX), PTR_MIN);
-  fp = if pbuf != 0 && mbuf != 0 { c_fopen(p64, m64) else #lost -> @sentinel 0 } else { 0 };
-  _ = if pbuf != 0 { c_free(p64) else #lost -> @sentinel (()) } else { () };
-  _ = if mbuf != 0 { c_free(m64) else #lost -> @sentinel (()) } else { () };
-  fp
+    pbuf = to_cstr(path);
+    mbuf = to_cstr(mode);
+    p64 = max(min(pbuf, PTR_MAX), PTR_MIN);
+    m64 = max(min(mbuf, PTR_MAX), PTR_MIN);
+    fp = if pbuf != 0 && mbuf != 0 { c_fopen(p64, m64) else #lost -> @sentinel 0 } else { 0 };
+    _ = if pbuf != 0 { c_free(p64) else #lost -> @sentinel (()) } else { () };
+    _ = if mbuf != 0 { c_free(m64) else #lost -> @sentinel (()) } else { () };
+    fp
 }
 
 /// Writes `buf[start..end]` verbatim as raw binary bytes to `path` (returns `1` on success, `0` on failure).
 write_wire_slice(path: Utf8String, buf: ByteBuf, start: Pos, end: Pos) -> int {
-  fp = c_open_file(path, "wb");
-  if fp == 0 { 0 } else {
-    fp64 = max(min(fp, PTR_MAX), PTR_MIN);
-    need = end - start;
-    wrote = loop step {
-      initial idx = start;
-      initial acc = 0;
-      while idx < end;
-      b = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
-      rc = c_fputc(bitAnd(b, 255), fp64) else #lost -> @sentinel -1;
-      acc' = acc + if rc < 0 { 0 } else { 1 };
-      idx' = idx + 1;
-      acc'
-    };
-    _ = c_fclose(fp64) else #lost -> @sentinel 0;
-    if wrote == need { 1 } else { 0 }
-  }
+    fp = c_open_file(path, "wb");
+    if fp == 0 { 0 } else {
+        fp64 = max(min(fp, PTR_MAX), PTR_MIN);
+        need = end - start;
+        wrote = loop step {
+            initial idx = start;
+            initial acc = 0;
+            while idx < end;
+            b = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+            rc = c_fputc(bitAnd(b, 255), fp64) else #lost -> @sentinel -1;
+            acc' = acc + if rc < 0 { 0 } else { 1 };
+            idx' = idx + 1;
+            acc'
+        };
+        _ = c_fclose(fp64) else #lost -> @sentinel 0;
+        if wrote == need { 1 } else { 0 }
+    }
 }
 
 /// Reads a raw binary wire file into `[int]` (empty array on open error).
 read_wire_bytes(path: Utf8String) -> ByteBuf {
-  fp = c_open_file(path, "rb");
-  if fp == 0 { [] } else {
-    fp64 = max(min(fp, PTR_MAX), PTR_MIN);
-    out = loop step {
-      initial n = 0;
-      initial done = false;
-      initial acc: ByteBuf = [];
-      while !done && n < MAX_WIRE_BYTES;
-      ch = c_fgetc(fp64) else #lost -> @sentinel -1;
-      if ch < 0 {
-        done' = true;
-      } else {
-        acc' = acc.push(bitAnd(ch, 255));
-        n' = n + 1;
-      };
-      acc'
-    };
-    _ = c_fclose(fp64) else #lost -> @sentinel 0;
-    out
-  }
+    fp = c_open_file(path, "rb");
+    if fp == 0 { [] } else {
+        fp64 = max(min(fp, PTR_MAX), PTR_MIN);
+        out = loop step {
+            initial n = 0;
+            initial done = false;
+            initial acc: ByteBuf = [];
+            while !done && n < MAX_WIRE_BYTES;
+            ch = c_fgetc(fp64) else #lost -> @sentinel -1;
+            if ch < 0 {
+                done' = true;
+            } else {
+                acc' = acc.push(bitAnd(ch, 255));
+                n' = n + 1;
+            };
+            acc'
+        };
+        _ = c_fclose(fp64) else #lost -> @sentinel 0;
+        out
+    }
 }

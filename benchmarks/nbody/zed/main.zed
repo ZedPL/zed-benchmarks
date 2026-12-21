@@ -41,56 +41,56 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local int_to_dec(n: int[0..]) -> Utf8String = if n < 10 then dec_digit(n) else int_to_dec(n div 10)
-  ++ dec_digit(n mod 10);
+    ++ dec_digit(n mod 10);
 
 /// Formats [frac] (`0..=999_999_999`) as exactly [rem] zero-padded base-10 digits prepended to [acc].
 local fmt_pad9(frac: int[0..=999999999], rem: int[0..=9], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_pad9(frac div 10, rem - 1, dec_digit(frac mod 10) ++ acc);
+    == 0 then acc else fmt_pad9(frac div 10, rem - 1, dec_digit(frac mod 10) ++ acc);
 
 /// Formats finite IEEE-754 `f64` [x] to 9 fractional digits (`%.9f`, round-half-to-even).
 local fmt_f64_9(x: f64) -> Utf8String {
-  neg = x < 0.0;
-  ax = if neg then -x else x;
-  scaled = ax * 1000000000.0;
-  ext = loop bit {
-    initial .rem = scaled;
-    initial .q: int[0..] = 0;
-    initial bit_f = 4503599627370496.0;
-    initial bit_i: int[0..] = 4503599627370496;
-    while bit < 53;
-    if rem >= bit_f {
-      rem' = rem - bit_f;
-      q' = q + bit_i;
+    neg = x < 0.0;
+    ax = if neg then -x else x;
+    scaled = ax * 1000000000.0;
+    ext = loop bit {
+        initial .rem = scaled;
+        initial .q: int[0..] = 0;
+        initial bit_f = 4503599627370496.0;
+        initial bit_i: int[0..] = 4503599627370496;
+        while bit < 53;
+        if rem >= bit_f {
+            rem' = rem - bit_f;
+            q' = q + bit_i;
+        };
+        bit_f' = bit_f * 0.5;
+        bit_i' = bit_i div 2;
     };
-    bit_f' = bit_f * 0.5;
-    bit_i' = bit_i div 2;
-  };
-  q = ext.q;
-  rem = ext.rem;
-  rounded: int[0..] = if rem > 0.5 || rem == 0.5 && q mod 2 == 1 then q + 1 else q;
-  whole: int[0..] = rounded div 1000000000;
-  frac: int[0..=999999999] = rounded mod 1000000000;
-  (if neg then "-" else "") ++ int_to_dec(whole) ++ "." ++ fmt_pad9(frac, 9, "")
+    q = ext.q;
+    rem = ext.rem;
+    rounded: int[0..] = if rem > 0.5 || rem == 0.5 && q mod 2 == 1 then q + 1 else q;
+    whole: int[0..] = rounded div 1000000000;
+    frac: int[0..=999999999] = rounded mod 1000000000;
+    (if neg then "-" else "") ++ int_to_dec(whole) ++ "." ++ fmt_pad9(frac, 9, "")
 }
 
 /// Parses a non-negative CLI step count (`0..=10^9`) from [s], returning [default_val] on error.
 local parse_steps_arg(s: Utf8String, default_val: int[0..=1000000000]) -> int[0..=1000000000] {
-  len = s.byte_len;
-  if len <= 0 { default_val } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000000] = 0;
-      initial .ok = true;
-      while i < len;
-      b = s.byte_at(i);
-      if b is int[48..=57] {
-        next = acc * 10 + (b - 48);
-        acc' = if next > 1000000000 then 1000000000 else next;
-      } else {
-        ok' = false;
-      };
-    };
-    if parsed.ok then parsed.acc else default_val
-  }
+    len = s.byte_len;
+    if len <= 0 { default_val } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000000] = 0;
+            initial .ok = true;
+            while i < len;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                next = acc * 10 + (b - 48);
+                acc' = if next > 1000000000 then 1000000000 else next;
+            } else {
+                ok' = false;
+            };
+        };
+        if parsed.ok then parsed.acc else default_val
+    }
 }
 
 /// Constructs the standard CLBG initial [SolarSystem] state for the Sun and four gas giants.
@@ -98,59 +98,59 @@ local parse_steps_arg(s: Utf8String, default_val: int[0..=1000000000]) -> int[0.
 /// ## Invariants
 /// - Zero non-tail helper calls keep the returned [SolarSystem] untainted (`UnboxedF64` in `[step_p1]`).
 local init_system() -> SolarSystem {
-  d = 365.24;
-  b0 = Body(x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, mass: M0);
-  b1 = Body(
-    x: 4.84143144246472090e+00,
-    y: -1.16032004402742839e+00,
-    z: -1.03622044471123109e-01,
-    vx: 1.66007664274403694e-03 * d,
-    vy: 7.69901118419740425e-03 * d,
-    vz: -6.90460016972063023e-05 * d,
-    mass: M1,
-  );
-  b2 = Body(
-    x: 8.34336671824457987e+00,
-    y: 4.12479856412430479e+00,
-    z: -4.03523417114321381e-01,
-    vx: -2.76742510726862411e-03 * d,
-    vy: 4.99852801234917238e-03 * d,
-    vz: 2.30417297573763929e-05 * d,
-    mass: M2,
-  );
-  b3 = Body(
-    x: 1.28943695621391310e+01,
-    y: -1.51111514016986312e+01,
-    z: -2.23307578892655734e-01,
-    vx: 2.96460137564761618e-03 * d,
-    vy: 2.37847173959480950e-03 * d,
-    vz: -2.96589568540237556e-05 * d,
-    mass: M3,
-  );
-  b4 = Body(
-    x: 1.53796971148509165e+01,
-    y: -2.59193146099879641e+01,
-    z: 1.79258772950371181e-01,
-    vx: 2.68067772490389322e-03 * d,
-    vy: 1.62824170038242295e-03 * d,
-    vz: -9.51592254519715870e-05 * d,
-    mass: M4,
-  );
-  SolarSystem(b0:, b1:, b2:, b3:, b4:)
+    d = 365.24;
+    b0 = Body(x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, mass: M0);
+    b1 = Body(
+        x: 4.84143144246472090e+00,
+        y: -1.16032004402742839e+00,
+        z: -1.03622044471123109e-01,
+        vx: 1.66007664274403694e-03 * d,
+        vy: 7.69901118419740425e-03 * d,
+        vz: -6.90460016972063023e-05 * d,
+        mass: M1,
+    );
+    b2 = Body(
+        x: 8.34336671824457987e+00,
+        y: 4.12479856412430479e+00,
+        z: -4.03523417114321381e-01,
+        vx: -2.76742510726862411e-03 * d,
+        vy: 4.99852801234917238e-03 * d,
+        vz: 2.30417297573763929e-05 * d,
+        mass: M2,
+    );
+    b3 = Body(
+        x: 1.28943695621391310e+01,
+        y: -1.51111514016986312e+01,
+        z: -2.23307578892655734e-01,
+        vx: 2.96460137564761618e-03 * d,
+        vy: 2.37847173959480950e-03 * d,
+        vz: -2.96589568540237556e-05 * d,
+        mass: M3,
+    );
+    b4 = Body(
+        x: 1.53796971148509165e+01,
+        y: -2.59193146099879641e+01,
+        z: 1.79258772950371181e-01,
+        vx: 2.68067772490389322e-03 * d,
+        vy: 1.62824170038242295e-03 * d,
+        vz: -9.51592254519715870e-05 * d,
+        mass: M4,
+    );
+    SolarSystem(b0:, b1:, b2:, b3:, b4:)
 }
 
 /// Shifts the Sun's initial velocity in [sys] so total system linear momentum is zero.
 local offset_momentum(sys: SolarSystem) -> SolarSystem {
-  b0 = sys.b0;
-  b1 = sys.b1;
-  b2 = sys.b2;
-  b3 = sys.b3;
-  b4 = sys.b4;
-  px = b0.vx * b0.mass + b1.vx * b1.mass + b2.vx * b2.mass + b3.vx * b3.mass + b4.vx * b4.mass;
-  py = b0.vy * b0.mass + b1.vy * b1.mass + b2.vy * b2.mass + b3.vy * b3.mass + b4.vy * b4.mass;
-  pz = b0.vz * b0.mass + b1.vz * b1.mass + b2.vz * b2.mass + b3.vz * b3.mass + b4.vz * b4.mass;
-  sun = b0 with { vx = -px / SOLAR_MASS, vy = -py / SOLAR_MASS, vz = -pz / SOLAR_MASS };
-  SolarSystem(b0: sun, b1:, b2:, b3:, b4:)
+    b0 = sys.b0;
+    b1 = sys.b1;
+    b2 = sys.b2;
+    b3 = sys.b3;
+    b4 = sys.b4;
+    px = b0.vx * b0.mass + b1.vx * b1.mass + b2.vx * b2.mass + b3.vx * b3.mass + b4.vx * b4.mass;
+    py = b0.vy * b0.mass + b1.vy * b1.mass + b2.vy * b2.mass + b3.vy * b3.mass + b4.vy * b4.mass;
+    pz = b0.vz * b0.mass + b1.vz * b1.mass + b2.vz * b2.mass + b3.vz * b3.mass + b4.vz * b4.mass;
+    sun = b0 with { vx = -px / SOLAR_MASS, vy = -py / SOLAR_MASS, vz = -pz / SOLAR_MASS };
+    SolarSystem(b0: sun, b1:, b2:, b3:, b4:)
 }
 
 /// Returns kinetic energy `0.5 * m * |v|^2` of [b].
@@ -158,318 +158,318 @@ local kinetic(b: Body) -> f64 = 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy + b.vz
 
 /// Returns mutual gravitational potential `(m_a * m_b) / |r_a - r_b|` between [a] and [b].
 local pair_potential(a: Body, b: Body) -> f64 {
-  dx = a.x - b.x;
-  dy = a.y - b.y;
-  dz = a.z - b.z;
-  a.mass * b.mass / sqrt(dx * dx + dy * dy + dz * dz)
+    dx = a.x - b.x;
+    dy = a.y - b.y;
+    dz = a.z - b.z;
+    a.mass * b.mass / sqrt(dx * dx + dy * dy + dz * dz)
 }
 
 /// Computes total mechanical energy of [sys] in exact C/Rust `(i, j)` summation order.
 local energy(sys: SolarSystem) -> f64 {
-  b0 = sys.b0;
-  b1 = sys.b1;
-  b2 = sys.b2;
-  b3 = sys.b3;
-  b4 = sys.b4;
-  e0 = kinetic(b0)
-    - pair_potential(b0, b1)
-    - pair_potential(b0, b2)
-    - pair_potential(b0, b3)
-    - pair_potential(b0, b4);
-  e1 = e0 + kinetic(b1) - pair_potential(b1, b2) - pair_potential(b1, b3) - pair_potential(b1, b4);
-  e2 = e1 + kinetic(b2) - pair_potential(b2, b3) - pair_potential(b2, b4);
-  e3 = e2 + kinetic(b3) - pair_potential(b3, b4);
-  e3 + kinetic(b4)
+    b0 = sys.b0;
+    b1 = sys.b1;
+    b2 = sys.b2;
+    b3 = sys.b3;
+    b4 = sys.b4;
+    e0 = kinetic(b0)
+        - pair_potential(b0, b1)
+        - pair_potential(b0, b2)
+        - pair_potential(b0, b3)
+        - pair_potential(b0, b4);
+    e1 = e0 + kinetic(b1) - pair_potential(b1, b2) - pair_potential(b1, b3) - pair_potential(b1, b4);
+    e2 = e1 + kinetic(b2) - pair_potential(b2, b3) - pair_potential(b2, b4);
+    e3 = e2 + kinetic(b3) - pair_potential(b3, b4);
+    e3 + kinetic(b4)
 }
 
 /// Symplectic Euler phase 1 of 3: terminates at [rem] `== 0`, else applies pairs `(0, 1..=3)`.
 local step_p1(
-  rem: int[0..=1000000000],
-  x0: f64,
-  y0: f64,
-  z0: f64,
-  vx0: f64,
-  vy0: f64,
-  vz0: f64,
-  x1: f64,
-  y1: f64,
-  z1: f64,
-  vx1: f64,
-  vy1: f64,
-  vz1: f64,
-  x2: f64,
-  y2: f64,
-  z2: f64,
-  vx2: f64,
-  vy2: f64,
-  vz2: f64,
-  x3: f64,
-  y3: f64,
-  z3: f64,
-  vx3: f64,
-  vy3: f64,
-  vz3: f64,
-  x4: f64,
-  y4: f64,
-  z4: f64,
-  vx4: f64,
-  vy4: f64,
-  vz4: f64,
+    rem: int[0..=1000000000],
+    x0: f64,
+    y0: f64,
+    z0: f64,
+    vx0: f64,
+    vy0: f64,
+    vz0: f64,
+    x1: f64,
+    y1: f64,
+    z1: f64,
+    vx1: f64,
+    vy1: f64,
+    vz1: f64,
+    x2: f64,
+    y2: f64,
+    z2: f64,
+    vx2: f64,
+    vy2: f64,
+    vz2: f64,
+    x3: f64,
+    y3: f64,
+    z3: f64,
+    vx3: f64,
+    vy3: f64,
+    vz3: f64,
+    x4: f64,
+    y4: f64,
+    z4: f64,
+    vx4: f64,
+    vy4: f64,
+    vz4: f64,
 ) -> SolarSystem = if rem == 0 {
-  b0 = Body(x: x0, y: y0, z: z0, vx: vx0, vy: vy0, vz: vz0, mass: M0);
-  b1 = Body(x: x1, y: y1, z: z1, vx: vx1, vy: vy1, vz: vz1, mass: M1);
-  b2 = Body(x: x2, y: y2, z: z2, vx: vx2, vy: vy2, vz: vz2, mass: M2);
-  b3 = Body(x: x3, y: y3, z: z3, vx: vx3, vy: vy3, vz: vz3, mass: M3);
-  b4 = Body(x: x4, y: y4, z: z4, vx: vx4, vy: vy4, vz: vz4, mass: M4);
-  SolarSystem(b0:, b1:, b2:, b3:, b4:)
+    b0 = Body(x: x0, y: y0, z: z0, vx: vx0, vy: vy0, vz: vz0, mass: M0);
+    b1 = Body(x: x1, y: y1, z: z1, vx: vx1, vy: vy1, vz: vz1, mass: M1);
+    b2 = Body(x: x2, y: y2, z: z2, vx: vx2, vy: vy2, vz: vz2, mass: M2);
+    b3 = Body(x: x3, y: y3, z: z3, vx: vx3, vy: vy3, vz: vz3, mass: M3);
+    b4 = Body(x: x4, y: y4, z: z4, vx: vx4, vy: vy4, vz: vz4, mass: M4);
+    SolarSystem(b0:, b1:, b2:, b3:, b4:)
 } else {
-  d01 = (x0 - x1) * (x0 - x1) + (y0 - y1) * (y0 - y1) + (z0 - z1) * (z0 - z1);
-  d02 = (x0 - x2) * (x0 - x2) + (y0 - y2) * (y0 - y2) + (z0 - z2) * (z0 - z2);
-  d03 = (x0 - x3) * (x0 - x3) + (y0 - y3) * (y0 - y3) + (z0 - z3) * (z0 - z3);
-  g01 = DT / (d01 * sqrt(d01));
-  g02 = DT / (d02 * sqrt(d02));
-  g03 = DT / (d03 * sqrt(d03));
-  step_p2(
-    rem,
-    x0,
-    y0,
-    z0,
-    vx0 - (x0 - x1) * M1 * g01 - (x0 - x2) * M2 * g02 - (x0 - x3) * M3 * g03,
-    vy0 - (y0 - y1) * M1 * g01 - (y0 - y2) * M2 * g02 - (y0 - y3) * M3 * g03,
-    vz0 - (z0 - z1) * M1 * g01 - (z0 - z2) * M2 * g02 - (z0 - z3) * M3 * g03,
-    x1,
-    y1,
-    z1,
-    vx1 + (x0 - x1) * M0 * g01,
-    vy1 + (y0 - y1) * M0 * g01,
-    vz1 + (z0 - z1) * M0 * g01,
-    x2,
-    y2,
-    z2,
-    vx2 + (x0 - x2) * M0 * g02,
-    vy2 + (y0 - y2) * M0 * g02,
-    vz2 + (z0 - z2) * M0 * g02,
-    x3,
-    y3,
-    z3,
-    vx3 + (x0 - x3) * M0 * g03,
-    vy3 + (y0 - y3) * M0 * g03,
-    vz3 + (z0 - z3) * M0 * g03,
-    x4,
-    y4,
-    z4,
-    vx4,
-    vy4,
-    vz4,
-  )
+    d01 = (x0 - x1) * (x0 - x1) + (y0 - y1) * (y0 - y1) + (z0 - z1) * (z0 - z1);
+    d02 = (x0 - x2) * (x0 - x2) + (y0 - y2) * (y0 - y2) + (z0 - z2) * (z0 - z2);
+    d03 = (x0 - x3) * (x0 - x3) + (y0 - y3) * (y0 - y3) + (z0 - z3) * (z0 - z3);
+    g01 = DT / (d01 * sqrt(d01));
+    g02 = DT / (d02 * sqrt(d02));
+    g03 = DT / (d03 * sqrt(d03));
+    step_p2(
+        rem,
+        x0,
+        y0,
+        z0,
+        vx0 - (x0 - x1) * M1 * g01 - (x0 - x2) * M2 * g02 - (x0 - x3) * M3 * g03,
+        vy0 - (y0 - y1) * M1 * g01 - (y0 - y2) * M2 * g02 - (y0 - y3) * M3 * g03,
+        vz0 - (z0 - z1) * M1 * g01 - (z0 - z2) * M2 * g02 - (z0 - z3) * M3 * g03,
+        x1,
+        y1,
+        z1,
+        vx1 + (x0 - x1) * M0 * g01,
+        vy1 + (y0 - y1) * M0 * g01,
+        vz1 + (z0 - z1) * M0 * g01,
+        x2,
+        y2,
+        z2,
+        vx2 + (x0 - x2) * M0 * g02,
+        vy2 + (y0 - y2) * M0 * g02,
+        vz2 + (z0 - z2) * M0 * g02,
+        x3,
+        y3,
+        z3,
+        vx3 + (x0 - x3) * M0 * g03,
+        vy3 + (y0 - y3) * M0 * g03,
+        vz3 + (z0 - z3) * M0 * g03,
+        x4,
+        y4,
+        z4,
+        vx4,
+        vy4,
+        vz4,
+    )
 };
 
 /// Symplectic Euler phase 2 of 3: applies pairs `(0, 4)`, `(1, 2..=4)`, and `(2, 3)`.
 local step_p2(
-  rem: int[1..=1000000000],
-  x0: f64,
-  y0: f64,
-  z0: f64,
-  vx0: f64,
-  vy0: f64,
-  vz0: f64,
-  x1: f64,
-  y1: f64,
-  z1: f64,
-  vx1: f64,
-  vy1: f64,
-  vz1: f64,
-  x2: f64,
-  y2: f64,
-  z2: f64,
-  vx2: f64,
-  vy2: f64,
-  vz2: f64,
-  x3: f64,
-  y3: f64,
-  z3: f64,
-  vx3: f64,
-  vy3: f64,
-  vz3: f64,
-  x4: f64,
-  y4: f64,
-  z4: f64,
-  vx4: f64,
-  vy4: f64,
-  vz4: f64,
+    rem: int[1..=1000000000],
+    x0: f64,
+    y0: f64,
+    z0: f64,
+    vx0: f64,
+    vy0: f64,
+    vz0: f64,
+    x1: f64,
+    y1: f64,
+    z1: f64,
+    vx1: f64,
+    vy1: f64,
+    vz1: f64,
+    x2: f64,
+    y2: f64,
+    z2: f64,
+    vx2: f64,
+    vy2: f64,
+    vz2: f64,
+    x3: f64,
+    y3: f64,
+    z3: f64,
+    vx3: f64,
+    vy3: f64,
+    vz3: f64,
+    x4: f64,
+    y4: f64,
+    z4: f64,
+    vx4: f64,
+    vy4: f64,
+    vz4: f64,
 ) -> SolarSystem {
-  d04 = (x0 - x4) * (x0 - x4) + (y0 - y4) * (y0 - y4) + (z0 - z4) * (z0 - z4);
-  d12 = (x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2) + (z1 - z2) * (z1 - z2);
-  d13 = (x1 - x3) * (x1 - x3) + (y1 - y3) * (y1 - y3) + (z1 - z3) * (z1 - z3);
-  d14 = (x1 - x4) * (x1 - x4) + (y1 - y4) * (y1 - y4) + (z1 - z4) * (z1 - z4);
-  d23 = (x2 - x3) * (x2 - x3) + (y2 - y3) * (y2 - y3) + (z2 - z3) * (z2 - z3);
-  g04 = DT / (d04 * sqrt(d04));
-  g12 = DT / (d12 * sqrt(d12));
-  g13 = DT / (d13 * sqrt(d13));
-  g14 = DT / (d14 * sqrt(d14));
-  g23 = DT / (d23 * sqrt(d23));
-  step_p3(
-    rem,
-    x0,
-    y0,
-    z0,
-    vx0 - (x0 - x4) * M4 * g04,
-    vy0 - (y0 - y4) * M4 * g04,
-    vz0 - (z0 - z4) * M4 * g04,
-    x1,
-    y1,
-    z1,
-    vx1 - (x1 - x2) * M2 * g12 - (x1 - x3) * M3 * g13 - (x1 - x4) * M4 * g14,
-    vy1 - (y1 - y2) * M2 * g12 - (y1 - y3) * M3 * g13 - (y1 - y4) * M4 * g14,
-    vz1 - (z1 - z2) * M2 * g12 - (z1 - z3) * M3 * g13 - (z1 - z4) * M4 * g14,
-    x2,
-    y2,
-    z2,
-    vx2 + (x1 - x2) * M1 * g12 - (x2 - x3) * M3 * g23,
-    vy2 + (y1 - y2) * M1 * g12 - (y2 - y3) * M3 * g23,
-    vz2 + (z1 - z2) * M1 * g12 - (z2 - z3) * M3 * g23,
-    x3,
-    y3,
-    z3,
-    vx3 + (x1 - x3) * M1 * g13 + (x2 - x3) * M2 * g23,
-    vy3 + (y1 - y3) * M1 * g13 + (y2 - y3) * M2 * g23,
-    vz3 + (z1 - z3) * M1 * g13 + (z2 - z3) * M2 * g23,
-    x4,
-    y4,
-    z4,
-    vx4 + (x0 - x4) * M0 * g04 + (x1 - x4) * M1 * g14,
-    vy4 + (y0 - y4) * M0 * g04 + (y1 - y4) * M1 * g14,
-    vz4 + (z0 - z4) * M0 * g04 + (z1 - z4) * M1 * g14,
-  )
+    d04 = (x0 - x4) * (x0 - x4) + (y0 - y4) * (y0 - y4) + (z0 - z4) * (z0 - z4);
+    d12 = (x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2) + (z1 - z2) * (z1 - z2);
+    d13 = (x1 - x3) * (x1 - x3) + (y1 - y3) * (y1 - y3) + (z1 - z3) * (z1 - z3);
+    d14 = (x1 - x4) * (x1 - x4) + (y1 - y4) * (y1 - y4) + (z1 - z4) * (z1 - z4);
+    d23 = (x2 - x3) * (x2 - x3) + (y2 - y3) * (y2 - y3) + (z2 - z3) * (z2 - z3);
+    g04 = DT / (d04 * sqrt(d04));
+    g12 = DT / (d12 * sqrt(d12));
+    g13 = DT / (d13 * sqrt(d13));
+    g14 = DT / (d14 * sqrt(d14));
+    g23 = DT / (d23 * sqrt(d23));
+    step_p3(
+        rem,
+        x0,
+        y0,
+        z0,
+        vx0 - (x0 - x4) * M4 * g04,
+        vy0 - (y0 - y4) * M4 * g04,
+        vz0 - (z0 - z4) * M4 * g04,
+        x1,
+        y1,
+        z1,
+        vx1 - (x1 - x2) * M2 * g12 - (x1 - x3) * M3 * g13 - (x1 - x4) * M4 * g14,
+        vy1 - (y1 - y2) * M2 * g12 - (y1 - y3) * M3 * g13 - (y1 - y4) * M4 * g14,
+        vz1 - (z1 - z2) * M2 * g12 - (z1 - z3) * M3 * g13 - (z1 - z4) * M4 * g14,
+        x2,
+        y2,
+        z2,
+        vx2 + (x1 - x2) * M1 * g12 - (x2 - x3) * M3 * g23,
+        vy2 + (y1 - y2) * M1 * g12 - (y2 - y3) * M3 * g23,
+        vz2 + (z1 - z2) * M1 * g12 - (z2 - z3) * M3 * g23,
+        x3,
+        y3,
+        z3,
+        vx3 + (x1 - x3) * M1 * g13 + (x2 - x3) * M2 * g23,
+        vy3 + (y1 - y3) * M1 * g13 + (y2 - y3) * M2 * g23,
+        vz3 + (z1 - z3) * M1 * g13 + (z2 - z3) * M2 * g23,
+        x4,
+        y4,
+        z4,
+        vx4 + (x0 - x4) * M0 * g04 + (x1 - x4) * M1 * g14,
+        vy4 + (y0 - y4) * M0 * g04 + (y1 - y4) * M1 * g14,
+        vz4 + (z0 - z4) * M0 * g04 + (z1 - z4) * M1 * g14,
+    )
 }
 
 /// Symplectic Euler phase 3 of 3: applies pairs `(2, 4)` and `(3, 4)`, advances positions, and loops.
 local step_p3(
-  rem: int[1..=1000000000],
-  x0: f64,
-  y0: f64,
-  z0: f64,
-  vx0: f64,
-  vy0: f64,
-  vz0: f64,
-  x1: f64,
-  y1: f64,
-  z1: f64,
-  vx1: f64,
-  vy1: f64,
-  vz1: f64,
-  x2: f64,
-  y2: f64,
-  z2: f64,
-  vx2: f64,
-  vy2: f64,
-  vz2: f64,
-  x3: f64,
-  y3: f64,
-  z3: f64,
-  vx3: f64,
-  vy3: f64,
-  vz3: f64,
-  x4: f64,
-  y4: f64,
-  z4: f64,
-  vx4: f64,
-  vy4: f64,
-  vz4: f64,
+    rem: int[1..=1000000000],
+    x0: f64,
+    y0: f64,
+    z0: f64,
+    vx0: f64,
+    vy0: f64,
+    vz0: f64,
+    x1: f64,
+    y1: f64,
+    z1: f64,
+    vx1: f64,
+    vy1: f64,
+    vz1: f64,
+    x2: f64,
+    y2: f64,
+    z2: f64,
+    vx2: f64,
+    vy2: f64,
+    vz2: f64,
+    x3: f64,
+    y3: f64,
+    z3: f64,
+    vx3: f64,
+    vy3: f64,
+    vz3: f64,
+    x4: f64,
+    y4: f64,
+    z4: f64,
+    vx4: f64,
+    vy4: f64,
+    vz4: f64,
 ) -> SolarSystem {
-  d24 = (x2 - x4) * (x2 - x4) + (y2 - y4) * (y2 - y4) + (z2 - z4) * (z2 - z4);
-  d34 = (x3 - x4) * (x3 - x4) + (y3 - y4) * (y3 - y4) + (z3 - z4) * (z3 - z4);
-  g24 = DT / (d24 * sqrt(d24));
-  g34 = DT / (d34 * sqrt(d34));
-  nvx2 = vx2 - (x2 - x4) * M4 * g24;
-  nvy2 = vy2 - (y2 - y4) * M4 * g24;
-  nvz2 = vz2 - (z2 - z4) * M4 * g24;
-  nvx3 = vx3 - (x3 - x4) * M4 * g34;
-  nvy3 = vy3 - (y3 - y4) * M4 * g34;
-  nvz3 = vz3 - (z3 - z4) * M4 * g34;
-  nvx4 = vx4 + (x2 - x4) * M2 * g24 + (x3 - x4) * M3 * g34;
-  nvy4 = vy4 + (y2 - y4) * M2 * g24 + (y3 - y4) * M3 * g34;
-  nvz4 = vz4 + (z2 - z4) * M2 * g24 + (z3 - z4) * M3 * g34;
-  step_p1(
-    rem - 1,
-    x0 + DT * vx0,
-    y0 + DT * vy0,
-    z0 + DT * vz0,
-    vx0,
-    vy0,
-    vz0,
-    x1 + DT * vx1,
-    y1 + DT * vy1,
-    z1 + DT * vz1,
-    vx1,
-    vy1,
-    vz1,
-    x2 + DT * nvx2,
-    y2 + DT * nvy2,
-    z2 + DT * nvz2,
-    nvx2,
-    nvy2,
-    nvz2,
-    x3 + DT * nvx3,
-    y3 + DT * nvy3,
-    z3 + DT * nvz3,
-    nvx3,
-    nvy3,
-    nvz3,
-    x4 + DT * nvx4,
-    y4 + DT * nvy4,
-    z4 + DT * nvz4,
-    nvx4,
-    nvy4,
-    nvz4,
-  )
+    d24 = (x2 - x4) * (x2 - x4) + (y2 - y4) * (y2 - y4) + (z2 - z4) * (z2 - z4);
+    d34 = (x3 - x4) * (x3 - x4) + (y3 - y4) * (y3 - y4) + (z3 - z4) * (z3 - z4);
+    g24 = DT / (d24 * sqrt(d24));
+    g34 = DT / (d34 * sqrt(d34));
+    nvx2 = vx2 - (x2 - x4) * M4 * g24;
+    nvy2 = vy2 - (y2 - y4) * M4 * g24;
+    nvz2 = vz2 - (z2 - z4) * M4 * g24;
+    nvx3 = vx3 - (x3 - x4) * M4 * g34;
+    nvy3 = vy3 - (y3 - y4) * M4 * g34;
+    nvz3 = vz3 - (z3 - z4) * M4 * g34;
+    nvx4 = vx4 + (x2 - x4) * M2 * g24 + (x3 - x4) * M3 * g34;
+    nvy4 = vy4 + (y2 - y4) * M2 * g24 + (y3 - y4) * M3 * g34;
+    nvz4 = vz4 + (z2 - z4) * M2 * g24 + (z3 - z4) * M3 * g34;
+    step_p1(
+        rem - 1,
+        x0 + DT * vx0,
+        y0 + DT * vy0,
+        z0 + DT * vz0,
+        vx0,
+        vy0,
+        vz0,
+        x1 + DT * vx1,
+        y1 + DT * vy1,
+        z1 + DT * vz1,
+        vx1,
+        vy1,
+        vz1,
+        x2 + DT * nvx2,
+        y2 + DT * nvy2,
+        z2 + DT * nvz2,
+        nvx2,
+        nvy2,
+        nvz2,
+        x3 + DT * nvx3,
+        y3 + DT * nvy3,
+        z3 + DT * nvz3,
+        nvx3,
+        nvy3,
+        nvz3,
+        x4 + DT * nvx4,
+        y4 + DT * nvy4,
+        z4 + DT * nvz4,
+        nvx4,
+        nvy4,
+        nvz4,
+    )
 }
 
 /// Runs `nbody` for [n] ticks and returns two newline-terminated `%.9f` energy lines.
 run_bench(n: int[0..=1000000000]) -> Utf8String {
-  sys0 = offset_momentum(init_system());
-  e0 = energy(sys0);
-  sys1 = step_p1(
-    n,
-    sys0.b0.x,
-    sys0.b0.y,
-    sys0.b0.z,
-    sys0.b0.vx,
-    sys0.b0.vy,
-    sys0.b0.vz,
-    sys0.b1.x,
-    sys0.b1.y,
-    sys0.b1.z,
-    sys0.b1.vx,
-    sys0.b1.vy,
-    sys0.b1.vz,
-    sys0.b2.x,
-    sys0.b2.y,
-    sys0.b2.z,
-    sys0.b2.vx,
-    sys0.b2.vy,
-    sys0.b2.vz,
-    sys0.b3.x,
-    sys0.b3.y,
-    sys0.b3.z,
-    sys0.b3.vx,
-    sys0.b3.vy,
-    sys0.b3.vz,
-    sys0.b4.x,
-    sys0.b4.y,
-    sys0.b4.z,
-    sys0.b4.vx,
-    sys0.b4.vy,
-    sys0.b4.vz,
-  );
-  e1 = energy(sys1);
-  fmt_f64_9(e0) ++ "\n" ++ fmt_f64_9(e1) ++ "\n"
+    sys0 = offset_momentum(init_system());
+    e0 = energy(sys0);
+    sys1 = step_p1(
+        n,
+        sys0.b0.x,
+        sys0.b0.y,
+        sys0.b0.z,
+        sys0.b0.vx,
+        sys0.b0.vy,
+        sys0.b0.vz,
+        sys0.b1.x,
+        sys0.b1.y,
+        sys0.b1.z,
+        sys0.b1.vx,
+        sys0.b1.vy,
+        sys0.b1.vz,
+        sys0.b2.x,
+        sys0.b2.y,
+        sys0.b2.z,
+        sys0.b2.vx,
+        sys0.b2.vy,
+        sys0.b2.vz,
+        sys0.b3.x,
+        sys0.b3.y,
+        sys0.b3.z,
+        sys0.b3.vx,
+        sys0.b3.vy,
+        sys0.b3.vz,
+        sys0.b4.x,
+        sys0.b4.y,
+        sys0.b4.z,
+        sys0.b4.vx,
+        sys0.b4.vy,
+        sys0.b4.vz,
+    );
+    e1 = energy(sys1);
+    fmt_f64_9(e0) ++ "\n" ++ fmt_f64_9(e1) ++ "\n"
 }
 
 /// CLI entry point reading step count `N` from `m.args[1]` (default `50000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "50000" };
-  n = parse_steps_arg(raw_n, 50000);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "50000" };
+    n = parse_steps_arg(raw_n, 50000);
+    out = run_bench(n);
+    m.stdout <- out;
 }

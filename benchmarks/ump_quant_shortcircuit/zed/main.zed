@@ -53,41 +53,41 @@ local ASCII_ZERO = 48;
 
 /// Generates the deterministic positive integer sequence of length [n].
 local make_seq(n: int) -> [int] = loop i {
-  initial out: [int] = [];
-  while i < n;
-  out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
-  out'
+    initial out: [int] = [];
+    while i < n;
+    out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
+    out'
 };
 
 /// Counts strictly ascending 3-element windows (`w[0] < w[1] && w[1] < w[2]`).
 local count_mono_windows(xs: [int]) -> int {
-  wins = xs.windows(WIN_SIZE);
-  loop i {
-    initial acc = 0;
-    while i < wins.len;
-    w: [int] = wins[i];
-    a = if 0 < w.len { w[0] } else { 0 };
-    b = if 1 < w.len { w[1] } else { 0 };
-    c = if 2 < w.len { w[2] } else { 0 };
-    acc' = if a < b && b < c { acc + 1 } else { acc };
-    acc'
-  }
+    wins = xs.windows(WIN_SIZE);
+    loop i {
+        initial acc = 0;
+        while i < wins.len;
+        w: [int] = wins[i];
+        a = if 0 < w.len { w[0] } else { 0 };
+        b = if 1 < w.len { w[1] } else { 0 };
+        c = if 2 < w.len { w[2] } else { 0 };
+        acc' = if a < b && b < c { acc + 1 } else { acc };
+        acc'
+    }
 }
 
 /// Runs all 7 quantifier/witness/partition/window operations over [n] elements.
 local run_pipeline(n: int) -> (int, int, int, int, int, int) {
-  xs = make_seq(n);
-  has_any = xs.any(x -> x == TARGET_ANY);
-  all_pos = xs.all(x -> x > 0);
-  none_neg = xs.none(x -> x < 0);
-  flags = if has_any { FLAG_ANY } else { 0 }
-    + if all_pos { FLAG_ALL } else { 0 }
-    + if none_neg { FLAG_NONE } else { 0 };
-  wit = xs.find(x -> x > FIND_THRESH) else #none -> @sentinel NOT_FOUND;
-  evens = xs.count(x -> x mod 2 == 0);
-  (hi, lo) = xs.partition(x -> x >= PART_THRESH);
-  mono = count_mono_windows(xs);
-  (flags, wit, evens, hi.len, lo.len, mono)
+    xs = make_seq(n);
+    has_any = xs.any(x -> x == TARGET_ANY);
+    all_pos = xs.all(x -> x > 0);
+    none_neg = xs.none(x -> x < 0);
+    flags = if has_any { FLAG_ANY } else { 0 }
+        + if all_pos { FLAG_ALL } else { 0 }
+        + if none_neg { FLAG_NONE } else { 0 };
+    wit = xs.find(x -> x > FIND_THRESH) else #none -> @sentinel NOT_FOUND;
+    evens = xs.count(x -> x mod 2 == 0);
+    (hi, lo) = xs.partition(x -> x >= PART_THRESH);
+    mono = count_mono_windows(xs);
+    (flags, wit, evens, hi.len, lo.len, mono)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -95,7 +95,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -103,58 +103,58 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising collection quantifiers.
 bench_ump_quant_shortcircuit(n: int) -> int {
-  (flags, wit, evens, hi_len, lo_len, mono) = run_pipeline(n);
-  flags + wit + evens + hi_len + lo_len + mono
+    (flags, wit, evens, hi_len, lo_len, mono) = run_pipeline(n);
+    flags + wit + evens + hi_len + lo_len + mono
 }
 
 /// Runs `ump_quant_shortcircuit` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (flags, wit, evens, hi_len, lo_len, mono) = run_pipeline(n);
-  "n="
-    ++ fmt_int(n)
-    ++ " flags="
-    ++ fmt_int(flags)
-    ++ " wit="
-    ++ fmt_int(wit)
-    ++ " evens="
-    ++ fmt_int(evens)
-    ++ " hi="
-    ++ fmt_int(hi_len)
-    ++ " lo="
-    ++ fmt_int(lo_len)
-    ++ " mono="
-    ++ fmt_int(mono)
-    ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (flags, wit, evens, hi_len, lo_len, mono) = run_pipeline(n);
+    "n="
+        ++ fmt_int(n)
+        ++ " flags="
+        ++ fmt_int(flags)
+        ++ " wit="
+        ++ fmt_int(wit)
+        ++ " evens="
+        ++ fmt_int(evens)
+        ++ " hi="
+        ++ fmt_int(hi_len)
+        ++ " lo="
+        ++ fmt_int(lo_len)
+        ++ " mono="
+        ++ fmt_int(mono)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if 1 < m.args.len { m.args[1] } else { "16384" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if 1 < m.args.len { m.args[1] } else { "16384" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

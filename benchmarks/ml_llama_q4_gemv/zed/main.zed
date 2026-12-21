@@ -64,426 +64,433 @@ local get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else {
 local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 local fill_f(n: int, v: f64) -> [f64] = loop i {
-  initial .out: [f64] = [];
-  while i < n;
-  out' = out.push(v);
+    initial .out: [f64] = [];
+    while i < n;
+    out' = out.push(v);
 }.out;
 
 local trunc_i(x: f64) -> int {
-  neg = x < 0.0;
-  mag = if neg then 0.0 - x else x;
-  top = loop step {
-    initial .p = 1.0;
-    initial .k = 0;
-    initial .b = 1;
-    while step < 53 && p * 2.0 <= mag;
-    p' = p * 2.0;
-    k' = k + 1;
-    b' = b * 2;
-  };
-  res = loop step {
-    initial rem = mag;
-    initial p = top.p;
-    initial .acc = 0;
-    initial bit = top.b;
-    while step <= top.k;
-    take = rem >= p;
-    rem' = if take then rem - p else rem;
-    acc' = if take then acc + bit else acc;
-    p' = p * 0.5;
-    bit' = bit div 2;
-  }.acc;
-  if neg then 0 - res else res
+    neg = x < 0.0;
+    mag = if neg then 0.0 - x else x;
+    top = loop step {
+        initial .p = 1.0;
+        initial .k = 0;
+        initial .b = 1;
+        while step < 53 && p * 2.0 <= mag;
+        p' = p * 2.0;
+        k' = k + 1;
+        b' = b * 2;
+    };
+    res = loop step {
+        initial rem = mag;
+        initial p = top.p;
+        initial .acc = 0;
+        initial bit = top.b;
+        while step <= top.k;
+        take = rem >= p;
+        rem' = if take then rem - p else rem;
+        acc' = if take then acc + bit else acc;
+        p' = p * 0.5;
+        bit' = bit div 2;
+    }.acc;
+    if neg then 0 - res else res
 }
 
 local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
 
 local pow2_f(exp: int) -> f64 {
-  neg = exp < 0;
-  ae = if neg then 0 - exp else exp;
-  loop {
-    initial .acc = 1.0;
-    initial base = if neg then 0.5 else 2.0;
-    initial rem = ae;
-    while rem > 0;
-    acc' = if bitAnd(rem, 1) == 1 then acc * base else acc;
-    base' = base * base;
-    rem' = shr(rem, 1);
-  }.acc
+    neg = exp < 0;
+    ae = if neg then 0 - exp else exp;
+    loop {
+        initial .acc = 1.0;
+        initial base = if neg then 0.5 else 2.0;
+        initial rem = ae;
+        while rem > 0;
+        acc' = if bitAnd(rem, 1) == 1 then acc * base else acc;
+        base' = base * base;
+        rem' = shr(rem, 1);
+    }.acc
 }
 
 local exp_f(x: f64) -> f64 {
-  cx = if x < -700.0 then -700.0 else if x > 700.0 then 700.0 else x;
-  k = round_i(cx * INV_LN2);
-  r = cx - f64(k) * LN2;
-  poly = 1.0
-    + r
-      * (1.0
+    cx = if x < -700.0 then -700.0 else if x > 700.0 then 700.0 else x;
+    k = round_i(cx * INV_LN2);
+    r = cx - f64(k) * LN2;
+    poly = 1.0
         + r
-          * (0.5
-            + r
-              * (1.0 / 6.0
+            * (1.0
                 + r
-                  * (1.0 / 24.0
-                    + r
-                      * (1.0 / 120.0
+                    * (0.5
                         + r
-                          * (1.0 / 720.0
-                            + r
-                              * (1.0 / 5040.0
-                                + r * (1.0 / 40320.0 + r * (1.0 / 362880.0 + r / 3628800.0)))))))));
-  poly * pow2_f(k)
+                            * (1.0 / 6.0
+                                + r
+                                    * (1.0 / 24.0
+                                        + r
+                                            * (1.0 / 120.0
+                                                + r
+                                                    * (1.0 / 720.0
+                                                        + r
+                                                            * (1.0 / 5040.0
+                                                                + r
+                                                                    * (1.0 / 40320.0
+                                                                        + r
+                                                                            * (1.0 / 362880.0
+                                                                                + r / 3628800.0)))))))));
+    poly * pow2_f(k)
 }
 
 local sin_cos_f(ang: f64) -> (f64, f64) {
-  k = round_i(ang / TWO_PI);
-  r = ang - f64(k) * TWO_PI;
-  r1 = if r > PI then r - TWO_PI else if r < 0.0 - PI then r + TWO_PI else r;
-  half_pi = 0.5 * PI;
-  (t, flip) = if r1 > half_pi { (PI - r1, -1.0) } else if r1 < 0.0 - half_pi { (0.0 - PI - r1, -1.0) } else {
-    (r1, 1.0)
-  };
-  t2 = t * t;
-  s = t
-    * (1.0
-      - t2
-        * (1.0 / 6.0 - t2 * (1.0 / 120.0 - t2 * (1.0 / 5040.0 - t2 * (1.0 / 362880.0 - t2 / 39916800.0)))));
-  c = flip
-    * (1.0
-      - t2
-        * (0.5
-          - t2
-            * (1.0 / 24.0
-              - t2 * (1.0 / 720.0 - t2 * (1.0 / 40320.0 - t2 * (1.0 / 3628800.0 - t2 / 479001600.0))))));
-  (s, c)
+    k = round_i(ang / TWO_PI);
+    r = ang - f64(k) * TWO_PI;
+    r1 = if r > PI then r - TWO_PI else if r < 0.0 - PI then r + TWO_PI else r;
+    half_pi = 0.5 * PI;
+    (t, flip) = if r1 > half_pi { (PI - r1, -1.0) } else if r1 < 0.0 - half_pi {
+        (0.0 - PI - r1, -1.0)
+    } else { (r1, 1.0) };
+    t2 = t * t;
+    s = t
+        * (1.0
+            - t2
+                * (1.0 / 6.0
+                    - t2 * (1.0 / 120.0 - t2 * (1.0 / 5040.0 - t2 * (1.0 / 362880.0 - t2 / 39916800.0)))));
+    c = flip
+        * (1.0
+            - t2
+                * (0.5
+                    - t2
+                        * (1.0 / 24.0
+                            - t2
+                                * (1.0 / 720.0
+                                    - t2 * (1.0 / 40320.0 - t2 * (1.0 / 3628800.0 - t2 / 479001600.0))))));
+    (s, c)
 }
 
 local silu_f(x: f64) -> f64 = x / (1.0 + exp_f(0.0 - x));
 
 /// Precomputes constant RoPE inverse-frequency table (`HEAD_DIM / 2` entries) once before decoding.
 local mk_rope_inv_freq() -> [f64] {
-  half = HEAD_DIM div 2;
-  loop i {
-    initial .out: [f64] = [];
-    while i < half;
-    out' = out.push(exp_f(0.0 - ROPE_LN_BASE * f64(2 * i) / f64(HEAD_DIM)));
-  }.out
+    half = HEAD_DIM div 2;
+    loop i {
+        initial .out: [f64] = [];
+        while i < half;
+        out' = out.push(exp_f(0.0 - ROPE_LN_BASE * f64(2 * i) / f64(HEAD_DIM)));
+    }.out
 }
 
 /// Computes per-step `(sin_tab, cos_tab)` once per token [pos] for reuse across all heads and `q`/`k`.
 local mk_rope_sincos(inv_freq: [f64], pos: int) -> ([f64], [f64]) {
-  half = HEAD_DIM div 2;
-  pf = f64(pos);
-  res = loop i {
-    initial .st: [f64] = [];
-    initial .ct: [f64] = [];
-    while i < half;
-    (s, c) = sin_cos_f(pf * get_f(inv_freq, i));
-    st' = st.push(s);
-    ct' = ct.push(c);
-  };
-  (res.st, res.ct)
+    half = HEAD_DIM div 2;
+    pf = f64(pos);
+    res = loop i {
+        initial .st: [f64] = [];
+        initial .ct: [f64] = [];
+        while i < half;
+        (s, c) = sin_cos_f(pf * get_f(inv_freq, i));
+        st' = st.push(s);
+        ct' = ct.push(c);
+    };
+    (res.st, res.ct)
 }
 
 /// Applies precomputed `(sin_tab, cos_tab)` RoPE rotation across all `N_HEADS` via sequential `.push`.
 local rope_apply_tab(vec: [f64], st: [f64], ct: [f64]) -> [f64] {
-  half = HEAD_DIM div 2;
-  loop h {
-    initial .out: [f64] = [];
-    while h < N_HEADS;
-    base = h * HEAD_DIM;
-    out' = loop i {
-      initial .cur = out;
-      while i < half;
-      s = get_f(st, i);
-      c = get_f(ct, i);
-      i0 = base + 2 * i;
-      x0 = get_f(vec, i0);
-      x1 = get_f(vec, i0 + 1);
-      cur' = cur.push(x0 * c - x1 * s).push(x0 * s + x1 * c);
-    }.cur;
-  }.out
+    half = HEAD_DIM div 2;
+    loop h {
+        initial .out: [f64] = [];
+        while h < N_HEADS;
+        base = h * HEAD_DIM;
+        out' = loop i {
+            initial .cur = out;
+            while i < half;
+            s = get_f(st, i);
+            c = get_f(ct, i);
+            i0 = base + 2 * i;
+            x0 = get_f(vec, i0);
+            x1 = get_f(vec, i0 + 1);
+            cur' = cur.push(x0 * c - x1 * s).push(x0 * s + x1 * c);
+        }.cur;
+    }.out
 }
 
 /// Builds a deterministic packed `Q4_0` matrix of shape `[rows, cols]` (`cols` multiple of 32).
 local mk_q4_matrix(rows: int, cols: int, seed: int) -> Q4Matrix {
-  nb_row = cols div QK32;
-  tot_b = rows * nb_row;
-  inv_sq = 1.0 / sqrt(f64(cols));
-  scales = loop b {
-    initial .sc: [f64] = [];
-    while b < tot_b;
-    h = bitAnd((seed + b * XXH_PRIME1) * XXH_PRIME2, 1023);
-    sc' = sc.push((0.02 + f64(h) * 0.00004) * inv_sq);
-  }.sc;
-  tot_bytes = rows * (cols div 2);
-  qs = loop idx {
-    initial .out: [int] = [];
-    while idx < tot_bytes;
-    h0 = bitAnd(seed + idx * LCG0_MUL + LCG0_INC, 15);
-    h1 = bitAnd(seed + idx * LCG1_MUL + LCG1_INC, 15);
-    out' = out.push(bitOr(h0, shl(h1, 4)));
-  }.out;
-  Q4Matrix(rows:, cols:, scales:, qs:)
+    nb_row = cols div QK32;
+    tot_b = rows * nb_row;
+    inv_sq = 1.0 / sqrt(f64(cols));
+    scales = loop b {
+        initial .sc: [f64] = [];
+        while b < tot_b;
+        h = bitAnd((seed + b * XXH_PRIME1) * XXH_PRIME2, 1023);
+        sc' = sc.push((0.02 + f64(h) * 0.00004) * inv_sq);
+    }.sc;
+    tot_bytes = rows * (cols div 2);
+    qs = loop idx {
+        initial .out: [int] = [];
+        while idx < tot_bytes;
+        h0 = bitAnd(seed + idx * LCG0_MUL + LCG0_INC, 15);
+        h1 = bitAnd(seed + idx * LCG1_MUL + LCG1_INC, 15);
+        out' = out.push(bitOr(h0, shl(h1, 4)));
+    }.out;
+    Q4Matrix(rows:, cols:, scales:, qs:)
 }
 
 /// Quantizes `f64` activation vector [x] into GGUF `Q8_0` blocks of 32.
 local quantize_q8(x: [f64]) -> Q8Vec {
-  nb = x.len div QK32;
-  lp = loop b {
-    initial .scales: [f64] = [];
-    initial .qs: [int] = [];
-    while b < nb;
-    base = b * QK32;
-    amax = loop j {
-      initial .m = 0.0;
-      while j < QK32;
-      a = fabs(get_f(x, base + j));
-      m' = if a > m then a else m;
-    }.m;
-    d = amax / 127.0;
-    inv_d = if d > 0.0 then 1.0 / d else 0.0;
-    scales' = scales.push(d);
-    qs' = loop j {
-      initial .q = qs;
-      while j < QK32;
-      r = round_i(get_f(x, base + j) * inv_d);
-      cl = if r < -127 then -127 else if r > 127 then 127 else r;
-      q' = q.push(cl);
-    }.q;
-  };
-  Q8Vec(scales: lp.scales, qs: lp.qs)
+    nb = x.len div QK32;
+    lp = loop b {
+        initial .scales: [f64] = [];
+        initial .qs: [int] = [];
+        while b < nb;
+        base = b * QK32;
+        amax = loop j {
+            initial .m = 0.0;
+            while j < QK32;
+            a = fabs(get_f(x, base + j));
+            m' = if a > m then a else m;
+        }.m;
+        d = amax / 127.0;
+        inv_d = if d > 0.0 then 1.0 / d else 0.0;
+        scales' = scales.push(d);
+        qs' = loop j {
+            initial .q = qs;
+            while j < QK32;
+            r = round_i(get_f(x, base + j) * inv_d);
+            cl = if r < -127 then -127 else if r > 127 then 127 else r;
+            q' = q.push(cl);
+        }.q;
+    };
+    Q8Vec(scales: lp.scales, qs: lp.qs)
 }
 
 /// Fused integer-domain `Q4_0 x Q8_0` GEMV: `y[r] = sum_b d_w[r,b] * d_x[b] * dot_i(q4, q8)`.
 local gemv_q4_q8(w: Q4Matrix, x: Q8Vec) -> [f64] {
-  nb = w.cols div QK32;
-  loop r {
-    initial .out: [f64] = [];
-    while r < w.rows;
-    s_base = r * nb;
-    q_base = r * (w.cols div 2);
-    acc = loop b {
-      initial .sum = 0.0;
-      while b < nb;
-      dw = get_f(w.scales, s_base + b);
-      dx = get_f(x.scales, b);
-      qb = q_base + b * 16;
-      xb = b * QK32;
-      idot = loop j {
-        initial .isum = 0;
-        while j < 16;
-        byte = get_i(w.qs, qb + j);
-        lo = bitAnd(byte, 15) - 8;
-        hi = bitAnd(shr(byte, 4), 15) - 8;
-        isum' = isum + lo * get_i(x.qs, xb + 2 * j) + hi * get_i(x.qs, xb + 2 * j + 1);
-      }.isum;
-      sum' = sum + dw * dx * f64(idot);
-    }.sum;
-    out' = out.push(acc);
-  }.out
+    nb = w.cols div QK32;
+    loop r {
+        initial .out: [f64] = [];
+        while r < w.rows;
+        s_base = r * nb;
+        q_base = r * (w.cols div 2);
+        acc = loop b {
+            initial .sum = 0.0;
+            while b < nb;
+            dw = get_f(w.scales, s_base + b);
+            dx = get_f(x.scales, b);
+            qb = q_base + b * 16;
+            xb = b * QK32;
+            idot = loop j {
+                initial .isum = 0;
+                while j < 16;
+                byte = get_i(w.qs, qb + j);
+                lo = bitAnd(byte, 15) - 8;
+                hi = bitAnd(shr(byte, 4), 15) - 8;
+                isum' = isum + lo * get_i(x.qs, xb + 2 * j) + hi * get_i(x.qs, xb + 2 * j + 1);
+            }.isum;
+            sum' = sum + dw * dx * f64(idot);
+        }.sum;
+        out' = out.push(acc);
+    }.out
 }
 
 local rms_norm(x: [f64], w: [f64]) -> [f64] {
-  n = x.len;
-  ss = loop i {
-    initial .s = 0.0;
-    while i < n;
-    v = get_f(x, i);
-    s' = s + v * v;
-  }.s;
-  inv = 1.0 / sqrt(ss / f64(n) + EPS);
-  loop i {
-    initial .out: [f64] = [];
-    while i < n;
-    out' = out.push(get_f(x, i) * inv * get_f(w, i));
-  }.out
+    n = x.len;
+    ss = loop i {
+        initial .s = 0.0;
+        while i < n;
+        v = get_f(x, i);
+        s' = s + v * v;
+    }.s;
+    inv = 1.0 / sqrt(ss / f64(n) + EPS);
+    loop i {
+        initial .out: [f64] = [];
+        while i < n;
+        out' = out.push(get_f(x, i) * inv * get_f(w, i));
+    }.out
 }
 
 local attn_step(q: [f64], kv_k: [f64], kv_v: [f64], win_len: int) -> [f64] {
-  scale = 1.0 / sqrt(f64(HEAD_DIM));
-  loop h {
-    initial .out: [f64] = [];
-    while h < N_HEADS;
-    ho = h * HEAD_DIM;
-    sc_lp = loop t {
-      initial .sc: [f64] = [];
-      initial .mx = -1.0e30;
-      while t < win_len;
-      ko = t * D + ho;
-      dot = loop d {
-        initial .s = 0.0;
-        while d < HEAD_DIM;
-        s' = s + get_f(q, ho + d) * get_f(kv_k, ko + d);
-      }.s
-        * scale;
-      sc' = sc.push(dot);
-      mx' = if dot > mx then dot else mx;
-    };
-    ex_lp = loop t {
-      initial .ex: [f64] = [];
-      initial .esum = 0.0;
-      while t < win_len;
-      e = exp_f(get_f(sc_lp.sc, t) - sc_lp.mx);
-      ex' = ex.push(e);
-      esum' = esum + e;
-    };
-    inv_es = 1.0 / ex_lp.esum;
-    out' = loop d {
-      initial .acc = out;
-      while d < HEAD_DIM;
-      val = loop t {
-        initial .s = 0.0;
-        while t < win_len;
-        s' = s + get_f(ex_lp.ex, t) * inv_es * get_f(kv_v, t * D + ho + d);
-      }.s;
-      acc' = acc.push(val);
-    }.acc;
-  }.out
+    scale = 1.0 / sqrt(f64(HEAD_DIM));
+    loop h {
+        initial .out: [f64] = [];
+        while h < N_HEADS;
+        ho = h * HEAD_DIM;
+        sc_lp = loop t {
+            initial .sc: [f64] = [];
+            initial .mx = -1.0e30;
+            while t < win_len;
+            ko = t * D + ho;
+            dot = loop d {
+                initial .s = 0.0;
+                while d < HEAD_DIM;
+                s' = s + get_f(q, ho + d) * get_f(kv_k, ko + d);
+            }.s
+                * scale;
+            sc' = sc.push(dot);
+            mx' = if dot > mx then dot else mx;
+        };
+        ex_lp = loop t {
+            initial .ex: [f64] = [];
+            initial .esum = 0.0;
+            while t < win_len;
+            e = exp_f(get_f(sc_lp.sc, t) - sc_lp.mx);
+            ex' = ex.push(e);
+            esum' = esum + e;
+        };
+        inv_es = 1.0 / ex_lp.esum;
+        out' = loop d {
+            initial .acc = out;
+            while d < HEAD_DIM;
+            val = loop t {
+                initial .s = 0.0;
+                while t < win_len;
+                s' = s + get_f(ex_lp.ex, t) * inv_es * get_f(kv_v, t * D + ho + d);
+            }.s;
+            acc' = acc.push(val);
+        }.acc;
+    }.out
 }
 
 local dec_digit(d: int) -> Utf8String = from_codepoint(48 + (if d < 0 then 0 else if d > 9 then 9 else d));
 
 local hex_digit(d: int) -> Utf8String {
-  c = if d < 0 then 0 else if d > 15 then 15 else d;
-  from_codepoint(if c < 10 then 48 + c else 87 + c)
+    c = if d < 0 then 0 else if d > 15 then 15 else d;
+    from_codepoint(if c < 10 then 48 + c else 87 + c)
 }
 
 local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < 10 {
-  dec_digit(n)
+    dec_digit(n)
 } else { int_dec(n div 10) ++ dec_digit(n mod 10) };
 
 local fmt_f6(x: f64) -> Utf8String {
-  neg = x < 0.0;
-  q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
-  ip = q div FMT_SCALE;
-  fp = q mod FMT_SCALE;
-  pad = loop k {
-    initial .rem = fp;
-    initial .s = "";
-    while k < 6;
-    s' = dec_digit(rem mod 10) ++ s;
-    rem' = rem div 10;
-  }.s;
-  (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
+    neg = x < 0.0;
+    q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
+    ip = q div FMT_SCALE;
+    fp = q mod FMT_SCALE;
+    pad = loop k {
+        initial .rem = fp;
+        initial .s = "";
+        while k < 6;
+        s' = dec_digit(rem mod 10) ++ s;
+        rem' = rem div 10;
+    }.s;
+    (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
 }
 
 local fmt_hex64(h: int) -> Utf8String = loop i {
-  initial .s = "";
-  while i < 16;
-  s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
+    initial .s = "";
+    while i < 16;
+    s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
 }.s;
 
 local parse_pos_int(s: Utf8String, fallback: int) -> int {
-  if s.byte_len <= 0 { fallback } else {
-    lp = loop i {
-      initial .acc = 0;
-      initial .ok = true;
-      while i < s.byte_len && ok;
-      b = s.byte_at(i);
-      if b is int[48..=57] {
-        acc' = acc * 10 + (b - 48);
-      } else {
-        ok' = false;
-      };
-    };
-    if lp.ok && lp.acc > 0 then lp.acc else fallback
-  }
+    if s.byte_len <= 0 { fallback } else {
+        lp = loop i {
+            initial .acc = 0;
+            initial .ok = true;
+            while i < s.byte_len && ok;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                acc' = acc * 10 + (b - 48);
+            } else {
+                ok' = false;
+            };
+        };
+        if lp.ok && lp.acc > 0 then lp.acc else fallback
+    }
 }
 
 /// Formats L2 norm, sum, and 64-bit FNV-1a checksum over [final_x].
 local format_llama_result(n_steps: int, final_x: [f64]) -> Utf8String {
-  stats = loop i {
-    initial .l2 = 0.0;
-    initial .sm = 0.0;
-    initial .chk = FNV_OFFSET;
-    while i < D;
-    v = get_f(final_x, i);
-    q = round_i(v * FMT_SCALE_F);
-    l2' = l2 + v * v;
-    sm' = sm + v;
-    chk' = bitXor(chk, bitAnd(q, I31_MASK)) * FNV_PRIME;
-  };
-  "steps="
-    ++ int_dec(n_steps)
-    ++ " dim=128 hidden=256 l2="
-    ++ fmt_f6(sqrt(stats.l2))
-    ++ " sum="
-    ++ fmt_f6(stats.sm)
-    ++ " chk="
-    ++ fmt_hex64(stats.chk)
-    ++ "\n"
+    stats = loop i {
+        initial .l2 = 0.0;
+        initial .sm = 0.0;
+        initial .chk = FNV_OFFSET;
+        while i < D;
+        v = get_f(final_x, i);
+        q = round_i(v * FMT_SCALE_F);
+        l2' = l2 + v * v;
+        sm' = sm + v;
+        chk' = bitXor(chk, bitAnd(q, I31_MASK)) * FNV_PRIME;
+    };
+    "steps="
+        ++ int_dec(n_steps)
+        ++ " dim=128 hidden=256 l2="
+        ++ fmt_f6(sqrt(stats.l2))
+        ++ " sum="
+        ++ fmt_f6(stats.sm)
+        ++ " chk="
+        ++ fmt_hex64(stats.chk)
+        ++ "\n"
 }
 
 main(m: MainArgs) {
-  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 20) else 20;
-  wq = mk_q4_matrix(D, D, 101);
-  wk = mk_q4_matrix(D, D, 202);
-  wv = mk_q4_matrix(D, D, 303);
-  wo = mk_q4_matrix(D, D, 404);
-  wgate = mk_q4_matrix(H, D, 505);
-  wup = mk_q4_matrix(H, D, 606);
-  wdown = mk_q4_matrix(D, H, 707);
-  inv_freq = mk_rope_inv_freq();
-  rms_w1 = loop i {
-    initial .w: [f64] = [];
-    while i < D;
-    w' = w.push(0.9 + 0.002 * f64(i mod 32));
-  }.w;
-  rms_w2 = loop i {
-    initial .w: [f64] = [];
-    while i < D;
-    w' = w.push(1.05 - 0.002 * f64(i mod 32));
-  }.w;
-  x0 = loop i {
-    initial .v: [f64] = [];
-    while i < D;
-    v' = v.push(f64((i * 17 + 5) mod 29 - 14) * 0.05);
-  }.v;
-  kv_k0 = fill_f(KV_WIN * D, 0.0);
-  kv_v0 = fill_f(KV_WIN * D, 0.0);
-  final = loop pos {
-    initial .x = x0;
-    initial .kv_k = kv_k0;
-    initial .kv_v = kv_v0;
-    while pos < n_steps;
-    xn = rms_norm(x, rms_w1);
-    xq = quantize_q8(xn);
-    (st, ct) = mk_rope_sincos(inv_freq, pos);
-    q = rope_apply_tab(gemv_q4_q8(wq, xq), st, ct);
-    k = rope_apply_tab(gemv_q4_q8(wk, xq), st, ct);
-    v = gemv_q4_q8(wv, xq);
-    slot_base = pos mod KV_WIN * D;
-    kv_next = loop i {
-      initial .kd = kv_k;
-      initial .vd = kv_v;
-      while i < D;
-      kd' = set_f(kd, slot_base + i, get_f(k, i));
-      vd' = set_f(vd, slot_base + i, get_f(v, i));
+    n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 20) else 20;
+    wq = mk_q4_matrix(D, D, 101);
+    wk = mk_q4_matrix(D, D, 202);
+    wv = mk_q4_matrix(D, D, 303);
+    wo = mk_q4_matrix(D, D, 404);
+    wgate = mk_q4_matrix(H, D, 505);
+    wup = mk_q4_matrix(H, D, 606);
+    wdown = mk_q4_matrix(D, H, 707);
+    inv_freq = mk_rope_inv_freq();
+    rms_w1 = loop i {
+        initial .w: [f64] = [];
+        while i < D;
+        w' = w.push(0.9 + 0.002 * f64(i mod 32));
+    }.w;
+    rms_w2 = loop i {
+        initial .w: [f64] = [];
+        while i < D;
+        w' = w.push(1.05 - 0.002 * f64(i mod 32));
+    }.w;
+    x0 = loop i {
+        initial .v: [f64] = [];
+        while i < D;
+        v' = v.push(f64((i * 17 + 5) mod 29 - 14) * 0.05);
+    }.v;
+    kv_k0 = fill_f(KV_WIN * D, 0.0);
+    kv_v0 = fill_f(KV_WIN * D, 0.0);
+    final = loop pos {
+        initial .x = x0;
+        initial .kv_k = kv_k0;
+        initial .kv_v = kv_v0;
+        while pos < n_steps;
+        xn = rms_norm(x, rms_w1);
+        xq = quantize_q8(xn);
+        (st, ct) = mk_rope_sincos(inv_freq, pos);
+        q = rope_apply_tab(gemv_q4_q8(wq, xq), st, ct);
+        k = rope_apply_tab(gemv_q4_q8(wk, xq), st, ct);
+        v = gemv_q4_q8(wv, xq);
+        slot_base = pos mod KV_WIN * D;
+        kv_next = loop i {
+            initial .kd = kv_k;
+            initial .vd = kv_v;
+            while i < D;
+            kd' = set_f(kd, slot_base + i, get_f(k, i));
+            vd' = set_f(vd, slot_base + i, get_f(v, i));
+        };
+        kv_k' = kv_next.kd;
+        kv_v' = kv_next.vd;
+        win_len = if pos + 1 < KV_WIN then pos + 1 else KV_WIN;
+        ao = gemv_q4_q8(wo, quantize_q8(attn_step(q, kv_k', kv_v', win_len)));
+        x1 = loop i {
+            initial .o: [f64] = [];
+            while i < D;
+            o' = o.push(get_f(x, i) + get_f(ao, i));
+        }.o;
+        mq = quantize_q8(rms_norm(x1, rms_w2));
+        gt = gemv_q4_q8(wgate, mq);
+        up = gemv_q4_q8(wup, mq);
+        act = loop i {
+            initial .o: [f64] = [];
+            while i < H;
+            o' = o.push(silu_f(get_f(gt, i)) * get_f(up, i));
+        }.o;
+        mo = gemv_q4_q8(wdown, quantize_q8(act));
+        x' = loop i {
+            initial .o: [f64] = [];
+            while i < D;
+            o' = o.push(get_f(x1, i) + get_f(mo, i));
+        }.o;
     };
-    kv_k' = kv_next.kd;
-    kv_v' = kv_next.vd;
-    win_len = if pos + 1 < KV_WIN then pos + 1 else KV_WIN;
-    ao = gemv_q4_q8(wo, quantize_q8(attn_step(q, kv_k', kv_v', win_len)));
-    x1 = loop i {
-      initial .o: [f64] = [];
-      while i < D;
-      o' = o.push(get_f(x, i) + get_f(ao, i));
-    }.o;
-    mq = quantize_q8(rms_norm(x1, rms_w2));
-    gt = gemv_q4_q8(wgate, mq);
-    up = gemv_q4_q8(wup, mq);
-    act = loop i {
-      initial .o: [f64] = [];
-      while i < H;
-      o' = o.push(silu_f(get_f(gt, i)) * get_f(up, i));
-    }.o;
-    mo = gemv_q4_q8(wdown, quantize_q8(act));
-    x' = loop i {
-      initial .o: [f64] = [];
-      while i < D;
-      o' = o.push(get_f(x1, i) + get_f(mo, i));
-    }.o;
-  };
-  m.stdout <- format_llama_result(n_steps, final.x);
+    m.stdout <- format_llama_result(n_steps, final.x);
 }

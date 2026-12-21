@@ -32,332 +32,357 @@ struct PairHit { hit: bool, nx: f64, ny: f64, nz: f64, pen: f64 }
 
 /// Analytic sphere-sphere narrowphase test.
 local test_sphere_sphere(dx: f64, dy: f64, dz: f64, rsum: f64) -> PairHit {
-  d2 = dx * dx + dy * dy + dz * dz;
-  if d2 >= rsum * rsum { PairHit(hit: false, nx: 0.0, ny: 0.0, nz: 1.0, pen: 0.0) } else if d2 <= EPS {
-    PairHit(hit: true, nx: 0.0, ny: 0.0, nz: 1.0, pen: rsum)
-  } else {
-    d = sqrt(d2);
-    inv = 1.0 / d;
-    PairHit(hit: true, nx: dx * inv, ny: dy * inv, nz: dz * inv, pen: rsum - d)
-  }
+    d2 = dx * dx + dy * dy + dz * dz;
+    if d2 >= rsum * rsum { PairHit(hit: false, nx: 0.0, ny: 0.0, nz: 1.0, pen: 0.0) } else if d2 <= EPS {
+        PairHit(hit: true, nx: 0.0, ny: 0.0, nz: 1.0, pen: rsum)
+    } else {
+        d = sqrt(d2);
+        inv = 1.0 / d;
+        PairHit(hit: true, nx: dx * inv, ny: dy * inv, nz: dz * inv, pen: rsum - d)
+    }
 }
 
 /// Analytic sphere-box narrowphase test via clamped closest point on box AABB.
 local test_sphere_box(
-  spx: f64,
-  spy: f64,
-  spz: f64,
-  r: f64,
-  bpx: f64,
-  bpy: f64,
-  bpz: f64,
-  bhx: f64,
-  bhy: f64,
-  bhz: f64,
-  flip: f64,
+    spx: f64,
+    spy: f64,
+    spz: f64,
+    r: f64,
+    bpx: f64,
+    bpy: f64,
+    bpz: f64,
+    bhx: f64,
+    bhy: f64,
+    bhz: f64,
+    flip: f64,
 ) -> PairHit {
-  dx = spx - fclamp(spx, bpx - bhx, bpx + bhx);
-  dy = spy - fclamp(spy, bpy - bhy, bpy + bhy);
-  dz = spz - fclamp(spz, bpz - bhz, bpz + bhz);
-  d2 = dx * dx + dy * dy + dz * dz;
-  if d2 >= r * r { PairHit(hit: false, nx: 0.0, ny: 0.0, nz: 1.0, pen: 0.0) } else if d2 <= EPS {
-    PairHit(hit: true, nx: 0.0, ny: 0.0, nz: flip, pen: r)
-  } else {
-    d = sqrt(d2);
-    inv = flip / d;
-    PairHit(hit: true, nx: dx * inv, ny: dy * inv, nz: dz * inv, pen: r - d)
-  }
+    dx = spx - fclamp(spx, bpx - bhx, bpx + bhx);
+    dy = spy - fclamp(spy, bpy - bhy, bpy + bhy);
+    dz = spz - fclamp(spz, bpz - bhz, bpz + bhz);
+    d2 = dx * dx + dy * dy + dz * dz;
+    if d2 >= r * r { PairHit(hit: false, nx: 0.0, ny: 0.0, nz: 1.0, pen: 0.0) } else if d2 <= EPS {
+        PairHit(hit: true, nx: 0.0, ny: 0.0, nz: flip, pen: r)
+    } else {
+        d = sqrt(d2);
+        inv = flip / d;
+        PairHit(hit: true, nx: dx * inv, ny: dy * inv, nz: dz * inv, pen: r - d)
+    }
 }
 
 /// Dispatches analytic sphere-sphere or sphere-box contact evaluation for an overlapping pair `(a, b)`.
 local eval_sphere_pair(
-  w_px: [f64],
-  w_py: [f64],
-  w_pz: [f64],
-  w_hx: [f64],
-  w_hy: [f64],
-  w_hz: [f64],
-  sa: int,
-  sb: int,
-  a: int,
-  b: int,
-  dx: f64,
-  dy: f64,
-  dz: f64,
+    w_px: [f64],
+    w_py: [f64],
+    w_pz: [f64],
+    w_hx: [f64],
+    w_hy: [f64],
+    w_hz: [f64],
+    sa: int,
+    sb: int,
+    a: int,
+    b: int,
+    dx: f64,
+    dy: f64,
+    dz: f64,
 ) -> PairHit {
-  hxa = fget(w_hx, a);
-  hxb = fget(w_hx, b);
-  if sa == SHAPE_SPHERE && sb == SHAPE_SPHERE { test_sphere_sphere(dx, dy, dz, hxa + hxb) } else if sa
-    == SHAPE_SPHERE {
-    test_sphere_box(
-      fget(w_px, a),
-      fget(w_py, a),
-      fget(w_pz, a),
-      hxa,
-      fget(w_px, b),
-      fget(w_py, b),
-      fget(w_pz, b),
-      hxb,
-      fget(w_hy, b),
-      fget(w_hz, b),
-      -1.0,
-    )
-  } else {
-    test_sphere_box(
-      fget(w_px, b),
-      fget(w_py, b),
-      fget(w_pz, b),
-      hxb,
-      fget(w_px, a),
-      fget(w_py, a),
-      fget(w_pz, a),
-      hxa,
-      fget(w_hy, a),
-      fget(w_hz, a),
-      1.0,
-    )
-  }
+    hxa = fget(w_hx, a);
+    hxb = fget(w_hx, b);
+    if sa == SHAPE_SPHERE && sb == SHAPE_SPHERE { test_sphere_sphere(dx, dy, dz, hxa + hxb) } else if sa
+        == SHAPE_SPHERE {
+        test_sphere_box(
+            fget(w_px, a),
+            fget(w_py, a),
+            fget(w_pz, a),
+            hxa,
+            fget(w_px, b),
+            fget(w_py, b),
+            fget(w_pz, b),
+            hxb,
+            fget(w_hy, b),
+            fget(w_hz, b),
+            -1.0,
+        )
+    } else {
+        test_sphere_box(
+            fget(w_px, b),
+            fget(w_py, b),
+            fget(w_pz, b),
+            hxb,
+            fget(w_px, a),
+            fget(w_py, a),
+            fget(w_pz, a),
+            hxa,
+            fget(w_hy, a),
+            fget(w_hz, a),
+            1.0,
+        )
+    }
 }
 
 /// Rebuilds `ContactArena` with updated contact count and SoA buffers.
 local with_contact_arena(
-  cap: int,
-  count: int,
-  ca: [int],
-  cb: [int],
-  nx: [f64],
-  ny: [f64],
-  nz: [f64],
-  pen: [f64],
-  jn: [f64],
-  color: [int],
+    cap: int,
+    count: int,
+    ca: [int],
+    cb: [int],
+    nx: [f64],
+    ny: [f64],
+    nz: [f64],
+    pen: [f64],
+    jn: [f64],
+    color: [int],
 ) -> ContactArena = ContactArena(cap:, count:, ca:, cb:, nx:, ny:, nz:, pen:, jn:, color:);
 
 /// Resets `ContactArena` count to zero without reallocating buffers.
 local clear_contact_arena(ca_in: ContactArena) -> ContactArena = if ca_in.count == 0 { ca_in } else {
-  with_contact_arena(
-    ca_in.cap,
-    0,
-    ca_in.ca,
-    ca_in.cb,
-    ca_in.nx,
-    ca_in.ny,
-    ca_in.nz,
-    ca_in.pen,
-    ca_in.jn,
-    ca_in.color,
-  )
+    with_contact_arena(
+        ca_in.cap,
+        0,
+        ca_in.ca,
+        ca_in.cb,
+        ca_in.nx,
+        ca_in.ny,
+        ca_in.nz,
+        ca_in.pen,
+        ca_in.jn,
+        ca_in.color,
+    )
 };
 
 /// Runs analytic narrowphase over Fat-AABB candidate pairs in place (`own` `ca_in` with `rc == 1`).
 narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> ContactArena {
-  pair_count = bp.pair_count;
-  if pair_count == 0 { clear_contact_arena(ca_in) } else {
-    ca_cap = ca_in.cap;
-    bp_pa = bp.pa;
-    bp_pb = bp.pb;
-    w_px = w.px;
-    w_py = w.py;
-    w_pz = w.pz;
-    w_hx = w.hx;
-    w_hy = w.hy;
-    w_hz = w.hz;
-    w_shape = w.shape;
-    res = loop k {
-      initial .cnt = 0;
-      initial .ca = ca_in.ca;
-      initial .cb = ca_in.cb;
-      initial .nx = ca_in.nx;
-      initial .ny = ca_in.ny;
-      initial .nz = ca_in.nz;
-      initial .pen = ca_in.pen;
-      initial .jn = ca_in.jn;
-      initial .color = ca_in.color;
-      while k < pair_count && cnt < ca_cap;
-      a = iget(bp_pa, k);
-      b = iget(bp_pb, k);
-      dx = fget(w_px, b) - fget(w_px, a);
-      ox = fget(w_hx, a) + fget(w_hx, b) - fabs(dx);
-      if ox > 0.0 {
-        dy = fget(w_py, b) - fget(w_py, a);
-        oy = fget(w_hy, a) + fget(w_hy, b) - fabs(dy);
-        if oy > 0.0 {
-          dz = fget(w_pz, b) - fget(w_pz, a);
-          oz = fget(w_hz, a) + fget(w_hz, b) - fabs(dz);
-          if oz > 0.0 {
-            sa = iget(w_shape, a);
-            sb = iget(w_shape, b);
-            if sa != SHAPE_SPHERE && sb != SHAPE_SPHERE {
-              is_x = ox <= oy && ox <= oz;
-              is_y = !is_x && oy <= oz;
-              bnx = if is_x { if dx < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
-              bny = if is_y { if dy < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
-              bnz = if !is_x && !is_y { if dz < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
-              bpen = if is_x { ox } else if is_y { oy } else { oz };
-              ca' = iset(ca, cnt, a);
-              cb' = iset(cb, cnt, b);
-              nx' = fset(nx, cnt, bnx);
-              ny' = fset(ny, cnt, bny);
-              nz' = fset(nz, cnt, bnz);
-              pen' = fset(pen, cnt, bpen);
-              jn' = fset(jn, cnt, 0.0);
-              color' = iset(color, cnt, bitAnd(a + b, COLOR_MASK));
-              cnt' = cnt + 1;
-            } else {
-              h = eval_sphere_pair(w_px, w_py, w_pz, w_hx, w_hy, w_hz, sa, sb, a, b, dx, dy, dz);
-              if h.hit {
-                ca' = iset(ca, cnt, a);
-                cb' = iset(cb, cnt, b);
-                nx' = fset(nx, cnt, h.nx);
-                ny' = fset(ny, cnt, h.ny);
-                nz' = fset(nz, cnt, h.nz);
-                pen' = fset(pen, cnt, h.pen);
-                jn' = fset(jn, cnt, 0.0);
-                color' = iset(color, cnt, bitAnd(a + b, COLOR_MASK));
-                cnt' = cnt + 1;
-              };
+    pair_count = bp.pair_count;
+    if pair_count == 0 { clear_contact_arena(ca_in) } else {
+        ca_cap = ca_in.cap;
+        bp_pa = bp.pa;
+        bp_pb = bp.pb;
+        w_px = w.px;
+        w_py = w.py;
+        w_pz = w.pz;
+        w_hx = w.hx;
+        w_hy = w.hy;
+        w_hz = w.hz;
+        w_shape = w.shape;
+        res = loop k {
+            initial .cnt = 0;
+            initial .ca = ca_in.ca;
+            initial .cb = ca_in.cb;
+            initial .nx = ca_in.nx;
+            initial .ny = ca_in.ny;
+            initial .nz = ca_in.nz;
+            initial .pen = ca_in.pen;
+            initial .jn = ca_in.jn;
+            initial .color = ca_in.color;
+            while k < pair_count && cnt < ca_cap;
+            a = iget(bp_pa, k);
+            b = iget(bp_pb, k);
+            dx = fget(w_px, b) - fget(w_px, a);
+            ox = fget(w_hx, a) + fget(w_hx, b) - fabs(dx);
+            if ox > 0.0 {
+                dy = fget(w_py, b) - fget(w_py, a);
+                oy = fget(w_hy, a) + fget(w_hy, b) - fabs(dy);
+                if oy > 0.0 {
+                    dz = fget(w_pz, b) - fget(w_pz, a);
+                    oz = fget(w_hz, a) + fget(w_hz, b) - fabs(dz);
+                    if oz > 0.0 {
+                        sa = iget(w_shape, a);
+                        sb = iget(w_shape, b);
+                        if sa != SHAPE_SPHERE && sb != SHAPE_SPHERE {
+                            is_x = ox <= oy && ox <= oz;
+                            is_y = !is_x && oy <= oz;
+                            bnx = if is_x { if dx < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
+                            bny = if is_y { if dy < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
+                            bnz = if !is_x && !is_y { if dz < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
+                            bpen = if is_x { ox } else if is_y { oy } else { oz };
+                            ca' = iset(ca, cnt, a);
+                            cb' = iset(cb, cnt, b);
+                            nx' = fset(nx, cnt, bnx);
+                            ny' = fset(ny, cnt, bny);
+                            nz' = fset(nz, cnt, bnz);
+                            pen' = fset(pen, cnt, bpen);
+                            jn' = fset(jn, cnt, 0.0);
+                            color' = iset(color, cnt, bitAnd(a + b, COLOR_MASK));
+                            cnt' = cnt + 1;
+                        } else {
+                            h = eval_sphere_pair(
+                                w_px,
+                                w_py,
+                                w_pz,
+                                w_hx,
+                                w_hy,
+                                w_hz,
+                                sa,
+                                sb,
+                                a,
+                                b,
+                                dx,
+                                dy,
+                                dz,
+                            );
+                            if h.hit {
+                                ca' = iset(ca, cnt, a);
+                                cb' = iset(cb, cnt, b);
+                                nx' = fset(nx, cnt, h.nx);
+                                ny' = fset(ny, cnt, h.ny);
+                                nz' = fset(nz, cnt, h.nz);
+                                pen' = fset(pen, cnt, h.pen);
+                                jn' = fset(jn, cnt, 0.0);
+                                color' = iset(color, cnt, bitAnd(a + b, COLOR_MASK));
+                                cnt' = cnt + 1;
+                            };
+                        };
+                    };
+                };
             };
-          };
         };
-      };
-    };
-    with_contact_arena(ca_in.cap, res.cnt, res.ca, res.cb, res.nx, res.ny, res.nz, res.pen, res.jn, res.color)
-  }
+        with_contact_arena(
+            ca_in.cap,
+            res.cnt,
+            res.ca,
+            res.cb,
+            res.nx,
+            res.ny,
+            res.nz,
+            res.pen,
+            res.jn,
+            res.color,
+        )
+    }
 }
 
 /// Computes post-bounce vertical velocity with resting-contact threshold (suppresses micro-jitter).
 local bounce_vz(cur_vz: f64) -> f64 = if cur_vz < -REST_VEL_THRESH { -cur_vz * RESTITUTION } else if cur_vz
-  < 0.0 { 0.0 } else { cur_vz };
+    < 0.0 { 0.0 } else { cur_vz };
 
 /// Rebuilds `WorldState` with updated vertical position, velocities, and plate counters.
 local with_plane_state(
-  w: WorldState,
-  pz: [f64],
-  vx: [f64],
-  vy: [f64],
-  vz: [f64],
-  rec: int,
-  tun: int,
+    w: WorldState,
+    pz: [f64],
+    vx: [f64],
+    vy: [f64],
+    vz: [f64],
+    rec: int,
+    tun: int,
 ) -> WorldState = WorldState(
-  n: w.n,
-  has_plate: w.has_plate,
-  plate_z: w.plate_z,
-  plate_hz: w.plate_hz,
-  plate_half_xy: w.plate_half_xy,
-  px: w.px,
-  py: w.py,
-  pz:,
-  prev_z: w.prev_z,
-  vx:,
-  vy:,
-  vz:,
-  qw: w.qw,
-  qx: w.qx,
-  qy: w.qy,
-  qz: w.qz,
-  wx: w.wx,
-  wy: w.wy,
-  wz: w.wz,
-  hx: w.hx,
-  hy: w.hy,
-  hz: w.hz,
-  inv_m: w.inv_m,
-  inv_i: w.inv_i,
-  shape: w.shape,
-  sleep_t: w.sleep_t,
-  cluster_id: w.cluster_id,
-  recoveries: rec,
-  tunneled: tun,
+    n: w.n,
+    has_plate: w.has_plate,
+    plate_z: w.plate_z,
+    plate_hz: w.plate_hz,
+    plate_half_xy: w.plate_half_xy,
+    px: w.px,
+    py: w.py,
+    pz:,
+    prev_z: w.prev_z,
+    vx:,
+    vy:,
+    vz:,
+    qw: w.qw,
+    qx: w.qx,
+    qy: w.qy,
+    qz: w.qz,
+    wx: w.wx,
+    wy: w.wy,
+    wz: w.wz,
+    hx: w.hx,
+    hy: w.hy,
+    hz: w.hz,
+    inv_m: w.inv_m,
+    inv_i: w.inv_i,
+    shape: w.shape,
+    sleep_t: w.sleep_t,
+    cluster_id: w.cluster_id,
+    recoveries: rec,
+    tunneled: tun,
 );
 
 /// Fast floor-only (`z = 0.0`) contact resolver in place (`own` `w` with `rc == 1`).
 local resolve_floor_only(w: WorldState) -> WorldState {
-  n = w.n;
-  if n <= 0 { w } else {
-    w_slp = w.sleep_t;
-    w_hz = w.hz;
-    res = loop i {
-      initial .pz = w.pz;
-      initial .vx = w.vx;
-      initial .vy = w.vy;
-      initial .vz = w.vz;
-      while i < n;
-      if iget(w_slp, i) < SLEEP_SKIP_TICKS {
-        cur_z = fget(pz, i);
-        hz_i = fget(w_hz, i);
-        if cur_z < hz_i {
-          cur_vz = fget(vz, i);
-          pz' = fset(pz, i, hz_i);
-          vz' = fset(vz, i, bounce_vz(cur_vz));
-          vx' = fset(vx, i, fget(vx, i) * FLOOR_FRIC);
-          vy' = fset(vy, i, fget(vy, i) * FLOOR_FRIC);
+    n = w.n;
+    if n <= 0 { w } else {
+        w_slp = w.sleep_t;
+        w_hz = w.hz;
+        res = loop i {
+            initial .pz = w.pz;
+            initial .vx = w.vx;
+            initial .vy = w.vy;
+            initial .vz = w.vz;
+            while i < n;
+            if iget(w_slp, i) < SLEEP_SKIP_TICKS {
+                cur_z = fget(pz, i);
+                hz_i = fget(w_hz, i);
+                if cur_z < hz_i {
+                    cur_vz = fget(vz, i);
+                    pz' = fset(pz, i, hz_i);
+                    vz' = fset(vz, i, bounce_vz(cur_vz));
+                    vx' = fset(vx, i, fget(vx, i) * FLOOR_FRIC);
+                    vy' = fset(vy, i, fget(vy, i) * FLOOR_FRIC);
+                };
+            };
         };
-      };
-    };
-    with_plane_state(w, res.pz, res.vx, res.vy, res.vz, w.recoveries, w.tunneled)
-  }
+        with_plane_state(w, res.pz, res.vx, res.vy, res.vz, w.recoveries, w.tunneled)
+    }
 }
 
 /// Swept thin-plate (`rain` anti-tunneling) and floor (`z = 0.0`) contact resolver in place (`own` `w`).
 local resolve_with_plate(w: WorldState) -> WorldState {
-  n = w.n;
-  if n <= 0 { w } else {
-    plate_top = w.plate_z + w.plate_hz;
-    plate_bot = w.plate_z - w.plate_hz;
-    plate_half = w.plate_half_xy;
-    w_slp = w.sleep_t;
-    w_hz = w.hz;
-    w_prev_z = w.prev_z;
-    w_px = w.px;
-    w_py = w.py;
-    w_hx = w.hx;
-    w_hy = w.hy;
-    res = loop i {
-      initial .pz = w.pz;
-      initial .vx = w.vx;
-      initial .vy = w.vy;
-      initial .vz = w.vz;
-      initial .rec = w.recoveries;
-      initial .tun = w.tunneled;
-      while i < n;
-      if iget(w_slp, i) < SLEEP_SKIP_TICKS {
-        cur_z = fget(pz, i);
-        hz_i = fget(w_hz, i);
-        if cur_z - hz_i < plate_top {
-          old_z = fget(w_prev_z, i);
-          pxi = fget(w_px, i);
-          pyi = fget(w_py, i);
-          x_ok = fabs(pxi) <= plate_half + fget(w_hx, i);
-          y_ok = fabs(pyi) <= plate_half + fget(w_hy, i);
-          if x_ok && y_ok && old_z - hz_i >= plate_bot {
-            cur_vz = fget(vz, i);
-            pz' = fset(pz, i, plate_top + hz_i);
-            vz' = fset(vz, i, bounce_vz(cur_vz));
-            vx' = fset(vx, i, fget(vx, i) * FLOOR_FRIC);
-            vy' = fset(vy, i, fget(vy, i) * FLOOR_FRIC);
-            if cur_z + hz_i < plate_bot {
-              rec' = rec + 1;
+    n = w.n;
+    if n <= 0 { w } else {
+        plate_top = w.plate_z + w.plate_hz;
+        plate_bot = w.plate_z - w.plate_hz;
+        plate_half = w.plate_half_xy;
+        w_slp = w.sleep_t;
+        w_hz = w.hz;
+        w_prev_z = w.prev_z;
+        w_px = w.px;
+        w_py = w.py;
+        w_hx = w.hx;
+        w_hy = w.hy;
+        res = loop i {
+            initial .pz = w.pz;
+            initial .vx = w.vx;
+            initial .vy = w.vy;
+            initial .vz = w.vz;
+            initial .rec = w.recoveries;
+            initial .tun = w.tunneled;
+            while i < n;
+            if iget(w_slp, i) < SLEEP_SKIP_TICKS {
+                cur_z = fget(pz, i);
+                hz_i = fget(w_hz, i);
+                if cur_z - hz_i < plate_top {
+                    old_z = fget(w_prev_z, i);
+                    pxi = fget(w_px, i);
+                    pyi = fget(w_py, i);
+                    x_ok = fabs(pxi) <= plate_half + fget(w_hx, i);
+                    y_ok = fabs(pyi) <= plate_half + fget(w_hy, i);
+                    if x_ok && y_ok && old_z - hz_i >= plate_bot {
+                        cur_vz = fget(vz, i);
+                        pz' = fset(pz, i, plate_top + hz_i);
+                        vz' = fset(vz, i, bounce_vz(cur_vz));
+                        vx' = fset(vx, i, fget(vx, i) * FLOOR_FRIC);
+                        vy' = fset(vy, i, fget(vy, i) * FLOOR_FRIC);
+                        if cur_z + hz_i < plate_bot {
+                            rec' = rec + 1;
+                        };
+                    } else {
+                        if fabs(pxi) <= plate_half && fabs(pyi) <= plate_half && cur_z + hz_i < plate_bot {
+                            tun' = tun + 1;
+                        };
+                        if cur_z < hz_i {
+                            cur_vz = fget(vz, i);
+                            pz' = fset(pz, i, hz_i);
+                            vz' = fset(vz, i, bounce_vz(cur_vz));
+                            vx' = fset(vx, i, fget(vx, i) * FLOOR_FRIC);
+                            vy' = fset(vy, i, fget(vy, i) * FLOOR_FRIC);
+                        };
+                    };
+                };
             };
-          } else {
-            if fabs(pxi) <= plate_half && fabs(pyi) <= plate_half && cur_z + hz_i < plate_bot {
-              tun' = tun + 1;
-            };
-            if cur_z < hz_i {
-              cur_vz = fget(vz, i);
-              pz' = fset(pz, i, hz_i);
-              vz' = fset(vz, i, bounce_vz(cur_vz));
-              vx' = fset(vx, i, fget(vx, i) * FLOOR_FRIC);
-              vy' = fset(vy, i, fget(vy, i) * FLOOR_FRIC);
-            };
-          };
         };
-      };
-    };
-    with_plane_state(w, res.pz, res.vx, res.vy, res.vz, res.rec, res.tun)
-  }
+        with_plane_state(w, res.pz, res.vx, res.vy, res.vz, res.rec, res.tun)
+    }
 }
 
 /// Resolves floor (`z = 0.0`) and continuous swept thin-plate (`rain` anti-tunneling) contacts.
 resolve_planes_and_swept_plate(w: WorldState) -> WorldState = if w.has_plate { resolve_with_plate(w) } else {
-  resolve_floor_only(w)
+    resolve_floor_only(w)
 };

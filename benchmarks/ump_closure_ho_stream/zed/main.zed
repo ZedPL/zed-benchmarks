@@ -54,39 +54,39 @@ local ASCII_ZERO = 48;
 
 /// Generates a deterministic numeric stream of length [n].
 local make_stream(n: int) -> [int] = loop i {
-  initial out: [int] = [];
-  while i < n;
-  out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
-  out'
+    initial out: [int] = [];
+    while i < n;
+    out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
+    out'
 };
 
 /// Higher-order stream reducer applying non-escaping closures [f] and [g] to every element of [xs].
 local apply_stream(xs: [int], f: int -> int, g: int -> int) -> (int, int) {
-  res = loop i {
-    initial .sum_v = 0;
-    initial .xor_v = 0;
-    while i < xs.len;
-    x = xs[i];
-    y = g(f(x));
-    sum_v' = sum_v + y;
-    xor_v' = bitXor(xor_v, y + i);
-  };
-  (res.sum_v, res.xor_v)
+    res = loop i {
+        initial .sum_v = 0;
+        initial .xor_v = 0;
+        while i < xs.len;
+        x = xs[i];
+        y = g(f(x));
+        sum_v' = sum_v + y;
+        xor_v' = bitXor(xor_v, y + i);
+    };
+    (res.sum_v, res.xor_v)
 }
 
 /// Runs one parameterized higher-order pass whose closures capture [scale], [bias], and [mod_v].
 local run_ho_stage(xs: [int], scale: int, bias: int, mod_v: int[1..]) -> (int, int) = apply_stream(
-  xs,
-  x -> (x * scale + bias) mod mod_v,
-  y -> y * G_MUL + G_ADD + bias mod mod_v,
+    xs,
+    x -> (x * scale + bias) mod mod_v,
+    y -> y * G_MUL + G_ADD + bias mod mod_v,
 );
 
 /// Executes both non-escaping higher-order closure stages over a stream of length [n].
 local run_pipeline(n: int) -> (int, int) {
-  xs = make_stream(n);
-  (s1, x1) = run_ho_stage(xs, PASS1_SCALE, PASS1_BIAS, PASS1_MOD);
-  (s2, x2) = run_ho_stage(xs, PASS2_SCALE, PASS2_BIAS, PASS2_MOD);
-  (s1 + s2, bitXor(x1, x2))
+    xs = make_stream(n);
+    (s1, x1) = run_ho_stage(xs, PASS1_SCALE, PASS1_BIAS, PASS1_MOD);
+    (s2, x2) = run_ho_stage(xs, PASS2_SCALE, PASS2_BIAS, PASS2_MOD);
+    (s1 + s2, bitXor(x1, x2))
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -94,7 +94,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -102,44 +102,44 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising non-escaping closures.
 bench_ump_closure_ho_stream(n: int) -> int {
-  (sum_v, xor_v) = run_pipeline(n);
-  bitXor(sum_v, xor_v)
+    (sum_v, xor_v) = run_pipeline(n);
+    bitXor(sum_v, xor_v)
 }
 
 /// Runs `ump_closure_ho_stream` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (sum_v, xor_v) = run_pipeline(n);
-  "n=" ++ fmt_int(n) ++ " sum=" ++ fmt_int(sum_v) ++ " xor=" ++ fmt_int(xor_v) ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (sum_v, xor_v) = run_pipeline(n);
+    "n=" ++ fmt_int(n) ++ " sum=" ++ fmt_int(sum_v) ++ " xor=" ++ fmt_int(xor_v) ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

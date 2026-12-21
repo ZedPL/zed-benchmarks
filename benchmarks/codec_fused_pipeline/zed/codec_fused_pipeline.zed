@@ -27,61 +27,61 @@ local expected_checksum(tag: int, val: int, flags: int) -> int = (tag * 31 + val
 
 /// Appends one LEB128-encoded non-negative integer [v] to byte buffer [out].
 local push_varint(out: [int], v: int) -> [int] = loop {
-  initial cur = out;
-  initial rem = v;
-  initial done = false;
-  while !done;
-  low = bitAnd(rem, 127);
-  next = shr(rem, 7);
-  if next > 0 {
-    cur' = cur.push(bitOr(low, 128));
-    rem' = next;
-  } else {
-    cur' = cur.push(low);
-    done' = true;
-  };
-  cur'
+    initial cur = out;
+    initial rem = v;
+    initial done = false;
+    while !done;
+    low = bitAnd(rem, 127);
+    next = shr(rem, 7);
+    if next > 0 {
+        cur' = cur.push(bitOr(low, 128));
+        rem' = next;
+    } else {
+        cur' = cur.push(low);
+        done' = true;
+    };
+    cur'
 };
 
 /// Builds the deterministic framed byte stream for [n] telemetry packets.
 local build_framed_stream(n: int) -> [int] = loop p {
-  initial buf: [int] = [];
-  while p < n;
-  tag = (p * 13 + 7) mod 4;
-  val = (p * 3719 + 911) mod VAL_MOD;
-  flags = (p * 5 + 3) mod 16;
-  base_chk = expected_checksum(tag, val, flags);
-  chk = if tag == 3 { (base_chk + 1) mod 256 } else { base_chk };
-  b1 = buf.push(tag);
-  b2 = push_varint(b1, val);
-  b3 = b2.push(flags);
-  buf' = b3.push(chk);
-  buf'
+    initial buf: [int] = [];
+    while p < n;
+    tag = (p * 13 + 7) mod 4;
+    val = (p * 3719 + 911) mod VAL_MOD;
+    flags = (p * 5 + 3) mod 16;
+    base_chk = expected_checksum(tag, val, flags);
+    chk = if tag == 3 { (base_chk + 1) mod 256 } else { base_chk };
+    b1 = buf.push(tag);
+    b2 = push_varint(b1, val);
+    b3 = b2.push(flags);
+    buf' = b3.push(chk);
+    buf'
 };
 
 /// Decodes one LEB128 varint starting at [pos] in [raw], returning `(value, next_pos)`.
 local decode_varint(raw: [int], pos: int, raw_len: int) -> (int, int) {
-  res = loop {
-    initial .p = pos;
-    initial .val = 0;
-    initial .shift: int[0..] = 0;
-    initial .done = false;
-    while !done && p < raw_len;
-    b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
-    val' = val + shl(bitAnd(b, 127), shift);
-    p' = p + 1;
-    if bitAnd(b, 128) == 0 {
-      done' = true;
-    } else {
-      shift' = shift + 7;
+    res = loop {
+        initial .p = pos;
+        initial .val = 0;
+        initial .shift: int[0..] = 0;
+        initial .done = false;
+        while !done && p < raw_len;
+        b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
+        val' = val + shl(bitAnd(b, 127), shift);
+        p' = p + 1;
+        if bitAnd(b, 128) == 0 {
+            done' = true;
+        } else {
+            shift' = shift + 7;
+        };
     };
-  };
-  (res.val, res.p)
+    (res.val, res.p)
 }
 
 /// Validates packet tag and checksum (Stage 2).
 local is_valid_packet(tag: int, val: int, flags: int, chk: int) -> bool = tag < 3
-  && chk == expected_checksum(tag, val, flags);
+    && chk == expected_checksum(tag, val, flags);
 
 /// Filters active high-priority packets and normalizes metric payload (Stage 3).
 local keep_packet(flags: int, val: int) -> bool = bitAnd(flags, 1) == 1 && val >= KEEP_THRESH;
@@ -91,43 +91,43 @@ local normalize_metric(tag: int, val: int, flags: int) -> int = val * (tag + 2) 
 
 /// Runs the fused 4-stage decode -> validate -> filter -> aggregate pipeline with `0 B` intermediate heap.
 local run_bench(n: int) -> (int, int, int, int, int, int) {
-  raw = build_framed_stream(n);
-  raw_len = raw.len;
-  fin = loop {
-    initial .pos = 0;
-    initial .count = 0;
-    initial .valid = 0;
-    initial .kept = 0;
-    initial .sum = 0;
-    initial .min_v = 0;
-    initial .max_v = 0;
-    initial .hash = 17;
-    while pos < raw_len && count < n;
-    tag = if pos >= 0 && pos < raw.len { raw[pos] } else { 0 };
-    (val, p1) = decode_varint(raw, pos + 1, raw_len);
-    flags = if p1 >= 0 && p1 < raw.len { raw[p1] } else { 0 };
-    p2 = p1 + 1;
-    chk = if p2 >= 0 && p2 < raw.len { raw[p2] } else { 0 };
-    pos' = p1 + 2;
-    count' = count + 1;
-    if is_valid_packet(tag, val, flags, chk) {
-      valid' = valid + 1;
-      if keep_packet(flags, val) {
-        norm = normalize_metric(tag, val, flags);
-        sum' = sum + norm;
-        if kept == 0 {
-          min_v' = norm;
-          max_v' = norm;
-        } else {
-          min_v' = if norm < min_v { norm } else { min_v };
-          max_v' = if norm > max_v { norm } else { max_v };
+    raw = build_framed_stream(n);
+    raw_len = raw.len;
+    fin = loop {
+        initial .pos = 0;
+        initial .count = 0;
+        initial .valid = 0;
+        initial .kept = 0;
+        initial .sum = 0;
+        initial .min_v = 0;
+        initial .max_v = 0;
+        initial .hash = 17;
+        while pos < raw_len && count < n;
+        tag = if pos >= 0 && pos < raw.len { raw[pos] } else { 0 };
+        (val, p1) = decode_varint(raw, pos + 1, raw_len);
+        flags = if p1 >= 0 && p1 < raw.len { raw[p1] } else { 0 };
+        p2 = p1 + 1;
+        chk = if p2 >= 0 && p2 < raw.len { raw[p2] } else { 0 };
+        pos' = p1 + 2;
+        count' = count + 1;
+        if is_valid_packet(tag, val, flags, chk) {
+            valid' = valid + 1;
+            if keep_packet(flags, val) {
+                norm = normalize_metric(tag, val, flags);
+                sum' = sum + norm;
+                if kept == 0 {
+                    min_v' = norm;
+                    max_v' = norm;
+                } else {
+                    min_v' = if norm < min_v { norm } else { min_v };
+                    max_v' = if norm > max_v { norm } else { max_v };
+                };
+                kept' = kept + 1;
+                hash' = (hash * 31 + norm mod 100003) mod HASH_MOD;
+            };
         };
-        kept' = kept + 1;
-        hash' = (hash * 31 + norm mod 100003) mod HASH_MOD;
-      };
     };
-  };
-  (fin.valid, fin.kept, fin.sum, fin.min_v, fin.max_v, fin.hash)
+    (fin.valid, fin.kept, fin.sum, fin.min_v, fin.max_v, fin.hash)
 }
 
 /// Maps decimal digit `0..=9` to its ASCII character.
@@ -135,7 +135,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats any signed integer in base-10 ASCII.
@@ -143,60 +143,60 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(-v) } else { 
 
 /// Parses a non-negative integer from [s], clamped to `[MIN_N, MAX_N]`.
 local parse_n(s: Utf8String) -> int {
-  len = s.byte_len;
-  if len <= 0 { DEFAULT_N } else {
-    parsed = loop i {
-      initial .acc = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next > MAX_N { MAX_N } else { next };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { DEFAULT_N } else {
+        parsed = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next > MAX_N { MAX_N } else { next };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if !parsed.saw { DEFAULT_N } else if parsed.acc < MIN_N { MIN_N } else { parsed.acc }
-  }
+        if !parsed.saw { DEFAULT_N } else if parsed.acc < MIN_N { MIN_N } else { parsed.acc }
+    }
 }
 
 /// Deterministic unit tests on `N = 8, 64, 512`.
 local run_tests() -> Utf8String {
-  (v8, _, _, _, _, h8) = run_bench(8);
-  (v64, _, _, _, _, h64) = run_bench(64);
-  (v512, _, _, _, _, h512) = run_bench(512);
-  if v8 == 6 && v64 == 48 && v512 == 384 {
-    "TEST_PASS h8=" ++ fmt_int(h8) ++ " h64=" ++ fmt_int(h64) ++ " h512=" ++ fmt_int(h512) ++ "\n"
-  } else { "TEST_FAIL\n" }
+    (v8, _, _, _, _, h8) = run_bench(8);
+    (v64, _, _, _, _, h64) = run_bench(64);
+    (v512, _, _, _, _, h512) = run_bench(512);
+    if v8 == 6 && v64 == 48 && v512 == 384 {
+        "TEST_PASS h8=" ++ fmt_int(h8) ++ " h64=" ++ fmt_int(h64) ++ " h512=" ++ fmt_int(h512) ++ "\n"
+    } else { "TEST_FAIL\n" }
 }
 
 /// CLI entry point: `codec_fused_pipeline_zed [--test | N]`.
 main(m: MainArgs) {
-  arg1 = if m.args.len > 1 { m.args[1] } else { "" };
-  if arg1 == "--test" {
-    m.stdout <- run_tests();
-  } else {
-    n = parse_n(arg1);
-    (valid, kept, sum_v, min_v, max_v, hash_v) = run_bench(n);
-    m.stdout <- "n="
-      ++ fmt_int(n)
-      ++ " valid="
-      ++ fmt_int(valid)
-      ++ " kept="
-      ++ fmt_int(kept)
-      ++ " sum="
-      ++ fmt_int(sum_v)
-      ++ " min="
-      ++ fmt_int(min_v)
-      ++ " max="
-      ++ fmt_int(max_v)
-      ++ " hash="
-      ++ fmt_int(hash_v)
-      ++ "\n";
-  };
+    arg1 = if m.args.len > 1 { m.args[1] } else { "" };
+    if arg1 == "--test" {
+        m.stdout <- run_tests();
+    } else {
+        n = parse_n(arg1);
+        (valid, kept, sum_v, min_v, max_v, hash_v) = run_bench(n);
+        m.stdout <- "n="
+            ++ fmt_int(n)
+            ++ " valid="
+            ++ fmt_int(valid)
+            ++ " kept="
+            ++ fmt_int(kept)
+            ++ " sum="
+            ++ fmt_int(sum_v)
+            ++ " min="
+            ++ fmt_int(min_v)
+            ++ " max="
+            ++ fmt_int(max_v)
+            ++ " hash="
+            ++ fmt_int(hash_v)
+            ++ "\n";
+    };
 }

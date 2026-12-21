@@ -3,31 +3,31 @@
 
 /// 64-bit FNV-1a checksum accumulator split into 32-bit limbs (`hi`, `lo`) for unboxed `i64` math.
 struct FnvAcc {
-  hi: int[0..=4294967295] = 3421674724,
-  lo: int[0..=4294967295] = 2216829733,
-  bytes: int = 0,
-  reqs: int = 0,
+    hi: int[0..=4294967295] = 3421674724,
+    lo: int[0..=4294967295] = 2216829733,
+    bytes: int = 0,
+    reqs: int = 0,
 }
 
 /// Parsed CLI options shared across all HttpArena protocol binaries.
 struct CliOpts {
-  workload: Utf8String = "h1_plaintext",
-  iters: int = 100,
-  timing: bool = false,
-  serve: bool = false,
-  port: int = 8080,
-  max_conns: int = 1,
+    workload: Utf8String = "h1_plaintext",
+    iters: int = 100,
+    timing: bool = false,
+    serve: bool = false,
+    port: int = 8080,
+    max_conns: int = 1,
 }
 
 /// Summary returned from 10-batch monotonic `Clock` timing runs.
 struct TimedOut {
-  acc: FnvAcc = FnvAcc(),
-  elapsed_ns: int = 0,
-  p50_ns: int = 0,
-  p99_ns: int = 0,
-  p999_ns: int = 0,
-  batches: int = 0,
-  samples: [int] = [],
+    acc: FnvAcc = FnvAcc(),
+    elapsed_ns: int = 0,
+    p50_ns: int = 0,
+    p99_ns: int = 0,
+    p999_ns: int = 0,
+    batches: int = 0,
+    samples: [int] = [],
 }
 
 /// Maps bounded decimal digit `0..=9` to its single ASCII character.
@@ -38,128 +38,128 @@ local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(if n < 10 then 4
 
 /// Formats a non-negative integer in base-10 ASCII.
 fmt_uint(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_uint(v div 10)
-  ++ dec_digit(v mod 10);
+    ++ dec_digit(v mod 10);
 
 /// Formats any signed integer in base-10 ASCII.
 fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
 
 /// Formats unsigned 32-bit [v] as exactly [rem] zero-padded lowercase hex digits.
 fmt_hex32(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem == 0 then acc else fmt_hex32(
-  v div 16,
-  rem - 1,
-  hex_nibble(bitAnd(v, 15)) ++ acc,
+    v div 16,
+    rem - 1,
+    hex_nibble(bitAnd(v, 15)) ++ acc,
 );
 
 /// Formats canonical deterministic stdout parity line for [workload], [iters], and [acc].
 fmt_parity_line(workload: Utf8String, iters: int, acc: FnvAcc) -> Utf8String = "workload="
-  ++ workload
-  ++ " iters="
-  ++ fmt_int(iters)
-  ++ " reqs="
-  ++ fmt_int(acc.reqs)
-  ++ " bytes="
-  ++ fmt_int(acc.bytes)
-  ++ " fnv64="
-  ++ fmt_hex32(acc.hi, 8, "")
-  ++ fmt_hex32(acc.lo, 8, "")
-  ++ "\n";
+    ++ workload
+    ++ " iters="
+    ++ fmt_int(iters)
+    ++ " reqs="
+    ++ fmt_int(acc.reqs)
+    ++ " bytes="
+    ++ fmt_int(acc.bytes)
+    ++ " fnv64="
+    ++ fmt_hex32(acc.hi, 8, "")
+    ++ fmt_hex32(acc.lo, 8, "")
+    ++ "\n";
 
 /// Formats comma-separated integer samples for stderr batch telemetry.
 local fmt_csv_ints(xs: [int]) -> Utf8String = loop i {
-  initial .parts: [Utf8String] = [];
-  while i < xs.len;
-  v = xs[i];
-  parts' = parts.push(fmt_int(v));
+    initial .parts: [Utf8String] = [];
+    while i < xs.len;
+    v = xs[i];
+    parts' = parts.push(fmt_int(v));
 }.parts.concat(",");
 
 /// Formats stderr monotonic timing quantile line from [to].
 fmt_timing_line(to: TimedOut) -> Utf8String = "TIMING elapsed_ns="
-  ++ fmt_int(to.elapsed_ns)
-  ++ " p50_ns="
-  ++ fmt_int(to.p50_ns)
-  ++ " p99_ns="
-  ++ fmt_int(to.p99_ns)
-  ++ " p999_ns="
-  ++ fmt_int(to.p999_ns)
-  ++ " batches="
-  ++ fmt_int(to.batches)
-  ++ " batch_ns="
-  ++ fmt_csv_ints(to.samples)
-  ++ "\n";
+    ++ fmt_int(to.elapsed_ns)
+    ++ " p50_ns="
+    ++ fmt_int(to.p50_ns)
+    ++ " p99_ns="
+    ++ fmt_int(to.p99_ns)
+    ++ " p999_ns="
+    ++ fmt_int(to.p999_ns)
+    ++ " batches="
+    ++ fmt_int(to.batches)
+    ++ " batch_ns="
+    ++ fmt_csv_ints(to.samples)
+    ++ "\n";
 
 /// Folds every byte in [data] into 64-bit FNV-1a [acc] and adds [add_reqs] processed requests.
 fnv_fold_bytes(acc: FnvAcc, data: [int], add_reqs: int) -> FnvAcc {
-  lp = loop i {
-    initial .hi: int[0..=4294967295] = acc.hi;
-    initial .lo: int[0..=4294967295] = acc.lo;
-    while i < data.len;
-    b: int[0..=255] = bitAnd(data[i], 255);
-    xlo = bitXor(lo, b);
-    prod = xlo * 435;
-    nlo = bitAnd(prod, 4294967295);
-    carry = bitAnd(shr(prod, 32), 1023);
-    hi' = bitAnd(hi * 435 + xlo * 256 + carry, 4294967295);
-    lo' = nlo;
-  };
-  FnvAcc(hi: lp.hi, lo: lp.lo, bytes: acc.bytes + data.len, reqs: acc.reqs + add_reqs)
+    lp = loop i {
+        initial .hi: int[0..=4294967295] = acc.hi;
+        initial .lo: int[0..=4294967295] = acc.lo;
+        while i < data.len;
+        b: int[0..=255] = bitAnd(data[i], 255);
+        xlo = bitXor(lo, b);
+        prod = xlo * 435;
+        nlo = bitAnd(prod, 4294967295);
+        carry = bitAnd(shr(prod, 32), 1023);
+        hi' = bitAnd(hi * 435 + xlo * 256 + carry, 4294967295);
+        lo' = nlo;
+    };
+    FnvAcc(hi: lp.hi, lo: lp.lo, bytes: acc.bytes + data.len, reqs: acc.reqs + add_reqs)
 }
 
 /// Parses a non-negative ASCII decimal integer from [s], returning [fallback] if invalid.
 parse_uint_arg(s: Utf8String, fallback: int) -> int {
-  if s.byte_len <= 0 { fallback } else {
-    lp = loop i {
-      initial .acc = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < s.byte_len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          acc' = if acc <= 100000000 then acc * 10 + (b - 48) else 1000000000;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    if s.byte_len <= 0 { fallback } else {
+        lp = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < s.byte_len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    acc' = if acc <= 100000000 then acc * 10 + (b - 48) else 1000000000;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if lp.saw then lp.acc else fallback
-  }
+        if lp.saw then lp.acc else fallback
+    }
 }
 
 /// Parses standard HttpArena CLI arguments from `m.args`.
 parse_cli(args: [Utf8String], def_workload: Utf8String) -> CliOpts = loop {
-  initial i = 1;
-  initial .opts = CliOpts(workload: def_workload);
-  while i < args.len;
-  a = args[i];
-  nxt = at_s(args, i + 1);
-  if a == "--workload" && i + 1 < args.len {
-    opts' = opts with { workload = nxt };
-    i' = i + 2;
-  } else if a == "--iters" && i + 1 < args.len {
-    opts' = opts with { iters = parse_uint_arg(nxt, 100) };
-    i' = i + 2;
-  } else if a == "--timing" {
-    opts' = opts with { timing = true };
-    i' = i + 1;
-  } else if a == "--serve" {
-    opts' = opts with { serve = true };
-    i' = i + 1;
-  } else if a == "--port" && i + 1 < args.len {
-    opts' = opts with { port = parse_uint_arg(nxt, 8080) };
-    i' = i + 2;
-  } else if a == "--max-conns" && i + 1 < args.len {
-    opts' = opts with { max_conns = parse_uint_arg(nxt, 1) };
-    i' = i + 2;
-  } else {
-    i' = i + 1;
-  };
+    initial i = 1;
+    initial .opts = CliOpts(workload: def_workload);
+    while i < args.len;
+    a = args[i];
+    nxt = at_s(args, i + 1);
+    if a == "--workload" && i + 1 < args.len {
+        opts' = opts with { workload = nxt };
+        i' = i + 2;
+    } else if a == "--iters" && i + 1 < args.len {
+        opts' = opts with { iters = parse_uint_arg(nxt, 100) };
+        i' = i + 2;
+    } else if a == "--timing" {
+        opts' = opts with { timing = true };
+        i' = i + 1;
+    } else if a == "--serve" {
+        opts' = opts with { serve = true };
+        i' = i + 1;
+    } else if a == "--port" && i + 1 < args.len {
+        opts' = opts with { port = parse_uint_arg(nxt, 8080) };
+        i' = i + 2;
+    } else if a == "--max-conns" && i + 1 < args.len {
+        opts' = opts with { max_conns = parse_uint_arg(nxt, 1) };
+        i' = i + 2;
+    } else {
+        i' = i + 1;
+    };
 }.opts;
 
 /// Computes per-request nanoseconds from elapsed delta [dt], batch [steps], and [rpi].
 per_req_ns(dt: int, steps: int, rpi: int) -> int {
-  d = steps * rpi;
-  if d > 0 && dt > 0 then dt div d else 0
+    d = steps * rpi;
+    if d > 0 && dt > 0 then dt div d else 0
 }
 
 local at_s(xs: [Utf8String], idx: int) -> Utf8String = if idx >= 0 && idx < xs.len { xs[idx] } else { "" };
@@ -168,38 +168,38 @@ local at_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] }
 
 /// Computes exact quantiles from raw batch per-request latency samples [raw].
 summarize_latencies(acc: FnvAcc, elapsed_ns: int, raw: [int]) -> TimedOut {
-  nz = loop i {
-    initial .out: [int] = [];
-    while i < raw.len;
-    v = raw[i];
-    out' = if v > 0 then out.push(v) else out;
-  }.out;
-  xs: [int] = if nz.len > 0 then nz else [0];
-  sl = loop i {
-    initial .arr = xs;
-    while i < arr.len;
-    key = arr[i];
-    ins = loop {
-      initial .a = arr;
-      initial .j = i;
-      while j > 0 && at_i(a, j - 1) > key;
-      prev = at_i(a, j - 1);
-      a' = if j >= 0 && j < a.len { a.set(j, prev) } else { a };
-      j' = j - 1;
-    };
-    arr' = if ins.j >= 0 && ins.j < ins.a.len { ins.a.set(ins.j, key) } else { ins.a };
-  }.arr;
-  m = sl.len;
-  i50 = max(0, min(m - 1, (m * 50 + 99) div 100 - 1));
-  i99 = max(0, min(m - 1, (m * 99 + 99) div 100 - 1));
-  i999 = max(0, min(m - 1, (m * 999 + 999) div 1000 - 1));
-  TimedOut(
-    acc:,
-    elapsed_ns: if elapsed_ns > 0 then elapsed_ns else 0,
-    p50_ns: at_i(sl, i50),
-    p99_ns: at_i(sl, i99),
-    p999_ns: at_i(sl, i999),
-    batches: m,
-    samples: sl,
-  )
+    nz = loop i {
+        initial .out: [int] = [];
+        while i < raw.len;
+        v = raw[i];
+        out' = if v > 0 then out.push(v) else out;
+    }.out;
+    xs: [int] = if nz.len > 0 then nz else [0];
+    sl = loop i {
+        initial .arr = xs;
+        while i < arr.len;
+        key = arr[i];
+        ins = loop {
+            initial .a = arr;
+            initial .j = i;
+            while j > 0 && at_i(a, j - 1) > key;
+            prev = at_i(a, j - 1);
+            a' = if j >= 0 && j < a.len { a.set(j, prev) } else { a };
+            j' = j - 1;
+        };
+        arr' = if ins.j >= 0 && ins.j < ins.a.len { ins.a.set(ins.j, key) } else { ins.a };
+    }.arr;
+    m = sl.len;
+    i50 = max(0, min(m - 1, (m * 50 + 99) div 100 - 1));
+    i99 = max(0, min(m - 1, (m * 99 + 99) div 100 - 1));
+    i999 = max(0, min(m - 1, (m * 999 + 999) div 1000 - 1));
+    TimedOut(
+        acc:,
+        elapsed_ns: if elapsed_ns > 0 then elapsed_ns else 0,
+        p50_ns: at_i(sl, i50),
+        p99_ns: at_i(sl, i99),
+        p999_ns: at_i(sl, i999),
+        batches: m,
+        samples: sl,
+    )
 }

@@ -23,44 +23,44 @@ set_i(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, 
 
 /// Allocates an integer array `[0, 1, ..., n]`.
 iota_row(n: int) -> [int] = loop j {
-  initial .out: [int] = [];
-  while j <= n;
-  out' = out.push(j);
+    initial .out: [int] = [];
+    while j <= n;
+    out' = out.push(j);
 }.out;
 
 /// Allocates a zero-initialized integer array of length [n].
 zero_row(n: int) -> [int] = loop j {
-  initial .out: [int] = [];
-  while j < n;
-  out' = out.push(0);
+    initial .out: [int] = [];
+    while j < n;
+    out' = out.push(0);
 }.out;
 
 /// Synthesizes two deterministic 4-symbol (ACGT) sequences of lengths [m] and [n] from [seed].
 synth_pair(m: int, n: int, seed: int) -> ([int], [int]) {
-  s1 = loop i {
-    initial .st = seed;
-    initial .a: [int] = [];
-    while i < m;
-    ns = bitAnd(st * LCG_MULT + LCG_INC, LCG_MASK);
-    a' = a.push(bitAnd(shr(ns, 16), 3));
-    st' = ns;
-  };
-  s2 = loop j {
-    initial .st = s1.st;
-    initial .b: [int] = [];
-    while j < n;
-    ns = bitAnd(st * LCG_MULT + LCG_INC, LCG_MASK);
-    b' = b.push(bitAnd(shr(ns, 16), 3));
-    st' = ns;
-  };
-  (s1.a, s2.b)
+    s1 = loop i {
+        initial .st = seed;
+        initial .a: [int] = [];
+        while i < m;
+        ns = bitAnd(st * LCG_MULT + LCG_INC, LCG_MASK);
+        a' = a.push(bitAnd(shr(ns, 16), 3));
+        st' = ns;
+    };
+    s2 = loop j {
+        initial .st = s1.st;
+        initial .b: [int] = [];
+        while j < n;
+        ns = bitAnd(st * LCG_MULT + LCG_INC, LCG_MASK);
+        b' = b.push(bitAnd(shr(ns, 16), 3));
+        st' = ns;
+    };
+    (s1.a, s2.b)
 }
 
 /// Converts ASCII string [s] into an `[int]` byte sequence for edge-case parity tests.
 str_bytes(s: Utf8String) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < s.byte_len;
-  out' = out.push(s.byte_at(i));
+    initial .out: [int] = [];
+    while i < s.byte_len;
+    out' = out.push(s.byte_at(i));
 }.out;
 
 /// Mixes integer [v] into 56-bit FNV-1a accumulator [h].
@@ -71,23 +71,23 @@ local dec_digit(d: int) -> Utf8String = from_codepoint(48 + (if d < 0 then 0 els
 
 /// Formats signed integer [n] in base 10.
 fmt_int(n: int) -> Utf8String = if n < 0 { "-" ++ fmt_int(0 - n) } else if n < 10 { dec_digit(n) } else {
-  fmt_int(n div 10) ++ dec_digit(n mod 10)
+    fmt_int(n div 10) ++ dec_digit(n mod 10)
 };
 
 /// Parses a positive base-10 integer from [s], returning [fallback] on empty or invalid input.
 parse_uint(s: Utf8String, fallback: int) -> int {
-  if s.byte_len <= 0 { fallback } else {
-    lp = loop i {
-      initial .acc = 0;
-      initial .ok = true;
-      while i < s.byte_len && ok;
-      b = s.byte_at(i);
-      if b is int[48..=57] {
-        acc' = acc * 10 + (b - 48);
-      } else {
-        ok' = false;
-      };
-    };
-    if lp.ok && lp.acc > 0 then lp.acc else fallback
-  }
+    if s.byte_len <= 0 { fallback } else {
+        lp = loop i {
+            initial .acc = 0;
+            initial .ok = true;
+            while i < s.byte_len && ok;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                acc' = acc * 10 + (b - 48);
+            } else {
+                ok' = false;
+            };
+        };
+        if lp.ok && lp.acc > 0 then lp.acc else fallback
+    }
 }

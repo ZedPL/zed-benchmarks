@@ -151,228 +151,228 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
+    if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
 );
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
-  v div DEC_BASE,
+    v div DEC_BASE,
 )
-  ++ dec_digit(v mod DEC_BASE);
+    ++ dec_digit(v mod DEC_BASE);
 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+    == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
 
 /// Parses a leading non-negative event count (`16..=10_000_000`) from [s], or returns [fallback].
 local parse_events(s: Utf8String, fallback: EventCount) -> EventCount {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: Counter = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_EVENTS then next else MAX_EVENTS;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: Counter = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_EVENTS then next else MAX_EVENTS;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_EVENTS then MIN_EVENTS else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_EVENTS then MIN_EVENTS else v
+    }
 }
 
 /// Allocates the flat `FlatI64` ring-buffer + ingress-state slab initialized with `LCG_SEED`.
 local alloc_slab() -> [SlotVal] {
-  z = loop i {
-    initial .out: [SlotVal] = [];
-    while i < SLAB_LEN;
-    out' = out.push(0);
-  }.out;
-  if ST_RNG < z.len { z.set(ST_RNG, LCG_SEED) } else { z }
+    z = loop i {
+        initial .out: [SlotVal] = [];
+        while i < SLAB_LEN;
+        out' = out.push(0);
+    }.out;
+    if ST_RNG < z.len { z.set(ST_RNG, LCG_SEED) } else { z }
 }
 
 /// Pops one element from packed queue state [q] with occupancy [len].
 local q_pop_one(q: QState, len: int[1..=127]) -> QState = bitAnd(
-  bitOr(shl(bitAnd(shr(q, Q_LEN_BITS) + 1, Q_MASK), Q_LEN_BITS), len - 1),
-  Q_ST_MASK,
+    bitOr(shl(bitAnd(shr(q, Q_LEN_BITS) + 1, Q_MASK), Q_LEN_BITS), len - 1),
+    Q_ST_MASK,
 );
 
 /// Pops one element from packed channel state [c].
 local ch_pop_one(c: ChanState) -> ChanState {
-  cl = bitAnd(c, CH_LEN_MASK);
-  bitAnd(
-    bitOr(shl(bitAnd(shr(c, CH_LEN_BITS) + 1, CHAN_MASK), CH_LEN_BITS), if cl > 0 then cl - 1 else 0),
-    CH_ST_MASK,
-  )
+    cl = bitAnd(c, CH_LEN_MASK);
+    bitAnd(
+        bitOr(shl(bitAnd(shr(c, CH_LEN_BITS) + 1, CHAN_MASK), CH_LEN_BITS), if cl > 0 then cl - 1 else 0),
+        CH_ST_MASK,
+    )
 }
 
 /// Advances the 56-bit rolling checksum by one packed channel message [msg].
 local chk_step(chk: U56, msg: SlotVal) -> U56 = bitAnd(
-  chk * CHK_MULT + shr(msg, MSG_PRIO_BITS) + bitAnd(msg, MSG_PRIO_MASK) * PRIO_CHK_WEIGHT,
-  MASK56,
+    chk * CHK_MULT + shr(msg, MSG_PRIO_BITS) + bitAnd(msg, MSG_PRIO_MASK) * PRIO_CHK_WEIGHT,
+    MASK56,
 );
 
 /// Runs one tick of multi-source priority ingress (`INGRESS_BURST` events) in-place on [slab].
 local step_ingress(
-  slab: [SlotVal],
-  hq0: QState,
-  mq0: QState,
-  lq0: QState,
-  total_events: EventCount,
+    slab: [SlotVal],
+    hq0: QState,
+    mq0: QState,
+    lq0: QState,
+    total_events: EventCount,
 ) -> [SlotVal] {
-  rng0 = if ST_RNG < slab.len { slab[ST_RNG] } else { 0 };
-  ing0 = if ST_ING < slab.len { slab[ST_ING] } else { 0 };
-  drop0 = if ST_DROP < slab.len { slab[ST_DROP] } else { 0 };
-  r = loop k {
-    initial .b: [SlotVal] = slab;
-    initial .hq_i: QState = hq0;
-    initial .mq_i: QState = mq0;
-    initial .lq_i: QState = lq0;
-    initial .rng_i: U31 = bitAnd(rng0, LCG_MASK);
-    initial .ing_i: Counter = if ing0 <= MAX_EVENTS then ing0 else MAX_EVENTS;
-    initial .drop_i: Counter = if drop0 <= MAX_EVENTS then drop0 else MAX_EVENTS;
-    while k < INGRESS_BURST && ing_i < total_events;
-    s = bitAnd(rng_i * LCG_MULT + LCG_INC, LCG_MASK);
-    p = shr(s, PRIO_SHIFT) mod NUM_PRIOS;
-    pl = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
-    if p == PRIO_HI && bitAnd(hq_i, Q_LEN_MASK) < Q_CAP {
-      idx = HI_OFF + bitAnd(shr(hq_i, Q_LEN_BITS) + bitAnd(hq_i, Q_LEN_MASK), Q_MASK);
-      b' = if idx >= 0 && idx < b.len { b.set(idx, pl) } else { b };
-      hq_i' = bitAnd(hq_i + 1, Q_ST_MASK);
-    } else if p == PRIO_MID && bitAnd(mq_i, Q_LEN_MASK) < Q_CAP {
-      idx = MID_OFF + bitAnd(shr(mq_i, Q_LEN_BITS) + bitAnd(mq_i, Q_LEN_MASK), Q_MASK);
-      b' = if idx >= 0 && idx < b.len { b.set(idx, pl) } else { b };
-      mq_i' = bitAnd(mq_i + 1, Q_ST_MASK);
-    } else if p == PRIO_LO && bitAnd(lq_i, Q_LEN_MASK) < Q_CAP {
-      idx = LO_OFF + bitAnd(shr(lq_i, Q_LEN_BITS) + bitAnd(lq_i, Q_LEN_MASK), Q_MASK);
-      b' = if idx >= 0 && idx < b.len { b.set(idx, pl) } else { b };
-      lq_i' = bitAnd(lq_i + 1, Q_ST_MASK);
-    } else if drop_i < MAX_EVENTS {
-      drop_i' = drop_i + 1;
+    rng0 = if ST_RNG < slab.len { slab[ST_RNG] } else { 0 };
+    ing0 = if ST_ING < slab.len { slab[ST_ING] } else { 0 };
+    drop0 = if ST_DROP < slab.len { slab[ST_DROP] } else { 0 };
+    r = loop k {
+        initial .b: [SlotVal] = slab;
+        initial .hq_i: QState = hq0;
+        initial .mq_i: QState = mq0;
+        initial .lq_i: QState = lq0;
+        initial .rng_i: U31 = bitAnd(rng0, LCG_MASK);
+        initial .ing_i: Counter = if ing0 <= MAX_EVENTS then ing0 else MAX_EVENTS;
+        initial .drop_i: Counter = if drop0 <= MAX_EVENTS then drop0 else MAX_EVENTS;
+        while k < INGRESS_BURST && ing_i < total_events;
+        s = bitAnd(rng_i * LCG_MULT + LCG_INC, LCG_MASK);
+        p = shr(s, PRIO_SHIFT) mod NUM_PRIOS;
+        pl = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
+        if p == PRIO_HI && bitAnd(hq_i, Q_LEN_MASK) < Q_CAP {
+            idx = HI_OFF + bitAnd(shr(hq_i, Q_LEN_BITS) + bitAnd(hq_i, Q_LEN_MASK), Q_MASK);
+            b' = if idx >= 0 && idx < b.len { b.set(idx, pl) } else { b };
+            hq_i' = bitAnd(hq_i + 1, Q_ST_MASK);
+        } else if p == PRIO_MID && bitAnd(mq_i, Q_LEN_MASK) < Q_CAP {
+            idx = MID_OFF + bitAnd(shr(mq_i, Q_LEN_BITS) + bitAnd(mq_i, Q_LEN_MASK), Q_MASK);
+            b' = if idx >= 0 && idx < b.len { b.set(idx, pl) } else { b };
+            mq_i' = bitAnd(mq_i + 1, Q_ST_MASK);
+        } else if p == PRIO_LO && bitAnd(lq_i, Q_LEN_MASK) < Q_CAP {
+            idx = LO_OFF + bitAnd(shr(lq_i, Q_LEN_BITS) + bitAnd(lq_i, Q_LEN_MASK), Q_MASK);
+            b' = if idx >= 0 && idx < b.len { b.set(idx, pl) } else { b };
+            lq_i' = bitAnd(lq_i + 1, Q_ST_MASK);
+        } else if drop_i < MAX_EVENTS {
+            drop_i' = drop_i + 1;
+        };
+        rng_i' = s;
+        ing_i' = if ing_i < MAX_EVENTS then ing_i + 1 else MAX_EVENTS;
     };
-    rng_i' = s;
-    ing_i' = if ing_i < MAX_EVENTS then ing_i + 1 else MAX_EVENTS;
-  };
-  b1: [SlotVal] = if ST_HQ < r.b.len { r.b.set(ST_HQ, r.hq_i) } else { r.b };
-  b2: [SlotVal] = if ST_MQ < b1.len { b1.set(ST_MQ, r.mq_i) } else { b1 };
-  b3: [SlotVal] = if ST_LQ < b2.len { b2.set(ST_LQ, r.lq_i) } else { b2 };
-  b4: [SlotVal] = if ST_RNG < b3.len { b3.set(ST_RNG, r.rng_i) } else { b3 };
-  b5: [SlotVal] = if ST_ING < b4.len { b4.set(ST_ING, r.ing_i) } else { b4 };
-  if ST_DROP < b5.len { b5.set(ST_DROP, r.drop_i) } else { b5 }
+    b1: [SlotVal] = if ST_HQ < r.b.len { r.b.set(ST_HQ, r.hq_i) } else { r.b };
+    b2: [SlotVal] = if ST_MQ < b1.len { b1.set(ST_MQ, r.mq_i) } else { b1 };
+    b3: [SlotVal] = if ST_LQ < b2.len { b2.set(ST_LQ, r.lq_i) } else { b2 };
+    b4: [SlotVal] = if ST_RNG < b3.len { b3.set(ST_RNG, r.rng_i) } else { b3 };
+    b5: [SlotVal] = if ST_ING < b4.len { b4.set(ST_ING, r.ing_i) } else { b4 };
+    if ST_DROP < b5.len { b5.set(ST_DROP, r.drop_i) } else { b5 }
 }
 
 /// Executes the full two-stage priority event loop over [total_events] events.
 local run_event_loop(total_events: EventCount) = loop {
-  initial .buf: [SlotVal] = alloc_slab();
-  initial .hq: QState = 0;
-  initial .mq: QState = 0;
-  initial .lq: QState = 0;
-  initial .cq: ChanState = 0;
-  initial .ing: Counter = 0;
-  initial .proc: Counter = 0;
-  initial .pr: ColdCounts = 0;
-  initial .paused = false;
-  initial .t16: Tick16 = 0;
-  initial .chk: U56 = 0;
-  while ing < total_events
-    || bitAnd(hq, Q_LEN_MASK) > 0
-    || bitAnd(mq, Q_LEN_MASK) > 0
-    || bitAnd(lq, Q_LEN_MASK) > 0
-    || bitAnd(cq, CH_LEN_MASK) > 0;
-  do_in = !paused && ing < total_events;
-  b_in = if do_in then step_ingress(buf, hq, mq, lq, total_events) else buf;
-  hq_in = if do_in && ST_HQ < b_in.len then bitAnd(b_in[ST_HQ], Q_ST_MASK) else hq;
-  mq_in = if do_in && ST_MQ < b_in.len then bitAnd(b_in[ST_MQ], Q_ST_MASK) else mq;
-  lq_in = if do_in && ST_LQ < b_in.len then bitAnd(b_in[ST_LQ], Q_ST_MASK) else lq;
-  ing_in = if do_in && ST_ING < b_in.len then b_in[ST_ING] else ing;
-  r_s1 = loop k {
-    initial .b: [SlotVal] = b_in;
-    initial .hq_s: QState = hq_in;
-    initial .mq_s: QState = mq_in;
-    initial .lq_s: QState = lq_in;
-    initial .cq_s: ChanState = cq;
-    while k < STAGE1_BATCH
-      && bitAnd(cq_s, CH_LEN_MASK) < CHAN_CAP
-      && (bitAnd(hq_s, Q_LEN_MASK) > 0 || bitAnd(mq_s, Q_LEN_MASK) > 0 || bitAnd(lq_s, Q_LEN_MASK) > 0);
-    hl_s = bitAnd(hq_s, Q_LEN_MASK);
-    ml_s = bitAnd(mq_s, Q_LEN_MASK);
-    ll_s = bitAnd(lq_s, Q_LEN_MASK);
-    sp = if hl_s > 0 then PRIO_HI else if ml_s > 0 then PRIO_MID else PRIO_LO;
-    ri = if hl_s > 0 then HI_OFF + shr(hq_s, Q_LEN_BITS) else if ml_s > 0 then MID_OFF
-      + shr(mq_s, Q_LEN_BITS) else LO_OFF + shr(lq_s, Q_LEN_BITS);
-    pl = if ri >= 0 && ri < b.len { b[ri] } else { 0 };
-    msg = bitOr(shl(bitAnd(pl * (sp + PRIO_MULT_BASE) + t16, VAL_MASK), MSG_PRIO_BITS), sp);
-    wi = CH_OFF + bitAnd(shr(cq_s, CH_LEN_BITS) + bitAnd(cq_s, CH_LEN_MASK), CHAN_MASK);
-    b' = if wi >= 0 && wi < b.len { b.set(wi, msg) } else { b };
-    if hl_s > 0 {
-      hq_s' = q_pop_one(hq_s, hl_s);
-    } else if ml_s > 0 {
-      mq_s' = q_pop_one(mq_s, ml_s);
-    } else if ll_s > 0 {
-      lq_s' = q_pop_one(lq_s, ll_s);
+    initial .buf: [SlotVal] = alloc_slab();
+    initial .hq: QState = 0;
+    initial .mq: QState = 0;
+    initial .lq: QState = 0;
+    initial .cq: ChanState = 0;
+    initial .ing: Counter = 0;
+    initial .proc: Counter = 0;
+    initial .pr: ColdCounts = 0;
+    initial .paused = false;
+    initial .t16: Tick16 = 0;
+    initial .chk: U56 = 0;
+    while ing < total_events
+        || bitAnd(hq, Q_LEN_MASK) > 0
+        || bitAnd(mq, Q_LEN_MASK) > 0
+        || bitAnd(lq, Q_LEN_MASK) > 0
+        || bitAnd(cq, CH_LEN_MASK) > 0;
+    do_in = !paused && ing < total_events;
+    b_in = if do_in then step_ingress(buf, hq, mq, lq, total_events) else buf;
+    hq_in = if do_in && ST_HQ < b_in.len then bitAnd(b_in[ST_HQ], Q_ST_MASK) else hq;
+    mq_in = if do_in && ST_MQ < b_in.len then bitAnd(b_in[ST_MQ], Q_ST_MASK) else mq;
+    lq_in = if do_in && ST_LQ < b_in.len then bitAnd(b_in[ST_LQ], Q_ST_MASK) else lq;
+    ing_in = if do_in && ST_ING < b_in.len then b_in[ST_ING] else ing;
+    r_s1 = loop k {
+        initial .b: [SlotVal] = b_in;
+        initial .hq_s: QState = hq_in;
+        initial .mq_s: QState = mq_in;
+        initial .lq_s: QState = lq_in;
+        initial .cq_s: ChanState = cq;
+        while k < STAGE1_BATCH
+            && bitAnd(cq_s, CH_LEN_MASK) < CHAN_CAP
+            && (bitAnd(hq_s, Q_LEN_MASK) > 0 || bitAnd(mq_s, Q_LEN_MASK) > 0 || bitAnd(lq_s, Q_LEN_MASK) > 0);
+        hl_s = bitAnd(hq_s, Q_LEN_MASK);
+        ml_s = bitAnd(mq_s, Q_LEN_MASK);
+        ll_s = bitAnd(lq_s, Q_LEN_MASK);
+        sp = if hl_s > 0 then PRIO_HI else if ml_s > 0 then PRIO_MID else PRIO_LO;
+        ri = if hl_s > 0 then HI_OFF + shr(hq_s, Q_LEN_BITS) else if ml_s > 0 then MID_OFF
+            + shr(mq_s, Q_LEN_BITS) else LO_OFF + shr(lq_s, Q_LEN_BITS);
+        pl = if ri >= 0 && ri < b.len { b[ri] } else { 0 };
+        msg = bitOr(shl(bitAnd(pl * (sp + PRIO_MULT_BASE) + t16, VAL_MASK), MSG_PRIO_BITS), sp);
+        wi = CH_OFF + bitAnd(shr(cq_s, CH_LEN_BITS) + bitAnd(cq_s, CH_LEN_MASK), CHAN_MASK);
+        b' = if wi >= 0 && wi < b.len { b.set(wi, msg) } else { b };
+        if hl_s > 0 {
+            hq_s' = q_pop_one(hq_s, hl_s);
+        } else if ml_s > 0 {
+            mq_s' = q_pop_one(mq_s, ml_s);
+        } else if ll_s > 0 {
+            lq_s' = q_pop_one(lq_s, ll_s);
+        };
+        cq_s' = bitAnd(cq_s + 1, CH_ST_MASK);
     };
-    cq_s' = bitAnd(cq_s + 1, CH_ST_MASK);
-  };
-  trig_pause = !paused && bitAnd(r_s1.cq_s, CH_LEN_MASK) >= CHAN_HI_WM;
-  mid_paused = paused || trig_pause;
-  r_s2 = loop k {
-    initial .cq_c: ChanState = r_s1.cq_s;
-    initial .proc_c: Counter = proc;
-    initial .chk_c: U56 = chk;
-    while k < (if mid_paused then STAGE2_PAUSED else STAGE2_NORMAL) && bitAnd(cq_c, CH_LEN_MASK) > 0;
-    mi = CH_OFF + shr(cq_c, CH_LEN_BITS);
-    msg = if mi >= 0 && mi < r_s1.b.len { r_s1.b[mi] } else { 0 };
-    cq_c' = ch_pop_one(cq_c);
-    proc_c' = if proc_c < MAX_EVENTS then proc_c + 1 else MAX_EVENTS;
-    chk_c' = chk_step(chk_c, msg);
-  };
-  trig_resume = mid_paused && bitAnd(r_s2.cq_c, CH_LEN_MASK) <= CHAN_LO_WM;
-  pr1 = if trig_pause then bitAnd(pr + PAUSE_STEP, COLD_MASK) else pr;
-  buf' = r_s1.b;
-  hq' = r_s1.hq_s;
-  mq' = r_s1.mq_s;
-  lq' = r_s1.lq_s;
-  cq' = r_s2.cq_c;
-  ing' = if ing_in <= MAX_EVENTS then ing_in else MAX_EVENTS;
-  proc' = r_s2.proc_c;
-  pr' = if trig_resume then bitAnd(pr1 + 1, COLD_MASK) else pr1;
-  paused' = if trig_resume then false else mid_paused;
-  t16' = bitAnd(t16 + 1, VAL_MASK);
-  chk' = r_s2.chk_c;
+    trig_pause = !paused && bitAnd(r_s1.cq_s, CH_LEN_MASK) >= CHAN_HI_WM;
+    mid_paused = paused || trig_pause;
+    r_s2 = loop k {
+        initial .cq_c: ChanState = r_s1.cq_s;
+        initial .proc_c: Counter = proc;
+        initial .chk_c: U56 = chk;
+        while k < (if mid_paused then STAGE2_PAUSED else STAGE2_NORMAL) && bitAnd(cq_c, CH_LEN_MASK) > 0;
+        mi = CH_OFF + shr(cq_c, CH_LEN_BITS);
+        msg = if mi >= 0 && mi < r_s1.b.len { r_s1.b[mi] } else { 0 };
+        cq_c' = ch_pop_one(cq_c);
+        proc_c' = if proc_c < MAX_EVENTS then proc_c + 1 else MAX_EVENTS;
+        chk_c' = chk_step(chk_c, msg);
+    };
+    trig_resume = mid_paused && bitAnd(r_s2.cq_c, CH_LEN_MASK) <= CHAN_LO_WM;
+    pr1 = if trig_pause then bitAnd(pr + PAUSE_STEP, COLD_MASK) else pr;
+    buf' = r_s1.b;
+    hq' = r_s1.hq_s;
+    mq' = r_s1.mq_s;
+    lq' = r_s1.lq_s;
+    cq' = r_s2.cq_c;
+    ing' = if ing_in <= MAX_EVENTS then ing_in else MAX_EVENTS;
+    proc' = r_s2.proc_c;
+    pr' = if trig_resume then bitAnd(pr1 + 1, COLD_MASK) else pr1;
+    paused' = if trig_resume then false else mid_paused;
+    t16' = bitAnd(t16 + 1, VAL_MASK);
+    chk' = r_s2.chk_c;
 };
 
 /// Executes `event_loop_pipeline` for [total_events] and formats the canonical digest line.
 run_bench(total_events: EventCount) -> Utf8String {
-  st = run_event_loop(total_events);
-  dropped = if ST_DROP < st.buf.len { st.buf[ST_DROP] } else { 0 };
-  pauses = shr(st.pr, PAUSE_SHIFT);
-  resumes = bitAnd(st.pr, RESUME_MASK);
-  "events="
-    ++ fmt_nonneg(total_events)
-    ++ " processed="
-    ++ fmt_nonneg(st.proc)
-    ++ " dropped="
-    ++ fmt_nonneg(dropped)
-    ++ " pauses="
-    ++ fmt_nonneg(pauses)
-    ++ " resumes="
-    ++ fmt_nonneg(resumes)
-    ++ " chk="
-    ++ fmt_hex14(st.chk, HEX_DIGITS, "")
-    ++ "\n"
+    st = run_event_loop(total_events);
+    dropped = if ST_DROP < st.buf.len { st.buf[ST_DROP] } else { 0 };
+    pauses = shr(st.pr, PAUSE_SHIFT);
+    resumes = bitAnd(st.pr, RESUME_MASK);
+    "events="
+        ++ fmt_nonneg(total_events)
+        ++ " processed="
+        ++ fmt_nonneg(st.proc)
+        ++ " dropped="
+        ++ fmt_nonneg(dropped)
+        ++ " pauses="
+        ++ fmt_nonneg(pauses)
+        ++ " resumes="
+        ++ fmt_nonneg(resumes)
+        ++ " chk="
+        ++ fmt_hex14(st.chk, HEX_DIGITS, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = if ARGV_EVENTS < m.args.len { m.args[ARGV_EVENTS] } else { "65536" };
-  n = parse_events(raw, DEFAULT_EVENTS);
-  m.stdout <- run_bench(n);
+    raw = if ARGV_EVENTS < m.args.len { m.args[ARGV_EVENTS] } else { "65536" };
+    n = parse_events(raw, DEFAULT_EVENTS);
+    m.stdout <- run_bench(n);
 }

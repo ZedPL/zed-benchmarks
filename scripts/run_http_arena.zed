@@ -3,16 +3,16 @@
 import runner.cli_parse.{CliArgs, cli_bool, cli_csv, cli_int, cli_parse, cli_str};
 import runner.elf_audit.{ElfAudit, audit_elf_binary};
 import runner.host_io.{
-  ensure_dir,
-  measure_rss_kb,
-  path_exists,
-  read_text_or,
-  resolve_zedc,
-  run_captured,
-  run_perf_stat,
-  sha256_captured,
-  shell_line,
-  write_text,
+    ensure_dir,
+    measure_rss_kb,
+    path_exists,
+    read_text_or,
+    resolve_zedc,
+    run_captured,
+    run_perf_stat,
+    sha256_captured,
+    shell_line,
+    write_text,
 };
 import runner.json_emit.{json_escape};
 import runner.json_parse.{json_parse};
@@ -47,233 +47,246 @@ IDX_LOG = 2;
 
 /// Canonical 15 HttpArena workloads.
 local all_workloads() -> [Utf8String] = [
-  "h1_plaintext",
-  "h1_json",
-  "h1_pipeline",
-  "h1_chunked_upload",
-  "h1_multipart",
-  "h1_gzip",
-  "h1_static_etag",
-  "h1_db_queries",
-  "h1_db_updates",
-  "h1_routing",
-  "h1_headers",
-  "h2_multiplex",
-  "h3_quic",
-  "grpc_h2",
-  "ws_room",
+    "h1_plaintext",
+    "h1_json",
+    "h1_pipeline",
+    "h1_chunked_upload",
+    "h1_multipart",
+    "h1_gzip",
+    "h1_static_etag",
+    "h1_db_queries",
+    "h1_db_updates",
+    "h1_routing",
+    "h1_headers",
+    "h2_multiplex",
+    "h3_quic",
+    "grpc_h2",
+    "ws_room",
 ];
 
 /// Runs `--render-only` mode on an existing `results/http_arena.json`.
 local run_render_only(src: Utf8String, report_path: Utf8String, cdir: Utf8String) -> (int, Utf8String) {
-  raw = read_text_or(src, "");
-  if raw == "" { (EXIT_ERR, "error: cannot read " ++ src ++ "\n") } else {
-    match json_parse(raw) {
-      #jsonError -> (EXIT_ERR, "error: invalid JSON in " ++ src ++ "\n"),
-      root -> {
-        md = render_arena_report(root, cdir);
-        if report_path != "" {
-          if write_text(report_path, md) {
-            (IDX_ZERO, "Rendered " ++ report_path ++ " from " ++ src ++ "\n")
-          } else { (EXIT_ERR, "error: cannot write " ++ report_path ++ "\n") }
-        } else { (IDX_ZERO, md) }
-      },
+    raw = read_text_or(src, "");
+    if raw == "" { (EXIT_ERR, "error: cannot read " ++ src ++ "\n") } else {
+        match json_parse(raw) {
+            #jsonError -> (EXIT_ERR, "error: invalid JSON in " ++ src ++ "\n"),
+            root -> {
+                md = render_arena_report(root, cdir);
+                if report_path != "" {
+                    if write_text(report_path, md) {
+                        (IDX_ZERO, "Rendered " ++ report_path ++ " from " ++ src ++ "\n")
+                    } else { (EXIT_ERR, "error: cannot write " ++ report_path ++ "\n") }
+                } else { (IDX_ZERO, md) }
+            },
+        }
     }
-  }
 }
 
 /// Builds Zed, C, and Rust HttpArena binaries and audits the Zed ELF (`< 1 MB`, stripped, no RPATH).
 local build_and_audit(zedc_bin: Utf8String, no_build: bool) -> (bool, ElfAudit, Utf8String) {
-  _ = ensure_dir("build/http_arena");
-  z_src = "benchmarks/http_arena/zed/main.zed";
-  c_src = "benchmarks/http_arena/c/main.c";
-  z_ok = if no_build || !path_exists(z_src) { true } else {
-    run_captured(
-      shell_quote(zedc_bin)
-        ++ " build --dot-assign --strip --no-dwarf --opt speed -o build/http_arena/zed "
-        ++ shell_quote(z_src),
-      "ha_bz",
-    ).exit_code
-      == IDX_ZERO
-  };
-  c_ok = if no_build || !path_exists(c_src) { true } else {
-    run_captured(
-      "gcc -O3 -march=native -flto -DNDEBUG -o build/http_arena/c " ++ shell_quote(c_src) ++ " -lm -lpthread",
-      "ha_bc",
-    ).exit_code
-      == IDX_ZERO
-  };
-  aud = audit_elf_binary("build/http_arena/zed");
-  ok = z_ok && c_ok && (!path_exists("build/http_arena/zed") || aud.ok);
-  log = "build zed="
-    ++ if z_ok { "ok" } else { "FAIL" }
-    ++ " c="
-    ++ if c_ok { "ok" } else { "FAIL" }
-    ++ " zed_elf="
-    ++ show(aud.bytes)
-    ++ "B\n";
-  (ok, aud, log)
+    _ = ensure_dir("build/http_arena");
+    z_src = "benchmarks/http_arena/zed/main.zed";
+    c_src = "benchmarks/http_arena/c/main.c";
+    z_ok = if no_build || !path_exists(z_src) { true } else {
+        run_captured(
+            shell_quote(zedc_bin)
+                ++ " build --dot-assign --strip --no-dwarf --opt speed -o build/http_arena/zed "
+                ++ shell_quote(z_src),
+            "ha_bz",
+        ).exit_code
+            == IDX_ZERO
+    };
+    c_ok = if no_build || !path_exists(c_src) { true } else {
+        run_captured(
+            "gcc -O3 -march=native -flto -DNDEBUG -o build/http_arena/c "
+                ++ shell_quote(c_src)
+                ++ " -lm -lpthread",
+            "ha_bc",
+        ).exit_code
+            == IDX_ZERO
+    };
+    aud = audit_elf_binary("build/http_arena/zed");
+    ok = z_ok && c_ok && (!path_exists("build/http_arena/zed") || aud.ok);
+    log = "build zed="
+        ++ if z_ok { "ok" } else { "FAIL" }
+        ++ " c="
+        ++ if c_ok { "ok" } else { "FAIL" }
+        ++ " zed_elf="
+        ++ show(aud.bytes)
+        ++ "B\n";
+    (ok, aud, log)
 }
 
 /// Measures one workload for one binary (`zed` or `c`), returning `(json_kv, ok, log_line, sha256)`.
 local bench_one_workload(
-  bin: Utf8String,
-  lang: Utf8String,
-  wl: Utf8String,
-  iters: int,
-  samples: int,
-  require_pmu: bool,
+    bin: Utf8String,
+    lang: Utf8String,
+    wl: Utf8String,
+    iters: int,
+    samples: int,
+    require_pmu: bool,
 ) -> (Utf8String, bool, Utf8String, Utf8String) {
-  if !path_exists(bin) { ("", true, "", "") } else {
-    base_cmd = shell_quote(bin) ++ " " ++ shell_quote(wl) ++ " " ++ show(iters);
-    cmd = "taskset -c 0 " ++ base_cmd;
-    m = loop {
-      initial s = IDX_ZERO;
-      initial .ts: [f64] = [];
-      initial .sha = "";
-      initial .ok = true;
-      while s < samples;
-      r = run_captured(cmd, "ha_" ++ lang);
-      h = sha256_captured("ha_" ++ lang);
-      det_ok = sha == "" || h == sha;
-      ts' = ts.push(r.wall_ms);
-      sha' = h;
-      ok' = ok && r.exit_code == IDX_ZERO && det_ok;
-      s' = s + STEP_ONE;
-    };
-    st = compute_stats(m.ts);
-    pmu = run_perf_stat(base_cmd, "0", "ha_p_" ++ lang);
-    rss = measure_rss_kb(base_cmd, "0", "ha_m_" ++ lang);
-    pmu_ok = !require_pmu || pmu.valid;
-    kv = json_escape(lang)
-      ++ ":{\"median_ms\":"
-      ++ fmt_fixed(st.median_v, DEC_MS)
-      ++ ",\"iqr_ms\":"
-      ++ fmt_fixed(st.iqr_v, DEC_MS)
-      ++ ",\"instructions\":"
-      ++ show(pmu.instructions)
-      ++ ",\"cycles\":"
-      ++ show(pmu.cycles)
-      ++ ",\"rss_kb\":"
-      ++ show(rss)
-      ++ "}";
-    (kv, m.ok && pmu_ok, wl ++ "/" ++ lang ++ " med=" ++ fmt_fixed(st.median_v, DEC_MS) ++ "ms\n", m.sha)
-  }
+    if !path_exists(bin) { ("", true, "", "") } else {
+        base_cmd = shell_quote(bin) ++ " " ++ shell_quote(wl) ++ " " ++ show(iters);
+        cmd = "taskset -c 0 " ++ base_cmd;
+        m = loop {
+            initial s = IDX_ZERO;
+            initial .ts: [f64] = [];
+            initial .sha = "";
+            initial .ok = true;
+            while s < samples;
+            r = run_captured(cmd, "ha_" ++ lang);
+            h = sha256_captured("ha_" ++ lang);
+            det_ok = sha == "" || h == sha;
+            ts' = ts.push(r.wall_ms);
+            sha' = h;
+            ok' = ok && r.exit_code == IDX_ZERO && det_ok;
+            s' = s + STEP_ONE;
+        };
+        st = compute_stats(m.ts);
+        pmu = run_perf_stat(base_cmd, "0", "ha_p_" ++ lang);
+        rss = measure_rss_kb(base_cmd, "0", "ha_m_" ++ lang);
+        pmu_ok = !require_pmu || pmu.valid;
+        kv = json_escape(lang)
+            ++ ":{\"median_ms\":"
+            ++ fmt_fixed(st.median_v, DEC_MS)
+            ++ ",\"iqr_ms\":"
+            ++ fmt_fixed(st.iqr_v, DEC_MS)
+            ++ ",\"instructions\":"
+            ++ show(pmu.instructions)
+            ++ ",\"cycles\":"
+            ++ show(pmu.cycles)
+            ++ ",\"rss_kb\":"
+            ++ show(rss)
+            ++ "}";
+        (kv, m.ok && pmu_ok, wl ++ "/" ++ lang ++ " med=" ++ fmt_fixed(st.median_v, DEC_MS) ++ "ms\n", m.sha)
+    }
 }
 
 /// Serializes the top-level HttpArena benchmark result JSON payload.
 local build_arena_json(
-  ts: Utf8String,
-  viters: int,
-  samples: int,
-  aud: ElfAudit,
-  tcp_probe: Utf8String,
-  wkvs: [Utf8String],
+    ts: Utf8String,
+    viters: int,
+    samples: int,
+    aud: ElfAudit,
+    tcp_probe: Utf8String,
+    wkvs: [Utf8String],
 ) -> Utf8String = "{\"schema_version\":"
-  ++ show(SCHEMA_VERSION)
-  ++ ",\"suite\":\"http_arena\",\"timestamp_utc\":"
-  ++ json_escape(ts)
-  ++ ",\"verify_iters\":"
-  ++ show(viters)
-  ++ ",\"samples\":"
-  ++ show(samples)
-  ++ ",\"zed_elf_bytes\":"
-  ++ show(aud.bytes)
-  ++ ",\"binaries\":{\"zed\":{\"bytes\":"
-  ++ show(aud.bytes)
-  ++ ",\"leaked_symbols\":"
-  ++ show(aud.leaked_symbols)
-  ++ ",\"ok\":"
-  ++ if aud.ok { "true" } else { "false" }
-  ++ "}},\"live_loopback_tcp\":{\"probe_ok\":"
-  ++ if tcp_probe != "" { "true" } else { "false" }
-  ++ "},\"workloads\":{"
-  ++ str_join(wkvs, ",")
-  ++ "}}\n";
+    ++ show(SCHEMA_VERSION)
+    ++ ",\"suite\":\"http_arena\",\"timestamp_utc\":"
+    ++ json_escape(ts)
+    ++ ",\"verify_iters\":"
+    ++ show(viters)
+    ++ ",\"samples\":"
+    ++ show(samples)
+    ++ ",\"zed_elf_bytes\":"
+    ++ show(aud.bytes)
+    ++ ",\"binaries\":{\"zed\":{\"bytes\":"
+    ++ show(aud.bytes)
+    ++ ",\"leaked_symbols\":"
+    ++ show(aud.leaked_symbols)
+    ++ ",\"ok\":"
+    ++ if aud.ok { "true" } else { "false" }
+    ++ "}},\"live_loopback_tcp\":{\"probe_ok\":"
+    ++ if tcp_probe != "" { "true" } else { "false" }
+    ++ "},\"workloads\":{"
+    ++ str_join(wkvs, ",")
+    ++ "}}\n";
 
 /// Runs the full HttpArena suite, writes `results/http_arena.json` and optional Markdown report.
 local run_arena_suite(a: CliArgs, report_path: Utf8String, cdir: Utf8String) -> (int, Utf8String) {
-  sel = cli_csv(a, "workloads");
-  wls = if sel.len > IDX_ZERO { sel } else { all_workloads() };
-  if cli_bool(a, "dry-run") {
-    (IDX_ZERO, "DRY_RUN http_arena workloads=" ++ show(wls.len) ++ " (" ++ str_join(wls, ", ") ++ ")\n")
-  } else {
-    zbin = resolve_zedc(cli_str(a, "zedc", ""));
-    ba = build_and_audit(zbin, cli_bool(a, "no-build"));
-    if !ba[IDX_ZERO] || cli_bool(a, "build-only") {
-      (if ba[IDX_ZERO] { IDX_ZERO } else { EXIT_ERR }, ba[IDX_LOG])
+    sel = cli_csv(a, "workloads");
+    wls = if sel.len > IDX_ZERO { sel } else { all_workloads() };
+    if cli_bool(a, "dry-run") {
+        (IDX_ZERO, "DRY_RUN http_arena workloads=" ++ show(wls.len) ++ " (" ++ str_join(wls, ", ") ++ ")\n")
     } else {
-      verify_only = cli_bool(a, "verify-only");
-      samples = if verify_only { STEP_ONE } else { max(cli_int(a, "samples", DEFAULT_SAMPLES), STEP_ONE) };
-      viters = max(cli_int(a, "verify-iters", DEFAULT_VERIFY_ITERS), STEP_ONE);
-      iters = if verify_only { viters } else { BENCH_ITERS };
-      req_pmu = cli_bool(a, "require-pmu");
-      tcp_probe = probe_loopback_http(LOOPBACK_PORT, "/plaintext");
-      aud = ba[STEP_ONE];
-      ran = loop {
-        initial i = IDX_ZERO;
-        initial .wkvs: [Utf8String] = [];
-        initial .ok = true;
-        initial .log = ba[IDX_LOG];
-        while i < wls.len;
-        wl = if i >= 0 && i < wls.len { wls[i] } else { "" };
-        rz = bench_one_workload("build/http_arena/zed", "zed", wl, iters, samples, req_pmu);
-        rc = bench_one_workload("build/http_arena/c", "c", wl, iters, samples, req_pmu);
-        both_ran = rz[IDX_ZERO] != "" && rc[IDX_ZERO] != "";
-        par_ok = !both_ran || rz[3] != "" && rz[3] == rc[3];
-        l_arr0: [Utf8String] = [];
-        l_arr1 = if rz[IDX_ZERO] != "" { l_arr0.push(rz[IDX_ZERO]) } else { l_arr0 };
-        l_arr2 = if rc[IDX_ZERO] != "" { l_arr1.push(rc[IDX_ZERO]) } else { l_arr1 };
-        wkvs' = wkvs.push(
-          json_escape(wl)
-            ++ ":{\"parity_ok\":"
-            ++ if par_ok { "true" } else { "false" }
-            ++ ",\"languages\":{"
-            ++ str_join(l_arr2, ",")
-            ++ "}}",
-        );
-        ok' = ok && rz[STEP_ONE] && rc[STEP_ONE] && par_ok;
-        log' = log ++ rz[IDX_LOG] ++ rc[IDX_LOG];
-        i' = i + STEP_ONE;
-      };
-      ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "ha_ts", "unknown");
-      out_path = cli_str(a, "out", "results/http_arena.json");
-      body = build_arena_json(ts, viters, samples, aud, tcp_probe, ran.wkvs);
-      _ = ensure_dir("results");
-      wrote_ok = write_text(out_path, body);
-      rep_rc = if wrote_ok && report_path != "" {
-        run_render_only(out_path, report_path, cdir)[IDX_ZERO]
-      } else { IDX_ZERO };
-      if !wrote_ok { (EXIT_ERR, ran.log ++ "error: cannot write " ++ out_path ++ "\n") } else {
-        (
-          if ran.ok && rep_rc == IDX_ZERO { IDX_ZERO } else { EXIT_ERR },
-          ran.log ++ "Wrote " ++ out_path ++ " (" ++ show(wls.len) ++ " workloads)\n",
-        )
-      }
+        zbin = resolve_zedc(cli_str(a, "zedc", ""));
+        ba = build_and_audit(zbin, cli_bool(a, "no-build"));
+        if !ba[IDX_ZERO] || cli_bool(a, "build-only") {
+            (if ba[IDX_ZERO] { IDX_ZERO } else { EXIT_ERR }, ba[IDX_LOG])
+        } else {
+            verify_only = cli_bool(a, "verify-only");
+            samples = if verify_only { STEP_ONE } else {
+                max(cli_int(a, "samples", DEFAULT_SAMPLES), STEP_ONE)
+            };
+            viters = max(cli_int(a, "verify-iters", DEFAULT_VERIFY_ITERS), STEP_ONE);
+            iters = if verify_only { viters } else { BENCH_ITERS };
+            req_pmu = cli_bool(a, "require-pmu");
+            tcp_probe = probe_loopback_http(LOOPBACK_PORT, "/plaintext");
+            aud = ba[STEP_ONE];
+            ran = loop {
+                initial i = IDX_ZERO;
+                initial .wkvs: [Utf8String] = [];
+                initial .ok = true;
+                initial .log = ba[IDX_LOG];
+                while i < wls.len;
+                wl = if i >= 0 && i < wls.len { wls[i] } else { "" };
+                rz = bench_one_workload("build/http_arena/zed", "zed", wl, iters, samples, req_pmu);
+                rc = bench_one_workload("build/http_arena/c", "c", wl, iters, samples, req_pmu);
+                both_ran = rz[IDX_ZERO] != "" && rc[IDX_ZERO] != "";
+                par_ok = !both_ran || rz[3] != "" && rz[3] == rc[3];
+                l_arr0: [Utf8String] = [];
+                l_arr1 = if rz[IDX_ZERO] != "" { l_arr0.push(rz[IDX_ZERO]) } else { l_arr0 };
+                l_arr2 = if rc[IDX_ZERO] != "" { l_arr1.push(rc[IDX_ZERO]) } else { l_arr1 };
+                wkvs' = wkvs.push(
+                    json_escape(wl)
+                        ++ ":{\"parity_ok\":"
+                        ++ if par_ok { "true" } else { "false" }
+                        ++ ",\"languages\":{"
+                        ++ str_join(l_arr2, ",")
+                        ++ "}}",
+                );
+                ok' = ok && rz[STEP_ONE] && rc[STEP_ONE] && par_ok;
+                log' = log ++ rz[IDX_LOG] ++ rc[IDX_LOG];
+                i' = i + STEP_ONE;
+            };
+            ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "ha_ts", "unknown");
+            out_path = cli_str(a, "out", "results/http_arena.json");
+            body = build_arena_json(ts, viters, samples, aud, tcp_probe, ran.wkvs);
+            _ = ensure_dir("results");
+            wrote_ok = write_text(out_path, body);
+            rep_rc = if wrote_ok && report_path != "" {
+                run_render_only(out_path, report_path, cdir)[IDX_ZERO]
+            } else { IDX_ZERO };
+            if !wrote_ok { (EXIT_ERR, ran.log ++ "error: cannot write " ++ out_path ++ "\n") } else {
+                (
+                    if ran.ok && rep_rc == IDX_ZERO { IDX_ZERO } else { EXIT_ERR },
+                    ran.log ++ "Wrote " ++ out_path ++ " (" ++ show(wls.len) ++ " workloads)\n",
+                )
+            }
+        }
     }
-  }
 }
 
 /// Entry point for the pure-Zed HttpArena benchmark runner.
 main(m: MainArgs) -> int {
-  a = cli_parse(
-    m.args,
-    ["no-build", "skip-scaling", "require-pmu", "dry-run", "build-only", "verify-only", "no-charts", "help"],
-    true,
-  );
-  render_only = cli_str(a, "render-only", "");
-  report_path = cli_str(a, "report", "HTTP_ARENA_REPORT.md");
-  cdir = if cli_bool(a, "no-charts") { "" } else { cli_str(a, "charts-dir", "charts") };
-  res = if cli_bool(a, "help") {
-    (
-      IDX_ZERO,
-      "Usage: run_http_arena [--workloads a,b] [--samples N] [--verify-iters N] [--verify-only] "
-        ++ "[--build-only] [--no-build] [--require-pmu] [--dry-run] "
-        ++ "[--out F] [--report F] [--render-only F]\n",
-    )
-  } else if render_only != "" { run_render_only(render_only, report_path, cdir) } else {
-    run_arena_suite(a, report_path, cdir)
-  };
-  m.stdout <- res[STEP_ONE];
-  res[IDX_ZERO]
+    a = cli_parse(
+        m.args,
+        [
+            "no-build",
+            "skip-scaling",
+            "require-pmu",
+            "dry-run",
+            "build-only",
+            "verify-only",
+            "no-charts",
+            "help",
+        ],
+        true,
+    );
+    render_only = cli_str(a, "render-only", "");
+    report_path = cli_str(a, "report", "HTTP_ARENA_REPORT.md");
+    cdir = if cli_bool(a, "no-charts") { "" } else { cli_str(a, "charts-dir", "charts") };
+    res = if cli_bool(a, "help") {
+        (
+            IDX_ZERO,
+            "Usage: run_http_arena [--workloads a,b] [--samples N] [--verify-iters N] [--verify-only] "
+                ++ "[--build-only] [--no-build] [--require-pmu] [--dry-run] "
+                ++ "[--out F] [--report F] [--render-only F]\n",
+        )
+    } else if render_only != "" { run_render_only(render_only, report_path, cdir) } else {
+        run_arena_suite(a, report_path, cdir)
+    };
+    m.stdout <- res[STEP_ONE];
+    res[IDX_ZERO]
 }

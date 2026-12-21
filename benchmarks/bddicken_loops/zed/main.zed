@@ -19,54 +19,54 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
-  ++ dec_digit(v mod 10);
+    ++ dec_digit(v mod 10);
 
 /// Parses a leading positive CLI divisor (`1..=10_000`) from [s], returning [fallback] if empty.
 local parse_pos_int(s: Utf8String, fallback: int[1..=10000]) -> int[1..=10000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=10000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * 10 + (b - 48);
-          acc' = if next <= DIM then next else DIM;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=10000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * 10 + (b - 48);
+                    acc' = if next <= DIM then next else DIM;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if parsed.saw && v >= 1 then v else fallback
-  }
+        v = parsed.acc;
+        if parsed.saw && v >= 1 then v else fallback
+    }
 }
 
 /// Computes Ben Dicken's `10_000 x 10_000` nested loop over divisor [u] and returns `a[r]`.
 local run_loops(u: int[1..=10000]) -> int {
-  r: int[0..=9999] = bitAnd(LCG_SEED * LCG_MUL + LCG_INC, LCG_MASK) mod DIM;
-  a = loop i {
-    initial .arr: [int] = [];
-    while i < DIM;
-    s = loop j {
-      initial acc = 0;
-      while j < DIM;
-      acc' = acc + j mod u;
-      acc'
-    };
-    arr' = arr.push(s + r);
-  }.arr;
-  if r >= 0 && r < a.len { a[r] } else { 0 }
+    r: int[0..=9999] = bitAnd(LCG_SEED * LCG_MUL + LCG_INC, LCG_MASK) mod DIM;
+    a = loop i {
+        initial .arr: [int] = [];
+        while i < DIM;
+        s = loop j {
+            initial acc = 0;
+            while j < DIM;
+            acc' = acc + j mod u;
+            acc'
+        };
+        arr' = arr.push(s + r);
+    }.arr;
+    if r >= 0 && r < a.len { a[r] } else { 0 }
 }
 
 /// CLI entry point reading `u` from `m.args[1]` (default `40`) and writing `a[r]` to `m.stdout`.
 main(m: MainArgs) {
-  raw_u = if 1 < m.args.len { m.args[1] } else { "40" };
-  u = parse_pos_int(raw_u, 40);
-  res = run_loops(u);
-  m.stdout <- fmt_nonneg(max(res, 0)) ++ "\n";
+    raw_u = if 1 < m.args.len { m.args[1] } else { "40" };
+    u = parse_pos_int(raw_u, 40);
+    res = run_loops(u);
+    m.stdout <- fmt_nonneg(max(res, 0)) ++ "\n";
 }

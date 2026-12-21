@@ -48,84 +48,84 @@ local ASCII_NINE = 57;
 
 /// Builds a fresh 16-element seed buffer `[1, 2, ..., 16]`.
 local make_seed_buf() -> [int] = loop i {
-  initial out: [int] = [];
-  while i < SEED_LEN;
-  out' = out.push(i + 1);
-  out'
+    initial out: [int] = [];
+    while i < SEED_LEN;
+    out' = out.push(i + 1);
+    out'
 };
 
 /// Mutates [xs] via `set`, `push`, and `pop` with zero `RC=2` fallback.
 local mutate_unique_step(xs: [int], step: int) -> [int] {
-  len = xs.len;
-  if len <= 0 { xs.push(step mod PUSH_MOD) } else {
-    idx = step mod len;
-    if idx >= 0 && idx < xs.len {
-      prev = xs[idx];
-      next_val = (prev * MUT_MUL + step + 1) mod MUT_MOD;
-      updated: [int] = xs.set(idx, next_val);
-      pushed = updated.push((next_val + step) mod PUSH_MOD);
-      if step mod 2 == 1 && pushed.len > 0 {
-        (trimmed, _) = pushed.pop();
-        trimmed
-      } else { pushed }
-    } else { xs.push(step mod PUSH_MOD) }
-  }
+    len = xs.len;
+    if len <= 0 { xs.push(step mod PUSH_MOD) } else {
+        idx = step mod len;
+        if idx >= 0 && idx < xs.len {
+            prev = xs[idx];
+            next_val = (prev * MUT_MUL + step + 1) mod MUT_MOD;
+            updated: [int] = xs.set(idx, next_val);
+            pushed = updated.push((next_val + step) mod PUSH_MOD);
+            if step mod 2 == 1 && pushed.len > 0 {
+                (trimmed, _) = pushed.pop();
+                trimmed
+            } else { pushed }
+        } else { xs.push(step mod PUSH_MOD) }
+    }
 }
 
 /// Sums all elements of [xs].
 local sum_buf(xs: [int]) -> int = loop i {
-  initial acc = 0;
-  while i < xs.len;
-  acc' = acc + xs[i];
-  acc'
+    initial acc = 0;
+    while i < xs.len;
+    acc' = acc + xs[i];
+    acc'
 };
 
 /// Hot `Unique` (`rc == 1`) array mutation loop running [n] steps of `set` + `push` + `pop`.
 local run_unique_array(n: int) -> int {
-  final_buf = loop i {
-    initial buf = make_seed_buf();
-    while i < n;
-    buf' = mutate_unique_step(buf, i);
-    buf'
-  };
-  sum_buf(final_buf)
+    final_buf = loop i {
+        initial buf = make_seed_buf();
+        while i < n;
+        buf' = mutate_unique_step(buf, i);
+        buf'
+    };
+    sum_buf(final_buf)
 }
 
 /// Hot `Unique` (`rc == 1`) map mutation loop performing [n] in-place `Map(int, int)` updates.
 local run_unique_map(n: int) -> int {
-  final_map = loop i {
-    initial m: Map(int, int) = {};
-    while i < n;
-    k = i mod MAP_BUCKETS * MAP_KEY_STRIDE + 1;
-    prev = m.get(k) else #notFound -> @sentinel 0;
-    next_v = (prev + i * MAP_VAL_MUL + 1) mod MAP_VAL_MOD;
-    m' = m.set(k, next_v);
-    m'
-  };
-  loop b {
-    initial acc = 0;
-    while b < MAP_BUCKETS;
-    k = b * MAP_KEY_STRIDE + 1;
-    v = final_map.get(k) else #notFound -> @sentinel 0;
-    acc' = acc + v * (b + 1);
-    acc'
-  }
+    final_map = loop i {
+        initial m: Map(int, int) = {};
+        while i < n;
+        k = i mod MAP_BUCKETS * MAP_KEY_STRIDE + 1;
+        prev = m.get(k) else #notFound -> @sentinel 0;
+        next_v = (prev + i * MAP_VAL_MUL + 1) mod MAP_VAL_MOD;
+        m' = m.set(k, next_v);
+        m'
+    };
+    loop b {
+        initial acc = 0;
+        while b < MAP_BUCKETS;
+        k = b * MAP_KEY_STRIDE + 1;
+        v = final_map.get(k) else #notFound -> @sentinel 0;
+        acc' = acc + v * (b + 1);
+        acc'
+    }
 }
 
 /// Separate `Shared` (`rc == 2`) path verifying persistent immutability on an aliased buffer.
 local run_shared_cow(n: int) -> (int, int) {
-  base = make_seed_buf();
-  alias = base;
-  mutated = mutate_unique_step(base, n);
-  (sum_buf(alias), sum_buf(mutated))
+    base = make_seed_buf();
+    alias = base;
+    mutated = mutate_unique_step(base, n);
+    (sum_buf(alias), sum_buf(mutated))
 }
 
 /// Executes unique array, unique map, and shared CoW paths for [n] steps.
 local run_pipeline(n: int) -> (int, int, int, int) {
-  arr_sum = run_unique_array(n);
-  map_sum = run_unique_map(n);
-  (shared_orig, shared_mut) = run_shared_cow(n);
-  (arr_sum, map_sum, shared_orig, shared_mut)
+    arr_sum = run_unique_array(n);
+    map_sum = run_unique_map(n);
+    (shared_orig, shared_mut) = run_shared_cow(n);
+    (arr_sum, map_sum, shared_orig, shared_mut)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -133,7 +133,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -141,26 +141,26 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`O(n)`) for static Perceus unique array mutation.
@@ -171,32 +171,32 @@ bench_ump7_perceus_map(n: int) -> int = run_unique_map(n);
 
 /// Unit test verifying unique mutation and shared CoW immutability at `N = 64`.
 test_ump7_perceus_unique_smoke() -> bool {
-  (arr_sum, map_sum, shared_orig, shared_mut) = run_pipeline(64);
-  arr_sum > 0 && map_sum > 0 && shared_orig == 136 && shared_mut != shared_orig
+    (arr_sum, map_sum, shared_orig, shared_mut) = run_pipeline(64);
+    arr_sum > 0 && map_sum > 0 && shared_orig == 136 && shared_mut != shared_orig
 }
 
 /// Runs `ump7_perceus_unique` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (arr_sum, map_sum, shared_orig, shared_mut) = run_pipeline(n);
-  [
-    "n=",
-    fmt_int(n),
-    " arr_sum=",
-    fmt_int(arr_sum),
-    " map_sum=",
-    fmt_int(map_sum),
-    " shared_orig=",
-    fmt_int(shared_orig),
-    " shared_mut=",
-    fmt_int(shared_mut),
-    "\n",
-  ].concat("")
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (arr_sum, map_sum, shared_orig, shared_mut) = run_pipeline(n);
+    [
+        "n=",
+        fmt_int(n),
+        " arr_sum=",
+        fmt_int(arr_sum),
+        " map_sum=",
+        fmt_int(map_sum),
+        " shared_orig=",
+        fmt_int(shared_orig),
+        " shared_mut=",
+        fmt_int(shared_mut),
+        "\n",
+    ].concat("")
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `32768`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "32768" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "32768" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

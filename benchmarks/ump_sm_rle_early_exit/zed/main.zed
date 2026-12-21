@@ -60,55 +60,55 @@ local ASCII_ZERO = 48;
 
 /// Multi-state producer decoding [n] RLE pairs into a flat token array with an embedded marker.
 local decode_rle(n: int) -> [int] {
-  m0 = n * MARKER_NUM div MARKER_DEN;
-  m1 = m0 + 1;
-  m2 = m0 + 2;
-  loop i {
-    initial out: [int] = [];
-    while i < n;
-    run_len = if i == m0 || i == m1 || i == m2 { 1 } else { i mod RUN_MOD + 1 };
-    tok = if i == m0 { MARKER_0 } else if i == m1 { MARKER_1 } else if i == m2 { MARKER_2 } else {
-      (i * TOK_MUL + TOK_ADD) mod TOK_MOD
-    };
-    out' = loop r {
-      initial acc = out;
-      while r < run_len;
-      acc' = acc.push(tok);
-      acc'
-    };
-    out'
-  }
+    m0 = n * MARKER_NUM div MARKER_DEN;
+    m1 = m0 + 1;
+    m2 = m0 + 2;
+    loop i {
+        initial out: [int] = [];
+        while i < n;
+        run_len = if i == m0 || i == m1 || i == m2 { 1 } else { i mod RUN_MOD + 1 };
+        tok = if i == m0 { MARKER_0 } else if i == m1 { MARKER_1 } else if i == m2 { MARKER_2 } else {
+            (i * TOK_MUL + TOK_ADD) mod TOK_MOD
+        };
+        out' = loop r {
+            initial acc = out;
+            while r < run_len;
+            acc' = acc.push(tok);
+            acc'
+        };
+        out'
+    }
 }
 
 /// Stateful consumer scanning [tokens] for `[MARKER_0, MARKER_1, MARKER_2]` with early exit.
 local find_marker_pos(tokens: [int]) -> (int, int) {
-  res = loop i {
-    initial .state = STATE_IDLE;
-    initial .found = false;
-    initial .pos = NOT_FOUND_POS;
-    initial .scanned_sum = 0;
-    while i < tokens.len && !found;
-    tok = tokens[i];
-    scanned_sum' = scanned_sum + tok * (state + 1);
-    if state == STATE_SAW_M1 && tok == MARKER_2 {
-      found' = true;
-      pos' = i;
-      state' = STATE_IDLE;
-    } else if state == STATE_SAW_M0 && tok == MARKER_1 {
-      state' = STATE_SAW_M1;
-    } else if tok == MARKER_0 {
-      state' = STATE_SAW_M0;
-    } else {
-      state' = STATE_IDLE;
+    res = loop i {
+        initial .state = STATE_IDLE;
+        initial .found = false;
+        initial .pos = NOT_FOUND_POS;
+        initial .scanned_sum = 0;
+        while i < tokens.len && !found;
+        tok = tokens[i];
+        scanned_sum' = scanned_sum + tok * (state + 1);
+        if state == STATE_SAW_M1 && tok == MARKER_2 {
+            found' = true;
+            pos' = i;
+            state' = STATE_IDLE;
+        } else if state == STATE_SAW_M0 && tok == MARKER_1 {
+            state' = STATE_SAW_M1;
+        } else if tok == MARKER_0 {
+            state' = STATE_SAW_M0;
+        } else {
+            state' = STATE_IDLE;
+        };
     };
-  };
-  (res.pos, res.scanned_sum)
+    (res.pos, res.scanned_sum)
 }
 
 /// Executes the RLE decoder producer and early-exit marker consumer for [n] pairs.
 local run_pipeline(n: int) -> (int, int) {
-  tokens = decode_rle(n);
-  find_marker_pos(tokens)
+    tokens = decode_rle(n);
+    find_marker_pos(tokens)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -116,7 +116,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -124,44 +124,44 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising Law M4 RLE early exit.
 bench_ump_sm_rle_early_exit(n: int) -> int {
-  (pos, scanned_sum) = run_pipeline(n);
-  pos + scanned_sum
+    (pos, scanned_sum) = run_pipeline(n);
+    pos + scanned_sum
 }
 
 /// Runs `ump_sm_rle_early_exit` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (pos, scanned_sum) = run_pipeline(n);
-  "n=" ++ fmt_int(n) ++ " pos=" ++ fmt_int(pos) ++ " sum=" ++ fmt_int(scanned_sum) ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (pos, scanned_sum) = run_pipeline(n);
+    "n=" ++ fmt_int(n) ++ " pos=" ++ fmt_int(pos) ++ " sum=" ++ fmt_int(scanned_sum) ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

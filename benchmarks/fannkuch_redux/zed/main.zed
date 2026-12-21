@@ -42,33 +42,33 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_uint(v div 10)
-  ++ dec_digit(v mod 10);
+    ++ dec_digit(v mod 10);
 
 /// Formats any signed integer [v] (negative, zero, or positive) in canonical base-10 ASCII.
 local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
 
 /// Parses a leading non-negative CLI permutation size (`0..=20`) from [s], returning [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=20]) -> int[0..=20] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=20] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * 10 + (b - 48);
-          acc' = if next <= 20 then next else 20;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=20] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * 10 + (b - 48);
+                    acc' = if next <= 20 then next else 20;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw then parsed.acc else fallback
-  }
+        if parsed.saw then parsed.acc else fallback
+    }
 }
 
 /// Counts prefix reversals on 12 register-resident slots `p0..p11` until `p0 == 0`.
@@ -77,66 +77,66 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20]) -> int[0..=20] {
 /// - Pure leaf self-tail-recursive register loop with zero divisions, zero allocations, and an early exit
 ///   whenever the incoming head `p_k == 0` terminates on the next flip.
 local count_flips12(
-  p0: N12,
-  p1: N12,
-  p2: N12,
-  p3: N12,
-  p4: N12,
-  p5: N12,
-  p6: N12,
-  p7: N12,
-  p8: N12,
-  p9: N12,
-  p10: N12,
-  p11: N12,
-  flips: Flips,
+    p0: N12,
+    p1: N12,
+    p2: N12,
+    p3: N12,
+    p4: N12,
+    p5: N12,
+    p6: N12,
+    p7: N12,
+    p8: N12,
+    p9: N12,
+    p10: N12,
+    p11: N12,
+    flips: Flips,
 ) -> Flips {
-  nf = min(flips + 1, 255);
-  match p0 {
-    0 -> flips,
-    1 -> if p1 == 0 then nf else count_flips12(p1, p0, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nf),
-    2 -> if p2 == 0 then nf else count_flips12(p2, p1, p0, p3, p4, p5, p6, p7, p8, p9, p10, p11, nf),
-    3 -> if p3 == 0 then nf else count_flips12(p3, p2, p1, p0, p4, p5, p6, p7, p8, p9, p10, p11, nf),
-    4 -> if p4 == 0 then nf else count_flips12(p4, p3, p2, p1, p0, p5, p6, p7, p8, p9, p10, p11, nf),
-    5 -> if p5 == 0 then nf else count_flips12(p5, p4, p3, p2, p1, p0, p6, p7, p8, p9, p10, p11, nf),
-    6 -> if p6 == 0 then nf else count_flips12(p6, p5, p4, p3, p2, p1, p0, p7, p8, p9, p10, p11, nf),
-    7 -> if p7 == 0 then nf else count_flips12(p7, p6, p5, p4, p3, p2, p1, p0, p8, p9, p10, p11, nf),
-    8 -> if p8 == 0 then nf else count_flips12(p8, p7, p6, p5, p4, p3, p2, p1, p0, p9, p10, p11, nf),
-    9 -> if p9 == 0 then nf else count_flips12(p9, p8, p7, p6, p5, p4, p3, p2, p1, p0, p10, p11, nf),
-    10 -> if p10 == 0 then nf else count_flips12(p10, p9, p8, p7, p6, p5, p4, p3, p2, p1, p0, p11, nf),
-    11 -> if p11 == 0 then nf else count_flips12(p11, p10, p9, p8, p7, p6, p5, p4, p3, p2, p1, p0, nf),
-  }
+    nf = min(flips + 1, 255);
+    match p0 {
+        0 -> flips,
+        1 -> if p1 == 0 then nf else count_flips12(p1, p0, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nf),
+        2 -> if p2 == 0 then nf else count_flips12(p2, p1, p0, p3, p4, p5, p6, p7, p8, p9, p10, p11, nf),
+        3 -> if p3 == 0 then nf else count_flips12(p3, p2, p1, p0, p4, p5, p6, p7, p8, p9, p10, p11, nf),
+        4 -> if p4 == 0 then nf else count_flips12(p4, p3, p2, p1, p0, p5, p6, p7, p8, p9, p10, p11, nf),
+        5 -> if p5 == 0 then nf else count_flips12(p5, p4, p3, p2, p1, p0, p6, p7, p8, p9, p10, p11, nf),
+        6 -> if p6 == 0 then nf else count_flips12(p6, p5, p4, p3, p2, p1, p0, p7, p8, p9, p10, p11, nf),
+        7 -> if p7 == 0 then nf else count_flips12(p7, p6, p5, p4, p3, p2, p1, p0, p8, p9, p10, p11, nf),
+        8 -> if p8 == 0 then nf else count_flips12(p8, p7, p6, p5, p4, p3, p2, p1, p0, p9, p10, p11, nf),
+        9 -> if p9 == 0 then nf else count_flips12(p9, p8, p7, p6, p5, p4, p3, p2, p1, p0, p10, p11, nf),
+        10 -> if p10 == 0 then nf else count_flips12(p10, p9, p8, p7, p6, p5, p4, p3, p2, p1, p0, p11, nf),
+        11 -> if p11 == 0 then nf else count_flips12(p11, p10, p9, p8, p7, p6, p5, p4, p3, p2, p1, p0, nf),
+    }
 }
 
 /// Branchless `.rodata` LUT mapping refill depth `k` (`1..=12`) to its 4-bit-nibble bitmask `16^k - 1`.
 local refill_mask(k: int[1..=12]) -> U60 = match k {
-  1 -> 15,
-  2 -> 255,
-  3 -> 4095,
-  4 -> 65535,
-  5 -> 1048575,
-  6 -> 16777215,
-  7 -> 268435455,
-  8 -> 4294967295,
-  9 -> 68719476735,
-  10 -> 1099511627775,
-  11 -> 17592186044415,
-  12 -> 281474976710655,
+    1 -> 15,
+    2 -> 255,
+    3 -> 4095,
+    4 -> 65535,
+    5 -> 1048575,
+    6 -> 16777215,
+    7 -> 268435455,
+    8 -> 4294967295,
+    9 -> 68719476735,
+    10 -> 1099511627775,
+    11 -> 17592186044415,
+    12 -> 281474976710655,
 };
 
 /// Branchless `.rodata` LUT returning `16^r` for rotation slot `r` (`1..=12`).
 local pow16(r: int[1..=12]) -> int[16..=17592186044416] = match r {
-  1 -> 16,
-  2 -> 256,
-  3 -> 4096,
-  4 -> 65536,
-  5 -> 1048576,
-  6 -> 16777216,
-  7 -> 268435456,
-  8 -> 4294967296,
-  9 -> 68719476736,
-  10 -> 1099511627776,
-  _ -> 17592186044416,
+    1 -> 16,
+    2 -> 256,
+    3 -> 4096,
+    4 -> 65536,
+    5 -> 1048576,
+    6 -> 16777216,
+    7 -> 268435456,
+    8 -> 4294967296,
+    9 -> 68719476736,
+    10 -> 1099511627776,
+    _ -> 17592186044416,
 };
 
 /// Zero-allocation single-function register-file permutation sweep for `2 <= n <= 12`.
@@ -147,61 +147,61 @@ local pow16(r: int[1..=12]) -> int[16..=17592186044416] = match r {
 /// - `r == 1`: fast-paths 50% of all permutation advances with a single register swap and bitmask test.
 /// - `2 <= r < n`: left-rotates `p0..p_r` in registers and decrements nibble `c[r]` without division.
 local fannkuch12(
-  n: int[2..=12],
-  r: int[0..=12],
-  refill: int[1..=12],
-  p0: N12,
-  p1: N12,
-  p2: N12,
-  p3: N12,
-  p4: N12,
-  p5: N12,
-  p6: N12,
-  p7: N12,
-  p8: N12,
-  p9: N12,
-  p10: N12,
-  p11: N12,
-  cnt: U60,
-  par: Parity,
-  mf: Flips,
-  chk: ChkSum,
+    n: int[2..=12],
+    r: int[0..=12],
+    refill: int[1..=12],
+    p0: N12,
+    p1: N12,
+    p2: N12,
+    p3: N12,
+    p4: N12,
+    p5: N12,
+    p6: N12,
+    p7: N12,
+    p8: N12,
+    p9: N12,
+    p10: N12,
+    p11: N12,
+    cnt: U60,
+    par: Parity,
+    mf: Flips,
+    chk: ChkSum,
 ) -> (int, int[0..]) = if r == 0 {
-  rm = refill_mask(refill);
-  nc = bitAnd(bitAnd(cnt, U60_MASK - rm) + bitAnd(FULL_CNT15, rm), U60_MASK);
-  fl = if p0 == 0 { 0 } else if p0 == 1 && p1 == 0 { 1 } else {
-    count_flips12(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, 0)
-  };
-  nm = if fl > mf then fl else mf;
-  rc = if par == 0 then chk + fl else chk - fl;
-  nk = if rc >= -100000000000000 && rc <= 100000000000000 then rc else chk;
-  fannkuch12(n, 1, 1, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, par, nm, nk)
+    rm = refill_mask(refill);
+    nc = bitAnd(bitAnd(cnt, U60_MASK - rm) + bitAnd(FULL_CNT15, rm), U60_MASK);
+    fl = if p0 == 0 { 0 } else if p0 == 1 && p1 == 0 { 1 } else {
+        count_flips12(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, 0)
+    };
+    nm = if fl > mf then fl else mf;
+    rc = if par == 0 then chk + fl else chk - fl;
+    nk = if rc >= -100000000000000 && rc <= 100000000000000 then rc else chk;
+    fannkuch12(n, 1, 1, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, par, nm, nk)
 } else if r == 1 {
-  c1 = bitAnd(cnt, 240);
-  nc = if c1 > 0 then bitAnd(cnt - 16, U60_MASK) else cnt;
-  if c1 >= 32 {
-    fannkuch12(n, 0, 1, p1, p0, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, 1 - par, mf, chk)
-  } else { fannkuch12(n, 2, 1, p1, p0, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, par, mf, chk) }
+    c1 = bitAnd(cnt, 240);
+    nc = if c1 > 0 then bitAnd(cnt - 16, U60_MASK) else cnt;
+    if c1 >= 32 {
+        fannkuch12(n, 0, 1, p1, p0, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, 1 - par, mf, chk)
+    } else { fannkuch12(n, 2, 1, p1, p0, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, par, mf, chk) }
 } else if r >= n { (chk, mf) } else {
-  p16 = pow16(r);
-  cr = bitAnd(cnt, p16 * 15);
-  nc = if cr > 0 then bitAnd(cnt - p16, U60_MASK) else cnt;
-  kp = cr >= p16 * 2;
-  rf = min(r, 11);
-  nr: int[0..=12] = if kp then 0 else rf + 1;
-  np: Parity = if kp then 1 - par else par;
-  match r {
-    2 -> fannkuch12(n, nr, rf, p1, p2, p0, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
-    3 -> fannkuch12(n, nr, rf, p1, p2, p3, p0, p4, p5, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
-    4 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p0, p5, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
-    5 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p0, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
-    6 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p0, p7, p8, p9, p10, p11, nc, np, mf, chk),
-    7 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p0, p8, p9, p10, p11, nc, np, mf, chk),
-    8 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p0, p9, p10, p11, nc, np, mf, chk),
-    9 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p9, p0, p10, p11, nc, np, mf, chk),
-    10 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p0, p11, nc, np, mf, chk),
-    _ -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p0, nc, np, mf, chk),
-  }
+    p16 = pow16(r);
+    cr = bitAnd(cnt, p16 * 15);
+    nc = if cr > 0 then bitAnd(cnt - p16, U60_MASK) else cnt;
+    kp = cr >= p16 * 2;
+    rf = min(r, 11);
+    nr: int[0..=12] = if kp then 0 else rf + 1;
+    np: Parity = if kp then 1 - par else par;
+    match r {
+        2 -> fannkuch12(n, nr, rf, p1, p2, p0, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
+        3 -> fannkuch12(n, nr, rf, p1, p2, p3, p0, p4, p5, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
+        4 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p0, p5, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
+        5 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p0, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
+        6 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p0, p7, p8, p9, p10, p11, nc, np, mf, chk),
+        7 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p0, p8, p9, p10, p11, nc, np, mf, chk),
+        8 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p0, p9, p10, p11, nc, np, mf, chk),
+        9 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p9, p0, p10, p11, nc, np, mf, chk),
+        10 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p0, p11, nc, np, mf, chk),
+        _ -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p0, nc, np, mf, chk),
+    }
 };
 
 /// Uniquely-owned (`RC=1`) array update on a permutation `[Elem]` with empty `#outOfBounds` fallback.
@@ -209,77 +209,77 @@ local set_perm(a: [Elem], i: Elem, v: Elem) -> [Elem] = if i >= 0 && i < a.len {
 
 /// Uniquely-owned (`RC=1`) array update on a countdown array `[int[0..=20]]`.
 local set_cnt(a: [int[0..=20]], i: int[0..=20], v: int[0..=20]) -> [int[0..=20]] = if i >= 0 && i < a.len {
-  a.set(i, v)
+    a.set(i, v)
 } else { a };
 
 /// Builds the identity permutation `[0, 1, ..., n - 1]` for the `13 <= n <= 20` array path.
 local init_perm(i: int[0..=20], n: int[13..=20], acc: [Elem]) -> [Elem] = if i >= n then acc else init_perm(
-  i + 1,
-  n,
-  acc.push(i),
+    i + 1,
+    n,
+    acc.push(i),
 );
 
 /// Builds a zero-initialized countdown array of length [n] for `13 <= n <= 20`.
 local init_zeros(i: int[0..=20], n: int[13..=20], acc: [int[0..=20]]) -> [int[0..=20]] = if i
-  >= n then acc else init_zeros(i + 1, n, acc.push(0));
+    >= n then acc else init_zeros(i + 1, n, acc.push(0));
 
 /// Refills countdown slots `count[1..r]` with cycle lengths `count[k] = k + 1`.
 local fill_counts(r: int[1..=20], count: [int[0..=20]]) -> [int[0..=20]] = if r
-  <= 1 then count else fill_counts(r - 1, set_cnt(count, r - 1, r));
+    <= 1 then count else fill_counts(r - 1, set_cnt(count, r - 1, r));
 
 /// Reverses closed prefix `perm[lo..=hi]` in place via Perceus uniquely-owned updates.
 local reverse_prefix(perm: [Elem], lo: Elem, hi: Elem) -> [Elem] = if lo >= hi { perm } else {
-  a = if lo >= 0 && lo < perm.len { perm[lo] } else { 0 };
-  b = if hi >= 0 && hi < perm.len { perm[hi] } else { 0 };
-  reverse_prefix(set_perm(set_perm(perm, lo, b), hi, a), lo + 1, hi - 1)
+    a = if lo >= 0 && lo < perm.len { perm[lo] } else { 0 };
+    b = if hi >= 0 && hi < perm.len { perm[hi] } else { 0 };
+    reverse_prefix(set_perm(set_perm(perm, lo, b), hi, a), lo + 1, hi - 1)
 };
 
 /// Counts prefix reversals on a persistent-array copy [perm] until `perm[0] == 0`.
 local count_flips_arr(perm: [Elem], flips: int[0..]) -> int[0..] {
-  k = if perm.len > 0 { perm[0] } else { 0 };
-  if k == 0 then flips else count_flips_arr(reverse_prefix(perm, 0, k), flips + 1)
+    k = if perm.len > 0 { perm[0] } else { 0 };
+    if k == 0 then flips else count_flips_arr(reverse_prefix(perm, 0, k), flips + 1)
 }
 
 /// Left-rotates `perm1[0..=r]` by one slot, storing displaced head [p0] at index [r].
 local rotate_left(perm1: [Elem], i: Elem, r: int[1..=19], p0: Elem) -> [Elem] = if i >= r {
-  set_perm(perm1, r, p0)
+    set_perm(perm1, r, p0)
 } else {
-  ip1 = i + 1;
-  nxt = if ip1 >= 0 && ip1 < perm1.len { perm1[ip1] } else { 0 };
-  rotate_left(set_perm(perm1, i, nxt), i + 1, r, p0)
+    ip1 = i + 1;
+    nxt = if ip1 >= 0 && ip1 < perm1.len { perm1[ip1] } else { 0 };
+    rotate_left(set_perm(perm1, i, nxt), i + 1, r, p0)
 };
 
 /// Advances [perm1] to the next countdown permutation; returns `r == n` when exhausted.
 local advance_arr(perm1: [Elem], count: [int[0..=20]], r: int[1..=20], n: int[13..=20]) -> (
-  [Elem],
-  [int[0..=20]],
-  int[1..=20],
+    [Elem],
+    [int[0..=20]],
+    int[1..=20],
 ) = if r >= n { (perm1, count, n) } else {
-  p0 = if perm1.len > 0 { perm1[0] } else { 0 };
-  p_rot = rotate_left(perm1, 0, r, p0);
-  c_cur = if r >= 0 && r < count.len { count[r] } else { 0 };
-  c_next = if c_cur > 0 then c_cur - 1 else 0;
-  c_upd = set_cnt(count, r, c_next);
-  if c_next > 0 then (p_rot, c_upd, r) else advance_arr(p_rot, c_upd, r + 1, n)
+    p0 = if perm1.len > 0 { perm1[0] } else { 0 };
+    p_rot = rotate_left(perm1, 0, r, p0);
+    c_cur = if r >= 0 && r < count.len { count[r] } else { 0 };
+    c_next = if c_cur > 0 then c_cur - 1 else 0;
+    c_upd = set_cnt(count, r, c_next);
+    if c_next > 0 then (p_rot, c_upd, r) else advance_arr(p_rot, c_upd, r + 1, n)
 };
 
 /// General persistent-array outer permutation sweep for `13 <= n <= 20`.
 local fannkuch_arr(
-  n: int[13..=20],
-  perm1: [Elem],
-  count: [int[0..=20]],
-  r: int[1..=20],
-  perm_count: int[0..],
-  max_flips: int[0..],
-  checksum: int,
+    n: int[13..=20],
+    perm1: [Elem],
+    count: [int[0..=20]],
+    r: int[1..=20],
+    perm_count: int[0..],
+    max_flips: int[0..],
+    checksum: int,
 ) -> (int, int[0..]) {
-  c_filled = fill_counts(r, count);
-  first = if perm1.len > 0 { perm1[0] } else { 0 };
-  flips = if first == 0 then 0 else count_flips_arr(perm1, 0);
-  nmax = if flips > max_flips then flips else max_flips;
-  nchk = if bitAnd(perm_count, 1) == 0 then checksum + flips else checksum - flips;
-  (np1, ncnt, nr) = advance_arr(perm1, c_filled, 1, n);
-  if nr >= n then (nchk, nmax) else fannkuch_arr(n, np1, ncnt, nr, perm_count + 1, nmax, nchk)
+    c_filled = fill_counts(r, count);
+    first = if perm1.len > 0 { perm1[0] } else { 0 };
+    flips = if first == 0 then 0 else count_flips_arr(perm1, 0);
+    nmax = if flips > max_flips then flips else max_flips;
+    nchk = if bitAnd(perm_count, 1) == 0 then checksum + flips else checksum - flips;
+    (np1, ncnt, nr) = advance_arr(perm1, c_filled, 1, n);
+    if nr >= n then (nchk, nmax) else fannkuch_arr(n, np1, ncnt, nr, perm_count + 1, nmax, nchk)
 }
 
 /// Executes `fannkuch_redux` for permutation size [raw_n] (clamped to `2..=20`) and formats stdout.
@@ -290,11 +290,11 @@ local fannkuch_arr(
 /// ## Returns
 /// Canonical two-line output (`<checksum>\nPfannkuchen(<n>) = <max_flips>\n`).
 run_bench(raw_n: int[0..=20]) -> Utf8String {
-  n = if raw_n < 2 then 2 else raw_n;
-  (checksum, max_flips) = if n <= 12 {
-    fannkuch12(n, 0, n, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 0, 0, 0)
-  } else { fannkuch_arr(n, init_perm(0, n, []), init_zeros(0, n, []), n, 0, 0, 0) };
-  fmt_int(checksum) ++ "\nPfannkuchen(" ++ fmt_int(n) ++ ") = " ++ fmt_int(max_flips) ++ "\n"
+    n = if raw_n < 2 then 2 else raw_n;
+    (checksum, max_flips) = if n <= 12 {
+        fannkuch12(n, 0, n, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 0, 0, 0)
+    } else { fannkuch_arr(n, init_perm(0, n, []), init_zeros(0, n, []), n, 0, 0, 0) };
+    fmt_int(checksum) ++ "\nPfannkuchen(" ++ fmt_int(n) ++ ") = " ++ fmt_int(max_flips) ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `9`) and writing to `m.stdout`.
@@ -302,8 +302,8 @@ run_bench(raw_n: int[0..=20]) -> Utf8String {
 /// ## Params
 /// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "9" };
-  n = parse_nonneg_int(raw_n, 9);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "9" };
+    n = parse_nonneg_int(raw_n, 9);
+    out = run_bench(n);
+    m.stdout <- out;
 }

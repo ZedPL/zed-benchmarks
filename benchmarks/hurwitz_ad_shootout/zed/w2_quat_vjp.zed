@@ -31,69 +31,69 @@ local ETA = 0.002;
 
 /// Differentiable quaternion attitude-tracking energy evaluated via native `quat4`/`alg_mul`/`conj`.
 local quat_attitude_loss(w: f64, x: f64, y: f64, z: f64) -> f64 {
-  q = quat4(w, x, y, z);
-  vb = quat4(0.0, BX, BY, BZ);
-  rot = alg_mul(alg_mul(q, vb), conj(q));
-  dx = rot.q_lo.c_im - TX;
-  dy = rot.q_hi.c_re - TY;
-  dz = rot.q_hi.c_im - TZ;
-  nerr = re(alg_mul(q, conj(q))) - 1.0;
-  0.5 * (dx * dx + dy * dy + dz * dz) + 0.5 * nerr * nerr
+    q = quat4(w, x, y, z);
+    vb = quat4(0.0, BX, BY, BZ);
+    rot = alg_mul(alg_mul(q, vb), conj(q));
+    dx = rot.q_lo.c_im - TX;
+    dy = rot.q_hi.c_re - TY;
+    dz = rot.q_hi.c_im - TZ;
+    nerr = re(alg_mul(q, conj(q))) - 1.0;
+    0.5 * (dx * dx + dy * dy + dz * dz) + 0.5 * nerr * nerr
 }
 
 /// Runs [n] steps of native `quat4` attitude dynamics + built-in reverse-mode `vjp` gradient updates.
 run_w2_quat_vjp(n: int[1..=10000000]) -> Utf8String {
-  dq_inv = 1.0 / sqrt(DQ_W * DQ_W + DQ_X * DQ_X + DQ_Y * DQ_Y + DQ_Z * DQ_Z);
-  dq = quat4(DQ_W * dq_inv, DQ_X * dq_inv, DQ_Y * dq_inv, DQ_Z * dq_inv);
-  fin = loop i {
-    initial .qw = 1.0;
-    initial .qx = 0.0;
-    initial .qy = 0.0;
-    initial .qz = 0.0;
-    initial .loss_sum = 0.0;
-    initial .gnorm_sum = 0.0;
-    while i < n;
-    q1 = alg_mul(quat4(qw, qx, qy, qz), dq);
-    inv1 = 1.0 / sqrt(re(alg_mul(q1, conj(q1))));
-    w1 = q1.q_lo.c_re * inv1;
-    x1 = q1.q_lo.c_im * inv1;
-    y1 = q1.q_hi.c_re * inv1;
-    z1 = q1.q_hi.c_im * inv1;
-    (loss, gq) = vjp(quat_attitude_loss, w1, x1, y1, z1, 1.0);
-    (gw, gx, gy, gz) = gq;
-    w2 = w1 - ETA * gw;
-    x2 = x1 - ETA * gx;
-    y2 = y1 - ETA * gy;
-    z2 = z1 - ETA * gz;
-    inv2 = 1.0 / sqrt(w2 * w2 + x2 * x2 + y2 * y2 + z2 * z2);
-    qw' = w2 * inv2;
-    qx' = x2 * inv2;
-    qy' = y2 * inv2;
-    qz' = z2 * inv2;
-    loss_sum' = loss_sum + loss;
-    gnorm_sum' = gnorm_sum + sqrt(gw * gw + gx * gx + gy * gy + gz * gz);
-  };
-  ql = quantize_f64(fin.loss_sum);
-  qg = quantize_f64(fin.gnorm_sum);
-  qqw = quantize_f64(fin.qw);
-  qqx = quantize_f64(fin.qx);
-  c1 = mix_chk(0, ql);
-  c2 = mix_chk(c1, qg);
-  c3 = mix_chk(c2, qqw);
-  c4 = mix_chk(c3, qqx);
-  [
-    "w2 n=",
-    fmt_nonneg(n),
-    " loss_u6=",
-    fmt_signed(ql),
-    " gnorm_u6=",
-    fmt_signed(qg),
-    " qw_u6=",
-    fmt_signed(qqw),
-    " qx_u6=",
-    fmt_signed(qqx),
-    " chk=",
-    fmt_hex14(c4),
-    "\n",
-  ].concat("")
+    dq_inv = 1.0 / sqrt(DQ_W * DQ_W + DQ_X * DQ_X + DQ_Y * DQ_Y + DQ_Z * DQ_Z);
+    dq = quat4(DQ_W * dq_inv, DQ_X * dq_inv, DQ_Y * dq_inv, DQ_Z * dq_inv);
+    fin = loop i {
+        initial .qw = 1.0;
+        initial .qx = 0.0;
+        initial .qy = 0.0;
+        initial .qz = 0.0;
+        initial .loss_sum = 0.0;
+        initial .gnorm_sum = 0.0;
+        while i < n;
+        q1 = alg_mul(quat4(qw, qx, qy, qz), dq);
+        inv1 = 1.0 / sqrt(re(alg_mul(q1, conj(q1))));
+        w1 = q1.q_lo.c_re * inv1;
+        x1 = q1.q_lo.c_im * inv1;
+        y1 = q1.q_hi.c_re * inv1;
+        z1 = q1.q_hi.c_im * inv1;
+        (loss, gq) = vjp(quat_attitude_loss, w1, x1, y1, z1, 1.0);
+        (gw, gx, gy, gz) = gq;
+        w2 = w1 - ETA * gw;
+        x2 = x1 - ETA * gx;
+        y2 = y1 - ETA * gy;
+        z2 = z1 - ETA * gz;
+        inv2 = 1.0 / sqrt(w2 * w2 + x2 * x2 + y2 * y2 + z2 * z2);
+        qw' = w2 * inv2;
+        qx' = x2 * inv2;
+        qy' = y2 * inv2;
+        qz' = z2 * inv2;
+        loss_sum' = loss_sum + loss;
+        gnorm_sum' = gnorm_sum + sqrt(gw * gw + gx * gx + gy * gy + gz * gz);
+    };
+    ql = quantize_f64(fin.loss_sum);
+    qg = quantize_f64(fin.gnorm_sum);
+    qqw = quantize_f64(fin.qw);
+    qqx = quantize_f64(fin.qx);
+    c1 = mix_chk(0, ql);
+    c2 = mix_chk(c1, qg);
+    c3 = mix_chk(c2, qqw);
+    c4 = mix_chk(c3, qqx);
+    [
+        "w2 n=",
+        fmt_nonneg(n),
+        " loss_u6=",
+        fmt_signed(ql),
+        " gnorm_u6=",
+        fmt_signed(qg),
+        " qw_u6=",
+        fmt_signed(qqw),
+        " qx_u6=",
+        fmt_signed(qqx),
+        " chk=",
+        fmt_hex14(c4),
+        "\n",
+    ].concat("")
 }

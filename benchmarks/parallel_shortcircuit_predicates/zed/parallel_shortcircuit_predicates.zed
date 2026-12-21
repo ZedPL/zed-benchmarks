@@ -67,146 +67,146 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_uint(s: Utf8String, fallback: N) -> N {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: N = 0;
-      initial .saw = false;
-      initial .done = false;
-      while !done && i < len;
-      b = s.byte_at(i);
-      if b >= ASCII_ZERO && b <= ASCII_NINE {
-        next = acc * DEC_BASE + (b - ASCII_ZERO);
-        acc' = if next > MAX_N { MAX_N } else { next };
-        saw' = true;
-      } else if saw {
-        done' = true;
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: N = 0;
+            initial .saw = false;
+            initial .done = false;
+            while !done && i < len;
+            b = s.byte_at(i);
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = acc * DEC_BASE + (b - ASCII_ZERO);
+                acc' = if next > MAX_N { MAX_N } else { next };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// Heavy O(N) predicate that short-circuiting `&&&` / `|||` must skip when a sibling decides early.
 local heavy_scan(n: N) -> bool {
-  tot = loop i {
-    initial .acc: Hash = 0;
-    initial .r: int[0..=96] = 3;
-    while i < n;
-    nxt = acc + r;
-    acc' = if nxt >= HASH_MOD { nxt - HASH_MOD } else { nxt };
-    rn = r + 17;
-    r' = if rn >= 97 { rn - 97 } else { rn };
-  }.acc;
-  tot >= 0
+    tot = loop i {
+        initial .acc: Hash = 0;
+        initial .r: int[0..=96] = 3;
+        while i < n;
+        nxt = acc + r;
+        acc' = if nxt >= HASH_MOD { nxt - HASH_MOD } else { nxt };
+        rn = r + 17;
+        r' = if rn >= 97 { rn - 97 } else { rn };
+    }.acc;
+    tot >= 0
 }
 
 /// Full-scan mode: single-pass fused quantifiers, filtered reductions, and `&&&`/`|||` over `n`.
 local run_scan(n: N) -> (int[0..=15], int[0..=1009], Count, Hash) {
-  st = loop i {
-    initial .v: Elem = GEN_ADD + 1;
-    initial .has_early = false;
-    initial .wit: int[0..=1009] = 0;
-    initial .cnt: Count = 0;
-    initial .acc: Hash = 0;
-    while i < n;
-    vn = v + GEN_MUL;
-    v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
-    if !has_early || wit == 0 {
-      if !has_early && v == TARGET_EARLY {
-        has_early' = true;
-      };
-      if wit == 0 && v > FIND_THRESH {
-        wit' = v;
-      };
+    st = loop i {
+        initial .v: Elem = GEN_ADD + 1;
+        initial .has_early = false;
+        initial .wit: int[0..=1009] = 0;
+        initial .cnt: Count = 0;
+        initial .acc: Hash = 0;
+        while i < n;
+        vn = v + GEN_MUL;
+        v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
+        if !has_early || wit == 0 {
+            if !has_early && v == TARGET_EARLY {
+                has_early' = true;
+            };
+            if wit == 0 && v > FIND_THRESH {
+                wit' = v;
+            };
+        };
+        is_kept = v mod WHERE_MOD == 0;
+        is_map = v mod 7 == 0;
+        hit = is_kept &&& v mod 3 == 0 ||| v > 400 &&& v mod 11 == 0;
+        a1: Hash = if is_kept {
+            ak = acc + v * 31;
+            if ak >= HASH_MOD { ak - HASH_MOD } else { ak }
+        } else { acc };
+        a2: Hash = if is_map {
+            am = a1 + (v * 3 + 1);
+            if am >= HASH_MOD { am - HASH_MOD } else { am }
+        } else { a1 };
+        acc' = if hit {
+            ah = a2 + 1;
+            if ah >= HASH_MOD { ah - HASH_MOD } else { ah }
+        } else { a2 };
+        c1: Count = if is_kept && cnt < MAX_COUNT { cnt + 1 } else { cnt };
+        cnt' = if is_map && c1 < MAX_COUNT { c1 + 1 } else { c1 };
     };
-    is_kept = v mod WHERE_MOD == 0;
-    is_map = v mod 7 == 0;
-    hit = is_kept &&& v mod 3 == 0 ||| v > 400 &&& v mod 11 == 0;
-    a1: Hash = if is_kept {
-      ak = acc + v * 31;
-      if ak >= HASH_MOD { ak - HASH_MOD } else { ak }
-    } else { acc };
-    a2: Hash = if is_map {
-      am = a1 + (v * 3 + 1);
-      if am >= HASH_MOD { am - HASH_MOD } else { am }
-    } else { a1 };
-    acc' = if hit {
-      ah = a2 + 1;
-      if ah >= HASH_MOD { ah - HASH_MOD } else { ah }
-    } else { a2 };
-    c1: Count = if is_kept && cnt < MAX_COUNT { cnt + 1 } else { cnt };
-    cnt' = if is_map && c1 < MAX_COUNT { c1 + 1 } else { c1 };
-  };
-  flags: int[0..=15] = if st.has_early { 1 } else { 0 } + 12;
-  hash: Hash = (st.acc + st.wit * 17) mod HASH_MOD;
-  (flags, st.wit, st.cnt, hash)
+    flags: int[0..=15] = if st.has_early { 1 } else { 0 } + 12;
+    hash: Hash = (st.acc + st.wit * 17) mod HASH_MOD;
+    (flags, st.wit, st.cnt, hash)
 }
 
 /// Early-hit O(1) short-circuit mode: `&&&`/`|||` elide `heavy_scan(n)` + early prefix witness.
 local run_early(n: N) -> (int[0..=15], int[0..=1009], Count, Hash) {
-  c1 = false &&& heavy_scan(n);
-  c2 = true ||| heavy_scan(n);
-  st = loop i {
-    initial .v: Elem = GEN_ADD + 1;
-    initial .has_early = false;
-    initial .wit: int[0..=1009] = 0;
-    while i < PREFIX_LEN;
-    vn = v + GEN_MUL;
-    v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
-    if !has_early && v == TARGET_EARLY {
-      has_early' = true;
+    c1 = false &&& heavy_scan(n);
+    c2 = true ||| heavy_scan(n);
+    st = loop i {
+        initial .v: Elem = GEN_ADD + 1;
+        initial .has_early = false;
+        initial .wit: int[0..=1009] = 0;
+        while i < PREFIX_LEN;
+        vn = v + GEN_MUL;
+        v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
+        if !has_early && v == TARGET_EARLY {
+            has_early' = true;
+        };
+        if wit == 0 && v > FIND_THRESH {
+            wit' = v;
+        };
     };
-    if wit == 0 && v > FIND_THRESH {
-      wit' = v;
-    };
-  };
-  flags: int[0..=15] = if c1 { 1 } else { 0 } + if c2 { 2 } else { 0 } + if st.has_early { 4 } else { 0 };
-  hash: Hash = (flags * 1009 + st.wit * 31 + PREFIX_LEN) mod HASH_MOD;
-  (flags, st.wit, PREFIX_LEN, hash)
+    flags: int[0..=15] = if c1 { 1 } else { 0 } + if c2 { 2 } else { 0 } + if st.has_early { 4 } else { 0 };
+    hash: Hash = (flags * 1009 + st.wit * 31 + PREFIX_LEN) mod HASH_MOD;
+    (flags, st.wit, PREFIX_LEN, hash)
 }
 
 /// `zedc bench` harness entry point for `scan` mode (verifies scaling, heap bytes, live_objects).
 bench_scan(n: int) -> int {
-  clamped: N = if n < 0 { 0 } else if n > MAX_N { MAX_N } else { n };
-  (_, _, _, hash) = run_scan(clamped);
-  hash
+    clamped: N = if n < 0 { 0 } else if n > MAX_N { MAX_N } else { n };
+    (_, _, _, hash) = run_scan(clamped);
+    hash
 }
 
 /// `zedc bench` harness entry point for `early` mode (verifies O(1) scaling and heap bytes).
 bench_early(n: int) -> int {
-  clamped: N = if n < 0 { 0 } else if n > MAX_N { MAX_N } else { n };
-  (_, _, _, hash) = run_early(clamped);
-  hash
+    clamped: N = if n < 0 { 0 } else if n > MAX_N { MAX_N } else { n };
+    (_, _, _, hash) = run_early(clamped);
+    hash
 }
 
 /// CLI entry point: `predicates_zed [--test | scan N | early N | N]`.
 main(m: MainArgs) {
-  arg1 = if m.args.len > 1 { m.args[1] } else { "scan" };
-  arg2 = if m.args.len > 2 { m.args[2] } else { "65536" };
-  is_test = arg1 == "--test";
-  is_early = arg1 == "early";
-  n: N = if is_test { TEST_N } else if arg1 == "scan" || is_early { parse_uint(arg2, DEFAULT_N) } else {
-    parse_uint(arg1, DEFAULT_N)
-  };
-  (flags, wit, count, hash) = if is_early { run_early(n) } else { run_scan(n) };
-  mode_str = if is_early { "early" } else { "scan" };
-  m.stdout <- "mode="
-    ++ mode_str
-    ++ " n="
-    ++ fmt_nonneg(n)
-    ++ " flags="
-    ++ fmt_nonneg(flags)
-    ++ " wit="
-    ++ fmt_nonneg(wit)
-    ++ " count="
-    ++ fmt_nonneg(count)
-    ++ " hash="
-    ++ fmt_nonneg(hash)
-    ++ "\n";
+    arg1 = if m.args.len > 1 { m.args[1] } else { "scan" };
+    arg2 = if m.args.len > 2 { m.args[2] } else { "65536" };
+    is_test = arg1 == "--test";
+    is_early = arg1 == "early";
+    n: N = if is_test { TEST_N } else if arg1 == "scan" || is_early { parse_uint(arg2, DEFAULT_N) } else {
+        parse_uint(arg1, DEFAULT_N)
+    };
+    (flags, wit, count, hash) = if is_early { run_early(n) } else { run_scan(n) };
+    mode_str = if is_early { "early" } else { "scan" };
+    m.stdout <- "mode="
+        ++ mode_str
+        ++ " n="
+        ++ fmt_nonneg(n)
+        ++ " flags="
+        ++ fmt_nonneg(flags)
+        ++ " wit="
+        ++ fmt_nonneg(wit)
+        ++ " count="
+        ++ fmt_nonneg(count)
+        ++ " hash="
+        ++ fmt_nonneg(hash)
+        ++ "\n";
 }

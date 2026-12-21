@@ -54,23 +54,23 @@ local type ScoreRec = { id: int, score: int, penalty: int, bonus: int, tag: int 
 
 /// Stage 1 (`RecordMake`): constructs an initial [ScoreRec] for iteration [step].
 local make_rec(step: int) -> ScoreRec = {
-  id: step,
-  score: (step * SCORE_MUL + 3) mod SCORE_MOD + 1,
-  penalty: (step * PENALTY_MUL + 1) mod PENALTY_MOD,
-  bonus: (step * BONUS_MUL + 5) mod BONUS_MOD,
-  tag: step mod TAG_MOD + 1,
+    id: step,
+    score: (step * SCORE_MUL + 3) mod SCORE_MOD + 1,
+    penalty: (step * PENALTY_MUL + 1) mod PENALTY_MOD,
+    bonus: (step * BONUS_MUL + 5) mod BONUS_MOD,
+    tag: step mod TAG_MOD + 1,
 };
 
 /// Stage 2 (`RecordWith`): applies bonus boost and updates `score` and `bonus`.
 local apply_bonus(r: ScoreRec) -> ScoreRec = r with {
-  score = r.score * BOOST_MUL + r.bonus,
-  bonus = r.bonus + r.tag,
+    score = r.score * BOOST_MUL + r.bonus,
+    bonus = r.bonus + r.tag,
 };
 
 /// Stage 3 (`RecordWith`): deducts `penalty` and updates `tag`.
 local apply_penalty(r: ScoreRec) -> ScoreRec {
-  net = if r.score > r.penalty { r.score - r.penalty } else { r.score };
-  r with { score = net, tag = r.tag + 1 }
+    net = if r.score > r.penalty { r.score - r.penalty } else { r.score };
+    r with { score = net, tag = r.tag + 1 }
 }
 
 /// Stage 4 (projection): reduces the final [ScoreRec] to a scalar digest contribution.
@@ -78,13 +78,13 @@ local project_rec(r: ScoreRec) -> int = r.score + r.bonus + r.tag * PROJ_TAG_WEI
 
 /// Runs [n] iterations of the multi-stage `RecordMake -> RecordWith -> projection` chain.
 local run_pipeline(n: int) -> int = loop i {
-  initial total = 0;
-  while i < n;
-  r0 = make_rec(i);
-  r1 = apply_bonus(r0);
-  r2 = apply_penalty(r1);
-  total' = bitAnd(total + project_rec(r2), DIGEST_MASK);
-  total'
+    initial total = 0;
+    while i < n;
+    r0 = make_rec(i);
+    r1 = apply_bonus(r0);
+    r2 = apply_penalty(r1);
+    total' = bitAnd(total + project_rec(r2), DIGEST_MASK);
+    total'
 };
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -92,7 +92,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -100,26 +100,26 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=10000000]) -> int[0..=10000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=10000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=10000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising RecordMake + RecordWith SROA.
@@ -127,14 +127,14 @@ bench_ump_record_sroa_pipeline(n: int) -> int = run_pipeline(n);
 
 /// Runs `ump_record_sroa_pipeline` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=10000000]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  digest = run_pipeline(n);
-  "n=" ++ fmt_int(n) ++ " digest=" ++ fmt_int(digest) ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    digest = run_pipeline(n);
+    "n=" ++ fmt_int(n) ++ " digest=" ++ fmt_int(digest) ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `100000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "100000" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "100000" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

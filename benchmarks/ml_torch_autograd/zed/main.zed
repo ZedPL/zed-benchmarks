@@ -48,87 +48,91 @@ struct ParamOpt { w: [f64], m: [f64], v: [f64] }
 struct MlpState { w1: ParamOpt, b1: ParamOpt, w2: ParamOpt, b2: ParamOpt }
 
 local fill_f(n: int, v: f64) -> [f64] = loop i {
-  initial .out: [f64] = [];
-  while i < n;
-  out' = out.push(v);
+    initial .out: [f64] = [];
+    while i < n;
+    out' = out.push(v);
 }.out;
 
 local trunc_i(x: f64) -> int {
-  neg = x < 0.0;
-  mag = if neg then 0.0 - x else x;
-  top = loop step {
-    initial .p = 1.0;
-    initial .k = 0;
-    initial .b = 1;
-    while step < 53 && p * 2.0 <= mag;
-    p' = p * 2.0;
-    k' = k + 1;
-    b' = b * 2;
-  };
-  res = loop step {
-    initial rem = mag;
-    initial p = top.p;
-    initial .acc = 0;
-    initial bit = top.b;
-    while step <= top.k;
-    take = rem >= p;
-    rem' = if take then rem - p else rem;
-    acc' = if take then acc + bit else acc;
-    p' = p * 0.5;
-    bit' = bit div 2;
-  }.acc;
-  if neg then 0 - res else res
+    neg = x < 0.0;
+    mag = if neg then 0.0 - x else x;
+    top = loop step {
+        initial .p = 1.0;
+        initial .k = 0;
+        initial .b = 1;
+        while step < 53 && p * 2.0 <= mag;
+        p' = p * 2.0;
+        k' = k + 1;
+        b' = b * 2;
+    };
+    res = loop step {
+        initial rem = mag;
+        initial p = top.p;
+        initial .acc = 0;
+        initial bit = top.b;
+        while step <= top.k;
+        take = rem >= p;
+        rem' = if take then rem - p else rem;
+        acc' = if take then acc + bit else acc;
+        p' = p * 0.5;
+        bit' = bit div 2;
+    }.acc;
+    if neg then 0 - res else res
 }
 
 local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
 
 local pow2_f(exp: int) -> f64 {
-  neg = exp < 0;
-  ae = if neg then 0 - exp else exp;
-  loop {
-    initial .acc = 1.0;
-    initial base = if neg then 0.5 else 2.0;
-    initial rem = ae;
-    while rem > 0;
-    acc' = if bitAnd(rem, 1) == 1 then acc * base else acc;
-    base' = base * base;
-    rem' = shr(rem, 1);
-  }.acc
+    neg = exp < 0;
+    ae = if neg then 0 - exp else exp;
+    loop {
+        initial .acc = 1.0;
+        initial base = if neg then 0.5 else 2.0;
+        initial rem = ae;
+        while rem > 0;
+        acc' = if bitAnd(rem, 1) == 1 then acc * base else acc;
+        base' = base * base;
+        rem' = shr(rem, 1);
+    }.acc
 }
 
 local pow_i_f(base: f64, exp: int) -> f64 = loop {
-  initial .acc = 1.0;
-  initial b = base;
-  initial e = exp;
-  while e > 0;
-  if bitAnd(e, 1) == 1 {
-    acc' = acc * b;
-  };
-  b' = b * b;
-  e' = shr(e, 1);
+    initial .acc = 1.0;
+    initial b = base;
+    initial e = exp;
+    while e > 0;
+    if bitAnd(e, 1) == 1 {
+        acc' = acc * b;
+    };
+    b' = b * b;
+    e' = shr(e, 1);
 }.acc;
 
 local exp_f(x: f64) -> f64 {
-  cx = if x < -700.0 then -700.0 else if x > 700.0 then 700.0 else x;
-  k = round_i(cx * INV_LN2);
-  r = cx - f64(k) * LN2;
-  poly = 1.0
-    + r
-      * (1.0
+    cx = if x < -700.0 then -700.0 else if x > 700.0 then 700.0 else x;
+    k = round_i(cx * INV_LN2);
+    r = cx - f64(k) * LN2;
+    poly = 1.0
         + r
-          * (0.5
-            + r
-              * (1.0 / 6.0
+            * (1.0
                 + r
-                  * (1.0 / 24.0
-                    + r
-                      * (1.0 / 120.0
+                    * (0.5
                         + r
-                          * (1.0 / 720.0
-                            + r
-                              * (1.0 / 5040.0
-                                + r * (1.0 / 40320.0 + r * (1.0 / 362880.0 + r / 3628800.0)))))))));
-  poly * pow2_f(k)
+                            * (1.0 / 6.0
+                                + r
+                                    * (1.0 / 24.0
+                                        + r
+                                            * (1.0 / 120.0
+                                                + r
+                                                    * (1.0 / 720.0
+                                                        + r
+                                                            * (1.0 / 5040.0
+                                                                + r
+                                                                    * (1.0 / 40320.0
+                                                                        + r
+                                                                            * (1.0 / 362880.0
+                                                                                + r / 3628800.0)))))))));
+    poly * pow2_f(k)
 }
 
 local sigmoid_f(x: f64) -> f64 = 1.0 / (1.0 + exp_f(0.0 - x));
@@ -137,247 +141,247 @@ local sigmoid_f(x: f64) -> f64 = 1.0 / (1.0 + exp_f(0.0 - x));
 local get_f(xs: [f64], idx: int) -> f64 = if idx >= 0 && idx < xs.len { xs[idx] } else { 0.0 };
 
 local linear_fwd(
-  x: [f64],
-  w: [f64],
-  bias: [f64],
-  rows: int,
-  in_d: int[1..],
-  out_d: int[1..],
+    x: [f64],
+    w: [f64],
+    bias: [f64],
+    rows: int,
+    in_d: int[1..],
+    out_d: int[1..],
 ) -> [f64] = loop b {
-  initial .out: [f64] = [];
-  while b < rows;
-  x_off = b * in_d;
-  out' = loop o {
-    initial .cur = out;
-    while o < out_d;
-    w_off = o * in_d;
-    acc = loop k {
-      initial .s = get_f(bias, o);
-      while k < in_d;
-      s' = s + get_f(x, x_off + k) * get_f(w, w_off + k);
-    }.s;
-    cur' = cur.push(acc);
-  }.cur;
+    initial .out: [f64] = [];
+    while b < rows;
+    x_off = b * in_d;
+    out' = loop o {
+        initial .cur = out;
+        while o < out_d;
+        w_off = o * in_d;
+        acc = loop k {
+            initial .s = get_f(bias, o);
+            while k < in_d;
+            s' = s + get_f(x, x_off + k) * get_f(w, w_off + k);
+        }.s;
+        cur' = cur.push(acc);
+    }.cur;
 }.out;
 
 /// Reverse-mode VJP for linear weights: `dW[o, k] = sum_b dY[b, o] * X[b, k]`.
 local linear_dw(x: [f64], dy: [f64], rows: int, in_d: int[1..], out_d: int[1..]) -> [f64] = loop o {
-  initial .out: [f64] = [];
-  while o < out_d;
-  out' = loop k {
-    initial .cur = out;
-    while k < in_d;
-    acc = loop b {
-      initial .s = 0.0;
-      while b < rows;
-      s' = s + get_f(dy, b * out_d + o) * get_f(x, b * in_d + k);
-    }.s;
-    cur' = cur.push(acc);
-  }.cur;
+    initial .out: [f64] = [];
+    while o < out_d;
+    out' = loop k {
+        initial .cur = out;
+        while k < in_d;
+        acc = loop b {
+            initial .s = 0.0;
+            while b < rows;
+            s' = s + get_f(dy, b * out_d + o) * get_f(x, b * in_d + k);
+        }.s;
+        cur' = cur.push(acc);
+    }.cur;
 }.out;
 
 /// Reverse-mode VJP for linear bias: `db[o] = sum_b dY[b, o]`.
 local linear_db(dy: [f64], rows: int, out_d: int) -> [f64] = loop o {
-  initial .out: [f64] = [];
-  while o < out_d;
-  acc = loop b {
-    initial .s = 0.0;
-    while b < rows;
-    s' = s + get_f(dy, b * out_d + o);
-  }.s;
-  out' = out.push(acc);
+    initial .out: [f64] = [];
+    while o < out_d;
+    acc = loop b {
+        initial .s = 0.0;
+        while b < rows;
+        s' = s + get_f(dy, b * out_d + o);
+    }.s;
+    out' = out.push(acc);
 }.out;
 
 /// Reverse-mode VJP for linear input: `dX[b, k] = sum_o dY[b, o] * W[o, k]`.
 local linear_dx(dy: [f64], w: [f64], rows: int, in_d: int[1..], out_d: int[1..]) -> [f64] = loop b {
-  initial .out: [f64] = [];
-  while b < rows;
-  dy_off = b * out_d;
-  out' = loop k {
-    initial .cur = out;
-    while k < in_d;
-    acc = loop o {
-      initial .s = 0.0;
-      while o < out_d;
-      s' = s + get_f(dy, dy_off + o) * get_f(w, o * in_d + k);
-    }.s;
-    cur' = cur.push(acc);
-  }.cur;
+    initial .out: [f64] = [];
+    while b < rows;
+    dy_off = b * out_d;
+    out' = loop k {
+        initial .cur = out;
+        while k < in_d;
+        acc = loop o {
+            initial .s = 0.0;
+            while o < out_d;
+            s' = s + get_f(dy, dy_off + o) * get_f(w, o * in_d + k);
+        }.s;
+        cur' = cur.push(acc);
+    }.cur;
 }.out;
 
 /// Decoupled-weight-decay AdamW update for one parameter tensor at 1-based [step].
 local adamw_update(po: ParamOpt, grad: [f64], step: int) -> ParamOpt {
-  bc1 = 1.0 - pow_i_f(BETA1, step);
-  bc2 = 1.0 - pow_i_f(BETA2, step);
-  decay = 1.0 - LR * WD;
-  pw = po.w;
-  pm = po.m;
-  pv = po.v;
-  n = pw.len;
-  lp = loop i {
-    initial .nw: [f64] = [];
-    initial .nm: [f64] = [];
-    initial .nv: [f64] = [];
-    while i < n;
-    g = get_f(grad, i);
-    m1 = BETA1 * get_f(pm, i) + (1.0 - BETA1) * g;
-    v1 = BETA2 * get_f(pv, i) + (1.0 - BETA2) * g * g;
-    mh = m1 / bc1;
-    vh = v1 / bc2;
-    w1 = pw[i] * decay - LR * mh / (sqrt(vh) + EPS);
-    nw' = nw.push(w1);
-    nm' = nm.push(m1);
-    nv' = nv.push(v1);
-  };
-  ParamOpt(w: lp.nw, m: lp.nm, v: lp.nv)
+    bc1 = 1.0 - pow_i_f(BETA1, step);
+    bc2 = 1.0 - pow_i_f(BETA2, step);
+    decay = 1.0 - LR * WD;
+    pw = po.w;
+    pm = po.m;
+    pv = po.v;
+    n = pw.len;
+    lp = loop i {
+        initial .nw: [f64] = [];
+        initial .nm: [f64] = [];
+        initial .nv: [f64] = [];
+        while i < n;
+        g = get_f(grad, i);
+        m1 = BETA1 * get_f(pm, i) + (1.0 - BETA1) * g;
+        v1 = BETA2 * get_f(pv, i) + (1.0 - BETA2) * g * g;
+        mh = m1 / bc1;
+        vh = v1 / bc2;
+        w1 = pw[i] * decay - LR * mh / (sqrt(vh) + EPS);
+        nw' = nw.push(w1);
+        nm' = nm.push(m1);
+        nv' = nv.push(v1);
+    };
+    ParamOpt(w: lp.nw, m: lp.nm, v: lp.nv)
 }
 
 local mk_param(n: int, seed: int, scale: f64) -> ParamOpt {
-  w = loop i {
-    initial .out: [f64] = [];
-    while i < n;
-    h = bitAnd(seed + i * LCG_MUL + LCG_INC, 1023) - 512;
-    out' = out.push(f64(h) * scale / 512.0);
-  }.out;
-  ParamOpt(w:, m: fill_f(n, 0.0), v: fill_f(n, 0.0))
+    w = loop i {
+        initial .out: [f64] = [];
+        while i < n;
+        h = bitAnd(seed + i * LCG_MUL + LCG_INC, 1023) - 512;
+        out' = out.push(f64(h) * scale / 512.0);
+    }.out;
+    ParamOpt(w:, m: fill_f(n, 0.0), v: fill_f(n, 0.0))
 }
 
 local dec_digit(d: int) -> Utf8String = from_codepoint(48 + (if d < 0 then 0 else if d > 9 then 9 else d));
 
 local hex_digit(d: int) -> Utf8String {
-  c = if d < 0 then 0 else if d > 15 then 15 else d;
-  from_codepoint(if c < 10 then 48 + c else 87 + c)
+    c = if d < 0 then 0 else if d > 15 then 15 else d;
+    from_codepoint(if c < 10 then 48 + c else 87 + c)
 }
 
 local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < 10 {
-  dec_digit(n)
+    dec_digit(n)
 } else { int_dec(n div 10) ++ dec_digit(n mod 10) };
 
 local fmt_f6(x: f64) -> Utf8String {
-  neg = x < 0.0;
-  q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
-  ip = q div FMT_SCALE;
-  fp = q mod FMT_SCALE;
-  pad = loop k {
-    initial .rem = fp;
-    initial .s = "";
-    while k < 6;
-    s' = dec_digit(rem mod 10) ++ s;
-    rem' = rem div 10;
-  }.s;
-  (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
+    neg = x < 0.0;
+    q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
+    ip = q div FMT_SCALE;
+    fp = q mod FMT_SCALE;
+    pad = loop k {
+        initial .rem = fp;
+        initial .s = "";
+        while k < 6;
+        s' = dec_digit(rem mod 10) ++ s;
+        rem' = rem div 10;
+    }.s;
+    (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
 }
 
 local fmt_hex64(h: int) -> Utf8String = loop i {
-  initial .s = "";
-  while i < 16;
-  s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
+    initial .s = "";
+    while i < 16;
+    s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
 }.s;
 
 local parse_pos_int(s: Utf8String, fallback: int) -> int {
-  if s.byte_len <= 0 { fallback } else {
-    lp = loop i {
-      initial .acc = 0;
-      initial .ok = true;
-      while i < s.byte_len && ok;
-      b = s.byte_at(i);
-      if b is int[48..=57] {
-        acc' = acc * 10 + (b - 48);
-      } else {
-        ok' = false;
-      };
-    };
-    if lp.ok && lp.acc > 0 then lp.acc else fallback
-  }
+    if s.byte_len <= 0 { fallback } else {
+        lp = loop i {
+            initial .acc = 0;
+            initial .ok = true;
+            while i < s.byte_len && ok;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                acc' = acc * 10 + (b - 48);
+            } else {
+                ok' = false;
+            };
+        };
+        if lp.ok && lp.acc > 0 then lp.acc else fallback
+    }
 }
 
 /// Formats training loss trajectory and 64-bit FNV-1a checksum over [w2].
 local format_autograd_result(n_steps: int, loss0: f64, loss_n: f64, w2: [f64]) -> Utf8String {
-  chk = loop i {
-    initial .h = FNV_OFFSET;
-    while i < w2.len;
-    q = round_i(w2[i] * FMT_SCALE_F);
-    h' = bitXor(h, bitAnd(q, I31_MASK)) * FNV_PRIME;
-  }.h;
-  "steps="
-    ++ int_dec(n_steps)
-    ++ " batch=16 loss0="
-    ++ fmt_f6(loss0)
-    ++ " lossN="
-    ++ fmt_f6(loss_n)
-    ++ " chk="
-    ++ fmt_hex64(chk)
-    ++ "\n"
+    chk = loop i {
+        initial .h = FNV_OFFSET;
+        while i < w2.len;
+        q = round_i(w2[i] * FMT_SCALE_F);
+        h' = bitXor(h, bitAnd(q, I31_MASK)) * FNV_PRIME;
+    }.h;
+    "steps="
+        ++ int_dec(n_steps)
+        ++ " batch=16 loss0="
+        ++ fmt_f6(loss0)
+        ++ " lossN="
+        ++ fmt_f6(loss_n)
+        ++ " chk="
+        ++ fmt_hex64(chk)
+        ++ "\n"
 }
 
 main(m: MainArgs) {
-  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 20) else 20;
-  x_in = loop i {
-    initial .out: [f64] = [];
-    while i < BATCH * D_IN;
-    out' = out.push(f64((i * 31 + 7) mod 41 - 20) * 0.05);
-  }.out;
-  target = loop i {
-    initial .out: [f64] = [];
-    while i < BATCH * D_OUT;
-    out' = out.push(f64((i * 19 + 3) mod 23 - 11) * 0.08);
-  }.out;
-  st0 = MlpState(
-    w1: mk_param(D_H * D_IN, 17, 0.25),
-    b1: mk_param(D_H, 29, 0.05),
-    w2: mk_param(D_OUT * D_H, 43, 0.20),
-    b2: mk_param(D_OUT, 61, 0.05),
-  );
-  inv_n = 1.0 / f64(BATCH * D_OUT);
-  tr = loop step {
-    initial .st = st0;
-    initial .loss0 = 0.0;
-    initial .loss_n = 0.0;
-    while step < n_steps;
-    h1 = linear_fwd(x_in, st.w1.w, st.b1.w, BATCH, D_IN, D_H);
-    silu = loop i {
-      initial .a1: [f64] = [];
-      initial .sig1: [f64] = [];
-      while i < BATCH * D_H;
-      v = get_f(h1, i);
-      sg = sigmoid_f(v);
-      a1' = a1.push(v * sg);
-      sig1' = sig1.push(sg);
-    };
-    logits = linear_fwd(silu.a1, st.w2.w, st.b2.w, BATCH, D_H, D_OUT);
-    ls = loop i {
-      initial .l = 0.0;
-      initial .dl: [f64] = [];
-      while i < BATCH * D_OUT;
-      diff = get_f(logits, i) - get_f(target, i);
-      l' = l + diff * diff;
-      dl' = dl.push(2.0 * diff * inv_n);
-    };
-    cur_loss = ls.l * inv_n;
-    dw2 = linear_dw(silu.a1, ls.dl, BATCH, D_H, D_OUT);
-    db2 = linear_db(ls.dl, BATCH, D_OUT);
-    da1 = linear_dx(ls.dl, st.w2.w, BATCH, D_H, D_OUT);
-    dh1 = loop i {
-      initial .o: [f64] = [];
-      while i < BATCH * D_H;
-      v = get_f(h1, i);
-      sg = get_f(silu.sig1, i);
-      deriv = sg * (1.0 + v * (1.0 - sg));
-      o' = o.push(get_f(da1, i) * deriv);
-    }.o;
-    dw1 = linear_dw(x_in, dh1, BATCH, D_IN, D_H);
-    db1 = linear_db(dh1, BATCH, D_H);
-    t = step + 1;
-    st' = MlpState(
-      w1: adamw_update(st.w1, dw1, t),
-      b1: adamw_update(st.b1, db1, t),
-      w2: adamw_update(st.w2, dw2, t),
-      b2: adamw_update(st.b2, db2, t),
+    n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 20) else 20;
+    x_in = loop i {
+        initial .out: [f64] = [];
+        while i < BATCH * D_IN;
+        out' = out.push(f64((i * 31 + 7) mod 41 - 20) * 0.05);
+    }.out;
+    target = loop i {
+        initial .out: [f64] = [];
+        while i < BATCH * D_OUT;
+        out' = out.push(f64((i * 19 + 3) mod 23 - 11) * 0.08);
+    }.out;
+    st0 = MlpState(
+        w1: mk_param(D_H * D_IN, 17, 0.25),
+        b1: mk_param(D_H, 29, 0.05),
+        w2: mk_param(D_OUT * D_H, 43, 0.20),
+        b2: mk_param(D_OUT, 61, 0.05),
     );
-    if step == 0 {
-      loss0' = cur_loss;
+    inv_n = 1.0 / f64(BATCH * D_OUT);
+    tr = loop step {
+        initial .st = st0;
+        initial .loss0 = 0.0;
+        initial .loss_n = 0.0;
+        while step < n_steps;
+        h1 = linear_fwd(x_in, st.w1.w, st.b1.w, BATCH, D_IN, D_H);
+        silu = loop i {
+            initial .a1: [f64] = [];
+            initial .sig1: [f64] = [];
+            while i < BATCH * D_H;
+            v = get_f(h1, i);
+            sg = sigmoid_f(v);
+            a1' = a1.push(v * sg);
+            sig1' = sig1.push(sg);
+        };
+        logits = linear_fwd(silu.a1, st.w2.w, st.b2.w, BATCH, D_H, D_OUT);
+        ls = loop i {
+            initial .l = 0.0;
+            initial .dl: [f64] = [];
+            while i < BATCH * D_OUT;
+            diff = get_f(logits, i) - get_f(target, i);
+            l' = l + diff * diff;
+            dl' = dl.push(2.0 * diff * inv_n);
+        };
+        cur_loss = ls.l * inv_n;
+        dw2 = linear_dw(silu.a1, ls.dl, BATCH, D_H, D_OUT);
+        db2 = linear_db(ls.dl, BATCH, D_OUT);
+        da1 = linear_dx(ls.dl, st.w2.w, BATCH, D_H, D_OUT);
+        dh1 = loop i {
+            initial .o: [f64] = [];
+            while i < BATCH * D_H;
+            v = get_f(h1, i);
+            sg = get_f(silu.sig1, i);
+            deriv = sg * (1.0 + v * (1.0 - sg));
+            o' = o.push(get_f(da1, i) * deriv);
+        }.o;
+        dw1 = linear_dw(x_in, dh1, BATCH, D_IN, D_H);
+        db1 = linear_db(dh1, BATCH, D_H);
+        t = step + 1;
+        st' = MlpState(
+            w1: adamw_update(st.w1, dw1, t),
+            b1: adamw_update(st.b1, db1, t),
+            w2: adamw_update(st.w2, dw2, t),
+            b2: adamw_update(st.b2, db2, t),
+        );
+        if step == 0 {
+            loss0' = cur_loss;
+        };
+        loss_n' = cur_loss;
     };
-    loss_n' = cur_loss;
-  };
-  m.stdout <- format_autograd_result(n_steps, tr.loss0, tr.loss_n, tr.st.w2.w);
+    m.stdout <- format_autograd_result(n_steps, tr.loss0, tr.loss_n, tr.st.w2.w);
 }

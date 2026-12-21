@@ -4,41 +4,41 @@ import wire.{int_to_str};
 
 /// Deliberately quadratic `O(n^2)` loop (`1x=64 -> 8x=512` yields ~64x > 10.5x).
 local quad_work(n: int) -> int = loop i {
-  initial acc = 0;
-  while i < n;
-  inner = loop j {
-    initial s = 0;
-    while j < n;
-    s' = s + (i * 3 + j);
-    s'
-  };
-  acc' = acc + inner;
-  acc'
+    initial acc = 0;
+    while i < n;
+    inner = loop j {
+        initial s = 0;
+        while j < n;
+        s' = s + (i * 3 + j);
+        s'
+    };
+    acc' = acc + inner;
+    acc'
 };
 
 /// Measures `quad_work(n)` retired instructions on Core 0.
 local measure_quad(fd: int, n: int) -> int {
-  _ = quad_work(n);
-  _ = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
-  _ = quad_work(n);
-  if fd > 0 { pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0 } else {
-    0
-  }
+    _ = quad_work(n);
+    _ = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
+    _ = quad_work(n);
+    if fd > 0 { pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0 } else {
+        0
+    }
 }
 
 /// Exits non-zero (`1`) when quadratic scaling violates the `<= 10.5x` linear PMU gate.
 main(m: MainArgs) -> int {
-  fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
-  q1 = measure_quad(fd, 64);
-  q8 = measure_quad(fd, 512);
-  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
-  pass = q1 > 0 && q8 * 10 <= q1 * 105;
-  m.stdout <- "NEG_QUAD\t1x="
-    ++ int_to_str(q1)
-    ++ "\t8x="
-    ++ int_to_str(q8)
-    ++ "\t"
-    ++ if pass { "UNEXPECTED_PASS" } else { "REJECTED_FAIL_CLOSED" }
-    ++ "\n";
-  if pass { 0 } else { 1 }
+    fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
+    q1 = measure_quad(fd, 64);
+    q8 = measure_quad(fd, 512);
+    _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
+    pass = q1 > 0 && q8 * 10 <= q1 * 105;
+    m.stdout <- "NEG_QUAD\t1x="
+        ++ int_to_str(q1)
+        ++ "\t8x="
+        ++ int_to_str(q8)
+        ++ "\t"
+        ++ if pass { "UNEXPECTED_PASS" } else { "REJECTED_FAIL_CLOSED" }
+        ++ "\n";
+    if pass { 0 } else { 1 }
 }

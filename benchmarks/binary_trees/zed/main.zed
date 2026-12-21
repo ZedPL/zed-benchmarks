@@ -9,146 +9,146 @@
 local LEAF_IDX = -1;
 
 local pow2(exp: int[0..=30]) -> int[1..=1073741824] = loop step {
-  initial .acc: int[1..=1073741824] = 1;
-  while step < exp;
-  acc' = if acc <= 536870912 then acc * 2 else 1073741824;
+    initial .acc: int[1..=1073741824] = 1;
+    while step < exp;
+    acc' = if acc <= 536870912 then acc * 2 else 1073741824;
 }.acc;
 
 local make_tree(depth: int[0..=30]) -> [int] {
-  interior = pow2(depth) - 1;
-  branch_end = if depth > 1 then pow2(depth - 1) - 1 else 0;
-  part1 = loop i {
-    initial .nodes: [int] = [];
-    while i < branch_end;
-    base = i * 2;
-    nodes' = nodes.push(base + 1).push(base + 2);
-  }.nodes;
-  loop j {
-    initial .nodes = part1;
-    while j < interior - branch_end;
-    nodes' = nodes.push(LEAF_IDX).push(LEAF_IDX);
-  }.nodes
+    interior = pow2(depth) - 1;
+    branch_end = if depth > 1 then pow2(depth - 1) - 1 else 0;
+    part1 = loop i {
+        initial .nodes: [int] = [];
+        while i < branch_end;
+        base = i * 2;
+        nodes' = nodes.push(base + 1).push(base + 2);
+    }.nodes;
+    loop j {
+        initial .nodes = part1;
+        while j < interior - branch_end;
+        nodes' = nodes.push(LEAF_IDX).push(LEAF_IDX);
+    }.nodes
 }
 
 local make_stack() -> [int] = loop i {
-  initial .s: [int] = [];
-  while i < 64;
-  s' = s.push(0);
+    initial .s: [int] = [];
+    while i < 64;
+    s' = s.push(0);
 }.s;
 
 local check_tree_with_stack(nodes: [int], stack_in: [int], acc: int[0..]) -> ([int], int[0..]) {
-  if nodes.len() == 0 { (stack_in, acc + 1) } else {
-    res = loop _step {
-      initial .stack: [int] = stack_in;
-      initial sp = 0;
-      initial cur = 0;
-      initial .sum: int[0..] = acc;
-      while cur >= 0;
-      li = cur * 2;
-      lc = if li >= 0 && li < nodes.len { nodes[li] } else { LEAF_IDX };
-      if lc == LEAF_IDX {
-        // Interior node whose children are both leaves: counts self + 2 leaves = 3.
-        if sp == 0 {
-          cur' = LEAF_IDX;
-          sum' = sum + 3;
-        } else {
-          nsp = sp - 1;
-          cur' = if nsp >= 0 && nsp < stack.len { stack[nsp] } else { LEAF_IDX };
-          sp' = nsp;
-          sum' = sum + 3;
+    if nodes.len() == 0 { (stack_in, acc + 1) } else {
+        res = loop _step {
+            initial .stack: [int] = stack_in;
+            initial sp = 0;
+            initial cur = 0;
+            initial .sum: int[0..] = acc;
+            while cur >= 0;
+            li = cur * 2;
+            lc = if li >= 0 && li < nodes.len { nodes[li] } else { LEAF_IDX };
+            if lc == LEAF_IDX {
+                // Interior node whose children are both leaves: counts self + 2 leaves = 3.
+                if sp == 0 {
+                    cur' = LEAF_IDX;
+                    sum' = sum + 3;
+                } else {
+                    nsp = sp - 1;
+                    cur' = if nsp >= 0 && nsp < stack.len { stack[nsp] } else { LEAF_IDX };
+                    sp' = nsp;
+                    sum' = sum + 3;
+                };
+            } else {
+                ri = cur * 2 + 1;
+                rc = if ri >= 0 && ri < nodes.len { nodes[ri] } else { LEAF_IDX };
+                stack' = if sp >= 0 && sp < stack.len { stack.set(sp, rc) } else { stack };
+                sp' = sp + 1;
+                cur' = lc;
+                sum' = sum + 1;
+            };
         };
-      } else {
-        ri = cur * 2 + 1;
-        rc = if ri >= 0 && ri < nodes.len { nodes[ri] } else { LEAF_IDX };
-        stack' = if sp >= 0 && sp < stack.len { stack.set(sp, rc) } else { stack };
-        sp' = sp + 1;
-        cur' = lc;
-        sum' = sum + 1;
-      };
-    };
-    (res.stack, res.sum)
-  }
+        (res.stack, res.sum)
+    }
 }
 
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
 local int_to_dec(n: int[0..]) -> Utf8String = if n < 10 then dec_digit(n) else int_to_dec(n div 10)
-  ++ dec_digit(n mod 10);
+    ++ dec_digit(n mod 10);
 
 local parse_depth_arg(s: Utf8String, default_val: int[0..=28]) -> int[0..=28] {
-  len = s.byte_len;
-  if len <= 0 { default_val } else {
-    parsed = loop i {
-      initial .acc: int[0..=28] = 0;
-      initial .ok = true;
-      while i < len;
-      b = s.byte_at(i);
-      if b is int[48..=57] {
-        next = acc * 10 + (b - 48);
-        acc' = if next <= 28 then next else 28;
-      } else {
-        ok' = false;
-      };
-    };
-    if parsed.ok then parsed.acc else default_val
-  }
+    len = s.byte_len;
+    if len <= 0 { default_val } else {
+        parsed = loop i {
+            initial .acc: int[0..=28] = 0;
+            initial .ok = true;
+            while i < len;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                next = acc * 10 + (b - 48);
+                acc' = if next <= 28 then next else 28;
+            } else {
+                ok' = false;
+            };
+        };
+        if parsed.ok then parsed.acc else default_val
+    }
 }
 
 local check_depth_loop(iterations: int[1..=1073741824], depth: int[0..=30]) -> int[0..] = loop i {
-  initial stack = make_stack();
-  initial .total: int[0..] = 0;
-  while i < iterations;
-  t = make_tree(depth);
-  (next_stack, next_total) = check_tree_with_stack(t, stack, total);
-  stack' = next_stack;
-  total' = next_total;
+    initial stack = make_stack();
+    initial .total: int[0..] = 0;
+    while i < iterations;
+    t = make_tree(depth);
+    (next_stack, next_total) = check_tree_with_stack(t, stack, total);
+    stack' = next_stack;
+    total' = next_total;
 }.total;
 
 run_bench(n: int[0..=28]) -> Utf8String {
-  min_depth = 4;
-  max_depth: int[0..=29] = if min_depth + 2 > n then min_depth + 2 else n;
-  stretch_depth: int[0..=30] = max_depth + 1;
+    min_depth = 4;
+    max_depth: int[0..=29] = if min_depth + 2 > n then min_depth + 2 else n;
+    stretch_depth: int[0..=30] = max_depth + 1;
 
-  s0 = make_stack();
-  (s1, stretch_check) = check_tree_with_stack(make_tree(stretch_depth), s0, 0);
-  head = "stretch tree of depth "
-    ++ int_to_dec(stretch_depth)
-    ++ "\t check: "
-    ++ int_to_dec(stretch_check)
-    ++ "\n";
+    s0 = make_stack();
+    (s1, stretch_check) = check_tree_with_stack(make_tree(stretch_depth), s0, 0);
+    head = "stretch tree of depth "
+        ++ int_to_dec(stretch_depth)
+        ++ "\t check: "
+        ++ int_to_dec(stretch_check)
+        ++ "\n";
 
-  long_lived = make_tree(max_depth);
+    long_lived = make_tree(max_depth);
 
-  parts = loop _k {
-    initial depth: int[0..=30] = min_depth;
-    initial .acc: [Utf8String] = [head];
-    while depth <= max_depth;
-    raw_sh = max_depth - depth + 4;
-    shift: int[0..=30] = if raw_sh >= 0 && raw_sh <= 30 then raw_sh else 0;
-    iterations = pow2(shift);
-    chk = check_depth_loop(iterations, depth);
-    line = int_to_dec(iterations)
-      ++ "\t trees of depth "
-      ++ int_to_dec(depth)
-      ++ "\t check: "
-      ++ int_to_dec(chk)
-      ++ "\n";
-    acc' = acc.push(line);
-    depth' = if depth <= 28 then depth + 2 else 30;
-  }.acc;
+    parts = loop _k {
+        initial depth: int[0..=30] = min_depth;
+        initial .acc: [Utf8String] = [head];
+        while depth <= max_depth;
+        raw_sh = max_depth - depth + 4;
+        shift: int[0..=30] = if raw_sh >= 0 && raw_sh <= 30 then raw_sh else 0;
+        iterations = pow2(shift);
+        chk = check_depth_loop(iterations, depth);
+        line = int_to_dec(iterations)
+            ++ "\t trees of depth "
+            ++ int_to_dec(depth)
+            ++ "\t check: "
+            ++ int_to_dec(chk)
+            ++ "\n";
+        acc' = acc.push(line);
+        depth' = if depth <= 28 then depth + 2 else 30;
+    }.acc;
 
-  (_, long_check) = check_tree_with_stack(long_lived, s1, 0);
-  tail = "long lived tree of depth "
-    ++ int_to_dec(max_depth)
-    ++ "\t check: "
-    ++ int_to_dec(long_check)
-    ++ "\n";
-  parts.push(tail).concat("")
+    (_, long_check) = check_tree_with_stack(long_lived, s1, 0);
+    tail = "long lived tree of depth "
+        ++ int_to_dec(max_depth)
+        ++ "\t check: "
+        ++ int_to_dec(long_check)
+        ++ "\n";
+    parts.push(tail).concat("")
 }
 
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "12" };
-  n = parse_depth_arg(raw_n, 12);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "12" };
+    n = parse_depth_arg(raw_n, 12);
+    out = run_bench(n);
+    m.stdout <- out;
 }

@@ -72,75 +72,75 @@ local MID_TAG = "|val";
 
 /// Returns the deterministic payload byte at position [idx] (bit-exact with `c/main.c`).
 local payload_byte(idx: int) -> Byte {
-  rec = idx div RECORD_BYTES;
-  off = idx mod RECORD_BYTES;
-  if off < HDR_LEN {
-    if off == 20 { bitAnd(ASCII_ZERO + rec mod 4, BYTE_MASK) } else if off == 29 {
-      nib = rec mod HEX_BASE;
-      bitAnd(if nib < DEC_BASE { ASCII_ZERO + nib } else { ASCII_HEX_ALPHA_BIAS + nib }, BYTE_MASK)
-    } else {
-      if off >= 0 && off < HDR_PREFIX.byte_len { bitAnd(HDR_PREFIX.byte_at(off), BYTE_MASK) } else { 0 }
-    }
-  } else if off < RLE_END { bitAnd(65 + rec mod 8, BYTE_MASK) } else if off < MID_END {
-    m_off = off - RLE_END;
-    if m_off >= 0 && m_off < MID_TAG.byte_len { bitAnd(MID_TAG.byte_at(m_off), BYTE_MASK) } else { 0 }
-  } else { bitAnd(32 + (rec * 37 + off * 13 + rec div 4 * 7) mod 95, BYTE_MASK) }
+    rec = idx div RECORD_BYTES;
+    off = idx mod RECORD_BYTES;
+    if off < HDR_LEN {
+        if off == 20 { bitAnd(ASCII_ZERO + rec mod 4, BYTE_MASK) } else if off == 29 {
+            nib = rec mod HEX_BASE;
+            bitAnd(if nib < DEC_BASE { ASCII_ZERO + nib } else { ASCII_HEX_ALPHA_BIAS + nib }, BYTE_MASK)
+        } else {
+            if off >= 0 && off < HDR_PREFIX.byte_len { bitAnd(HDR_PREFIX.byte_at(off), BYTE_MASK) } else { 0 }
+        }
+    } else if off < RLE_END { bitAnd(65 + rec mod 8, BYTE_MASK) } else if off < MID_END {
+        m_off = off - RLE_END;
+        if m_off >= 0 && m_off < MID_TAG.byte_len { bitAnd(MID_TAG.byte_at(m_off), BYTE_MASK) } else { 0 }
+    } else { bitAnd(32 + (rec * 37 + off * 13 + rec div 4 * 7) mod 95, BYTE_MASK) }
 }
 
 /// Pairwise balanced reduction concatenating a `[Bytes]` slice in `O(N log K)`.
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
-  if chunks.len == 0 { Bytes() } else {
-    cur = loop round {
-      initial acc = chunks;
-      while acc.len > 1;
-      pairs = (acc.len + 1) div 2;
-      next = loop i {
-        initial out: [Bytes] = [];
-        while i < pairs;
-        idx = i * 2;
-        left = if idx < acc.len { acc[idx] } else { Bytes() };
-        merged = if idx + 1 < acc.len {
-          right = acc[idx + 1];
-          left.concat(right)
-        } else { left };
-        out' = out.push(merged);
-        out'
-      };
-      acc' = next;
-      acc'
-    };
-    if cur.len > 0 { cur[0] } else { Bytes() }
-  }
+    if chunks.len == 0 { Bytes() } else {
+        cur = loop round {
+            initial acc = chunks;
+            while acc.len > 1;
+            pairs = (acc.len + 1) div 2;
+            next = loop i {
+                initial out: [Bytes] = [];
+                while i < pairs;
+                idx = i * 2;
+                left = if idx < acc.len { acc[idx] } else { Bytes() };
+                merged = if idx + 1 < acc.len {
+                    right = acc[idx + 1];
+                    left.concat(right)
+                } else { left };
+                out' = out.push(merged);
+                out'
+            };
+            acc' = next;
+            acc'
+        };
+        if cur.len > 0 { cur[0] } else { Bytes() }
+    }
 }
 
 /// Builds the deterministic [n]-byte input payload as a `Bytes` buffer.
 local build_input_block(n: int) -> Bytes {
-  full8 = n div 8;
-  chunks = loop w {
-    initial out: [Bytes] = [];
-    while w < full8;
-    base = w * 8;
-    out' = out.push(
-      Bytes(
-        payload_byte(base),
-        payload_byte(base + 1),
-        payload_byte(base + 2),
-        payload_byte(base + 3),
-        payload_byte(base + 4),
-        payload_byte(base + 5),
-        payload_byte(base + 6),
-        payload_byte(base + 7),
-      ),
-    );
-    out'
-  };
-  with_tail = loop k {
-    initial out: [Bytes] = chunks;
-    while full8 * 8 + k < n;
-    out' = out.push(Bytes(payload_byte(full8 * 8 + k)));
-    out'
-  };
-  concat_bytes_balanced(with_tail)
+    full8 = n div 8;
+    chunks = loop w {
+        initial out: [Bytes] = [];
+        while w < full8;
+        base = w * 8;
+        out' = out.push(
+            Bytes(
+                payload_byte(base),
+                payload_byte(base + 1),
+                payload_byte(base + 2),
+                payload_byte(base + 3),
+                payload_byte(base + 4),
+                payload_byte(base + 5),
+                payload_byte(base + 6),
+                payload_byte(base + 7),
+            ),
+        );
+        out'
+    };
+    with_tail = loop k {
+        initial out: [Bytes] = chunks;
+        while full8 * 8 + k < n;
+        out' = out.push(Bytes(payload_byte(full8 * 8 + k)));
+        out'
+    };
+    concat_bytes_balanced(with_tail)
 }
 
 /// Reads an unaligned 32-bit little-endian word from [src] at byte offset [pos].
@@ -149,11 +149,11 @@ local byte_at_or0(src: Bytes, i: int) -> Byte = if i >= 0 && i < src.len { src[i
 local arr_byte_or0(src: [Byte], i: int) -> Byte = if i >= 0 && i < src.len { src[i] } else { 0 };
 
 local read_u32_le(src: Bytes, pos: int) -> U32 {
-  b0 = bitAnd(byte_at_or0(src, pos), BYTE_MASK);
-  b1 = bitAnd(byte_at_or0(src, pos + 1), BYTE_MASK);
-  b2 = bitAnd(byte_at_or0(src, pos + 2), BYTE_MASK);
-  b3 = bitAnd(byte_at_or0(src, pos + 3), BYTE_MASK);
-  bitAnd(b0 + b1 * 256 + b2 * 65536 + b3 * 16777216, U32_MASK)
+    b0 = bitAnd(byte_at_or0(src, pos), BYTE_MASK);
+    b1 = bitAnd(byte_at_or0(src, pos + 1), BYTE_MASK);
+    b2 = bitAnd(byte_at_or0(src, pos + 2), BYTE_MASK);
+    b3 = bitAnd(byte_at_or0(src, pos + 3), BYTE_MASK);
+    bitAnd(b0 + b1 * 256 + b2 * 65536 + b3 * 16777216, U32_MASK)
 }
 
 /// Computes the 12-bit LZ4 Knuth multiplicative hash of a 4-byte word [w].
@@ -161,194 +161,194 @@ local hash4(w: U32) -> HashIdx = bitAnd(shr(bitAnd(w * HASH_MUL, U32_MASK), HASH
 
 /// Allocates and zero-initializes the 4096-entry LZ4 hash table with `-1` sentinels.
 local init_hash_table() -> [int] = loop i {
-  initial out: [int] = [];
-  while i < HASH_SIZE;
-  out' = out.push(-1);
-  out'
+    initial out: [int] = [];
+    while i < HASH_SIZE;
+    out' = out.push(-1);
+    out'
 };
 
 /// Appends LZ4 extended length bytes for remaining count [rem] to [buf].
 local emit_ext_len(buf: [Byte], rem: int) -> [Byte] = loop step {
-  initial .out: [Byte] = buf;
-  initial .r = rem;
-  initial .done = false;
-  while !done;
-  if r >= BYTE_MASK {
-    out' = out.push(BYTE_MASK);
-    r' = r - BYTE_MASK;
-  } else {
-    out' = out.push(bitAnd(r, BYTE_MASK));
-    done' = true;
-  };
+    initial .out: [Byte] = buf;
+    initial .r = rem;
+    initial .done = false;
+    while !done;
+    if r >= BYTE_MASK {
+        out' = out.push(BYTE_MASK);
+        r' = r - BYTE_MASK;
+    } else {
+        out' = out.push(bitAnd(r, BYTE_MASK));
+        done' = true;
+    };
 }.out;
 
 /// Appends [count] literal bytes from [src] starting at [start] into [buf].
 local copy_src_literals(src: Bytes, start: int, count: int, buf: [Byte]) -> [Byte] = loop i {
-  initial out: [Byte] = buf;
-  while i < count;
-  b: Byte = bitAnd(byte_at_or0(src, start + i), BYTE_MASK);
-  out' = out.push(b);
-  out'
+    initial out: [Byte] = buf;
+    while i < count;
+    b: Byte = bitAnd(byte_at_or0(src, start + i), BYTE_MASK);
+    out' = out.push(b);
+    out'
 };
 
 /// Emits the trailing literals-only LZ4 sequence covering `src[anchor ..< n]`.
 local emit_literals_final(src: Bytes, anchor: int, n: int, buf: [Byte]) -> [Byte] {
-  lit_len = max(n - anchor, 0);
-  tok_lit = min(lit_len, TOKEN_MAX);
-  o1 = buf.push(bitAnd(tok_lit * TOKEN_SHIFT, BYTE_MASK));
-  o2 = if lit_len >= TOKEN_MAX { emit_ext_len(o1, lit_len - TOKEN_MAX) } else { o1 };
-  copy_src_literals(src, anchor, lit_len, o2)
+    lit_len = max(n - anchor, 0);
+    tok_lit = min(lit_len, TOKEN_MAX);
+    o1 = buf.push(bitAnd(tok_lit * TOKEN_SHIFT, BYTE_MASK));
+    o2 = if lit_len >= TOKEN_MAX { emit_ext_len(o1, lit_len - TOKEN_MAX) } else { o1 };
+    copy_src_literals(src, anchor, lit_len, o2)
 }
 
 /// Extends a confirmed 4-byte match at [cand] and [pos] up to [match_limit].
 local extend_match(src: Bytes, cand: int, pos: int, match_limit: int) -> int = loop step {
-  initial .ml = MIN_MATCH;
-  initial .done = false;
-  while !done && pos + ml < match_limit;
-  bc = byte_at_or0(src, cand + ml);
-  bp = byte_at_or0(src, pos + ml);
-  if bc == bp {
-    ml' = ml + 1;
-  } else {
-    done' = true;
-  };
+    initial .ml = MIN_MATCH;
+    initial .done = false;
+    while !done && pos + ml < match_limit;
+    bc = byte_at_or0(src, cand + ml);
+    bp = byte_at_or0(src, pos + ml);
+    if bc == bp {
+        ml' = ml + 1;
+    } else {
+        done' = true;
+    };
 }.ml;
 
 /// Emits one complete LZ4 sequence (token, literals, 16-bit LE offset, extended match length).
 local emit_sequence(src: Bytes, anchor: int, pos: int, cand: int, ml: int, buf: [Byte]) -> [Byte] {
-  lit_len = max(pos - anchor, 0);
-  ml_extra = max(ml - MIN_MATCH, 0);
-  tok_lit = min(lit_len, TOKEN_MAX);
-  tok_ml = min(ml_extra, TOKEN_MAX);
-  o1 = buf.push(bitAnd(tok_lit * TOKEN_SHIFT + tok_ml, BYTE_MASK));
-  o2 = if lit_len >= TOKEN_MAX { emit_ext_len(o1, lit_len - TOKEN_MAX) } else { o1 };
-  o3 = copy_src_literals(src, anchor, lit_len, o2);
-  offset = max(pos - cand, 0);
-  o4 = o3.push(bitAnd(offset, BYTE_MASK)).push(bitAnd(shr(offset, 8), BYTE_MASK));
-  if ml_extra >= TOKEN_MAX { emit_ext_len(o4, ml_extra - TOKEN_MAX) } else { o4 }
+    lit_len = max(pos - anchor, 0);
+    ml_extra = max(ml - MIN_MATCH, 0);
+    tok_lit = min(lit_len, TOKEN_MAX);
+    tok_ml = min(ml_extra, TOKEN_MAX);
+    o1 = buf.push(bitAnd(tok_lit * TOKEN_SHIFT + tok_ml, BYTE_MASK));
+    o2 = if lit_len >= TOKEN_MAX { emit_ext_len(o1, lit_len - TOKEN_MAX) } else { o1 };
+    o3 = copy_src_literals(src, anchor, lit_len, o2);
+    offset = max(pos - cand, 0);
+    o4 = o3.push(bitAnd(offset, BYTE_MASK)).push(bitAnd(shr(offset, 8), BYTE_MASK));
+    if ml_extra >= TOKEN_MAX { emit_ext_len(o4, ml_extra - TOKEN_MAX) } else { o4 }
 }
 
 /// Compresses [src] into a standard LZ4 block byte stream with Perceus `RC=1` in-place hash updates.
 local lz4_compress(src: Bytes) -> [Byte] {
-  n = src.len;
-  if n < MFLIMIT { emit_literals_final(src, 0, n, []) } else {
-    limit = n - MFLIMIT;
-    match_limit = n - LAST_LITERALS;
-    st = loop step {
-      initial .pos = 0;
-      initial .anchor = 0;
-      initial .ht: [int] = init_hash_table();
-      initial .out: [Byte] = [];
-      while pos <= limit;
-      cur4 = read_u32_le(src, pos);
-      h = hash4(cur4);
-      cand = if h >= 0 && h < ht.len { ht[h] } else { -1 };
-      ht' = if h >= 0 && h < ht.len { ht.set(h, pos) } else { ht };
-      if cand >= 0 && pos - cand <= MAX_OFFSET && read_u32_le(src, cand) == cur4 {
-        ml = extend_match(src, cand, pos, match_limit);
-        out' = emit_sequence(src, anchor, pos, cand, ml, out);
-        next_pos = pos + ml;
-        pos' = next_pos;
-        anchor' = next_pos;
-      } else {
-        pos' = pos + 1;
-      };
-    };
-    emit_literals_final(src, st.anchor, n, st.out)
-  }
+    n = src.len;
+    if n < MFLIMIT { emit_literals_final(src, 0, n, []) } else {
+        limit = n - MFLIMIT;
+        match_limit = n - LAST_LITERALS;
+        st = loop step {
+            initial .pos = 0;
+            initial .anchor = 0;
+            initial .ht: [int] = init_hash_table();
+            initial .out: [Byte] = [];
+            while pos <= limit;
+            cur4 = read_u32_le(src, pos);
+            h = hash4(cur4);
+            cand = if h >= 0 && h < ht.len { ht[h] } else { -1 };
+            ht' = if h >= 0 && h < ht.len { ht.set(h, pos) } else { ht };
+            if cand >= 0 && pos - cand <= MAX_OFFSET && read_u32_le(src, cand) == cur4 {
+                ml = extend_match(src, cand, pos, match_limit);
+                out' = emit_sequence(src, anchor, pos, cand, ml, out);
+                next_pos = pos + ml;
+                pos' = next_pos;
+                anchor' = next_pos;
+            } else {
+                pos' = pos + 1;
+            };
+        };
+        emit_literals_final(src, st.anchor, n, st.out)
+    }
 }
 
 /// Decodes LZ4 extended length bytes starting at [start_ip], returning `(next_ip, total_len)`.
 local decode_ext_len(comp: [Byte], start_ip: int, base_len: int) -> (int, int) {
-  st = loop step {
-    initial .ip = start_ip;
-    initial .acc = base_len;
-    initial .more = true;
-    while more && ip < comp.len;
-    ext = bitAnd(arr_byte_or0(comp, ip), BYTE_MASK);
-    ip' = ip + 1;
-    acc' = acc + ext;
-    more' = ext == BYTE_MASK;
-  };
-  (st.ip, st.acc)
+    st = loop step {
+        initial .ip = start_ip;
+        initial .acc = base_len;
+        initial .more = true;
+        while more && ip < comp.len;
+        ext = bitAnd(arr_byte_or0(comp, ip), BYTE_MASK);
+        ip' = ip + 1;
+        acc' = acc + ext;
+        more' = ext == BYTE_MASK;
+    };
+    (st.ip, st.acc)
 }
 
 /// Streams [count] literal bytes from [comp] at [start] into [buf] up to [max_out].
 local copy_comp_literals(comp: [Byte], start: int, count: int, max_out: int, buf: [Byte]) -> [Byte] = loop i {
-  initial out: [Byte] = buf;
-  while i < count && start + i < comp.len && out.len < max_out;
-  b: Byte = bitAnd(arr_byte_or0(comp, start + i), BYTE_MASK);
-  out' = out.push(b);
-  out'
+    initial out: [Byte] = buf;
+    while i < count && start + i < comp.len && out.len < max_out;
+    b: Byte = bitAnd(arr_byte_or0(comp, start + i), BYTE_MASK);
+    out' = out.push(b);
+    out'
 };
 
 /// Streams [count] match bytes from `buf[buf.len - offset ..]` supporting overlapping RLE copies.
 local copy_match_overlap(buf: [Byte], offset: int, count: int, max_out: int) -> [Byte] {
-  match_pos = max(buf.len - offset, 0);
-  loop i {
-    initial out: [Byte] = buf;
-    while i < count && out.len < max_out;
-    b: Byte = bitAnd(arr_byte_or0(out, match_pos + i), BYTE_MASK);
-    out' = out.push(b);
-    out'
-  }
+    match_pos = max(buf.len - offset, 0);
+    loop i {
+        initial out: [Byte] = buf;
+        while i < count && out.len < max_out;
+        b: Byte = bitAnd(arr_byte_or0(out, match_pos + i), BYTE_MASK);
+        out' = out.push(b);
+        out'
+    }
 }
 
 /// Decompresses a standard LZ4 block stream [comp] up to [max_out] bytes.
 local lz4_decompress(comp: [Byte], max_out: int) -> [Byte] {
-  comp_len = comp.len;
-  loop step {
-    initial .ip = 0;
-    initial .out: [Byte] = [];
-    while ip < comp_len;
-    tok = bitAnd(arr_byte_or0(comp, ip), BYTE_MASK);
-    ip1 = ip + 1;
-    lit_base = shr(tok, 4);
-    (ip2, lit_len) = if lit_base == TOKEN_MAX { decode_ext_len(comp, ip1, lit_base) } else {
-      (ip1, lit_base)
-    };
-    o1 = copy_comp_literals(comp, ip2, lit_len, max_out, out);
-    ip3 = ip2 + lit_len;
-    if ip3 >= comp_len {
-      out' = o1;
-      ip' = ip3;
-    } else {
-      lo = bitAnd(arr_byte_or0(comp, ip3), BYTE_MASK);
-      hi = bitAnd(arr_byte_or0(comp, ip3 + 1), BYTE_MASK);
-      offset = lo + hi * 256;
-      ip4 = ip3 + 2;
-      ml_nib = bitAnd(tok, TOKEN_MAX);
-      ml_base = ml_nib + MIN_MATCH;
-      (ip5, ml) = if ml_nib == TOKEN_MAX { decode_ext_len(comp, ip4, ml_base) } else { (ip4, ml_base) };
-      out' = copy_match_overlap(o1, offset, ml, max_out);
-      ip' = ip5;
-    };
-  }.out
+    comp_len = comp.len;
+    loop step {
+        initial .ip = 0;
+        initial .out: [Byte] = [];
+        while ip < comp_len;
+        tok = bitAnd(arr_byte_or0(comp, ip), BYTE_MASK);
+        ip1 = ip + 1;
+        lit_base = shr(tok, 4);
+        (ip2, lit_len) = if lit_base == TOKEN_MAX { decode_ext_len(comp, ip1, lit_base) } else {
+            (ip1, lit_base)
+        };
+        o1 = copy_comp_literals(comp, ip2, lit_len, max_out, out);
+        ip3 = ip2 + lit_len;
+        if ip3 >= comp_len {
+            out' = o1;
+            ip' = ip3;
+        } else {
+            lo = bitAnd(arr_byte_or0(comp, ip3), BYTE_MASK);
+            hi = bitAnd(arr_byte_or0(comp, ip3 + 1), BYTE_MASK);
+            offset = lo + hi * 256;
+            ip4 = ip3 + 2;
+            ml_nib = bitAnd(tok, TOKEN_MAX);
+            ml_base = ml_nib + MIN_MATCH;
+            (ip5, ml) = if ml_nib == TOKEN_MAX { decode_ext_len(comp, ip4, ml_base) } else { (ip4, ml_base) };
+            out' = copy_match_overlap(o1, offset, ml, max_out);
+            ip' = ip5;
+        };
+    }.out
 }
 
 /// Computes the canonical 32-bit FNV-1a checksum over [bs].
 local fnv1a_arr(bs: [Byte]) -> U32 = loop i {
-  initial h: U32 = FNV1A_OFFSET_32;
-  while i < bs.len;
-  b = bitAnd(bs[i], BYTE_MASK);
-  h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
-  h'
+    initial h: U32 = FNV1A_OFFSET_32;
+    while i < bs.len;
+    b = bitAnd(bs[i], BYTE_MASK);
+    h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
+    h'
 };
 
 /// Verifies byte-for-byte equality between original [src] and decompressed [dec] (`1` if equal, `0` else).
 local verify_equal(src: Bytes, dec: [Byte]) -> int {
-  if src.len != dec.len { 0 } else {
-    st = loop i {
-      initial .ok = 1;
-      while i < src.len && ok == 1;
-      bs = bitAnd(src[i], BYTE_MASK);
-      bd = bitAnd(dec[i], BYTE_MASK);
-      if bs != bd {
-        ok' = 0;
-      };
-    };
-    st.ok
-  }
+    if src.len != dec.len { 0 } else {
+        st = loop i {
+            initial .ok = 1;
+            while i < src.len && ok == 1;
+            bs = bitAnd(src[i], BYTE_MASK);
+            bd = bitAnd(dec[i], BYTE_MASK);
+            if bs != bd {
+                ok' = 0;
+            };
+        };
+        st.ok
+    }
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -356,80 +356,80 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_ALPHA_BIAS + n },
+    if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_ALPHA_BIAS + n },
 );
 
 /// Formats a non-negative integer in canonical base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
 local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem == 0 { acc } else {
-  fmt_hex8(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, TOKEN_MAX)) ++ acc)
+    fmt_hex8(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, TOKEN_MAX)) ++ acc)
 };
 
 /// Parses a leading non-negative CLI byte count (`0..=65536`) from [s], returning [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=65536]) -> int[0..=65536] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=65536] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=65536] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) running full LZ4 compress + decompress roundtrip.
 bench_lz4_block_codec(raw_n: int) -> int {
-  n = min(max(raw_n, MIN_N), MAX_N);
-  src = build_input_block(n);
-  comp = lz4_compress(src);
-  dec = lz4_decompress(comp, n);
-  bitXor(fnv1a_arr(comp), fnv1a_arr(dec))
+    n = min(max(raw_n, MIN_N), MAX_N);
+    src = build_input_block(n);
+    comp = lz4_compress(src);
+    dec = lz4_decompress(comp, n);
+    bitXor(fnv1a_arr(comp), fnv1a_arr(dec))
 }
 
 /// Executes the full LZ4 block compress + decompress roundtrip for [raw_n] and formats canonical stdout.
 run_bench(raw_n: int[0..=65536]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  src = build_input_block(n);
-  comp = lz4_compress(src);
-  dec = lz4_decompress(comp, n);
-  comp_chk = fnv1a_arr(comp);
-  dec_chk = fnv1a_arr(dec);
-  ok = verify_equal(src, dec);
-  permille = comp.len * 1000 div n;
-  "n="
-    ++ fmt_uint(max(n, 0))
-    ++ " comp="
-    ++ fmt_uint(max(comp.len, 0))
-    ++ " permille="
-    ++ fmt_uint(max(permille, 0))
-    ++ " ok="
-    ++ fmt_uint(max(ok, 0))
-    ++ " comp_chk="
-    ++ fmt_hex8(comp_chk, HEX32_DIGITS, "")
-    ++ " dec_chk="
-    ++ fmt_hex8(dec_chk, HEX32_DIGITS, "")
-    ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    src = build_input_block(n);
+    comp = lz4_compress(src);
+    dec = lz4_decompress(comp, n);
+    comp_chk = fnv1a_arr(comp);
+    dec_chk = fnv1a_arr(dec);
+    ok = verify_equal(src, dec);
+    permille = comp.len * 1000 div n;
+    "n="
+        ++ fmt_uint(max(n, 0))
+        ++ " comp="
+        ++ fmt_uint(max(comp.len, 0))
+        ++ " permille="
+        ++ fmt_uint(max(permille, 0))
+        ++ " ok="
+        ++ fmt_uint(max(ok, 0))
+        ++ " comp_chk="
+        ++ fmt_hex8(comp_chk, HEX32_DIGITS, "")
+        ++ " dec_chk="
+        ++ fmt_hex8(dec_chk, HEX32_DIGITS, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "65536" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "65536" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

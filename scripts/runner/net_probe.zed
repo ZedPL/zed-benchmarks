@@ -7,37 +7,37 @@ HTTP_RECV_MAX_BYTES = 4096;
 
 /// Returns `true` iff `req_path` is a safe single-line HTTP request target starting with `'/'`.
 local is_safe_http_path(req_path: Utf8String) -> bool = if !str_starts_with(req_path, "/") { false } else {
-  n = req_path.byte_len;
-  loop {
-    initial i = IDX_ZERO;
-    initial .ok = true;
-    while i < n && ok;
-    b = if i >= 0 && i < req_path.byte_len { req_path.byte_at(i) } else { IDX_ZERO };
-    ok' = b > BYTE_SPACE && b != BYTE_CR && b != BYTE_LF && b < 127;
-    i' = i + STEP_ONE;
-  }.ok
+    n = req_path.byte_len;
+    loop {
+        initial i = IDX_ZERO;
+        initial .ok = true;
+        while i < n && ok;
+        b = if i >= 0 && i < req_path.byte_len { req_path.byte_at(i) } else { IDX_ZERO };
+        ok' = b > BYTE_SPACE && b != BYTE_CR && b != BYTE_LF && b < 127;
+        i' = i + STEP_ONE;
+    }.ok
 };
 
 /// Performs a live loopback HTTP/1.1 GET probe against `127.0.0.1:port` using Zed native `netTcpConnect`.
 probe_loopback_http(port: int[1..=65535], req_path: Utf8String) -> Utf8String = if !is_safe_http_path(
-  req_path,
+    req_path,
 ) { "" } else {
-  match netTcpConnect("127.0.0.1:" ++ show(port)) {
-    #permissionDenied -> "",
-    #ioError -> "",
-    #timeout -> "",
-    sock -> {
-      req = "GET " ++ req_path ++ " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
-      _ = match netTcpSend(sock, req) { _ -> () };
-      resp = netTcpRecv(sock, HTTP_RECV_MAX_BYTES)
-        else (#permissionDenied
-        | #ioError
-        | #timeout
-        | #notFound
-        | #invalidUtf8
-        | #invalidLimit) -> @sentinel "";
-      _ = match netClose(sock) { _ -> () };
-      resp
-    },
-  }
+    match netTcpConnect("127.0.0.1:" ++ show(port)) {
+        #permissionDenied -> "",
+        #ioError -> "",
+        #timeout -> "",
+        sock -> {
+            req = "GET " ++ req_path ++ " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+            _ = match netTcpSend(sock, req) { _ -> () };
+            resp = netTcpRecv(sock, HTTP_RECV_MAX_BYTES)
+                else (#permissionDenied
+                | #ioError
+                | #timeout
+                | #notFound
+                | #invalidUtf8
+                | #invalidLimit) -> @sentinel "";
+            _ = match netClose(sock) { _ -> () };
+            resp
+        },
+    }
 };

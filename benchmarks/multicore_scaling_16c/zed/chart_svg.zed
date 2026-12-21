@@ -14,14 +14,14 @@ local ASCII_ZERO = 48;
 
 /// Okabe-Ito colorblind-safe hex palette.
 PALETTE = {
-  #blue -> "#0072B2",
-  #orange -> "#E69F00",
-  #green -> "#009E73",
-  #vermilion -> "#D55E00",
-  #ink -> "#1E293B",
-  #muted -> "#64748B",
-  #grid -> "#E2E8F0",
-  #bg -> "#FFFFFF",
+    #blue -> "#0072B2",
+    #orange -> "#E69F00",
+    #green -> "#009E73",
+    #vermilion -> "#D55E00",
+    #ink -> "#1E293B",
+    #muted -> "#64748B",
+    #grid -> "#E2E8F0",
+    #bg -> "#FFFFFF",
 };
 
 /// Maps decimal digit `0..=9` to ASCII.
@@ -29,193 +29,193 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats any non-negative integer [v] in base-10 ASCII.
 local fmt_u(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_u(v div DEC_BASE)
-  ++ dec_digit(v mod DEC_BASE);
+    ++ dec_digit(v mod DEC_BASE);
 
 /// Formats a signed integer [v] in base-10 ASCII.
 local fmt_i(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_u(0 - v) } else { fmt_u(v) };
 
 /// Renders an SVG polyline from parallel `(xs, ys)` pixel arrays.
 local svg_polyline(xs: [int], ys: [int], color: Utf8String, dashed: bool) -> Utf8String {
-  pts = loop i {
-    initial .out: [Utf8String] = [];
-    while i < xs.len;
-    x = xs[i];
-    y = if i < ys.len { ys[i] } else { 0 };
-    out' = out.push(fmt_i(x) ++ "," ++ fmt_i(y));
-  }.out;
-  dash_attr = if dashed { " stroke-dasharray=\"6,4\"" } else { "" };
-  parts: [Utf8String] = [
-    "<polyline fill=\"none\" stroke=\"",
-    color,
-    "\" stroke-width=\"2.5\"",
-    dash_attr,
-    " points=\"",
-    pts.concat(" "),
-    "\"/>\n",
-  ];
-  parts.concat("")
+    pts = loop i {
+        initial .out: [Utf8String] = [];
+        while i < xs.len;
+        x = xs[i];
+        y = if i < ys.len { ys[i] } else { 0 };
+        out' = out.push(fmt_i(x) ++ "," ++ fmt_i(y));
+    }.out;
+    dash_attr = if dashed { " stroke-dasharray=\"6,4\"" } else { "" };
+    parts: [Utf8String] = [
+        "<polyline fill=\"none\" stroke=\"",
+        color,
+        "\" stroke-width=\"2.5\"",
+        dash_attr,
+        " points=\"",
+        pts.concat(" "),
+        "\"/>\n",
+    ];
+    parts.concat("")
 }
 
 /// Renders one horizontal PMU `1x -> 8x` scaling bar row in the right panel.
 local svg_pmu_bar(
-  y: int,
-  label: Utf8String,
-  val_str: Utf8String,
-  width_px: int,
-  color: Utf8String,
+    y: int,
+    label: Utf8String,
+    val_str: Utf8String,
+    width_px: int,
+    color: Utf8String,
 ) -> Utf8String {
-  parts: [Utf8String] = [
-    "<text x=\"635\" y=\"",
-    fmt_i(y + 18),
-    "\" font-size=\"12\" fill=\"",
-    PALETTE[#ink],
-    "\" text-anchor=\"end\">",
-    label,
-    "</text>\n",
-    "<rect x=\"645\" y=\"",
-    fmt_i(y),
-    "\" width=\"",
-    fmt_i(max(4, width_px)),
-    "\" height=\"26\" rx=\"4\" fill=\"",
-    color,
-    "\"/>\n",
-    "<text x=\"",
-    fmt_i(653 + max(4, width_px)),
-    "\" y=\"",
-    fmt_i(y + 18),
-    "\" font-size=\"12\" font-weight=\"bold\" fill=\"",
-    PALETTE[#ink],
-    "\">",
-    val_str,
-    "</text>\n",
-  ];
-  parts.concat("")
+    parts: [Utf8String] = [
+        "<text x=\"635\" y=\"",
+        fmt_i(y + 18),
+        "\" font-size=\"12\" fill=\"",
+        PALETTE[#ink],
+        "\" text-anchor=\"end\">",
+        label,
+        "</text>\n",
+        "<rect x=\"645\" y=\"",
+        fmt_i(y),
+        "\" width=\"",
+        fmt_i(max(4, width_px)),
+        "\" height=\"26\" rx=\"4\" fill=\"",
+        color,
+        "\"/>\n",
+        "<text x=\"",
+        fmt_i(653 + max(4, width_px)),
+        "\" y=\"",
+        fmt_i(y + 18),
+        "\" font-size=\"12\" font-weight=\"bold\" fill=\"",
+        PALETTE[#ink],
+        "\">",
+        val_str,
+        "</text>\n",
+    ];
+    parts.concat("")
 }
 
 /// Renders the left panel: 1-to-16 core speedup curves (Zed solid vs. C11 dashed).
 local render_speedup_panel() -> Utf8String {
-  xs = [80, 156, 232, 308, 384, 460];
-  // Y mapping: y = 340 - round(speedup * 80) for speedup in [0.0, 3.0].
-  z_mand = [260, 255, 248, 249, 258, 246];
-  z_msrt = [260, 228, 250, 239, 234, 234];
-  z_dijk = [260, 238, 268, 269, 274, 270];
-  z_mred = [260, 244, 214, 190, 207, 252];
-  c_mand = [260, 244, 136, 200, 194, 135];
-  c_msrt = [260, 254, 197, 161, 148, 139];
-  c_dijk = [260, 196, 194, 171, 169, 239];
-  c_mred = [260, 258, 266, 126, 272, 274];
-  parts: [Utf8String] = [
-    "<text x=\"270\" y=\"62\" font-size=\"14\" font-weight=\"bold\" fill=\"",
-    PALETTE[#ink],
-    "\" text-anchor=\"middle\">Speedup T(1)/T(k) vs. Threads (Solid=Zed, Dashed=C11)</text>\n",
-    "<line x1=\"80\" y1=\"340\" x2=\"475\" y2=\"340\" stroke=\"",
-    PALETTE[#ink],
-    "\" stroke-width=\"1.2\"/>\n",
-    "<line x1=\"80\" y1=\"90\" x2=\"80\" y2=\"340\" stroke=\"",
-    PALETTE[#ink],
-    "\" stroke-width=\"1.2\"/>\n",
-    "<line x1=\"80\" y1=\"260\" x2=\"475\" y2=\"260\" stroke=\"",
-    PALETTE[#grid],
-    "\" stroke-dasharray=\"3,3\"/>\n",
-    "<line x1=\"80\" y1=\"180\" x2=\"475\" y2=\"180\" stroke=\"",
-    PALETTE[#grid],
-    "\" stroke-dasharray=\"3,3\"/>\n",
-    "<line x1=\"80\" y1=\"100\" x2=\"475\" y2=\"100\" stroke=\"",
-    PALETTE[#grid],
-    "\" stroke-dasharray=\"3,3\"/>\n",
-    "<text x=\"72\" y=\"264\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"end\">1.0x</text>\n",
-    "<text x=\"72\" y=\"184\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"end\">2.0x</text>\n",
-    "<text x=\"72\" y=\"104\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"end\">3.0x</text>\n",
-    "<text x=\"80\" y=\"360\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"middle\">1</text>\n",
-    "<text x=\"156\" y=\"360\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"middle\">2</text>\n",
-    "<text x=\"232\" y=\"360\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"middle\">4</text>\n",
-    "<text x=\"308\" y=\"360\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"middle\">8</text>\n",
-    "<text x=\"384\" y=\"360\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"middle\">12</text>\n",
-    "<text x=\"460\" y=\"360\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"middle\">16</text>\n",
-    svg_polyline(xs, z_mand, PALETTE[#blue], false),
-    svg_polyline(xs, z_msrt, PALETTE[#orange], false),
-    svg_polyline(xs, z_dijk, PALETTE[#green], false),
-    svg_polyline(xs, z_mred, PALETTE[#vermilion], false),
-    svg_polyline(xs, c_mand, PALETTE[#blue], true),
-    svg_polyline(xs, c_msrt, PALETTE[#orange], true),
-    svg_polyline(xs, c_dijk, PALETTE[#green], true),
-    svg_polyline(xs, c_mred, PALETTE[#vermilion], true),
-  ];
-  parts.concat("")
+    xs = [80, 156, 232, 308, 384, 460];
+    // Y mapping: y = 340 - round(speedup * 80) for speedup in [0.0, 3.0].
+    z_mand = [260, 255, 248, 249, 258, 246];
+    z_msrt = [260, 228, 250, 239, 234, 234];
+    z_dijk = [260, 238, 268, 269, 274, 270];
+    z_mred = [260, 244, 214, 190, 207, 252];
+    c_mand = [260, 244, 136, 200, 194, 135];
+    c_msrt = [260, 254, 197, 161, 148, 139];
+    c_dijk = [260, 196, 194, 171, 169, 239];
+    c_mred = [260, 258, 266, 126, 272, 274];
+    parts: [Utf8String] = [
+        "<text x=\"270\" y=\"62\" font-size=\"14\" font-weight=\"bold\" fill=\"",
+        PALETTE[#ink],
+        "\" text-anchor=\"middle\">Speedup T(1)/T(k) vs. Threads (Solid=Zed, Dashed=C11)</text>\n",
+        "<line x1=\"80\" y1=\"340\" x2=\"475\" y2=\"340\" stroke=\"",
+        PALETTE[#ink],
+        "\" stroke-width=\"1.2\"/>\n",
+        "<line x1=\"80\" y1=\"90\" x2=\"80\" y2=\"340\" stroke=\"",
+        PALETTE[#ink],
+        "\" stroke-width=\"1.2\"/>\n",
+        "<line x1=\"80\" y1=\"260\" x2=\"475\" y2=\"260\" stroke=\"",
+        PALETTE[#grid],
+        "\" stroke-dasharray=\"3,3\"/>\n",
+        "<line x1=\"80\" y1=\"180\" x2=\"475\" y2=\"180\" stroke=\"",
+        PALETTE[#grid],
+        "\" stroke-dasharray=\"3,3\"/>\n",
+        "<line x1=\"80\" y1=\"100\" x2=\"475\" y2=\"100\" stroke=\"",
+        PALETTE[#grid],
+        "\" stroke-dasharray=\"3,3\"/>\n",
+        "<text x=\"72\" y=\"264\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"end\">1.0x</text>\n",
+        "<text x=\"72\" y=\"184\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"end\">2.0x</text>\n",
+        "<text x=\"72\" y=\"104\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"end\">3.0x</text>\n",
+        "<text x=\"80\" y=\"360\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"middle\">1</text>\n",
+        "<text x=\"156\" y=\"360\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"middle\">2</text>\n",
+        "<text x=\"232\" y=\"360\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"middle\">4</text>\n",
+        "<text x=\"308\" y=\"360\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"middle\">8</text>\n",
+        "<text x=\"384\" y=\"360\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"middle\">12</text>\n",
+        "<text x=\"460\" y=\"360\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"middle\">16</text>\n",
+        svg_polyline(xs, z_mand, PALETTE[#blue], false),
+        svg_polyline(xs, z_msrt, PALETTE[#orange], false),
+        svg_polyline(xs, z_dijk, PALETTE[#green], false),
+        svg_polyline(xs, z_mred, PALETTE[#vermilion], false),
+        svg_polyline(xs, c_mand, PALETTE[#blue], true),
+        svg_polyline(xs, c_msrt, PALETTE[#orange], true),
+        svg_polyline(xs, c_dijk, PALETTE[#green], true),
+        svg_polyline(xs, c_mred, PALETTE[#vermilion], true),
+    ];
+    parts.concat("")
 }
 
 /// Renders the right panel: Core-0 Hardware-PMU `1x -> 8x` instruction scaling bars.
 local render_pmu_panel() -> Utf8String {
-  // Scale: 1.0x = 34 px (10.5x hard cap at x = 645 + 357 = 1002).
-  parts: [Utf8String] = [
-    "<text x=\"840\" y=\"62\" font-size=\"14\" font-weight=\"bold\" fill=\"",
-    PALETTE[#ink],
-    "\" text-anchor=\"middle\">Core-0 Hardware-PMU 1x -> 8x Instruction Ratio</text>\n",
-    "<line x1=\"951\" y1=\"88\" x2=\"951\" y2=\"340\" stroke=\"",
-    PALETTE[#green],
-    "\" stroke-dasharray=\"4,3\" stroke-width=\"1.5\"/>\n",
-    "<text x=\"951\" y=\"356\" font-size=\"10\" fill=\"",
-    PALETTE[#green],
-    "\" text-anchor=\"middle\">9.0x pref</text>\n",
-    "<line x1=\"1002\" y1=\"88\" x2=\"1002\" y2=\"340\" stroke=\"",
-    PALETTE[#vermilion],
-    "\" stroke-dasharray=\"4,3\" stroke-width=\"1.5\"/>\n",
-    "<text x=\"1002\" y=\"356\" font-size=\"10\" fill=\"",
-    PALETTE[#vermilion],
-    "\" text-anchor=\"middle\">10.5x cap</text>\n",
-    svg_pmu_bar(108, "mandelbrot_tile", "7.91x", 269, PALETTE[#blue]),
-    svg_pmu_bar(162, "par_mergesort", "9.69x", 329, PALETTE[#orange]),
-    svg_pmu_bar(216, "par_dijkstra", "9.53x", 324, PALETTE[#green]),
-    svg_pmu_bar(270, "par_mapreduce_hash", "7.47x", 254, PALETTE[#vermilion]),
-  ];
-  parts.concat("")
+    // Scale: 1.0x = 34 px (10.5x hard cap at x = 645 + 357 = 1002).
+    parts: [Utf8String] = [
+        "<text x=\"840\" y=\"62\" font-size=\"14\" font-weight=\"bold\" fill=\"",
+        PALETTE[#ink],
+        "\" text-anchor=\"middle\">Core-0 Hardware-PMU 1x -> 8x Instruction Ratio</text>\n",
+        "<line x1=\"951\" y1=\"88\" x2=\"951\" y2=\"340\" stroke=\"",
+        PALETTE[#green],
+        "\" stroke-dasharray=\"4,3\" stroke-width=\"1.5\"/>\n",
+        "<text x=\"951\" y=\"356\" font-size=\"10\" fill=\"",
+        PALETTE[#green],
+        "\" text-anchor=\"middle\">9.0x pref</text>\n",
+        "<line x1=\"1002\" y1=\"88\" x2=\"1002\" y2=\"340\" stroke=\"",
+        PALETTE[#vermilion],
+        "\" stroke-dasharray=\"4,3\" stroke-width=\"1.5\"/>\n",
+        "<text x=\"1002\" y=\"356\" font-size=\"10\" fill=\"",
+        PALETTE[#vermilion],
+        "\" text-anchor=\"middle\">10.5x cap</text>\n",
+        svg_pmu_bar(108, "mandelbrot_tile", "7.91x", 269, PALETTE[#blue]),
+        svg_pmu_bar(162, "par_mergesort", "9.69x", 329, PALETTE[#orange]),
+        svg_pmu_bar(216, "par_dijkstra", "9.53x", 324, PALETTE[#green]),
+        svg_pmu_bar(270, "par_mapreduce_hash", "7.47x", 254, PALETTE[#vermilion]),
+    ];
+    parts.concat("")
 }
 
 /// Renders the complete Okabe-Ito SVG document.
 render_svg() -> Utf8String {
-  parts: [Utf8String] = [
-    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ",
-    fmt_u(SVG_W),
-    " ",
-    fmt_u(SVG_H),
-    "\" font-family=\"system-ui, -apple-system, sans-serif\">\n",
-    "<rect width=\"100%\" height=\"100%\" fill=\"",
-    PALETTE[#bg],
-    "\"/>\n",
-    "<text x=\"560\" y=\"30\" font-size=\"18\" font-weight=\"bold\" fill=\"",
-    PALETTE[#ink],
-    "\" text-anchor=\"middle\">ZedPL 1-to-16 Core Hardware-PMU Scaling vs. C11 OpenMP/pthreads</text>\n",
-    render_speedup_panel(),
-    render_pmu_panel(),
-    "<text x=\"560\" y=\"416\" font-size=\"11\" fill=\"",
-    PALETTE[#muted],
-    "\" text-anchor=\"middle\">Blue: mandelbrot_tile | Orange: par_mergesort | ",
-    "Green: par_dijkstra | Vermilion: par_mapreduce_hash | ",
-    "ZED_BENCH_REQUIRE_PMU=1 &amp; ZED_RT_ASSERT_UNIQUE=1</text>\n",
-    "</svg>\n",
-  ];
-  parts.concat("")
+    parts: [Utf8String] = [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ",
+        fmt_u(SVG_W),
+        " ",
+        fmt_u(SVG_H),
+        "\" font-family=\"system-ui, -apple-system, sans-serif\">\n",
+        "<rect width=\"100%\" height=\"100%\" fill=\"",
+        PALETTE[#bg],
+        "\"/>\n",
+        "<text x=\"560\" y=\"30\" font-size=\"18\" font-weight=\"bold\" fill=\"",
+        PALETTE[#ink],
+        "\" text-anchor=\"middle\">ZedPL 1-to-16 Core Hardware-PMU Scaling vs. C11 OpenMP/pthreads</text>\n",
+        render_speedup_panel(),
+        render_pmu_panel(),
+        "<text x=\"560\" y=\"416\" font-size=\"11\" fill=\"",
+        PALETTE[#muted],
+        "\" text-anchor=\"middle\">Blue: mandelbrot_tile | Orange: par_mergesort | ",
+        "Green: par_dijkstra | Vermilion: par_mapreduce_hash | ",
+        "ZED_BENCH_REQUIRE_PMU=1 &amp; ZED_RT_ASSERT_UNIQUE=1</text>\n",
+        "</svg>\n",
+    ];
+    parts.concat("")
 }
 
 /// CLI entry point writing the Okabe-Ito SVG document to `m.stdout`.
 main(m: MainArgs) {
-  m.stdout <- render_svg();
+    m.stdout <- render_svg();
 }

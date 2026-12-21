@@ -44,159 +44,159 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats any non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
-  v div DEC_BASE,
+    v div DEC_BASE,
 )
-  ++ dec_digit(v mod DEC_BASE);
+    ++ dec_digit(v mod DEC_BASE);
 
 /// Parses a leading CLI size (`16..=4_000_000`) from [s], returning [fallback] if empty.
 local parse_n(s: Utf8String, fallback: ElemCount) -> ElemCount {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=4000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N then next else MAX_N;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=4000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N then next else MAX_N;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_N then MIN_N else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_N then MIN_N else v
+    }
 }
 
 /// Generates [clen] deterministic LCG keys for chunk [cid] and a zero scratch buffer of equal length.
 local gen_chunk(cid: int, clen: int[1..]) -> ([int], [int]) {
-  seed0 = bitAnd(LCG_SEED_BASE + cid * CHUNK_SEED_STRIDE, LCG_MASK);
-  st = loop i {
-    initial seed = seed0;
-    initial .src: [int] = [];
-    initial .dst: [int] = [];
-    while i < clen;
-    ns = bitAnd(seed * LCG_MULT + LCG_INC, LCG_MASK);
-    seed' = ns;
-    src' = src.push(ns mod KEY_MOD);
-    dst' = dst.push(0);
-  };
-  (st.src, st.dst)
+    seed0 = bitAnd(LCG_SEED_BASE + cid * CHUNK_SEED_STRIDE, LCG_MASK);
+    st = loop i {
+        initial seed = seed0;
+        initial .src: [int] = [];
+        initial .dst: [int] = [];
+        while i < clen;
+        ns = bitAnd(seed * LCG_MULT + LCG_INC, LCG_MASK);
+        seed' = ns;
+        src' = src.push(ns mod KEY_MOD);
+        dst' = dst.push(0);
+    };
+    (st.src, st.dst)
 }
 
 local get_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
 
 local set_i(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
-  xs
+    xs
 };
 
 /// Merges two adjacent sorted runs `[lo..mid)` and `[mid..hi)` from [src] into [dst0] (`RC == 1`).
 local merge_run(src: [int], dst0: [int], lo: int, mid: int, hi: int) -> [int] = loop {
-  initial i = lo;
-  initial j = mid;
-  initial k = lo;
-  initial .dst = dst0;
-  while k < hi;
-  take_left = if i >= mid { false } else if j >= hi { true } else { get_i(src, i) <= get_i(src, j) };
-  if take_left {
-    v = get_i(src, i);
-    dst' = set_i(dst, k, v);
-    i' = i + 1;
-  } else {
-    v = get_i(src, j);
-    dst' = set_i(dst, k, v);
-    j' = j + 1;
-  };
-  k' = k + 1;
+    initial i = lo;
+    initial j = mid;
+    initial k = lo;
+    initial .dst = dst0;
+    while k < hi;
+    take_left = if i >= mid { false } else if j >= hi { true } else { get_i(src, i) <= get_i(src, j) };
+    if take_left {
+        v = get_i(src, i);
+        dst' = set_i(dst, k, v);
+        i' = i + 1;
+    } else {
+        v = get_i(src, j);
+        dst' = set_i(dst, k, v);
+        j' = j + 1;
+    };
+    k' = k + 1;
 }.dst;
 
 /// Executes one bottom-up merge pass of run width [width] across `[0..clen)`.
 local merge_pass(src: [int], dst0: [int], clen: int, width: int) -> [int] = loop {
-  initial lo = 0;
-  initial .dst = dst0;
-  while lo < clen;
-  mid = min(lo + width, clen);
-  hi = min(lo + width * 2, clen);
-  dst' = merge_run(src, dst, lo, mid, hi);
-  lo' = lo + width * 2;
+    initial lo = 0;
+    initial .dst = dst0;
+    while lo < clen;
+    mid = min(lo + width, clen);
+    hi = min(lo + width * 2, clen);
+    dst' = merge_run(src, dst, lo, mid, hi);
+    lo' = lo + width * 2;
 }.dst;
 
 /// Sorts chunk [cid] of length [clen] via bottom-up merge sort and computes verification digest.
 local sort_chunk(cid: int, clen: int[1..]) -> ChunkDigest {
-  (s0, d0) = gen_chunk(cid, clen);
-  sorted = loop {
-    initial .src = s0;
-    initial dst = d0;
-    initial width = 1;
-    while width < clen;
-    merged = merge_pass(src, dst, clen, width);
-    src' = merged;
-    dst' = src;
-    width' = width * 2;
-  }.src;
-  chk = loop i {
-    initial .ok = 1;
-    initial .dig = 0;
-    while i < clen;
-    cur = get_i(sorted, i);
-    if i > 0 && get_i(sorted, i - 1) > cur {
-      ok' = 0;
+    (s0, d0) = gen_chunk(cid, clen);
+    sorted = loop {
+        initial .src = s0;
+        initial dst = d0;
+        initial width = 1;
+        while width < clen;
+        merged = merge_pass(src, dst, clen, width);
+        src' = merged;
+        dst' = src;
+        width' = width * 2;
+    }.src;
+    chk = loop i {
+        initial .ok = 1;
+        initial .dig = 0;
+        while i < clen;
+        cur = get_i(sorted, i);
+        if i > 0 && get_i(sorted, i - 1) > cur {
+            ok' = 0;
+        };
+        dig' = (dig + (i + 1) * cur) mod HASH_MOD;
     };
-    dig' = (dig + (i + 1) * cur) mod HASH_MOD;
-  };
-  ChunkDigest(min_v: get_i(sorted, 0), max_v: get_i(sorted, clen - 1), digest: chk.dig, sorted_ok: chk.ok)
+    ChunkDigest(min_v: get_i(sorted, 0), max_v: get_i(sorted, clen - 1), digest: chk.dig, sorted_ok: chk.ok)
 }
 
 /// Builds `[0, 1, ..., NUM_CHUNKS - 1]` for parallel chunk sort dispatch.
 local make_chunk_ids() -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < NUM_CHUNKS;
-  out' = out.push(i);
+    initial .out: [int] = [];
+    while i < NUM_CHUNKS;
+    out' = out.push(i);
 }.out;
 
 /// Executes `par_mergesort` for [n] elements across 16 chunks and formats canonical stdout.
 run_mergesort(n: ElemCount) -> Utf8String {
-  raw_clen = n div NUM_CHUNKS;
-  clen: int[1..] = if raw_clen < 1 { 1 } else { raw_clen };
-  eff_n: int[1..] = clen * NUM_CHUNKS;
-  chunks = for cid in make_chunk_ids() { sort_chunk(cid, clen) };
-  dig_arr = for c in chunks { c.digest };
-  min_arr = for c in chunks { c.min_v };
-  max_arr = for c in chunks { c.max_v };
-  ok_arr = for c in chunks { c.sorted_ok };
-  gdig = (dig_arr >< (+) else #empty -> @sentinel 0) mod HASH_MOD;
-  gmin = min_arr >< min else #empty -> @sentinel 0;
-  gmax = max_arr >< max else #empty -> @sentinel 0;
-  all_ok = if (ok_arr >< (+) else #empty -> @sentinel 0) == NUM_CHUNKS { 1 } else { 0 };
-  safe_min: int[0..] = if gmin < 0 { 0 } else { gmin };
-  safe_max: int[0..] = if gmax < 0 { 0 } else { gmax };
-  safe_dig: int[0..] = if gdig < 0 { 0 } else { gdig };
-  parts: [Utf8String] = [
-    "n=",
-    fmt_nonneg(eff_n),
-    " chunks=",
-    fmt_nonneg(NUM_CHUNKS),
-    " sorted_ok=",
-    fmt_nonneg(all_ok),
-    " min=",
-    fmt_nonneg(safe_min),
-    " max=",
-    fmt_nonneg(safe_max),
-    " digest=",
-    fmt_nonneg(safe_dig),
-    "\n",
-  ];
-  parts.concat("")
+    raw_clen = n div NUM_CHUNKS;
+    clen: int[1..] = if raw_clen < 1 { 1 } else { raw_clen };
+    eff_n: int[1..] = clen * NUM_CHUNKS;
+    chunks = for cid in make_chunk_ids() { sort_chunk(cid, clen) };
+    dig_arr = for c in chunks { c.digest };
+    min_arr = for c in chunks { c.min_v };
+    max_arr = for c in chunks { c.max_v };
+    ok_arr = for c in chunks { c.sorted_ok };
+    gdig = (dig_arr >< (+) else #empty -> @sentinel 0) mod HASH_MOD;
+    gmin = min_arr >< min else #empty -> @sentinel 0;
+    gmax = max_arr >< max else #empty -> @sentinel 0;
+    all_ok = if (ok_arr >< (+) else #empty -> @sentinel 0) == NUM_CHUNKS { 1 } else { 0 };
+    safe_min: int[0..] = if gmin < 0 { 0 } else { gmin };
+    safe_max: int[0..] = if gmax < 0 { 0 } else { gmax };
+    safe_dig: int[0..] = if gdig < 0 { 0 } else { gdig };
+    parts: [Utf8String] = [
+        "n=",
+        fmt_nonneg(eff_n),
+        " chunks=",
+        fmt_nonneg(NUM_CHUNKS),
+        " sorted_ok=",
+        fmt_nonneg(all_ok),
+        " min=",
+        fmt_nonneg(safe_min),
+        " max=",
+        fmt_nonneg(safe_max),
+        " digest=",
+        fmt_nonneg(safe_dig),
+        "\n",
+    ];
+    parts.concat("")
 }
 
 /// CLI entry point: `par_mergesort [--test | N]`.
 main(m: MainArgs) {
-  arg1 = if 1 < m.args.len { m.args[1] } else { "131072" };
-  n: ElemCount = if arg1 == "--test" { TEST_N } else { parse_n(arg1, DEFAULT_N) };
-  m.stdout <- run_mergesort(n);
+    arg1 = if 1 < m.args.len { m.args[1] } else { "131072" };
+    n: ElemCount = if arg1 == "--test" { TEST_N } else { parse_n(arg1, DEFAULT_N) };
+    m.stdout <- run_mergesort(n);
 }

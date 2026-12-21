@@ -16,67 +16,67 @@ local CRC_LUT_LEN = 256;
 
 /// Builds the deterministic [n]-byte input buffer matching `codec_c`.
 local build_checksum_buf(n: int) -> [int] = loop i {
-  initial .buf: [int] = [];
-  while i < n;
-  buf' = buf.push(bitAnd(i * 73 + shr(i, 5) * 31 + 19, BYTE_MASK));
+    initial .buf: [int] = [];
+    while i < n;
+    buf' = buf.push(bitAnd(i * 73 + shr(i, 5) * 31 + 19, BYTE_MASK));
 }.buf;
 
 /// Builds the 256-entry IEEE 802.3 CRC32 lookup table.
 local build_crc32_lut() -> [int] = loop i {
-  initial .tbl: [int] = [];
-  while i < CRC_LUT_LEN;
-  c = loop k {
-    initial .v = i;
-    while k < 8;
-    v' = if bitAnd(v, 1) == 1 { bitXor(CRC_POLY, shr(v, 1)) } else { shr(v, 1) };
-  }.v;
-  tbl' = tbl.push(c);
+    initial .tbl: [int] = [];
+    while i < CRC_LUT_LEN;
+    c = loop k {
+        initial .v = i;
+        while k < 8;
+        v' = if bitAnd(v, 1) == 1 { bitXor(CRC_POLY, shr(v, 1)) } else { shr(v, 1) };
+    }.v;
+    tbl' = tbl.push(c);
 }.tbl;
 
 /// Computes IEEE 802.3 CRC32 over [buf] using precomputed 256-entry [lut].
 local compute_crc32(buf: [int], n: int, lut: [int]) -> int {
-  raw = loop i {
-    initial .crc = MASK32;
-    while i < n;
-    b = if i < buf.len { buf[i] } else { 0 };
-    idx = bitAnd(bitXor(crc, b), BYTE_MASK);
-    t = if idx >= 0 && idx < lut.len { lut[idx] } else { 0 };
-    crc' = bitXor(t, shr(crc, 8));
-  }.crc;
-  bitXor(raw, MASK32)
+    raw = loop i {
+        initial .crc = MASK32;
+        while i < n;
+        b = if i < buf.len { buf[i] } else { 0 };
+        idx = bitAnd(bitXor(crc, b), BYTE_MASK);
+        t = if idx >= 0 && idx < lut.len { lut[idx] } else { 0 };
+        crc' = bitXor(t, shr(crc, 8));
+    }.crc;
+    bitXor(raw, MASK32)
 }
 
 /// Computes RFC 1950 Adler32 over [buf] with deferred modulo every `5552` bytes.
 local compute_adler32(buf: [int], n: int) -> int {
-  fin = loop {
-    initial .pos = 0;
-    initial .s1 = 1;
-    initial .s2 = 0;
-    while pos < n;
-    rem = n - pos;
-    chunk = if rem > ADLER_NMAX { ADLER_NMAX } else { rem };
-    step = loop j {
-      initial .a1 = s1;
-      initial .a2 = s2;
-      while j < chunk;
-      idx = pos + j;
-      b = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
-      na1 = a1 + b;
-      a1' = na1;
-      a2' = a2 + na1;
+    fin = loop {
+        initial .pos = 0;
+        initial .s1 = 1;
+        initial .s2 = 0;
+        while pos < n;
+        rem = n - pos;
+        chunk = if rem > ADLER_NMAX { ADLER_NMAX } else { rem };
+        step = loop j {
+            initial .a1 = s1;
+            initial .a2 = s2;
+            while j < chunk;
+            idx = pos + j;
+            b = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+            na1 = a1 + b;
+            a1' = na1;
+            a2' = a2 + na1;
+        };
+        s1' = step.a1 mod ADLER_MOD;
+        s2' = step.a2 mod ADLER_MOD;
+        pos' = pos + chunk;
     };
-    s1' = step.a1 mod ADLER_MOD;
-    s2' = step.a2 mod ADLER_MOD;
-    pos' = pos + chunk;
-  };
-  bitOr(shl(fin.s2, 16), fin.s1)
+    bitOr(shl(fin.s2, 16), fin.s1)
 }
 
 /// Runs Workload 2 on an [n]-byte buffer and returns the formatted result row.
 run_w2_checksum(n: int) -> Utf8String {
-  buf = build_checksum_buf(n);
-  lut = build_crc32_lut();
-  crc = compute_crc32(buf, n, lut);
-  adler = compute_adler32(buf, n);
-  fmt_row("w2", n, n, crc, adler)
+    buf = build_checksum_buf(n);
+    lut = build_crc32_lut();
+    crc = compute_crc32(buf, n, lut);
+    adler = compute_adler32(buf, n);
+    fmt_row("w2", n, n, crc, adler)
 }

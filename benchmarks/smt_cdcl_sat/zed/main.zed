@@ -87,317 +87,319 @@ local bit_of(v: int) -> int = shl(1, if v >= 0 then v else 0);
 
 /// Reads 4-bit slot [idx] from packed stack word [word].
 local slot_get(word: int, idx: int) -> int {
-  si = if idx >= 0 then idx else 0;
-  bitAnd(shr(word, si * SLOT_BITS), SLOT_MASK)
+    si = if idx >= 0 then idx else 0;
+    bitAnd(shr(word, si * SLOT_BITS), SLOT_MASK)
 }
 
 /// Writes 4-bit value [v] into slot [idx] of packed stack word [word].
 local slot_set(word: int, idx: int, v: int) -> int {
-  si = if idx >= 0 then idx else 0;
-  sh = si * SLOT_BITS;
-  m = shl(SLOT_MASK, sh);
-  cleared = word - bitAnd(word, m);
-  bitOr(cleared, shl(bitAnd(v, SLOT_MASK), sh))
+    si = if idx >= 0 then idx else 0;
+    sh = si * SLOT_BITS;
+    m = shl(SLOT_MASK, sh);
+    cleared = word - bitAnd(word, m);
+    bitOr(cleared, shl(bitAnd(v, SLOT_MASK), sh))
 }
 
 /// Packs three signed literals into one 15-bit integer clause word.
 local pack_clause(l0: int, l1: int, l2: int) -> int = bitOr(
-  bitOr(l0 + NVARS, shl(l1 + NVARS, LIT_BITS)),
-  shl(l2 + NVARS, LIT_SHIFT_2),
+    bitOr(l0 + NVARS, shl(l1 + NVARS, LIT_BITS)),
+    shl(l2 + NVARS, LIT_SHIFT_2),
 );
 
 /// Evaluates signed literal [lit] (`1..=NVARS` or `-NVARS..=-1`) under bitmask assignment.
 local eval_lit(pos_mask: int, neg_mask: int, lit: int) -> int {
-  v = if lit > 0 then lit - 1 else -lit - 1;
-  b = bit_of(v);
-  is_t = bitAnd(pos_mask, b) != 0;
-  is_f = bitAnd(neg_mask, b) != 0;
-  if lit > 0 { if is_t then VAL_TRUE else if is_f then VAL_FALSE else VAL_UNASSIGNED } else {
-    if is_f then VAL_TRUE else if is_t then VAL_FALSE else VAL_UNASSIGNED
-  }
+    v = if lit > 0 then lit - 1 else -lit - 1;
+    b = bit_of(v);
+    is_t = bitAnd(pos_mask, b) != 0;
+    is_f = bitAnd(neg_mask, b) != 0;
+    if lit > 0 { if is_t then VAL_TRUE else if is_f then VAL_FALSE else VAL_UNASSIGNED } else {
+        if is_f then VAL_TRUE else if is_t then VAL_FALSE else VAL_UNASSIGNED
+    }
 }
 
 /// Assigns variable [v] (`0..<NVARS`) to [val] (`VAL_TRUE`, `VAL_FALSE`, or `VAL_UNASSIGNED`).
 local set_var(pos_mask: int, neg_mask: int, v: int, val: int) -> (int, int) {
-  b = bit_of(v);
-  p0 = pos_mask - bitAnd(pos_mask, b);
-  n0 = neg_mask - bitAnd(neg_mask, b);
-  if val == VAL_TRUE { (bitOr(p0, b), n0) } else if val == VAL_FALSE { (p0, bitOr(n0, b)) } else { (p0, n0) }
+    b = bit_of(v);
+    p0 = pos_mask - bitAnd(pos_mask, b);
+    n0 = neg_mask - bitAnd(neg_mask, b);
+    if val == VAL_TRUE { (bitOr(p0, b), n0) } else if val == VAL_FALSE { (p0, bitOr(n0, b)) } else {
+        (p0, n0)
+    }
 }
 
 /// Draws a random signed literal in `[-NVARS..-1] U [1..NVARS]`.
 local rand_lit(s0: int) -> (int, int) {
-  s1 = next_rng(s0);
-  v = s1 mod NVARS + 1;
-  s2 = next_rng(s1);
-  lit = if bitAnd(s2, 1) == 0 then v else -v;
-  (lit, s2)
+    s1 = next_rng(s0);
+    v = s1 mod NVARS + 1;
+    s2 = next_rng(s1);
+    lit = if bitAnd(s2, 1) == 0 then v else -v;
+    (lit, s2)
 }
 
 /// Synthesizes [NCLAUSES] packed 3-SAT clause words for instance [idx].
 local build_clauses(idx: int) -> [int] {
-  fam = idx mod FAMILY_MOD;
-  seed0 = bitAnd(INSTANCE_SEED_BASE + idx * INSTANCE_SEED_STRIDE, LCG_MASK);
-  plant = loop k {
-    initial .pm = 0;
-    initial .nm = 0;
-    initial .r = seed0;
-    while k < NVARS;
-    r1 = next_rng(r);
-    b = shl(1, k);
-    pm' = if bitAnd(r1, 1) == 0 then bitOr(pm, b) else pm;
-    nm' = if bitAnd(r1, 1) != 0 then bitOr(nm, b) else nm;
-    r' = r1;
-  };
-  res = loop c {
-    initial .cl: [int] = [];
-    initial .r = plant.r;
-    while c < NCLAUSES;
-    if fam == FAMILY_CHAIN_UNSAT && c == 0 {
-      cl' = cl.push(pack_clause(1, 1, 1));
-    } else if fam == FAMILY_CHAIN_UNSAT && c < CHAIN_LEN {
-      cl' = cl.push(pack_clause(-c, c + 1, c + 1));
-    } else if fam == FAMILY_CHAIN_UNSAT && c == CHAIN_LEN {
-      cl' = cl.push(pack_clause(-CHAIN_LEN, -CHAIN_LEN, -CHAIN_LEN));
-    } else {
-      (l0, r1) = rand_lit(r);
-      (l1, r2) = rand_lit(r1);
-      (l2, r3) = rand_lit(r2);
-      fl0 = if fam == FAMILY_PLANTED_SAT
-        && eval_lit(plant.pm, plant.nm, l0) != VAL_TRUE
-        && eval_lit(plant.pm, plant.nm, l1) != VAL_TRUE
-        && eval_lit(plant.pm, plant.nm, l2) != VAL_TRUE then -l0 else l0;
-      cl' = cl.push(pack_clause(fl0, l1, l2));
-      r' = r3;
+    fam = idx mod FAMILY_MOD;
+    seed0 = bitAnd(INSTANCE_SEED_BASE + idx * INSTANCE_SEED_STRIDE, LCG_MASK);
+    plant = loop k {
+        initial .pm = 0;
+        initial .nm = 0;
+        initial .r = seed0;
+        while k < NVARS;
+        r1 = next_rng(r);
+        b = shl(1, k);
+        pm' = if bitAnd(r1, 1) == 0 then bitOr(pm, b) else pm;
+        nm' = if bitAnd(r1, 1) != 0 then bitOr(nm, b) else nm;
+        r' = r1;
     };
-  };
-  res.cl
+    res = loop c {
+        initial .cl: [int] = [];
+        initial .r = plant.r;
+        while c < NCLAUSES;
+        if fam == FAMILY_CHAIN_UNSAT && c == 0 {
+            cl' = cl.push(pack_clause(1, 1, 1));
+        } else if fam == FAMILY_CHAIN_UNSAT && c < CHAIN_LEN {
+            cl' = cl.push(pack_clause(-c, c + 1, c + 1));
+        } else if fam == FAMILY_CHAIN_UNSAT && c == CHAIN_LEN {
+            cl' = cl.push(pack_clause(-CHAIN_LEN, -CHAIN_LEN, -CHAIN_LEN));
+        } else {
+            (l0, r1) = rand_lit(r);
+            (l1, r2) = rand_lit(r1);
+            (l2, r3) = rand_lit(r2);
+            fl0 = if fam == FAMILY_PLANTED_SAT
+                && eval_lit(plant.pm, plant.nm, l0) != VAL_TRUE
+                && eval_lit(plant.pm, plant.nm, l1) != VAL_TRUE
+                && eval_lit(plant.pm, plant.nm, l2) != VAL_TRUE then -l0 else l0;
+            cl' = cl.push(pack_clause(fl0, l1, l2));
+            r' = r3;
+        };
+    };
+    res.cl
 }
 
 /// Runs iterative unit propagation to fixpoint or conflict, appending propagated vars to [trail].
 local unit_propagate(clauses: [int], pm0: int, nm0: int, trail0: int, tlen0: int) -> (
-  int,
-  int,
-  int,
-  int,
-  int,
-  int,
+    int,
+    int,
+    int,
+    int,
+    int,
+    int,
 ) {
-  res = loop {
-    initial .pm = pm0;
-    initial .nm = nm0;
-    initial .trail = trail0;
-    initial .tlen = tlen0;
-    initial .props = 0;
-    initial .status = PROP_OK;
-    initial .changed = true;
-    while changed && status == PROP_OK;
-    scan = loop c {
-      initial .p = pm;
-      initial .n = nm;
-      initial .tr = trail;
-      initial .tl = tlen;
-      initial .pr = props;
-      initial .st = PROP_OK;
-      initial .did = false;
-      while c < NCLAUSES && st == PROP_OK;
-      w = get_i(clauses, c);
-      l0 = bitAnd(w, LIT_MASK) - NVARS;
-      l1 = bitAnd(shr(w, LIT_BITS), LIT_MASK) - NVARS;
-      l2 = bitAnd(shr(w, LIT_SHIFT_2), LIT_MASK) - NVARS;
-      e0 = eval_lit(p, n, l0);
-      e1 = eval_lit(p, n, l1);
-      e2 = eval_lit(p, n, l2);
-      if e0 != VAL_TRUE && e1 != VAL_TRUE && e2 != VAL_TRUE {
-        un0 = if e0 == VAL_UNASSIGNED then 1 else 0;
-        un1 = if e1 == VAL_UNASSIGNED then 1 else 0;
-        un2 = if e2 == VAL_UNASSIGNED then 1 else 0;
-        un_cnt = un0 + un1 + un2;
-        if un_cnt == 0 {
-          st' = PROP_CONFLICT;
-        } else if un_cnt == 1 {
-          ulit = if un0 == 1 then l0 else if un1 == 1 then l1 else l2;
-          uvar = if ulit > 0 then ulit - 1 else -ulit - 1;
-          uval = if ulit > 0 then VAL_TRUE else VAL_FALSE;
-          (p1, n1) = set_var(p, n, uvar, uval);
-          p' = p1;
-          n' = n1;
-          tr' = slot_set(tr, tl, uvar);
-          tl' = tl + 1;
-          pr' = pr + 1;
-          did' = true;
+    res = loop {
+        initial .pm = pm0;
+        initial .nm = nm0;
+        initial .trail = trail0;
+        initial .tlen = tlen0;
+        initial .props = 0;
+        initial .status = PROP_OK;
+        initial .changed = true;
+        while changed && status == PROP_OK;
+        scan = loop c {
+            initial .p = pm;
+            initial .n = nm;
+            initial .tr = trail;
+            initial .tl = tlen;
+            initial .pr = props;
+            initial .st = PROP_OK;
+            initial .did = false;
+            while c < NCLAUSES && st == PROP_OK;
+            w = get_i(clauses, c);
+            l0 = bitAnd(w, LIT_MASK) - NVARS;
+            l1 = bitAnd(shr(w, LIT_BITS), LIT_MASK) - NVARS;
+            l2 = bitAnd(shr(w, LIT_SHIFT_2), LIT_MASK) - NVARS;
+            e0 = eval_lit(p, n, l0);
+            e1 = eval_lit(p, n, l1);
+            e2 = eval_lit(p, n, l2);
+            if e0 != VAL_TRUE && e1 != VAL_TRUE && e2 != VAL_TRUE {
+                un0 = if e0 == VAL_UNASSIGNED then 1 else 0;
+                un1 = if e1 == VAL_UNASSIGNED then 1 else 0;
+                un2 = if e2 == VAL_UNASSIGNED then 1 else 0;
+                un_cnt = un0 + un1 + un2;
+                if un_cnt == 0 {
+                    st' = PROP_CONFLICT;
+                } else if un_cnt == 1 {
+                    ulit = if un0 == 1 then l0 else if un1 == 1 then l1 else l2;
+                    uvar = if ulit > 0 then ulit - 1 else -ulit - 1;
+                    uval = if ulit > 0 then VAL_TRUE else VAL_FALSE;
+                    (p1, n1) = set_var(p, n, uvar, uval);
+                    p' = p1;
+                    n' = n1;
+                    tr' = slot_set(tr, tl, uvar);
+                    tl' = tl + 1;
+                    pr' = pr + 1;
+                    did' = true;
+                };
+            };
         };
-      };
+        pm' = scan.p;
+        nm' = scan.n;
+        trail' = scan.tr;
+        tlen' = scan.tl;
+        props' = scan.pr;
+        status' = scan.st;
+        changed' = scan.did;
     };
-    pm' = scan.p;
-    nm' = scan.n;
-    trail' = scan.tr;
-    tlen' = scan.tl;
-    props' = scan.pr;
-    status' = scan.st;
-    changed' = scan.did;
-  };
-  (res.status, res.pm, res.nm, res.trail, res.tlen, res.props)
+    (res.status, res.pm, res.nm, res.trail, res.tlen, res.props)
 }
 
 /// Finds the lowest unassigned variable index in `0..<NVARS`, or `-1` if all are assigned.
 local pick_unassigned(pos_mask: int, neg_mask: int) -> int {
-  assigned = bitOr(pos_mask, neg_mask);
-  res = loop v {
-    initial .found = -1;
-    while v < NVARS && found < 0;
-    if bitAnd(assigned, bit_of(v)) == 0 {
-      found' = v;
+    assigned = bitOr(pos_mask, neg_mask);
+    res = loop v {
+        initial .found = -1;
+        while v < NVARS && found < 0;
+        if bitAnd(assigned, bit_of(v)) == 0 {
+            found' = v;
+        };
     };
-  };
-  res.found
+    res.found
 }
 
 /// Undoes trail assignments back down to [target_len].
 local unwind_trail(pm0: int, nm0: int, trail: int, tlen0: int, target_len: int) -> (int, int) {
-  res = loop {
-    initial .pm = pm0;
-    initial .nm = nm0;
-    initial .tl = tlen0;
-    while tl > target_len;
-    nt = tl - 1;
-    v = slot_get(trail, nt);
-    (p1, n1) = set_var(pm, nm, v, VAL_UNASSIGNED);
-    pm' = p1;
-    nm' = n1;
-    tl' = nt;
-  };
-  (res.pm, res.nm)
+    res = loop {
+        initial .pm = pm0;
+        initial .nm = nm0;
+        initial .tl = tlen0;
+        while tl > target_len;
+        nt = tl - 1;
+        v = slot_get(trail, nt);
+        (p1, n1) = set_var(pm, nm, v, VAL_UNASSIGNED);
+        pm' = p1;
+        nm' = n1;
+        tl' = nt;
+    };
+    (res.pm, res.nm)
 }
 
 /// Unwinds decisions until an unflipped decision level is found, or returns `found = false`.
 local backtrack_decision(
-  level: int,
-  pm1: int,
-  nm1: int,
-  tr1: int,
-  tl1: int,
-  dec_pos: int,
-  dec_var: int,
-  dec_flipped: int,
+    level: int,
+    pm1: int,
+    nm1: int,
+    tr1: int,
+    tl1: int,
+    dec_pos: int,
+    dec_var: int,
+    dec_flipped: int,
 ) -> (int, int, int, int, bool, int) {
-  bt = loop {
-    initial .lv = level;
-    initial .p = pm1;
-    initial .n = nm1;
-    initial .tl = tl1;
-    initial .found_flip = false;
-    initial .flip_var = 0;
-    while lv > 0 && !found_flip;
-    top = lv - 1;
-    target = slot_get(dec_pos, top);
-    (pu, nu) = unwind_trail(p, n, tr1, tl, target);
-    if bitAnd(dec_flipped, bit_of(top)) == 0 {
-      found_flip' = true;
-      flip_var' = slot_get(dec_var, top);
-    } else {
-      lv' = top;
+    bt = loop {
+        initial .lv = level;
+        initial .p = pm1;
+        initial .n = nm1;
+        initial .tl = tl1;
+        initial .found_flip = false;
+        initial .flip_var = 0;
+        while lv > 0 && !found_flip;
+        top = lv - 1;
+        target = slot_get(dec_pos, top);
+        (pu, nu) = unwind_trail(p, n, tr1, tl, target);
+        if bitAnd(dec_flipped, bit_of(top)) == 0 {
+            found_flip' = true;
+            flip_var' = slot_get(dec_var, top);
+        } else {
+            lv' = top;
+        };
+        p' = pu;
+        n' = nu;
+        tl' = target;
     };
-    p' = pu;
-    n' = nu;
-    tl' = target;
-  };
-  (bt.lv, bt.p, bt.n, bt.tl, bt.found_flip, bt.flip_var)
+    (bt.lv, bt.p, bt.n, bt.tl, bt.found_flip, bt.flip_var)
 }
 
 /// Solves a single 3-SAT instance iteratively with unit propagation and conflict backtracking.
 local solve_instance(clauses: [int]) -> (int, int, int, int) {
-  res = loop {
-    initial .pm = 0;
-    initial .nm = 0;
-    initial .trail = 0;
-    initial .tlen = 0;
-    initial .dec_var = 0;
-    initial .dec_pos = 0;
-    initial .dec_flipped = 0;
-    initial .level = 0;
-    initial .props = 0;
-    initial .conflicts = 0;
-    initial .done = false;
-    initial .is_sat = 0;
-    initial .model = 0;
-    while !done;
-    (st, pm1, nm1, tr1, tl1, pr1) = unit_propagate(clauses, pm, nm, trail, tlen);
-    nprops = props + pr1;
-    if st == PROP_CONFLICT {
-      nconf = conflicts + 1;
-      (bt_lv, bt_p, bt_n, bt_tl, bt_found, bt_var) = backtrack_decision(
-        level,
-        pm1,
-        nm1,
-        tr1,
-        tl1,
-        dec_pos,
-        dec_var,
-        dec_flipped,
-      );
-      if !bt_found {
-        props' = nprops;
-        conflicts' = nconf;
-        done' = true;
-        is_sat' = 0;
-      } else {
-        top = bt_lv - 1;
-        (pf, nf) = set_var(bt_p, bt_n, bt_var, VAL_FALSE);
-        pm' = pf;
-        nm' = nf;
-        trail' = slot_set(tr1, bt_tl, bt_var);
-        tlen' = bt_tl + 1;
-        dec_flipped' = bitOr(dec_flipped, bit_of(top));
-        level' = bt_lv;
-        props' = nprops;
-        conflicts' = nconf;
-      };
-    } else {
-      pick = pick_unassigned(pm1, nm1);
-      if pick < 0 {
-        pm' = pm1;
-        nm' = nm1;
-        props' = nprops;
-        done' = true;
-        is_sat' = 1;
-        model' = pm1;
-      } else {
-        (pt, nt) = set_var(pm1, nm1, pick, VAL_TRUE);
-        dec_var' = slot_set(dec_var, level, pick);
-        dec_pos' = slot_set(dec_pos, level, tl1);
-        lb = bit_of(level);
-        dec_flipped' = dec_flipped - bitAnd(dec_flipped, lb);
-        pm' = pt;
-        nm' = nt;
-        trail' = slot_set(tr1, tl1, pick);
-        tlen' = tl1 + 1;
-        level' = level + 1;
-        props' = nprops;
-      };
+    res = loop {
+        initial .pm = 0;
+        initial .nm = 0;
+        initial .trail = 0;
+        initial .tlen = 0;
+        initial .dec_var = 0;
+        initial .dec_pos = 0;
+        initial .dec_flipped = 0;
+        initial .level = 0;
+        initial .props = 0;
+        initial .conflicts = 0;
+        initial .done = false;
+        initial .is_sat = 0;
+        initial .model = 0;
+        while !done;
+        (st, pm1, nm1, tr1, tl1, pr1) = unit_propagate(clauses, pm, nm, trail, tlen);
+        nprops = props + pr1;
+        if st == PROP_CONFLICT {
+            nconf = conflicts + 1;
+            (bt_lv, bt_p, bt_n, bt_tl, bt_found, bt_var) = backtrack_decision(
+                level,
+                pm1,
+                nm1,
+                tr1,
+                tl1,
+                dec_pos,
+                dec_var,
+                dec_flipped,
+            );
+            if !bt_found {
+                props' = nprops;
+                conflicts' = nconf;
+                done' = true;
+                is_sat' = 0;
+            } else {
+                top = bt_lv - 1;
+                (pf, nf) = set_var(bt_p, bt_n, bt_var, VAL_FALSE);
+                pm' = pf;
+                nm' = nf;
+                trail' = slot_set(tr1, bt_tl, bt_var);
+                tlen' = bt_tl + 1;
+                dec_flipped' = bitOr(dec_flipped, bit_of(top));
+                level' = bt_lv;
+                props' = nprops;
+                conflicts' = nconf;
+            };
+        } else {
+            pick = pick_unassigned(pm1, nm1);
+            if pick < 0 {
+                pm' = pm1;
+                nm' = nm1;
+                props' = nprops;
+                done' = true;
+                is_sat' = 1;
+                model' = pm1;
+            } else {
+                (pt, nt) = set_var(pm1, nm1, pick, VAL_TRUE);
+                dec_var' = slot_set(dec_var, level, pick);
+                dec_pos' = slot_set(dec_pos, level, tl1);
+                lb = bit_of(level);
+                dec_flipped' = dec_flipped - bitAnd(dec_flipped, lb);
+                pm' = pt;
+                nm' = nt;
+                trail' = slot_set(tr1, tl1, pick);
+                tlen' = tl1 + 1;
+                level' = level + 1;
+                props' = nprops;
+            };
+        };
     };
-  };
-  (res.is_sat, res.props, res.conflicts, res.model)
+    (res.is_sat, res.props, res.conflicts, res.model)
 }
 
 /// Runs the batch of [n] structured 3-SAT instances and folds verdicts and models into FNV-1a.
 local run_pipeline(n: int) -> (int, int, int, int, int) {
-  res = loop idx {
-    initial .sat_cnt = 0;
-    initial .unsat_cnt = 0;
-    initial .tot_props = 0;
-    initial .tot_conf = 0;
-    initial .chk = FNV1A_OFFSET_32;
-    while idx < n;
-    clauses = build_clauses(idx);
-    (is_sat, pr, cf, model) = solve_instance(clauses);
-    sat_cnt' = sat_cnt + is_sat;
-    unsat_cnt' = unsat_cnt + (1 - is_sat);
-    tot_props' = tot_props + pr;
-    tot_conf' = tot_conf + cf;
-    chk' = fnv1a_step(fnv1a_step(chk, is_sat), model);
-  };
-  (res.sat_cnt, res.unsat_cnt, res.tot_props, res.tot_conf, res.chk)
+    res = loop idx {
+        initial .sat_cnt = 0;
+        initial .unsat_cnt = 0;
+        initial .tot_props = 0;
+        initial .tot_conf = 0;
+        initial .chk = FNV1A_OFFSET_32;
+        while idx < n;
+        clauses = build_clauses(idx);
+        (is_sat, pr, cf, model) = solve_instance(clauses);
+        sat_cnt' = sat_cnt + is_sat;
+        unsat_cnt' = unsat_cnt + (1 - is_sat);
+        tot_props' = tot_props + pr;
+        tot_conf' = tot_conf + cf;
+        chk' = fnv1a_step(fnv1a_step(chk, is_sat), model);
+    };
+    (res.sat_cnt, res.unsat_cnt, res.tot_props, res.tot_conf, res.chk)
 }
 
 /// Maps a decimal digit `0..=9` to its single ASCII character.
@@ -405,73 +407,73 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
+    if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
 );
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_RADIX then dec_digit(v) else fmt_uint(v div DEC_RADIX)
-  ++ dec_digit(v mod DEC_RADIX);
+    ++ dec_digit(v mod DEC_RADIX);
 
 /// Formats a signed integer in base-10 ASCII.
 local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
 
 /// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
 local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+    == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=200000]) -> int[0..=200000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=200000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_RADIX + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N then next else MAX_N;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=200000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N then next else MAX_N;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw then parsed.acc else fallback
-  }
+        if parsed.saw then parsed.acc else fallback
+    }
 }
 
 /// Benchmark entry point for `zedc bench --require-pmu` (`1x -> 8x` hardware-PMU scaling).
 bench_smt_cdcl_sat(n: int) -> int {
-  (_, _, _, _, chk) = run_pipeline(n);
-  chk
+    (_, _, _, _, chk) = run_pipeline(n);
+    chk
 }
 
 /// Runs `smt_cdcl_sat` over [n] instances and formats the canonical single-line summary.
 run_bench(n: int[0..=200000]) -> Utf8String {
-  (sat_cnt, unsat_cnt, tot_props, tot_conf, chk) = run_pipeline(n);
-  chk_u: int[0..] = if chk >= 0 then chk else 0;
-  "instances="
-    ++ fmt_int(n)
-    ++ " sat="
-    ++ fmt_int(sat_cnt)
-    ++ " unsat="
-    ++ fmt_int(unsat_cnt)
-    ++ " props="
-    ++ fmt_int(tot_props)
-    ++ " conflicts="
-    ++ fmt_int(tot_conf)
-    ++ " chk="
-    ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
-    ++ "\n"
+    (sat_cnt, unsat_cnt, tot_props, tot_conf, chk) = run_pipeline(n);
+    chk_u: int[0..] = if chk >= 0 then chk else 0;
+    "instances="
+        ++ fmt_int(n)
+        ++ " sat="
+        ++ fmt_int(sat_cnt)
+        ++ " unsat="
+        ++ fmt_int(unsat_cnt)
+        ++ " props="
+        ++ fmt_int(tot_props)
+        ++ " conflicts="
+        ++ fmt_int(tot_conf)
+        ++ " chk="
+        ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    out = run_bench(n);
+    m.stdout <- out;
 }

@@ -7,63 +7,63 @@
 import dfa_core.{Byte, ByteBuf, Pos, int_to_str};
 
 local make_adversarial(n: Pos) -> ByteBuf {
-  loop i {
-    initial b: ByteBuf = [];
-    while i < n;
-    ch: Byte = if i + 1 == n { 33 } else { 97 };
-    b' = b.push(ch);
-    b'
-  }
+    loop i {
+        initial b: ByteBuf = [];
+        while i < n;
+        ch: Byte = if i + 1 == n { 33 } else { 97 };
+        b' = b.push(ch);
+        b'
+    }
 }
 
 /// Deliberately quadratic prefix-rescan matcher for `(a+)+b`.
 local bad_quad_scan(buf: ByteBuf) -> int {
-  n: Pos = min(max(buf.len, 0), 1048575);
-  loop i {
-    initial hits = 0;
-    while i < n;
-    found = loop j {
-      initial pos: Pos = i;
-      initial ok = false;
-      while pos < n && !ok && j < 1048575;
-      b: Byte = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
-      if b == 97 {
-        pos' = min(pos + 1, 1048575);
-      } else if b == 98 && pos > i {
-        ok' = true;
-      } else {
-        pos' = n;
-      };
-      ok'
-    };
-    hits' = if found { hits + 1 } else { hits };
-    hits'
-  }
+    n: Pos = min(max(buf.len, 0), 1048575);
+    loop i {
+        initial hits = 0;
+        while i < n;
+        found = loop j {
+            initial pos: Pos = i;
+            initial ok = false;
+            while pos < n && !ok && j < 1048575;
+            b: Byte = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+            if b == 97 {
+                pos' = min(pos + 1, 1048575);
+            } else if b == 98 && pos > i {
+                ok' = true;
+            } else {
+                pos' = n;
+            };
+            ok'
+        };
+        hits' = if found { hits + 1 } else { hits };
+        hits'
+    }
 }
 
 local measure_bad(fd: int, n: Pos) -> int {
-  buf = make_adversarial(n);
-  _ = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
-  _ = bad_quad_scan(buf);
-  if fd > 0 { pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0 } else {
-    0
-  }
+    buf = make_adversarial(n);
+    _ = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
+    _ = bad_quad_scan(buf);
+    if fd > 0 { pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0 } else {
+        0
+    }
 }
 
 main(m: MainArgs) -> int {
-  fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
-  i1 = measure_bad(fd, 64);
-  i8 = measure_bad(fd, 512);
-  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
-  if i1 > 0 && i8 * 10 <= i1 * 105 {
-    m.stdout <- "NEG_REDOS_QUAD\tUNEXPECTED_PASS\n";
-    0
-  } else {
-    m.stdout <- "NEG_REDOS_QUAD\t1x="
-      ++ int_to_str(i1)
-      ++ "\t8x="
-      ++ int_to_str(i8)
-      ++ "\tREJECTED_FAIL_CLOSED\n";
-    1
-  }
+    fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
+    i1 = measure_bad(fd, 64);
+    i8 = measure_bad(fd, 512);
+    _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
+    if i1 > 0 && i8 * 10 <= i1 * 105 {
+        m.stdout <- "NEG_REDOS_QUAD\tUNEXPECTED_PASS\n";
+        0
+    } else {
+        m.stdout <- "NEG_REDOS_QUAD\t1x="
+            ++ int_to_str(i1)
+            ++ "\t8x="
+            ++ int_to_str(i8)
+            ++ "\tREJECTED_FAIL_CLOSED\n";
+        1
+    }
 }

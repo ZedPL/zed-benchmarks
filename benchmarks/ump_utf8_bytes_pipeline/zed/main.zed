@@ -60,36 +60,36 @@ local ASCII_HEX_ALPHA_BIAS = 87;
 
 /// Builds a deterministic printable-ASCII byte array of length [n].
 local build_ascii_bytes(n: int) -> [int] = loop i {
-  initial out: [int] = [];
-  while i < n;
-  out' = out.push(ASCII_SPACE + (i * GEN_MUL + GEN_ADD) mod PRINTABLE_SPAN);
-  out'
+    initial out: [int] = [];
+    while i < n;
+    out' = out.push(ASCII_SPACE + (i * GEN_MUL + GEN_ADD) mod PRINTABLE_SPAN);
+    out'
 };
 
 /// Slices the interior window, filters with `.where`, and uppercases lowercase ASCII bytes via `IntervalSet`
 /// predicates.
 local transform_bytes(raw: [int]) -> [int] {
-  n = raw.len;
-  trim = n div TRIM_DIV;
-  window = raw.slice(trim, n - trim);
-  kept = window.where(b -> b is int[48..=122]);
-  for b in kept { if b is int[97..=122] { b - ASCII_CASE_DELTA } else { b } }
+    n = raw.len;
+    trim = n div TRIM_DIV;
+    window = raw.slice(trim, n - trim);
+    kept = window.where(b -> b is int[48..=122]);
+    for b in kept { if b is int[97..=122] { b - ASCII_CASE_DELTA } else { b } }
 }
 
 /// Folds a 32-bit FNV-1a checksum over [bs].
 local fnv1a_bytes(bs: [int]) -> int = loop i {
-  initial h = FNV1A_OFFSET_32;
-  while i < bs.len;
-  b = bs[i];
-  h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
-  h'
+    initial h = FNV1A_OFFSET_32;
+    while i < bs.len;
+    b = bs[i];
+    h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
+    h'
 };
 
 /// Executes the byte slice, filter, uppercase transform, and FNV-1a pipeline for [n] bytes.
 local run_pipeline(n: int) -> (int, int) {
-  raw = build_ascii_bytes(n);
-  out = transform_bytes(raw);
-  (out.len, fnv1a_bytes(out))
+    raw = build_ascii_bytes(n);
+    out = transform_bytes(raw);
+    (out.len, fnv1a_bytes(out))
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -97,12 +97,12 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_ALPHA_BIAS + n },
+    if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_ALPHA_BIAS + n },
 );
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -110,50 +110,50 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
 local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem == 0 { acc } else {
-  fmt_hex8(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc)
+    fmt_hex8(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc)
 };
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising byte slice/filter/transform.
 bench_ump_utf8_bytes_pipeline(n: int) -> int {
-  (_, chk) = run_pipeline(n);
-  chk
+    (_, chk) = run_pipeline(n);
+    chk
 }
 
 /// Runs `ump_utf8_bytes_pipeline` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (kept, chk) = run_pipeline(n);
-  chk_u: int[0..] = if chk >= 0 { chk } else { 0 };
-  "n=" ++ fmt_int(n) ++ " kept=" ++ fmt_int(kept) ++ " chk=" ++ fmt_hex8(chk_u, HEX32_DIGITS, "") ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (kept, chk) = run_pipeline(n);
+    chk_u: int[0..] = if chk >= 0 { chk } else { 0 };
+    "n=" ++ fmt_int(n) ++ " kept=" ++ fmt_int(kept) ++ " chk=" ++ fmt_hex8(chk_u, HEX32_DIGITS, "") ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

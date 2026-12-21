@@ -4,73 +4,73 @@
 
 import charting.json.{JsonDoc, parse_json};
 import charting.ml_charts.{
-  empty_ml_bench,
-  extract_ml_benches,
-  render_ml_detail_svg,
-  render_ml_scaling_svg,
-  render_ml_vs_c_bar_svg,
+    empty_ml_bench,
+    extract_ml_benches,
+    render_ml_detail_svg,
+    render_ml_scaling_svg,
+    render_ml_vs_c_bar_svg,
 };
 import charting.style.{AuditedSvg};
 import runner.host_io.{read_text_or, write_text};
 
 /// Resolves the repository root passed as CLI argument (or `.` when omitted).
 local resolve_root(m: MainArgs) -> Utf8String {
-  a1 = if 1 < m.args.len { m.args[1] } else { "" };
-  if a1.byte_len > 0 && a1 != "--" { a1 } else { "." }
+    a1 = if 1 < m.args.len { m.args[1] } else { "" };
+    if a1.byte_len > 0 && a1 != "--" { a1 } else { "." }
 }
 
 /// Writes an audited SVG string to `path` fail-closed and logs status on `m.stdout`.
 local emit_svg(m: MainArgs, path: Utf8String, res: AuditedSvg) -> bool = match res {
-  #auditFailed(msg:) -> {
-    m.stdout <- "AUDIT FAILED " ++ path ++ ": " ++ msg ++ "\n";
-    false
-  },
-  svg -> {
-    ok = write_text(path, svg);
-    if ok {
-      m.stdout <- "wrote " ++ path ++ "\n";
-    } else {
-      m.stdout <- "ERROR writing " ++ path ++ "\n";
-    };
-    ok
-  },
+    #auditFailed(msg:) -> {
+        m.stdout <- "AUDIT FAILED " ++ path ++ ": " ++ msg ++ "\n";
+        false
+    },
+    svg -> {
+        ok = write_text(path, svg);
+        if ok {
+            m.stdout <- "wrote " ++ path ++ "\n";
+        } else {
+            m.stdout <- "ERROR writing " ++ path ++ "\n";
+        };
+        ok
+    },
 };
 
 /// Emits all 5 audited ML benchmark SVGs from parsed `ml_benchmarks.json`.
 local emit_all_ml_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
-  benches = extract_ml_benches(doc);
-  c1 = loop i {
-    initial .cnt = 0;
-    while i < benches.len;
-    b = benches[i];
-    ok = if b.id.byte_len > 0 {
-      emit_svg(m, root ++ "/charts/" ++ b.id ++ ".svg", render_ml_detail_svg(doc, b))
-    } else { false };
-    cnt' = if ok { cnt + 1 } else { cnt };
-  }.cnt;
-  ok_bar = emit_svg(m, root ++ "/docs/charts/ml_vs_c_bar.svg", render_ml_vs_c_bar_svg(doc));
-  ok_sc = emit_svg(m, root ++ "/docs/charts/ml_scaling.svg", render_ml_scaling_svg(doc));
-  c1 + if ok_bar { 1 } else { 0 } + if ok_sc { 1 } else { 0 }
+    benches = extract_ml_benches(doc);
+    c1 = loop i {
+        initial .cnt = 0;
+        while i < benches.len;
+        b = benches[i];
+        ok = if b.id.byte_len > 0 {
+            emit_svg(m, root ++ "/charts/" ++ b.id ++ ".svg", render_ml_detail_svg(doc, b))
+        } else { false };
+        cnt' = if ok { cnt + 1 } else { cnt };
+    }.cnt;
+    ok_bar = emit_svg(m, root ++ "/docs/charts/ml_vs_c_bar.svg", render_ml_vs_c_bar_svg(doc));
+    ok_sc = emit_svg(m, root ++ "/docs/charts/ml_scaling.svg", render_ml_scaling_svg(doc));
+    c1 + if ok_bar { 1 } else { 0 } + if ok_sc { 1 } else { 0 }
 }
 
 /// Entrypoint: parses `results/ml_benchmarks.json` and emits all 5 audited ML SVG charts.
 main(m: MainArgs) -> int {
-  root = resolve_root(m);
-  src = read_text_or(root ++ "/results/ml_benchmarks.json", "");
-  match parse_json(src) {
-    #invalidJson -> {
-      m.stdout <- "ERROR: invalid JSON in results/ml_benchmarks.json\n";
-      1
-    },
-    #nestingTooDeep -> {
-      m.stdout <- "ERROR: nesting too deep in results/ml_benchmarks.json\n";
-      1
-    },
-    doc -> {
-      n_b = extract_ml_benches(doc).len;
-      wrote = emit_all_ml_svgs(m, root, doc);
-      m.stdout <- "plot_ml_charts complete\n";
-      if wrote == n_b + 2 { 0 } else { 1 }
-    },
-  }
+    root = resolve_root(m);
+    src = read_text_or(root ++ "/results/ml_benchmarks.json", "");
+    match parse_json(src) {
+        #invalidJson -> {
+            m.stdout <- "ERROR: invalid JSON in results/ml_benchmarks.json\n";
+            1
+        },
+        #nestingTooDeep -> {
+            m.stdout <- "ERROR: nesting too deep in results/ml_benchmarks.json\n";
+            1
+        },
+        doc -> {
+            n_b = extract_ml_benches(doc).len;
+            wrote = emit_all_ml_svgs(m, root, doc);
+            m.stdout <- "plot_ml_charts complete\n";
+            if wrote == n_b + 2 { 0 } else { 1 }
+        },
+    }
 }

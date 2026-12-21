@@ -49,7 +49,7 @@ struct DijkstraDigest { reachable: int, dist_sum: int, max_dist: int, chk: U56 }
 local get_int(xs: [int], idx: int, dflt: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { dflt };
 
 local set_int(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len {
-  xs.set(idx, val)
+    xs.set(idx, val)
 } else { xs };
 
 /// Maps decimal digit `0..=9` to ASCII.
@@ -57,224 +57,224 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps 4-bit nibble `0..=15` to lowercase ASCII hex.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
+    if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
 );
 
 /// Formats any non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
-  v div DEC_BASE,
+    v div DEC_BASE,
 )
-  ++ dec_digit(v mod DEC_BASE);
+    ++ dec_digit(v mod DEC_BASE);
 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+    == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
 
 /// Parses a leading CLI node count (`16..=65536`) from [s], returning [fallback] if empty.
 local parse_nodes(s: Utf8String, fallback: NodeCount) -> NodeCount {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=65536] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_NODES then next else MAX_NODES;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=65536] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_NODES then next else MAX_NODES;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_NODES then MIN_NODES else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_NODES then MIN_NODES else v
+    }
 }
 
 /// Allocates a `[int]` array of length [n] filled with [val].
 local fill_arr(n: int[0..], val: int) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < n;
-  out' = out.push(val);
+    initial .out: [int] = [];
+    while i < n;
+    out' = out.push(val);
 }.out;
 
 /// Pushes `(u, d)` into binary min-heap `(hn, hd, hlen)` with strictly `RC == 1` in-place sift-up.
 local heap_push(hn: [int], hd: [int], hlen: int, u: int, d: int) -> ([int], [int], int) {
-  ns0 = if hlen < hn.len { set_int(hn, hlen, u) } else { hn.push(u) };
-  ds0 = if hlen < hd.len { set_int(hd, hlen, d) } else { hd.push(d) };
-  st = loop {
-    initial i = hlen;
-    initial .ns: [int] = ns0;
-    initial .ds: [int] = ds0;
-    initial done = false;
-    while i > 0 && !done;
-    p = (i - 1) div 2;
-    dp = get_int(ds, p, 0);
-    di = get_int(ds, i, 0);
-    if dp <= di {
-      done' = true;
-    } else {
-      np = get_int(ns, p, 0);
-      ni = get_int(ns, i, 0);
-      ns' = set_int(set_int(ns, p, ni), i, np);
-      ds' = set_int(set_int(ds, p, di), i, dp);
-      i' = p;
+    ns0 = if hlen < hn.len { set_int(hn, hlen, u) } else { hn.push(u) };
+    ds0 = if hlen < hd.len { set_int(hd, hlen, d) } else { hd.push(d) };
+    st = loop {
+        initial i = hlen;
+        initial .ns: [int] = ns0;
+        initial .ds: [int] = ds0;
+        initial done = false;
+        while i > 0 && !done;
+        p = (i - 1) div 2;
+        dp = get_int(ds, p, 0);
+        di = get_int(ds, i, 0);
+        if dp <= di {
+            done' = true;
+        } else {
+            np = get_int(ns, p, 0);
+            ni = get_int(ns, i, 0);
+            ns' = set_int(set_int(ns, p, ni), i, np);
+            ds' = set_int(set_int(ds, p, di), i, dp);
+            i' = p;
+        };
     };
-  };
-  (st.ns, st.ds, hlen + 1)
+    (st.ns, st.ds, hlen + 1)
 }
 
 /// Pops the minimum `(u, d)` from non-empty binary min-heap `(hn, hd, hlen)` with `RC == 1` sift-down.
 local heap_pop(hn: [int], hd: [int], hlen: int) -> ([int], [int], int, int, int) {
-  out_u = get_int(hn, 0, 0);
-  out_d = get_int(hd, 0, 0);
-  n = hlen - 1;
-  if n <= 0 { (hn, hd, 0, out_u, out_d) } else {
-    last_u = get_int(hn, n, 0);
-    last_d = get_int(hd, n, 0);
-    ns0 = set_int(hn, 0, last_u);
-    ds0 = set_int(hd, 0, last_d);
-    st = loop {
-      initial i = 0;
-      initial .ns: [int] = ns0;
-      initial .ds: [int] = ds0;
-      initial done = false;
-      while !done;
-      l = i * 2 + 1;
-      r = l + 1;
-      di = get_int(ds, i, INF_DIST);
-      dl = if l < n { get_int(ds, l, INF_DIST) } else { INF_DIST };
-      dr = if r < n { get_int(ds, r, INF_DIST) } else { INF_DIST };
-      sm = if l < n && dl < di { if r < n && dr < dl { r } else { l } } else if r < n && dr < di { r } else {
-        i
-      };
-      if sm == i {
-        done' = true;
-      } else {
-        ni = get_int(ns, i, 0);
-        nsm = get_int(ns, sm, 0);
-        dsm = get_int(ds, sm, 0);
-        ns' = set_int(set_int(ns, i, nsm), sm, ni);
-        ds' = set_int(set_int(ds, i, dsm), sm, di);
-        i' = sm;
-      };
-    };
-    (st.ns, st.ds, n, out_u, out_d)
-  }
+    out_u = get_int(hn, 0, 0);
+    out_d = get_int(hd, 0, 0);
+    n = hlen - 1;
+    if n <= 0 { (hn, hd, 0, out_u, out_d) } else {
+        last_u = get_int(hn, n, 0);
+        last_d = get_int(hd, n, 0);
+        ns0 = set_int(hn, 0, last_u);
+        ds0 = set_int(hd, 0, last_d);
+        st = loop {
+            initial i = 0;
+            initial .ns: [int] = ns0;
+            initial .ds: [int] = ds0;
+            initial done = false;
+            while !done;
+            l = i * 2 + 1;
+            r = l + 1;
+            di = get_int(ds, i, INF_DIST);
+            dl = if l < n { get_int(ds, l, INF_DIST) } else { INF_DIST };
+            dr = if r < n { get_int(ds, r, INF_DIST) } else { INF_DIST };
+            sm = if l < n && dl < di { if r < n && dr < dl { r } else { l } } else if r < n && dr < di {
+                r
+            } else { i };
+            if sm == i {
+                done' = true;
+            } else {
+                ni = get_int(ns, i, 0);
+                nsm = get_int(ns, sm, 0);
+                dsm = get_int(ds, sm, 0);
+                ns' = set_int(set_int(ns, i, nsm), sm, ni);
+                ds' = set_int(set_int(ds, i, dsm), sm, di);
+                i' = sm;
+            };
+        };
+        (st.ns, st.ds, n, out_u, out_d)
+    }
 }
 
 /// Relaxes one directed edge `(u -> v, w)` updating `dist` and heap arrays in-place (`RC == 1`).
 local relax_edge(dist: [int], hn: [int], hd: [int], hlen: int, v: int, nd: int) -> (
-  [int],
-  [int],
-  [int],
-  int,
+    [int],
+    [int],
+    [int],
+    int,
 ) {
-  dv = get_int(dist, v, INF_DIST);
-  if nd < dv {
-    (hn1, hd1, hl1) = heap_push(hn, hd, hlen, v, nd);
-    (set_int(dist, v, nd), hn1, hd1, hl1)
-  } else { (dist, hn, hd, hlen) }
+    dv = get_int(dist, v, INF_DIST);
+    if nd < dv {
+        (hn1, hd1, hl1) = heap_push(hn, hd, hlen, v, nd);
+        (set_int(dist, v, nd), hn1, hd1, hl1)
+    } else { (dist, hn, hd, hlen) }
 }
 
 /// Runs Dijkstra's algorithm on deterministic 4-regular sparse directed shard [sid] of size [n].
 local run_shard(sid: int, n: NodeCount) -> DijkstraDigest {
-  d0 = set_int(fill_arr(n, INF_DIST), 0, 0);
-  (hn0, hd0, hl0) = heap_push([], [], 0, 0, 0);
-  fin = loop {
-    initial .dist: [int] = d0;
-    initial hn: [int] = hn0;
-    initial hd: [int] = hd0;
-    initial hl = hl0;
-    while hl > 0;
-    (hn1, hd1, hl1, u, du) = heap_pop(hn, hd, hl);
-    if du > get_int(dist, u, INF_DIST) {
-      hn' = hn1;
-      hd' = hd1;
-      hl' = hl1;
-    } else {
-      v0 = (u + 1) mod n;
-      w0 = (u * 13 + sid * 7 + 1) mod W_MOD + 1;
-      (d1, hn2, hd2, hl2) = relax_edge(dist, hn1, hd1, hl1, v0, du + w0);
-      v1 = (u + 7) mod n;
-      w1 = (u * 17 + sid * 11 + 5) mod W_MOD + 1;
-      (d2, hn3, hd3, hl3) = relax_edge(d1, hn2, hd2, hl2, v1, du + w1);
-      v2 = (u + 29) mod n;
-      w2 = (u * 23 + sid * 19 + 9) mod W_MOD + 1;
-      (d3, hn4, hd4, hl4) = relax_edge(d2, hn3, hd3, hl3, v2, du + w2);
-      v3 = (u * 3 + 11 + sid) mod n;
-      w3 = (u * 31 + sid * 29 + 13) mod W_MOD + 1;
-      (d4, hn5, hd5, hl5) = relax_edge(d3, hn4, hd4, hl4, v3, du + w3);
-      dist' = d4;
-      hn' = hn5;
-      hd' = hd5;
-      hl' = hl5;
+    d0 = set_int(fill_arr(n, INF_DIST), 0, 0);
+    (hn0, hd0, hl0) = heap_push([], [], 0, 0, 0);
+    fin = loop {
+        initial .dist: [int] = d0;
+        initial hn: [int] = hn0;
+        initial hd: [int] = hd0;
+        initial hl = hl0;
+        while hl > 0;
+        (hn1, hd1, hl1, u, du) = heap_pop(hn, hd, hl);
+        if du > get_int(dist, u, INF_DIST) {
+            hn' = hn1;
+            hd' = hd1;
+            hl' = hl1;
+        } else {
+            v0 = (u + 1) mod n;
+            w0 = (u * 13 + sid * 7 + 1) mod W_MOD + 1;
+            (d1, hn2, hd2, hl2) = relax_edge(dist, hn1, hd1, hl1, v0, du + w0);
+            v1 = (u + 7) mod n;
+            w1 = (u * 17 + sid * 11 + 5) mod W_MOD + 1;
+            (d2, hn3, hd3, hl3) = relax_edge(d1, hn2, hd2, hl2, v1, du + w1);
+            v2 = (u + 29) mod n;
+            w2 = (u * 23 + sid * 19 + 9) mod W_MOD + 1;
+            (d3, hn4, hd4, hl4) = relax_edge(d2, hn3, hd3, hl3, v2, du + w2);
+            v3 = (u * 3 + 11 + sid) mod n;
+            w3 = (u * 31 + sid * 29 + 13) mod W_MOD + 1;
+            (d4, hn5, hd5, hl5) = relax_edge(d3, hn4, hd4, hl4, v3, du + w3);
+            dist' = d4;
+            hn' = hn5;
+            hd' = hd5;
+            hl' = hl5;
+        };
     };
-  };
-  agg = loop i {
-    initial .reach = 0;
-    initial .dsum = 0;
-    initial .mdist = 0;
-    initial .chk: U56 = 0;
-    while i < n;
-    di = get_int(fin.dist, i, INF_DIST);
-    if di < INF_DIST {
-      reach' = reach + 1;
-      dsum' = dsum + di;
-      mdist' = if di > mdist { di } else { mdist };
-      chk' = bitAnd(chk * CHK_MULT + di, MASK56);
+    agg = loop i {
+        initial .reach = 0;
+        initial .dsum = 0;
+        initial .mdist = 0;
+        initial .chk: U56 = 0;
+        while i < n;
+        di = get_int(fin.dist, i, INF_DIST);
+        if di < INF_DIST {
+            reach' = reach + 1;
+            dsum' = dsum + di;
+            mdist' = if di > mdist { di } else { mdist };
+            chk' = bitAnd(chk * CHK_MULT + di, MASK56);
+        };
     };
-  };
-  DijkstraDigest(reachable: agg.reach, dist_sum: agg.dsum, max_dist: agg.mdist, chk: agg.chk)
+    DijkstraDigest(reachable: agg.reach, dist_sum: agg.dsum, max_dist: agg.mdist, chk: agg.chk)
 }
 
 /// Builds `[0, 1, ..., NUM_SHARDS - 1]` for parallel Dijkstra shard dispatch.
 local make_shard_ids() -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < NUM_SHARDS;
-  out' = out.push(i);
+    initial .out: [int] = [];
+    while i < NUM_SHARDS;
+    out' = out.push(i);
 }.out;
 
 /// Executes `par_dijkstra` across 16 shards of [nodes] vertices and formats canonical stdout.
 run_dijkstra(nodes: NodeCount) -> Utf8String {
-  shards = for sid in make_shard_ids() { run_shard(sid, nodes) };
-  r_arr = for s in shards { s.reachable };
-  d_arr = for s in shards { s.dist_sum };
-  m_arr = for s in shards { s.max_dist };
-  reach = r_arr >< (+) else #empty -> @sentinel 0;
-  dsum = d_arr >< (+) else #empty -> @sentinel 0;
-  mdist = m_arr >< max else #empty -> @sentinel 0;
-  chk = loop i {
-    initial .acc: U56 = 0;
-    while i < shards.len;
-    sd = shards[i];
-    acc' = bitAnd(acc + sd.chk, MASK56);
-  }.acc;
-  parts: [Utf8String] = [
-    "shards=",
-    fmt_nonneg(NUM_SHARDS),
-    " nodes_per_shard=",
-    fmt_nonneg(nodes),
-    " reachable=",
-    fmt_nonneg(max(reach, 0)),
-    " dist_sum=",
-    fmt_nonneg(max(dsum, 0)),
-    " max_dist=",
-    fmt_nonneg(max(mdist, 0)),
-    " chk=",
-    fmt_hex14(chk, HEX_DIGITS, ""),
-    "\n",
-  ];
-  parts.concat("")
+    shards = for sid in make_shard_ids() { run_shard(sid, nodes) };
+    r_arr = for s in shards { s.reachable };
+    d_arr = for s in shards { s.dist_sum };
+    m_arr = for s in shards { s.max_dist };
+    reach = r_arr >< (+) else #empty -> @sentinel 0;
+    dsum = d_arr >< (+) else #empty -> @sentinel 0;
+    mdist = m_arr >< max else #empty -> @sentinel 0;
+    chk = loop i {
+        initial .acc: U56 = 0;
+        while i < shards.len;
+        sd = shards[i];
+        acc' = bitAnd(acc + sd.chk, MASK56);
+    }.acc;
+    parts: [Utf8String] = [
+        "shards=",
+        fmt_nonneg(NUM_SHARDS),
+        " nodes_per_shard=",
+        fmt_nonneg(nodes),
+        " reachable=",
+        fmt_nonneg(max(reach, 0)),
+        " dist_sum=",
+        fmt_nonneg(max(dsum, 0)),
+        " max_dist=",
+        fmt_nonneg(max(mdist, 0)),
+        " chk=",
+        fmt_hex14(chk, HEX_DIGITS, ""),
+        "\n",
+    ];
+    parts.concat("")
 }
 
 /// CLI entry point: `par_dijkstra [--test | NODES_PER_SHARD]`.
 main(m: MainArgs) {
-  arg1 = if 1 < m.args.len { m.args[1] } else { "2048" };
-  n: NodeCount = if arg1 == "--test" { TEST_NODES } else { parse_nodes(arg1, DEFAULT_NODES) };
-  m.stdout <- run_dijkstra(n);
+    arg1 = if 1 < m.args.len { m.args[1] } else { "2048" };
+    n: NodeCount = if arg1 == "--test" { TEST_NODES } else { parse_nodes(arg1, DEFAULT_NODES) };
+    m.stdout <- run_dijkstra(n);
 }

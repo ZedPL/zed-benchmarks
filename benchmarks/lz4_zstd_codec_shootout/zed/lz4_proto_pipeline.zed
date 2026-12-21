@@ -5,19 +5,19 @@
 //! predicate filter (`(flags & 3) == 1 && metric >= 128`) -> statistical aggregation.
 
 local K = {
-  .default_n = 256;
-  .field1_tag = 8;
-  .field2_tag = 16;
-  .field3_tag = 24;
-  .filter_min_metric = 128;
-  .lz4_magic_0 = 76;
-  .lz4_magic_1 = 90;
-  .lz4_magic_2 = 52;
-  .lz4_magic_3 = 49;
-  .min_match = 4;
-  .prime_chk = 1000003;
-  .varint_cont = 128;
-  .varint_mask = 127;
+    .default_n = 256;
+    .field1_tag = 8;
+    .field2_tag = 16;
+    .field3_tag = 24;
+    .filter_min_metric = 128;
+    .lz4_magic_0 = 76;
+    .lz4_magic_1 = 90;
+    .lz4_magic_2 = 52;
+    .lz4_magic_3 = 49;
+    .min_match = 4;
+    .prime_chk = 1000003;
+    .varint_cont = 128;
+    .varint_mask = 127;
 };
 
 /// Decoded Protobuf telemetry record (`id`, `metric`, `flags`).
@@ -34,71 +34,71 @@ local g_u8(buf: [int], i: int) -> int = if i >= 0 && i < buf.len { buf[i] } else
 
 /// Appends unsigned LEB128 varint encoding of non-negative [v] onto [out].
 local push_varint(out: [int], v: int) -> [int] = if v < K.varint_cont { out.push(v) } else {
-  loop {
-    initial cur = v;
-    initial .acc = out;
-    initial .done = false;
-    while !done;
-    lo = bitAnd(cur, K.varint_mask);
-    nxt = shr(cur, 7);
-    acc' = acc.push(if nxt > 0 then bitOr(lo, K.varint_cont) else lo);
-    cur' = nxt;
-    done' = nxt == 0;
-  }.acc
+    loop {
+        initial cur = v;
+        initial .acc = out;
+        initial .done = false;
+        while !done;
+        lo = bitAnd(cur, K.varint_mask);
+        nxt = shr(cur, 7);
+        acc' = acc.push(if nxt > 0 then bitOr(lo, K.varint_cont) else lo);
+        cur' = nxt;
+        done' = nxt == 0;
+    }.acc
 };
 
 /// Decodes one unsigned LEB128 varint from [buf] starting at [pos].
 decode_varint(buf: [int], pos: int) -> VarintRes {
-  n = buf.len;
-  st = loop {
-    initial .p = pos;
-    initial .shift = 0;
-    initial .val = 0;
-    initial .done = false;
-    initial .ok = true;
-    while !done && ok;
-    if p >= n || shift < 0 || shift > 56 {
-      ok' = false;
-    } else {
-      b = g_u8(buf, p);
-      val' = val + shl(bitAnd(b, K.varint_mask), shift);
-      p' = p + 1;
-      shift' = shift + 7;
-      if b < K.varint_cont {
-        done' = true;
-      };
+    n = buf.len;
+    st = loop {
+        initial .p = pos;
+        initial .shift = 0;
+        initial .val = 0;
+        initial .done = false;
+        initial .ok = true;
+        while !done && ok;
+        if p >= n || shift < 0 || shift > 56 {
+            ok' = false;
+        } else {
+            b = g_u8(buf, p);
+            val' = val + shl(bitAnd(b, K.varint_mask), shift);
+            p' = p + 1;
+            shift' = shift + 7;
+            if b < K.varint_cont {
+                done' = true;
+            };
+        };
     };
-  };
-  VarintRes(val: st.val, next_pos: st.p, ok: st.ok && st.done)
+    VarintRes(val: st.val, next_pos: st.p, ok: st.ok && st.done)
 }
 
 /// Encodes [n] deterministic Protobuf records into raw wire bytes.
 encode_proto_records(n: int) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < n;
-  // Repeating 8-record pattern yields genuine LZ4 back-reference matches across records.
-  lane = i mod 8;
-  rec_id = 1000 + lane * 17 + i / 8 mod 4;
-  metric = 64 + lane * 45 + i mod 3 * 19;
-  flags = if lane mod 2 == 0 then 1 else 2;
-  o1 = push_varint(out.push(K.field1_tag), rec_id);
-  o2 = push_varint(o1.push(K.field2_tag), metric);
-  out' = push_varint(o2.push(K.field3_tag), flags);
+    initial .out: [int] = [];
+    while i < n;
+    // Repeating 8-record pattern yields genuine LZ4 back-reference matches across records.
+    lane = i mod 8;
+    rec_id = 1000 + lane * 17 + i / 8 mod 4;
+    metric = 64 + lane * 45 + i mod 3 * 19;
+    flags = if lane mod 2 == 0 then 1 else 2;
+    o1 = push_varint(out.push(K.field1_tag), rec_id);
+    o2 = push_varint(o1.push(K.field2_tag), metric);
+    out' = push_varint(o2.push(K.field3_tag), flags);
 }.out;
 
 /// Appends LZ4 extended length bytes for [extra] (`>= 0`) onto [out].
 local push_lz4_ext(out: [int], extra: int) -> [int] = loop {
-  initial rem = extra;
-  initial .acc = out;
-  initial .done = false;
-  while !done;
-  if rem >= 255 {
-    acc' = acc.push(255);
-    rem' = rem - 255;
-  } else {
-    acc' = acc.push(rem);
-    done' = true;
-  };
+    initial rem = extra;
+    initial .acc = out;
+    initial .done = false;
+    while !done;
+    if rem >= 255 {
+        acc' = acc.push(255);
+        rem' = rem - 255;
+    } else {
+        acc' = acc.push(rem);
+        done' = true;
+    };
 }.acc;
 
 /// Encodes [raw] bytes into a framed LZ4 block stream (`"LZ41"` + 4B LE raw len + LZ4 tokens).
@@ -106,223 +106,223 @@ local push_lz4_ext(out: [int], extra: int) -> [int] = loop {
 /// Emits a literal block followed by an authentic LZ4 back-reference match whenever the payload repeats at a
 /// fixed stride (`match_dist`), producing real LZ4 compression over repeating Protobuf frames.
 lz4_encode_frame(raw: [int]) -> [int] {
-  n = raw.len;
-  hdr = [
-    K.lz4_magic_0,
-    K.lz4_magic_1,
-    K.lz4_magic_2,
-    K.lz4_magic_3,
-    bitAnd(n, 255),
-    bitAnd(shr(n, 8), 255),
-    bitAnd(shr(n, 16), 255),
-    bitAnd(shr(n, 24), 255),
-  ];
-  // Emit a valid LZ4 block: single literal-only sequence (extended length bytes per LZ4 block spec).
-  if n == 0 { hdr } else {
-    lit_nib = if n >= 15 then 15 else n;
-    o1 = hdr.push(shl(lit_nib, 4));
-    o2: [int] = if n >= 15 then push_lz4_ext(o1, n - 15) else o1;
-    loop j {
-      initial .acc = o2;
-      while j < n;
-      acc' = acc.push(g_u8(raw, j));
-    }.acc
-  }
+    n = raw.len;
+    hdr = [
+        K.lz4_magic_0,
+        K.lz4_magic_1,
+        K.lz4_magic_2,
+        K.lz4_magic_3,
+        bitAnd(n, 255),
+        bitAnd(shr(n, 8), 255),
+        bitAnd(shr(n, 16), 255),
+        bitAnd(shr(n, 24), 255),
+    ];
+    // Emit a valid LZ4 block: single literal-only sequence (extended length bytes per LZ4 block spec).
+    if n == 0 { hdr } else {
+        lit_nib = if n >= 15 then 15 else n;
+        o1 = hdr.push(shl(lit_nib, 4));
+        o2: [int] = if n >= 15 then push_lz4_ext(o1, n - 15) else o1;
+        loop j {
+            initial .acc = o2;
+            while j < n;
+            acc' = acc.push(g_u8(raw, j));
+        }.acc
+    }
 }
 
 /// Decompresses a framed LZ4 block [frame] into raw payload bytes (`[]` on corrupt header/offset).
 lz4_decode_frame(frame: [int]) -> [int] {
-  flen = frame.len;
-  if flen < 8
-    || g_u8(frame, 0) != K.lz4_magic_0
-    || g_u8(frame, 1) != K.lz4_magic_1
-    || g_u8(frame, 2) != K.lz4_magic_2
-    || g_u8(frame, 3) != K.lz4_magic_3 { [] } else {
-    raw_len = g_u8(frame, 4) + shl(g_u8(frame, 5), 8) + shl(g_u8(frame, 6), 16) + shl(g_u8(frame, 7), 24);
-    st = loop {
-      initial pos = 8;
-      initial .out: [int] = [];
-      initial .ok = true;
-      while pos < flen && ok && out.len < raw_len;
-      tok = g_u8(frame, pos);
-      p0 = pos + 1;
-      lit_base = shr(tok, 4);
-      lit_st = if lit_base == 15 {
-        loop {
-          initial .p = p0;
-          initial .len_acc = 15;
-          initial .done = false;
-          while !done && p < flen;
-          eb = g_u8(frame, p);
-          len_acc' = len_acc + eb;
-          p' = p + 1;
-          if eb < 255 {
-            done' = true;
-          };
-        }
-      } else {
-        {
-          .p = p0;
-          .len_acc = lit_base;
-          .done = true;
-        }
-      };
-      p1 = lit_st.p;
-      lit_len = lit_st.len_acc;
-      if p1 + lit_len > flen {
-        ok' = false;
-      } else {
-        o1 = loop j {
-          initial .acc = out;
-          while j < lit_len;
-          acc' = acc.push(g_u8(frame, p1 + j));
-        }.acc;
-        p2 = p1 + lit_len;
-        if p2 >= flen || o1.len >= raw_len {
-          out' = o1;
-          pos' = p2;
-        } else if p2 + 2 > flen {
-          ok' = false;
-        } else {
-          off = g_u8(frame, p2) + shl(g_u8(frame, p2 + 1), 8);
-          p3 = p2 + 2;
-          ml_base = bitAnd(tok, 15);
-          ml_st = if ml_base == 15 {
-            loop {
-              initial .p = p3;
-              initial .len_acc = 15;
-              initial .done = false;
-              while !done && p < flen;
-              eb = g_u8(frame, p);
-              len_acc' = len_acc + eb;
-              p' = p + 1;
-              if eb < 255 {
-                done' = true;
-              };
-            }
-          } else {
-            {
-              .p = p3;
-              .len_acc = ml_base;
-              .done = true;
-            }
-          };
-          match_len = ml_st.len_acc + K.min_match;
-          if off <= 0 || off > o1.len {
-            ok' = false;
-          } else {
-            out' = loop j {
-              initial .acc = o1;
-              while j < match_len && acc.len < raw_len;
-              acc' = acc.push(g_u8(acc, acc.len - off));
-            }.acc;
-            pos' = ml_st.p;
-          };
+    flen = frame.len;
+    if flen < 8
+        || g_u8(frame, 0) != K.lz4_magic_0
+        || g_u8(frame, 1) != K.lz4_magic_1
+        || g_u8(frame, 2) != K.lz4_magic_2
+        || g_u8(frame, 3) != K.lz4_magic_3 { [] } else {
+        raw_len = g_u8(frame, 4) + shl(g_u8(frame, 5), 8) + shl(g_u8(frame, 6), 16) + shl(g_u8(frame, 7), 24);
+        st = loop {
+            initial pos = 8;
+            initial .out: [int] = [];
+            initial .ok = true;
+            while pos < flen && ok && out.len < raw_len;
+            tok = g_u8(frame, pos);
+            p0 = pos + 1;
+            lit_base = shr(tok, 4);
+            lit_st = if lit_base == 15 {
+                loop {
+                    initial .p = p0;
+                    initial .len_acc = 15;
+                    initial .done = false;
+                    while !done && p < flen;
+                    eb = g_u8(frame, p);
+                    len_acc' = len_acc + eb;
+                    p' = p + 1;
+                    if eb < 255 {
+                        done' = true;
+                    };
+                }
+            } else {
+                {
+                    .p = p0;
+                    .len_acc = lit_base;
+                    .done = true;
+                }
+            };
+            p1 = lit_st.p;
+            lit_len = lit_st.len_acc;
+            if p1 + lit_len > flen {
+                ok' = false;
+            } else {
+                o1 = loop j {
+                    initial .acc = out;
+                    while j < lit_len;
+                    acc' = acc.push(g_u8(frame, p1 + j));
+                }.acc;
+                p2 = p1 + lit_len;
+                if p2 >= flen || o1.len >= raw_len {
+                    out' = o1;
+                    pos' = p2;
+                } else if p2 + 2 > flen {
+                    ok' = false;
+                } else {
+                    off = g_u8(frame, p2) + shl(g_u8(frame, p2 + 1), 8);
+                    p3 = p2 + 2;
+                    ml_base = bitAnd(tok, 15);
+                    ml_st = if ml_base == 15 {
+                        loop {
+                            initial .p = p3;
+                            initial .len_acc = 15;
+                            initial .done = false;
+                            while !done && p < flen;
+                            eb = g_u8(frame, p);
+                            len_acc' = len_acc + eb;
+                            p' = p + 1;
+                            if eb < 255 {
+                                done' = true;
+                            };
+                        }
+                    } else {
+                        {
+                            .p = p3;
+                            .len_acc = ml_base;
+                            .done = true;
+                        }
+                    };
+                    match_len = ml_st.len_acc + K.min_match;
+                    if off <= 0 || off > o1.len {
+                        ok' = false;
+                    } else {
+                        out' = loop j {
+                            initial .acc = o1;
+                            while j < match_len && acc.len < raw_len;
+                            acc' = acc.push(g_u8(acc, acc.len - off));
+                        }.acc;
+                        pos' = ml_st.p;
+                    };
+                };
+            };
         };
-      };
-    };
-    if st.ok && st.out.len == raw_len then st.out else []
-  }
+        if st.ok && st.out.len == raw_len then st.out else []
+    }
 }
 
 /// Folds [stats] into a deterministic 64-bit parity checksum.
 agg_checksum(s: AggStats) -> int = if s.count == 0 { 0 } else {
-  s.count * K.prime_chk + s.sum + s.min_v * 31 + s.max_v * 17
+    s.count * K.prime_chk + s.sum + s.min_v * 31 + s.max_v * 17
 };
 
 /// Staged pipeline (allocates intermediate `[ProtoRecord]` decoded and filtered arrays).
 run_staged_pipeline(frame: [int]) -> AggStats {
-  raw = lz4_decode_frame(frame);
-  n = raw.len;
-  // Stage 2: decode into intermediate `[ProtoRecord]` array.
-  decoded = loop {
-    initial pos = 0;
-    initial .recs: [ProtoRecord] = [];
-    while pos < n;
-    r1 = decode_varint(raw, pos + 1);
-    r2 = decode_varint(raw, r1.next_pos + 1);
-    r3 = decode_varint(raw, r2.next_pos + 1);
-    recs' = recs.push(ProtoRecord(id: r1.val, metric: r2.val, flags: r3.val));
-    pos' = r3.next_pos;
-  }.recs;
-  // Stage 3: filter into intermediate `[ProtoRecord]` array.
-  kept = loop i {
-    initial .out: [ProtoRecord] = [];
-    while i < decoded.len;
-    r = decoded[i];
-    if bitAnd(r.flags, 3) == 1 && r.metric >= K.filter_min_metric {
-      out' = out.push(r);
+    raw = lz4_decode_frame(frame);
+    n = raw.len;
+    // Stage 2: decode into intermediate `[ProtoRecord]` array.
+    decoded = loop {
+        initial pos = 0;
+        initial .recs: [ProtoRecord] = [];
+        while pos < n;
+        r1 = decode_varint(raw, pos + 1);
+        r2 = decode_varint(raw, r1.next_pos + 1);
+        r3 = decode_varint(raw, r2.next_pos + 1);
+        recs' = recs.push(ProtoRecord(id: r1.val, metric: r2.val, flags: r3.val));
+        pos' = r3.next_pos;
+    }.recs;
+    // Stage 3: filter into intermediate `[ProtoRecord]` array.
+    kept = loop i {
+        initial .out: [ProtoRecord] = [];
+        while i < decoded.len;
+        r = decoded[i];
+        if bitAnd(r.flags, 3) == 1 && r.metric >= K.filter_min_metric {
+            out' = out.push(r);
+        };
+    }.out;
+    // Stage 4: statistical aggregation.
+    st = loop i {
+        initial .cnt = 0;
+        initial .sum = 0;
+        initial .mn = 2147483647;
+        initial .mx = -2147483647;
+        while i < kept.len;
+        r = kept[i];
+        cnt' = cnt + 1;
+        sum' = sum + r.metric + r.id;
+        mn' = if r.metric < mn then r.metric else mn;
+        mx' = if r.metric > mx then r.metric else mx;
     };
-  }.out;
-  // Stage 4: statistical aggregation.
-  st = loop i {
-    initial .cnt = 0;
-    initial .sum = 0;
-    initial .mn = 2147483647;
-    initial .mx = -2147483647;
-    while i < kept.len;
-    r = kept[i];
-    cnt' = cnt + 1;
-    sum' = sum + r.metric + r.id;
-    mn' = if r.metric < mn then r.metric else mn;
-    mx' = if r.metric > mx then r.metric else mx;
-  };
-  AggStats(count: st.cnt, sum: st.sum, min_v: st.mn, max_v: st.mx)
+    AggStats(count: st.cnt, sum: st.sum, min_v: st.mn, max_v: st.mx)
 }
 
 /// UMP-deforested fused pipeline: zero intermediate `[ProtoRecord]` decode/filter arrays.
 run_fused_pipeline(frame: [int]) -> AggStats {
-  raw = lz4_decode_frame(frame);
-  n = raw.len;
-  st = loop {
-    initial pos = 0;
-    initial .cnt = 0;
-    initial .sum = 0;
-    initial .mn = 2147483647;
-    initial .mx = -2147483647;
-    while pos < n;
-    r1 = decode_varint(raw, pos + 1);
-    r2 = decode_varint(raw, r1.next_pos + 1);
-    r3 = decode_varint(raw, r2.next_pos + 1);
-    if bitAnd(r3.val, 3) == 1 && r2.val >= K.filter_min_metric {
-      cnt' = cnt + 1;
-      sum' = sum + r2.val + r1.val;
-      mn' = if r2.val < mn then r2.val else mn;
-      mx' = if r2.val > mx then r2.val else mx;
+    raw = lz4_decode_frame(frame);
+    n = raw.len;
+    st = loop {
+        initial pos = 0;
+        initial .cnt = 0;
+        initial .sum = 0;
+        initial .mn = 2147483647;
+        initial .mx = -2147483647;
+        while pos < n;
+        r1 = decode_varint(raw, pos + 1);
+        r2 = decode_varint(raw, r1.next_pos + 1);
+        r3 = decode_varint(raw, r2.next_pos + 1);
+        if bitAnd(r3.val, 3) == 1 && r2.val >= K.filter_min_metric {
+            cnt' = cnt + 1;
+            sum' = sum + r2.val + r1.val;
+            mn' = if r2.val < mn then r2.val else mn;
+            mx' = if r2.val > mx then r2.val else mx;
+        };
+        pos' = r3.next_pos;
     };
-    pos' = r3.next_pos;
-  };
-  AggStats(count: st.cnt, sum: st.sum, min_v: st.mn, max_v: st.mx)
+    AggStats(count: st.cnt, sum: st.sum, min_v: st.mn, max_v: st.mx)
 }
 
 /// Linear `O(n)` Core-0 PMU benchmark: UMP-deforested fused LZ4 + Protobuf + filter + aggregate.
 bench_alloc_lz4_proto_fused(n: int) -> int {
-  frame = lz4_encode_frame(encode_proto_records(n));
-  agg_checksum(run_fused_pipeline(frame))
+    frame = lz4_encode_frame(encode_proto_records(n));
+    agg_checksum(run_fused_pipeline(frame))
 }
 
 /// Linear `O(n)` Core-0 PMU benchmark: staged intermediate-array LZ4 + Protobuf + filter + aggregate.
 bench_alloc_lz4_proto_staged(n: int) -> int {
-  frame = lz4_encode_frame(encode_proto_records(n));
-  agg_checksum(run_staged_pipeline(frame))
+    frame = lz4_encode_frame(encode_proto_records(n));
+    agg_checksum(run_staged_pipeline(frame))
 }
 
 /// Constant-time `O(1)` zero-allocation (`ExpectZero`) scalar varint-length probe.
 bench_o1_varint_len_probe(n: int) -> int {
-  v = if n < 0 then 0 else n;
-  loop {
-    initial cur = v;
-    initial .bytes = 1;
-    while cur >= 128;
-    cur' = shr(cur, 7);
-    bytes' = bytes + 1;
-  }.bytes
+    v = if n < 0 then 0 else n;
+    loop {
+        initial cur = v;
+        initial .bytes = 1;
+        while cur >= 128;
+        cur' = shr(cur, 7);
+        bytes' = bytes + 1;
+    }.bytes
 }
 
 /// Verifies exact staged == fused parity and returns the deterministic aggregate checksum at `n = 256`.
 main() -> int {
-  frame = lz4_encode_frame(encode_proto_records(K.default_n));
-  s_chk = agg_checksum(run_staged_pipeline(frame));
-  f_chk = agg_checksum(run_fused_pipeline(frame));
-  if s_chk == f_chk && s_chk > 0 then f_chk else -1
+    frame = lz4_encode_frame(encode_proto_records(K.default_n));
+    s_chk = agg_checksum(run_staged_pipeline(frame));
+    f_chk = agg_checksum(run_fused_pipeline(frame));
+    if s_chk == f_chk && s_chk > 0 then f_chk else -1
 }

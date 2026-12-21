@@ -6,23 +6,23 @@ import libzed.charting.scale.{fmt_f64};
 import libzed.math.num.{int_to_f64};
 import charting.primitives.{txt_node};
 import charting.style.{
-  AUDIT_MIN_FONT,
-  AUDIT_MIN_PAD,
-  AuditedSvg,
-  COLORS,
-  FONT_TICK,
-  new_canvas,
-  push_layer,
-  render_audited_svg,
+    AUDIT_MIN_FONT,
+    AUDIT_MIN_PAD,
+    AuditedSvg,
+    COLORS,
+    FONT_TICK,
+    new_canvas,
+    push_layer,
+    render_audited_svg,
 };
 import charting.ump_compare_charts.{render_ump_heap_elision_svg, render_ump_speedup_svg};
 import charting.ump_compare_model.{
-  CompareResult,
-  UMP_BENCH_KEYS,
-  UmpCompareReport,
-  compare_ump_json,
-  compute_heap_reduction_pct,
-  render_compare_markdown,
+    CompareResult,
+    UMP_BENCH_KEYS,
+    UmpCompareReport,
+    compare_ump_json,
+    compute_heap_reduction_pct,
+    render_compare_markdown,
 };
 import runner.str_util.{IDX_ZERO, STEP_ONE, str_join};
 
@@ -34,230 +34,230 @@ NUM_UMP_BENCHMARKS = 14;
 
 /// Returns `true` when `haystack` contains `needle` as a contiguous byte slice.
 local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
-  hn = haystack.byte_len;
-  nn = needle.byte_len;
-  if nn == IDX_ZERO { true } else if nn > hn { false } else {
-    loop i {
-      initial .found = false;
-      while i <= hn - nn && !found;
-      matched = loop j {
-        initial .ok = true;
-        while j < nn && ok;
-        hb = if i + j >= 0 && i + j < haystack.byte_len { haystack.byte_at(i + j) } else { -1 };
-        nb = needle.byte_at(j);
-        ok' = hb == nb;
-      }.ok;
-      found' = matched;
-    }.found
-  }
+    hn = haystack.byte_len;
+    nn = needle.byte_len;
+    if nn == IDX_ZERO { true } else if nn > hn { false } else {
+        loop i {
+            initial .found = false;
+            while i <= hn - nn && !found;
+            matched = loop j {
+                initial .ok = true;
+                while j < nn && ok;
+                hb = if i + j >= 0 && i + j < haystack.byte_len { haystack.byte_at(i + j) } else { -1 };
+                nb = needle.byte_at(j);
+                ok' = hb == nb;
+            }.ok;
+            found' = matched;
+        }.found
+    }
 }
 
 /// Builds a deterministic 14-benchmark synthetic BEFORE or AFTER JSON string.
 local build_ump_fixture(is_after: bool) -> Utf8String {
-  entries = loop i {
-    initial .acc: [Utf8String] = [];
-    while i < UMP_BENCH_KEYS.len;
-    k = UMP_BENCH_KEYS[i];
-    c_ms = 10.0 + int_to_f64(i) * 2.0;
-    z_ms = if is_after { c_ms * (0.96 + int_to_f64(i mod 4) * 0.03) } else {
-      c_ms * (2.5 + int_to_f64(i mod 5) * 0.4)
-    };
-    b_heap = int_to_f64(65536 + i * 32768);
-    a_heap = if i mod 2 == IDX_ZERO { 0.0 } else { int_to_f64(4096 + i * 1024) };
-    hp = if is_after { a_heap } else { b_heap };
-    pmu_r = 8.0 + int_to_f64(i mod 4) * 0.15;
-    elf_b = int_to_f64(185000 + i * 12000);
-    entry = "\""
-      ++ k
-      ++ "\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":"
-      ++ fmt_f64(c_ms, 2)
-      ++ "}},\"zed\":{\"cold\":{\"median_ms\":"
-      ++ fmt_f64(z_ms, 2)
-      ++ "},\"heap_bytes\":"
-      ++ fmt_f64(hp, 0)
-      ++ ",\"stripped_binary_bytes\":"
-      ++ fmt_f64(elf_b, 0)
-      ++ ",\"pmu\":{\"scaling_ratio_8x\":"
-      ++ fmt_f64(pmu_r, 2)
-      ++ "}}}}";
-    acc' = acc.push(entry);
-  }.acc;
-  "{\"suite\":\"ump\",\"results\":{" ++ str_join(entries, ",") ++ "}}"
+    entries = loop i {
+        initial .acc: [Utf8String] = [];
+        while i < UMP_BENCH_KEYS.len;
+        k = UMP_BENCH_KEYS[i];
+        c_ms = 10.0 + int_to_f64(i) * 2.0;
+        z_ms = if is_after { c_ms * (0.96 + int_to_f64(i mod 4) * 0.03) } else {
+            c_ms * (2.5 + int_to_f64(i mod 5) * 0.4)
+        };
+        b_heap = int_to_f64(65536 + i * 32768);
+        a_heap = if i mod 2 == IDX_ZERO { 0.0 } else { int_to_f64(4096 + i * 1024) };
+        hp = if is_after { a_heap } else { b_heap };
+        pmu_r = 8.0 + int_to_f64(i mod 4) * 0.15;
+        elf_b = int_to_f64(185000 + i * 12000);
+        entry = "\""
+            ++ k
+            ++ "\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":"
+            ++ fmt_f64(c_ms, 2)
+            ++ "}},\"zed\":{\"cold\":{\"median_ms\":"
+            ++ fmt_f64(z_ms, 2)
+            ++ "},\"heap_bytes\":"
+            ++ fmt_f64(hp, 0)
+            ++ ",\"stripped_binary_bytes\":"
+            ++ fmt_f64(elf_b, 0)
+            ++ ",\"pmu\":{\"scaling_ratio_8x\":"
+            ++ fmt_f64(pmu_r, 2)
+            ++ "}}}}";
+        acc' = acc.push(entry);
+    }.acc;
+    "{\"suite\":\"ump\",\"results\":{" ++ str_join(entries, ",") ++ "}}"
 }
 
 /// Returns `true` when `res` is a valid v2 SVG with `<svg`, `</svg>`, `<style>`, and `tabular-nums`.
 local is_valid_svg(res: AuditedSvg) -> bool = match res {
-  #auditFailed(msg:) -> {
-    _ = msg;
-    false
-  },
-  svg -> has_substr(svg, "<svg")
-    && has_substr(svg, "</svg>")
-    && has_substr(svg, "<style>")
-    && has_substr(svg, "tabular-nums"),
+    #auditFailed(msg:) -> {
+        _ = msg;
+        false
+    },
+    svg -> has_substr(svg, "<svg")
+        && has_substr(svg, "</svg>")
+        && has_substr(svg, "<style>")
+        && has_substr(svg, "tabular-nums"),
 };
 
 /// Returns `true` when `res` failed closed with `#compareError`.
 local is_compare_err(res: CompareResult) -> bool = match res {
-  #compareError(msg:) -> msg.byte_len > IDX_ZERO,
-  _ -> false,
+    #compareError(msg:) -> msg.byte_len > IDX_ZERO,
+    _ -> false,
 };
 
 /// Verifies full 14-benchmark BEFORE-vs-AFTER comparison, geomeans, `0 B` elisions, and Markdown table.
 test_full_14_ump_comparison_and_markdown() -> bool {
-  res = compare_ump_json(build_ump_fixture(false), build_ump_fixture(true));
-  match res {
-    #compareError(msg:) -> {
-      _ = msg;
-      false
-    },
-    rep -> {
-      md = render_compare_markdown(rep);
-      rep.rows.len == NUM_UMP_BENCHMARKS
-        && rep.zero_heap_count == 7
-        && rep.pmu_pass_count == NUM_UMP_BENCHMARKS
-        && rep.elf_pass_count == NUM_UMP_BENCHMARKS
-        && rep.geomean_speedup_x > 2.5
-        && rep.geomean_after_vs_c > 0.9
-        && rep.geomean_after_vs_c < 1.1
-        && rep.total_heap_reduction_pct > 90.0
-        && has_substr(md, "ump_map_injective_fold")
-        && has_substr(md, "ump_record_sroa_pipeline")
-        && has_substr(md, "**0 B (elided)**")
-        && has_substr(md, "**Geomean / Total**")
-        && has_substr(md, "<1 MB")
-    },
-  }
+    res = compare_ump_json(build_ump_fixture(false), build_ump_fixture(true));
+    match res {
+        #compareError(msg:) -> {
+            _ = msg;
+            false
+        },
+        rep -> {
+            md = render_compare_markdown(rep);
+            rep.rows.len == NUM_UMP_BENCHMARKS
+                && rep.zero_heap_count == 7
+                && rep.pmu_pass_count == NUM_UMP_BENCHMARKS
+                && rep.elf_pass_count == NUM_UMP_BENCHMARKS
+                && rep.geomean_speedup_x > 2.5
+                && rep.geomean_after_vs_c > 0.9
+                && rep.geomean_after_vs_c < 1.1
+                && rep.total_heap_reduction_pct > 90.0
+                && has_substr(md, "ump_map_injective_fold")
+                && has_substr(md, "ump_record_sroa_pipeline")
+                && has_substr(md, "**0 B (elided)**")
+                && has_substr(md, "**Geomean / Total**")
+                && has_substr(md, "<1 MB")
+        },
+    }
 }
 
 /// Verifies exact geometric mean and heap-reduction math on a 2-benchmark analytical fixture.
 test_exact_geomean_and_heap_math() -> bool {
-  before_s = "{\"results\":{\"ump_map_point_query\":{\"languages\":"
-    ++ "{\"c\":{\"cold\":{\"median_ms\":10.0}},\"zed\":{\"cold\":{\"median_ms\":40.0},"
-    ++ "\"heap_bytes\":100000,\"stripped_binary_bytes\":250000,\"pmu\":{\"scaling_ratio_8x\":8.0}}}},"
-    ++ "\"ump_closure_ho_stream\":{\"languages\":"
-    ++ "{\"c\":{\"cold\":{\"median_ms\":20.0}},\"zed\":{\"cold\":{\"median_ms\":40.0},"
-    ++ "\"heap_bytes\":200000,\"stripped_binary_bytes\":300000,\"pmu\":{\"scaling_ratio_8x\":8.2}}}}}}";
-  after_s = "{\"results\":{\"ump_map_point_query\":{\"languages\":"
-    ++ "{\"c\":{\"cold\":{\"median_ms\":10.0}},\"zed\":{\"cold\":{\"median_ms\":10.0},"
-    ++ "\"heap_bytes\":0,\"stripped_binary_bytes\":210000,\"pmu\":{\"scaling_ratio_8x\":8.0}}}},"
-    ++ "\"ump_closure_ho_stream\":{\"languages\":"
-    ++ "{\"c\":{\"cold\":{\"median_ms\":20.0}},\"zed\":{\"cold\":{\"median_ms\":20.0},"
-    ++ "\"heap_bytes\":50000,\"stripped_binary_bytes\":260000,\"pmu\":{\"scaling_ratio_8x\":8.1}}}}}}";
-  match compare_ump_json(before_s, after_s) {
-    #compareError(msg:) -> {
-      _ = msg;
-      false
-    },
-    rep -> {
-      expected_spd = 2.828427;
-      spd_ok = rep.geomean_speedup_x > expected_spd - EPS && rep.geomean_speedup_x < expected_spd + EPS;
-      ac_ok = rep.geomean_after_vs_c > 1.0 - EPS && rep.geomean_after_vs_c < 1.0 + EPS;
-      hp_ok = rep.total_heap_reduction_pct > 83.33 - EPS && rep.total_heap_reduction_pct < 83.34 + EPS;
-      spd_ok
-        && ac_ok
-        && hp_ok
-        && rep.zero_heap_count == STEP_ONE
-        && compute_heap_reduction_pct(0.0, 0.0) == 0.0
-    },
-  }
+    before_s = "{\"results\":{\"ump_map_point_query\":{\"languages\":"
+        ++ "{\"c\":{\"cold\":{\"median_ms\":10.0}},\"zed\":{\"cold\":{\"median_ms\":40.0},"
+        ++ "\"heap_bytes\":100000,\"stripped_binary_bytes\":250000,\"pmu\":{\"scaling_ratio_8x\":8.0}}}},"
+        ++ "\"ump_closure_ho_stream\":{\"languages\":"
+        ++ "{\"c\":{\"cold\":{\"median_ms\":20.0}},\"zed\":{\"cold\":{\"median_ms\":40.0},"
+        ++ "\"heap_bytes\":200000,\"stripped_binary_bytes\":300000,\"pmu\":{\"scaling_ratio_8x\":8.2}}}}}}";
+    after_s = "{\"results\":{\"ump_map_point_query\":{\"languages\":"
+        ++ "{\"c\":{\"cold\":{\"median_ms\":10.0}},\"zed\":{\"cold\":{\"median_ms\":10.0},"
+        ++ "\"heap_bytes\":0,\"stripped_binary_bytes\":210000,\"pmu\":{\"scaling_ratio_8x\":8.0}}}},"
+        ++ "\"ump_closure_ho_stream\":{\"languages\":"
+        ++ "{\"c\":{\"cold\":{\"median_ms\":20.0}},\"zed\":{\"cold\":{\"median_ms\":20.0},"
+        ++ "\"heap_bytes\":50000,\"stripped_binary_bytes\":260000,\"pmu\":{\"scaling_ratio_8x\":8.1}}}}}}";
+    match compare_ump_json(before_s, after_s) {
+        #compareError(msg:) -> {
+            _ = msg;
+            false
+        },
+        rep -> {
+            expected_spd = 2.828427;
+            spd_ok = rep.geomean_speedup_x > expected_spd - EPS && rep.geomean_speedup_x < expected_spd + EPS;
+            ac_ok = rep.geomean_after_vs_c > 1.0 - EPS && rep.geomean_after_vs_c < 1.0 + EPS;
+            hp_ok = rep.total_heap_reduction_pct > 83.33 - EPS && rep.total_heap_reduction_pct < 83.34 + EPS;
+            spd_ok
+                && ac_ok
+                && hp_ok
+                && rep.zero_heap_count == STEP_ONE
+                && compute_heap_reduction_pct(0.0, 0.0) == 0.0
+        },
+    }
 }
 
 /// Verifies both speedup and heap-elision SVGs pass `audit_scene(11.5, 1.5)` with `0` defects on 14 rows.
 test_both_svgs_pass_audit_on_14_benchmarks() -> bool {
-  match compare_ump_json(build_ump_fixture(false), build_ump_fixture(true)) {
-    #compareError(msg:) -> {
-      _ = msg;
-      false
-    },
-    rep -> {
-      spd = render_ump_speedup_svg(rep);
-      hp = render_ump_heap_elision_svg(rep);
-      spd_has_title = match spd {
-        #auditFailed(msg:) -> {
-          _ = msg;
-          false
+    match compare_ump_json(build_ump_fixture(false), build_ump_fixture(true)) {
+        #compareError(msg:) -> {
+            _ = msg;
+            false
         },
-        s -> has_substr(s, "UMP Compiler Speedup") && has_substr(s, "Zed AFTER-UMP"),
-      };
-      hp_has_elided = match hp {
-        #auditFailed(msg:) -> {
-          _ = msg;
-          false
+        rep -> {
+            spd = render_ump_speedup_svg(rep);
+            hp = render_ump_heap_elision_svg(rep);
+            spd_has_title = match spd {
+                #auditFailed(msg:) -> {
+                    _ = msg;
+                    false
+                },
+                s -> has_substr(s, "UMP Compiler Speedup") && has_substr(s, "Zed AFTER-UMP"),
+            };
+            hp_has_elided = match hp {
+                #auditFailed(msg:) -> {
+                    _ = msg;
+                    false
+                },
+                s -> has_substr(s, "0 B ELIDED (-100%)") && has_substr(s, "UMP Heap Allocation Elision"),
+            };
+            is_valid_svg(spd) && is_valid_svg(hp) && spd_has_title && hp_has_elided
         },
-        s -> has_substr(s, "0 B ELIDED (-100%)") && has_substr(s, "UMP Heap Allocation Elision"),
-      };
-      is_valid_svg(spd) && is_valid_svg(hp) && spd_has_title && hp_has_elided
-    },
-  }
+    }
 }
 
 /// Verifies UTF-8 multi-byte strings in JSON metadata do not corrupt parsing or comparison.
 test_utf8_multibyte_json_safety() -> bool {
-  before_s = "{\"note\":\"résumé — café — 日本語\",\"results\":{\"ump_utf8_bytes_pipeline\":"
-    ++ "{\"languages\":{\"c\":{\"cold\":{\"median_ms\":5.0}},\"zed\":{\"cold\":{\"median_ms\":15.0},"
-    ++ "\"heap_bytes\":8192}}}}}";
-  after_s = "{\"note\":\"résumé — café — 日本語\",\"results\":{\"ump_utf8_bytes_pipeline\":"
-    ++ "{\"languages\":{\"c\":{\"cold\":{\"median_ms\":5.0}},\"zed\":{\"cold\":{\"median_ms\":5.0},"
-    ++ "\"heap_bytes\":0}}}}}";
-  match compare_ump_json(before_s, after_s) {
-    #compareError(msg:) -> {
-      _ = msg;
-      false
-    },
-    rep -> rep.rows.len == STEP_ONE && rep.zero_heap_count == STEP_ONE && rep.geomean_speedup_x > 2.99,
-  }
+    before_s = "{\"note\":\"résumé — café — 日本語\",\"results\":{\"ump_utf8_bytes_pipeline\":"
+        ++ "{\"languages\":{\"c\":{\"cold\":{\"median_ms\":5.0}},\"zed\":{\"cold\":{\"median_ms\":15.0},"
+        ++ "\"heap_bytes\":8192}}}}}";
+    after_s = "{\"note\":\"résumé — café — 日本語\",\"results\":{\"ump_utf8_bytes_pipeline\":"
+        ++ "{\"languages\":{\"c\":{\"cold\":{\"median_ms\":5.0}},\"zed\":{\"cold\":{\"median_ms\":5.0},"
+        ++ "\"heap_bytes\":0}}}}}";
+    match compare_ump_json(before_s, after_s) {
+        #compareError(msg:) -> {
+            _ = msg;
+            false
+        },
+        rep -> rep.rows.len == STEP_ONE && rep.zero_heap_count == STEP_ONE && rep.geomean_speedup_x > 2.99,
+    }
 }
 
 /// Negative controls: corrupt JSON, missing `"results"`, non-positive timing, and audit collision fail
 /// closed.
 test_negative_controls_fail_closed() -> bool {
-  valid = build_ump_fixture(true);
-  bad_json = is_compare_err(compare_ump_json("{corrupt", valid));
-  no_results = is_compare_err(compare_ump_json("{\"other\":{}}", valid));
-  zero_ms = "{\"results\":{\"ump_map_point_query\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":5.0}},"
-    ++ "\"zed\":{\"cold\":{\"median_ms\":0.0},\"heap_bytes\":0}}}}}";
-  bad_ms = is_compare_err(compare_ump_json(zero_ms, valid));
-  no_overlap = "{\"results\":{\"unrelated_key\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":5.0}},"
-    ++ "\"zed\":{\"cold\":{\"median_ms\":5.0},\"heap_bytes\":0}}}}}";
-  empty_match = is_compare_err(compare_ump_json(no_overlap, valid));
-  s_bad = push_layer(
-    new_canvas(400.0, 200.0, "Collision", ""),
-    "collide",
-    [
-      txt_node(100.0, 100.0, "Label A", FONT_TICK, true, COLORS[#ink], #start),
-      txt_node(102.0, 101.0, "Label B", FONT_TICK, true, COLORS[#ink], #start),
-    ],
-  );
-  audit_reject = !audit_scene(s_bad, AUDIT_MIN_FONT, AUDIT_MIN_PAD).ok
-    && !audit_legend_uniformity([80.0, 120.0]);
-  svg_reject = match render_audited_svg(s_bad, true) {
-    #auditFailed(msg:) -> msg.byte_len > IDX_ZERO,
-    _ -> false,
-  };
-  bad_json && no_results && bad_ms && empty_match && audit_reject && svg_reject
+    valid = build_ump_fixture(true);
+    bad_json = is_compare_err(compare_ump_json("{corrupt", valid));
+    no_results = is_compare_err(compare_ump_json("{\"other\":{}}", valid));
+    zero_ms = "{\"results\":{\"ump_map_point_query\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":5.0}},"
+        ++ "\"zed\":{\"cold\":{\"median_ms\":0.0},\"heap_bytes\":0}}}}}";
+    bad_ms = is_compare_err(compare_ump_json(zero_ms, valid));
+    no_overlap = "{\"results\":{\"unrelated_key\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":5.0}},"
+        ++ "\"zed\":{\"cold\":{\"median_ms\":5.0},\"heap_bytes\":0}}}}}";
+    empty_match = is_compare_err(compare_ump_json(no_overlap, valid));
+    s_bad = push_layer(
+        new_canvas(400.0, 200.0, "Collision", ""),
+        "collide",
+        [
+            txt_node(100.0, 100.0, "Label A", FONT_TICK, true, COLORS[#ink], #start),
+            txt_node(102.0, 101.0, "Label B", FONT_TICK, true, COLORS[#ink], #start),
+        ],
+    );
+    audit_reject = !audit_scene(s_bad, AUDIT_MIN_FONT, AUDIT_MIN_PAD).ok
+        && !audit_legend_uniformity([80.0, 120.0]);
+    svg_reject = match render_audited_svg(s_bad, true) {
+        #auditFailed(msg:) -> msg.byte_len > IDX_ZERO,
+        _ -> false,
+    };
+    bad_json && no_results && bad_ms && empty_match && audit_reject && svg_reject
 }
 
 /// Deterministic 4-way differential parity entrypoint (`--interp == --opt off == --opt release == AOT`).
 main() -> int {
-  ok = test_exact_geomean_and_heap_math() && test_utf8_multibyte_json_safety();
-  b_src = "{\"results\":{"
-    ++ "\"ump_map_injective_fold\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":10.0}},"
-    ++ "\"zed\":{\"cold\":{\"median_ms\":28.0},\"heap_bytes\":65536}}},"
-    ++ "\"ump_map_point_query\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":12.0}},"
-    ++ "\"zed\":{\"cold\":{\"median_ms\":36.0},\"heap_bytes\":131072}}}}}";
-  a_src = "{\"results\":{"
-    ++ "\"ump_map_injective_fold\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":10.0}},"
-    ++ "\"zed\":{\"cold\":{\"median_ms\":9.8},\"heap_bytes\":0,\"stripped_binary_bytes\":220000}}},"
-    ++ "\"ump_map_point_query\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":12.0}},"
-    ++ "\"zed\":{\"cold\":{\"median_ms\":12.0},\"heap_bytes\":4096,\"stripped_binary_bytes\":240000}}}}}";
-  if ok {
-    match compare_ump_json(b_src, a_src) {
-      #compareError(msg:) -> {
-        _ = msg;
-        -1
-      },
-      rep -> render_compare_markdown(rep).byte_len + rep.zero_heap_count * 1000 + rep.rows.len,
-    }
-  } else { -1 }
+    ok = test_exact_geomean_and_heap_math() && test_utf8_multibyte_json_safety();
+    b_src = "{\"results\":{"
+        ++ "\"ump_map_injective_fold\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":10.0}},"
+        ++ "\"zed\":{\"cold\":{\"median_ms\":28.0},\"heap_bytes\":65536}}},"
+        ++ "\"ump_map_point_query\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":12.0}},"
+        ++ "\"zed\":{\"cold\":{\"median_ms\":36.0},\"heap_bytes\":131072}}}}}";
+    a_src = "{\"results\":{"
+        ++ "\"ump_map_injective_fold\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":10.0}},"
+        ++ "\"zed\":{\"cold\":{\"median_ms\":9.8},\"heap_bytes\":0,\"stripped_binary_bytes\":220000}}},"
+        ++ "\"ump_map_point_query\":{\"languages\":{\"c\":{\"cold\":{\"median_ms\":12.0}},"
+        ++ "\"zed\":{\"cold\":{\"median_ms\":12.0},\"heap_bytes\":4096,\"stripped_binary_bytes\":240000}}}}}";
+    if ok {
+        match compare_ump_json(b_src, a_src) {
+            #compareError(msg:) -> {
+                _ = msg;
+                -1
+            },
+            rep -> render_compare_markdown(rep).byte_len + rep.zero_heap_count * 1000 + rep.rows.len,
+        }
+    } else { -1 }
 }

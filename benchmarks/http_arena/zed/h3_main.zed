@@ -2,14 +2,14 @@
 //! (`benchmarks/http_arena/zed/h3_main.zed`).
 
 import arena_common.{
-  FnvAcc,
-  TimedOut,
-  fmt_parity_line,
-  fmt_timing_line,
-  fnv_fold_bytes,
-  parse_cli,
-  per_req_ns,
-  summarize_latencies,
+    FnvAcc,
+    TimedOut,
+    fmt_parity_line,
+    fmt_timing_line,
+    fnv_fold_bytes,
+    parse_cli,
+    per_req_ns,
+    summarize_latencies,
 };
 import net.http3.{QpackTable, h3_encode_message_quic, qpack_table_new};
 import net.http_arena.{arena_handle_http3};
@@ -19,101 +19,101 @@ import net.router.{Router};
 
 /// Reads monotonic nanoseconds or returns [fallback] if the OS clock is unavailable.
 local clock_ns(fallback: int) -> int = now()
-  else (#permissionDenied | #intOverflow | #ioError | #timeout) -> @sentinel fallback;
+    else (#permissionDenied | #intOverflow | #ioError | #timeout) -> @sentinel fallback;
 
 /// Prebuilt 4-packet QUIC 1-RTT HTTP/3 + QPACK fixture.
 local struct H3Fixture { router: Router, db: ArenaDb, qt: QpackTable, dcid: [int], pkts: [[int]] }
 
 /// Builds 4 deterministic QUIC 1-RTT HTTP/3 request packets.
 local mk_h3_packets(qt: QpackTable, dcid: [int]) -> [[int]] {
-  paths = ["/json", "/baseline11?a=10&b=32", "/db/5", "/queries?id=1&queries=4"];
-  for i in 0..<4 {
-    p = paths[i];
-    hdrs = [
-      HttpHeader(name: http_str_bytes(":method"), value: http_str_bytes("GET")),
-      HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes(p)),
-    ];
-    h3_encode_message_quic(dcid, i + 1, i * 4, qt, hdrs, [], true)
-      else (#quicProtocolError | #h3FrameError) -> @sentinel []
-  }
+    paths = ["/json", "/baseline11?a=10&b=32", "/db/5", "/queries?id=1&queries=4"];
+    for i in 0..<4 {
+        p = paths[i];
+        hdrs = [
+            HttpHeader(name: http_str_bytes(":method"), value: http_str_bytes("GET")),
+            HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes(p)),
+        ];
+        h3_encode_message_quic(dcid, i + 1, i * 4, qt, hdrs, [], true)
+            else (#quicProtocolError | #h3FrameError) -> @sentinel []
+    }
 }
 
 /// Runs [steps] iterations of the 4-packet QUIC 1-RTT HTTP/3 benchmark.
 local run_h3_batch(fx: H3Fixture, acc: FnvAcc, steps: int) -> FnvAcc = loop i {
-  initial .a = acc;
-  while i < steps;
-  a' = loop j {
-    initial .aj = a;
-    while j < fx.pkts.len;
-    pkt: [int] = fx.pkts[j];
-    rep = arena_handle_http3(fx.router, fx.db, fx.qt, fx.dcid, 10 + j, pkt)
-      else (#incomplete | #quicProtocolError | #h3FrameError | #qpackError) -> @sentinel [];
-    aj' = fnv_fold_bytes(aj, rep, 1);
-  }.aj;
+    initial .a = acc;
+    while i < steps;
+    a' = loop j {
+        initial .aj = a;
+        while j < fx.pkts.len;
+        pkt: [int] = fx.pkts[j];
+        rep = arena_handle_http3(fx.router, fx.db, fx.qt, fx.dcid, 10 + j, pkt)
+            else (#incomplete | #quicProtocolError | #h3FrameError | #qpackError) -> @sentinel [];
+        aj' = fnv_fold_bytes(aj, rep, 1);
+    }.aj;
 }.a;
 
 /// Runs 10 monotonic-timed HTTP/3 batches using linear `Clock` threading.
 local run_h3_timed(fx: H3Fixture, iters: int) -> TimedOut {
-  if iters <= 0 { TimedOut() } else {
-    base = iters div 10;
-    rem = iters mod 10;
-    s0 = base + (if 0 < rem then 1 else 0);
-    s1 = base + (if 1 < rem then 1 else 0);
-    s2 = base + (if 2 < rem then 1 else 0);
-    s3 = base + (if 3 < rem then 1 else 0);
-    s4 = base + (if 4 < rem then 1 else 0);
-    s5 = base + (if 5 < rem then 1 else 0);
-    s6 = base + (if 6 < rem then 1 else 0);
-    s7 = base + (if 7 < rem then 1 else 0);
-    s8 = base + (if 8 < rem then 1 else 0);
-    s9 = base + (if 9 < rem then 1 else 0);
-    t0 = clock_ns(0);
-    a1 = run_h3_batch(fx, FnvAcc(), s0);
-    t1 = clock_ns(t0);
-    a2 = run_h3_batch(fx, a1, s1);
-    t2 = clock_ns(t1);
-    a3 = run_h3_batch(fx, a2, s2);
-    t3 = clock_ns(t2);
-    a4 = run_h3_batch(fx, a3, s3);
-    t4 = clock_ns(t3);
-    a5 = run_h3_batch(fx, a4, s4);
-    t5 = clock_ns(t4);
-    a6 = run_h3_batch(fx, a5, s5);
-    t6 = clock_ns(t5);
-    a7 = run_h3_batch(fx, a6, s6);
-    t7 = clock_ns(t6);
-    a8 = run_h3_batch(fx, a7, s7);
-    t8 = clock_ns(t7);
-    a9 = run_h3_batch(fx, a8, s8);
-    t9 = clock_ns(t8);
-    a10 = run_h3_batch(fx, a9, s9);
-    t10 = clock_ns(t9);
-    raw = [
-      per_req_ns(t1 - t0, s0, 4),
-      per_req_ns(t2 - t1, s1, 4),
-      per_req_ns(t3 - t2, s2, 4),
-      per_req_ns(t4 - t3, s3, 4),
-      per_req_ns(t5 - t4, s4, 4),
-      per_req_ns(t6 - t5, s5, 4),
-      per_req_ns(t7 - t6, s6, 4),
-      per_req_ns(t8 - t7, s7, 4),
-      per_req_ns(t9 - t8, s8, 4),
-      per_req_ns(t10 - t9, s9, 4),
-    ];
-    summarize_latencies(a10, t10 - t0, raw)
-  }
+    if iters <= 0 { TimedOut() } else {
+        base = iters div 10;
+        rem = iters mod 10;
+        s0 = base + (if 0 < rem then 1 else 0);
+        s1 = base + (if 1 < rem then 1 else 0);
+        s2 = base + (if 2 < rem then 1 else 0);
+        s3 = base + (if 3 < rem then 1 else 0);
+        s4 = base + (if 4 < rem then 1 else 0);
+        s5 = base + (if 5 < rem then 1 else 0);
+        s6 = base + (if 6 < rem then 1 else 0);
+        s7 = base + (if 7 < rem then 1 else 0);
+        s8 = base + (if 8 < rem then 1 else 0);
+        s9 = base + (if 9 < rem then 1 else 0);
+        t0 = clock_ns(0);
+        a1 = run_h3_batch(fx, FnvAcc(), s0);
+        t1 = clock_ns(t0);
+        a2 = run_h3_batch(fx, a1, s1);
+        t2 = clock_ns(t1);
+        a3 = run_h3_batch(fx, a2, s2);
+        t3 = clock_ns(t2);
+        a4 = run_h3_batch(fx, a3, s3);
+        t4 = clock_ns(t3);
+        a5 = run_h3_batch(fx, a4, s4);
+        t5 = clock_ns(t4);
+        a6 = run_h3_batch(fx, a5, s5);
+        t6 = clock_ns(t5);
+        a7 = run_h3_batch(fx, a6, s6);
+        t7 = clock_ns(t6);
+        a8 = run_h3_batch(fx, a7, s7);
+        t8 = clock_ns(t7);
+        a9 = run_h3_batch(fx, a8, s8);
+        t9 = clock_ns(t8);
+        a10 = run_h3_batch(fx, a9, s9);
+        t10 = clock_ns(t9);
+        raw = [
+            per_req_ns(t1 - t0, s0, 4),
+            per_req_ns(t2 - t1, s1, 4),
+            per_req_ns(t3 - t2, s2, 4),
+            per_req_ns(t4 - t3, s3, 4),
+            per_req_ns(t5 - t4, s4, 4),
+            per_req_ns(t6 - t5, s5, 4),
+            per_req_ns(t7 - t6, s6, 4),
+            per_req_ns(t8 - t7, s7, 4),
+            per_req_ns(t9 - t8, s8, 4),
+            per_req_ns(t10 - t9, s9, 4),
+        ];
+        summarize_latencies(a10, t10 - t0, raw)
+    }
 }
 
 /// CLI entry point for HTTP/3 + QPACK over QUIC 1-RTT benchmarks (`h3_quic`).
 main(m: MainArgs) {
-  opts = parse_cli(m.args, "h3_quic");
-  qt = qpack_table_new(4096);
-  dcid = [10, 20, 30, 40];
-  fx = H3Fixture(router: arena_router(), db: arena_db_new(100), qt:, dcid:, pkts: mk_h3_packets(qt, dcid));
-  acc = if opts.timing {
-    to = run_h3_timed(fx, opts.iters);
-    m.stderr <- fmt_timing_line(to);
-    to.acc
-  } else { run_h3_batch(fx, FnvAcc(), opts.iters) };
-  m.stdout <- fmt_parity_line("h3_quic", opts.iters, acc);
+    opts = parse_cli(m.args, "h3_quic");
+    qt = qpack_table_new(4096);
+    dcid = [10, 20, 30, 40];
+    fx = H3Fixture(router: arena_router(), db: arena_db_new(100), qt:, dcid:, pkts: mk_h3_packets(qt, dcid));
+    acc = if opts.timing {
+        to = run_h3_timed(fx, opts.iters);
+        m.stderr <- fmt_timing_line(to);
+        to.acc
+    } else { run_h3_batch(fx, FnvAcc(), opts.iters) };
+    m.stdout <- fmt_parity_line("h3_quic", opts.iters, acc);
 }

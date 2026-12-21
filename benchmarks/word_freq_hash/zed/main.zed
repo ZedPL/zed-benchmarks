@@ -38,333 +38,366 @@ local TOP_SLOT_MASK = 1099511627775;
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
-  ++ dec_digit(v mod 10);
+    ++ dec_digit(v mod 10);
 
 local parse_nonneg_int(s: Utf8String, fallback: WordCnt) -> WordCnt {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: WordCnt = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * 10 + (b - 48);
-          acc' = if next <= 100000000 then next else 100000000;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: WordCnt = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * 10 + (b - 48);
+                    acc' = if next <= 100000000 then next else 100000000;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw then parsed.acc else fallback
-  }
+        if parsed.saw then parsed.acc else fallback
+    }
 }
 
 local next_rng(s: U31) -> U31 = bitAnd(s * 1103515245 + 12345, 2147483647);
 
 /// Emits 7-, 8-, or 9-letter words plus delimiter and optional space into `[U63]` chunks.
 local emit_long_word(
-  buf: [U63],
-  w4: int[0..=4294967295],
-  h4: U31,
-  base1: int[65..=97],
-  nwl: int[7..=9],
-  nsep: int[10..=63],
-  sp: int[0..=32],
+    buf: [U63],
+    w4: int[0..=4294967295],
+    h4: U31,
+    base1: int[65..=97],
+    nwl: int[7..=9],
+    nsep: int[10..=63],
+    sp: int[0..=32],
 ) -> [U63] {
-  h5 = next_rng(h4);
-  b4 = base1 + h5 div 65536 mod 26;
-  h6 = next_rng(h5);
-  b5 = base1 + h6 div 65536 mod 26;
-  h7 = next_rng(h6);
-  b6 = base1 + h7 div 65536 mod 26;
-  w7 = w4 + b4 * 4294967296 + b5 * 1099511627776 + b6 * 281474976710656;
-  if nwl == 7 {
-    c1 = bitAnd(w7 + nsep * 72057594037927936, 9223372036854775807);
-    b_a = buf.push(c1);
-    if sp != 0 then b_a.push(32) else b_a
-  } else {
-    h8 = next_rng(h7);
-    b7 = base1 + h8 div 65536 mod 26;
-    c1 = bitAnd(w7 + b7 * 72057594037927936, 9223372036854775807);
-    if nwl == 8 {
-      c2 = bitAnd(nsep + sp * 256, 9223372036854775807);
-      buf.push(c1).push(c2)
+    h5 = next_rng(h4);
+    b4 = base1 + h5 div 65536 mod 26;
+    h6 = next_rng(h5);
+    b5 = base1 + h6 div 65536 mod 26;
+    h7 = next_rng(h6);
+    b6 = base1 + h7 div 65536 mod 26;
+    w7 = w4 + b4 * 4294967296 + b5 * 1099511627776 + b6 * 281474976710656;
+    if nwl == 7 {
+        c1 = bitAnd(w7 + nsep * 72057594037927936, 9223372036854775807);
+        b_a = buf.push(c1);
+        if sp != 0 then b_a.push(32) else b_a
     } else {
-      h9 = next_rng(h8);
-      b8 = base1 + h9 div 65536 mod 26;
-      c2 = bitAnd(b8 + nsep * 256 + sp * 65536, 9223372036854775807);
-      buf.push(c1).push(c2)
+        h8 = next_rng(h7);
+        b7 = base1 + h8 div 65536 mod 26;
+        c1 = bitAnd(w7 + b7 * 72057594037927936, 9223372036854775807);
+        if nwl == 8 {
+            c2 = bitAnd(nsep + sp * 256, 9223372036854775807);
+            buf.push(c1).push(c2)
+        } else {
+            h9 = next_rng(h8);
+            b8 = base1 + h9 div 65536 mod 26;
+            c2 = bitAnd(b8 + nsep * 256 + sp * 65536, 9223372036854775807);
+            buf.push(c1).push(c2)
+        }
     }
-  }
 }
 
 /// Phase 1: Word-aligned 8-byte `[U63]` corpus synthesis matching `c/main.c` byte-for-byte.
 local gen_corpus(nw: WordCnt) -> [U63] {
-  delims = [44, 46, 59, 58, 33, 63, 10, 32];
-  res = loop i {
-    initial .rng: U31 = 123456789;
-    initial .buf: [U63] = [];
-    while i < nw;
-    s1 = next_rng(rng);
-    s2 = next_rng(s1);
-    r = s1 mod 100;
-    w = if r < 50 then bitAnd(s2, 31) else if r < 85 then 32 + bitAnd(s2, 255) else 288 + s2 mod 3808;
-    nwl = 4 + w mod 6;
-    s3 = next_rng(s2);
-    s4 = next_rng(s3);
-    s5 = next_rng(s4);
-    d = bitAnd(s5, 7);
-    nsep = delims[d];
-    ca = bitAnd(s4, 7) == 0;
-    base0 = if ca || bitAnd(s3, 3) == 0 then 65 else 97;
-    base1 = if ca then 65 else 97;
-    sp = if d < 6 then 32 else 0;
-    h1 = next_rng(w + 1);
-    b0 = base0 + h1 div 65536 mod 26;
-    h2 = next_rng(h1);
-    b1 = base1 + h2 div 65536 mod 26;
-    h3 = next_rng(h2);
-    b2 = base1 + h3 div 65536 mod 26;
-    h4 = next_rng(h3);
-    b3 = base1 + h4 div 65536 mod 26;
-    w4 = b0 + b1 * 256 + b2 * 65536 + b3 * 16777216;
-    if nwl <= 6 {
-      if nwl == 4 {
-        c1 = bitAnd(w4 + nsep * 4294967296 + sp * 1099511627776, 9223372036854775807);
-        buf' = buf.push(c1);
-      } else {
-        h5 = next_rng(h4);
-        b4 = base1 + h5 div 65536 mod 26;
-        if nwl == 5 {
-          c1 = bitAnd(
-            w4 + b4 * 4294967296 + nsep * 1099511627776 + sp * 281474976710656,
-            9223372036854775807,
-          );
-          buf' = buf.push(c1);
+    delims = [44, 46, 59, 58, 33, 63, 10, 32];
+    res = loop i {
+        initial .rng: U31 = 123456789;
+        initial .buf: [U63] = [];
+        while i < nw;
+        s1 = next_rng(rng);
+        s2 = next_rng(s1);
+        r = s1 mod 100;
+        w = if r < 50 then bitAnd(s2, 31) else if r < 85 then 32 + bitAnd(s2, 255) else 288 + s2 mod 3808;
+        nwl = 4 + w mod 6;
+        s3 = next_rng(s2);
+        s4 = next_rng(s3);
+        s5 = next_rng(s4);
+        d = bitAnd(s5, 7);
+        nsep = delims[d];
+        ca = bitAnd(s4, 7) == 0;
+        base0 = if ca || bitAnd(s3, 3) == 0 then 65 else 97;
+        base1 = if ca then 65 else 97;
+        sp = if d < 6 then 32 else 0;
+        h1 = next_rng(w + 1);
+        b0 = base0 + h1 div 65536 mod 26;
+        h2 = next_rng(h1);
+        b1 = base1 + h2 div 65536 mod 26;
+        h3 = next_rng(h2);
+        b2 = base1 + h3 div 65536 mod 26;
+        h4 = next_rng(h3);
+        b3 = base1 + h4 div 65536 mod 26;
+        w4 = b0 + b1 * 256 + b2 * 65536 + b3 * 16777216;
+        if nwl <= 6 {
+            if nwl == 4 {
+                c1 = bitAnd(w4 + nsep * 4294967296 + sp * 1099511627776, 9223372036854775807);
+                buf' = buf.push(c1);
+            } else {
+                h5 = next_rng(h4);
+                b4 = base1 + h5 div 65536 mod 26;
+                if nwl == 5 {
+                    c1 = bitAnd(
+                        w4 + b4 * 4294967296 + nsep * 1099511627776 + sp * 281474976710656,
+                        9223372036854775807,
+                    );
+                    buf' = buf.push(c1);
+                } else {
+                    h6 = next_rng(h5);
+                    b5 = base1 + h6 div 65536 mod 26;
+                    c1 = bitAnd(
+                        w4
+                            + b4 * 4294967296
+                            + b5 * 1099511627776
+                            + nsep * 281474976710656
+                            + sp * 72057594037927936,
+                        9223372036854775807,
+                    );
+                    buf' = buf.push(c1);
+                };
+            };
         } else {
-          h6 = next_rng(h5);
-          b5 = base1 + h6 div 65536 mod 26;
-          c1 = bitAnd(
-            w4 + b4 * 4294967296 + b5 * 1099511627776 + nsep * 281474976710656 + sp * 72057594037927936,
-            9223372036854775807,
-          );
-          buf' = buf.push(c1);
+            buf' = emit_long_word(buf, w4, h4, base1, nwl, nsep, sp);
         };
-      };
-    } else {
-      buf' = emit_long_word(buf, w4, h4, base1, nwl, nsep, sp);
+        rng' = s5;
     };
-    rng' = s5;
-  };
-  res.buf
+    res.buf
 }
 
 local init_table() -> [EntryWord] = loop i {
-  initial .acc: [EntryWord] = [];
-  while i < TABLE_SIZE;
-  acc' = acc.push(0);
+    initial .acc: [EntryWord] = [];
+    while i < TABLE_SIZE;
+    acc' = acc.push(0);
 }.acc;
 
 local hash_key(ck: WordKey) -> SlotIdx {
-  lo = bitAnd(ck, 1073741823);
-  hi = ck div 1073741824;
-  bitAnd(lo * 2654435761 + hi * 2246822519, TABLE_MASK)
+    lo = bitAnd(ck, 1073741823);
+    hi = ck div 1073741824;
+    bitAnd(lo * 2654435761 + hi * 2246822519, TABLE_MASK)
 }
 
 /// Phase 2: Byte-stream scanner with 8-byte chunk fast path into linear-probing hash table.
 local scan_bytes(
-  buf: [U63],
-  wi: ChunkIdx,
-  nc: ChunkIdx,
-  cc: U63,
-  ck: WordKey,
-  ht: [EntryWord],
-  tw: WordCnt,
-  uq: UniqueCnt,
+    buf: [U63],
+    wi: ChunkIdx,
+    nc: ChunkIdx,
+    cc: U63,
+    ck: WordKey,
+    ht: [EntryWord],
+    tw: WordCnt,
+    uq: UniqueCnt,
 ) -> ([EntryWord], WordCnt, UniqueCnt) = if cc == 0 {
-  if wi < nc {
-    c = if wi >= 0 && wi < buf.len { buf[wi] } else { 0 };
-    nwi = min(wi + 1, 30000000);
-    if ck == 0 {
-      if c <= 64 { scan_bytes(buf, nwi, nc, 0, 0, ht, tw, uq) } else {
-        l0 = bitOr(bitAnd(c, 255), 32);
-        l1 = bitOr(bitAnd(c div 256, 255), 32);
-        l2 = bitOr(bitAnd(c div 65536, 255), 32);
-        l3 = bitOr(bitAnd(c div 16777216, 255), 32);
-        if l0 >= 97 && l0 <= 122 && l1 >= 97 && l1 <= 122 && l2 >= 97 && l2 <= 122 && l3 >= 97 && l3 <= 122 {
-          k4 = (l0 - 96) * 32768 + (l1 - 96) * 1024 + (l2 - 96) * 32 + (l3 - 96);
-          rem4 = c div 4294967296;
-          l4 = bitOr(bitAnd(rem4, 255), 32);
-          if l4 >= 97 && l4 <= 122 {
-            k5 = k4 * 32 + (l4 - 96);
-            rem5 = rem4 div 256;
-            l5 = bitOr(bitAnd(rem5, 255), 32);
-            if l5 >= 97 && l5 <= 122 {
-              k6 = k5 * 32 + (l5 - 96);
-              rem6 = rem5 div 256;
-              l6 = bitOr(bitAnd(rem6, 255), 32);
-              if l6 >= 97 && l6 <= 122 {
-                k7 = k6 * 32 + (l6 - 96);
-                rem7 = rem6 div 256;
-                l7 = bitOr(bitAnd(rem7, 255), 32);
-                if l7 >= 97 && l7 <= 122 {
-                  scan_bytes(buf, nwi, nc, 0, k7 * 32 + (l7 - 96), ht, tw, uq)
-                } else { probe_slot(buf, nwi, nc, 0, k7, hash_key(k7), ht, min(tw + 1, 100000000), uq) }
-              } else {
-                r6 = rem6 div 256;
-                nc6 = if r6 <= 64 then 0 else r6;
-                probe_slot(buf, nwi, nc, nc6, k6, hash_key(k6), ht, min(tw + 1, 100000000), uq)
-              }
-            } else {
-              r5 = rem5 div 256;
-              nc5 = if r5 <= 64 then 0 else r5;
-              probe_slot(buf, nwi, nc, nc5, k5, hash_key(k5), ht, min(tw + 1, 100000000), uq)
+    if wi < nc {
+        c = if wi >= 0 && wi < buf.len { buf[wi] } else { 0 };
+        nwi = min(wi + 1, 30000000);
+        if ck == 0 {
+            if c <= 64 { scan_bytes(buf, nwi, nc, 0, 0, ht, tw, uq) } else {
+                l0 = bitOr(bitAnd(c, 255), 32);
+                l1 = bitOr(bitAnd(c div 256, 255), 32);
+                l2 = bitOr(bitAnd(c div 65536, 255), 32);
+                l3 = bitOr(bitAnd(c div 16777216, 255), 32);
+                if l0 >= 97
+                    && l0 <= 122
+                    && l1 >= 97
+                    && l1 <= 122
+                    && l2 >= 97
+                    && l2 <= 122
+                    && l3 >= 97
+                    && l3 <= 122 {
+                    k4 = (l0 - 96) * 32768 + (l1 - 96) * 1024 + (l2 - 96) * 32 + (l3 - 96);
+                    rem4 = c div 4294967296;
+                    l4 = bitOr(bitAnd(rem4, 255), 32);
+                    if l4 >= 97 && l4 <= 122 {
+                        k5 = k4 * 32 + (l4 - 96);
+                        rem5 = rem4 div 256;
+                        l5 = bitOr(bitAnd(rem5, 255), 32);
+                        if l5 >= 97 && l5 <= 122 {
+                            k6 = k5 * 32 + (l5 - 96);
+                            rem6 = rem5 div 256;
+                            l6 = bitOr(bitAnd(rem6, 255), 32);
+                            if l6 >= 97 && l6 <= 122 {
+                                k7 = k6 * 32 + (l6 - 96);
+                                rem7 = rem6 div 256;
+                                l7 = bitOr(bitAnd(rem7, 255), 32);
+                                if l7 >= 97 && l7 <= 122 {
+                                    scan_bytes(buf, nwi, nc, 0, k7 * 32 + (l7 - 96), ht, tw, uq)
+                                } else {
+                                    probe_slot(
+                                        buf,
+                                        nwi,
+                                        nc,
+                                        0,
+                                        k7,
+                                        hash_key(k7),
+                                        ht,
+                                        min(tw + 1, 100000000),
+                                        uq,
+                                    )
+                                }
+                            } else {
+                                r6 = rem6 div 256;
+                                nc6 = if r6 <= 64 then 0 else r6;
+                                probe_slot(
+                                    buf,
+                                    nwi,
+                                    nc,
+                                    nc6,
+                                    k6,
+                                    hash_key(k6),
+                                    ht,
+                                    min(tw + 1, 100000000),
+                                    uq,
+                                )
+                            }
+                        } else {
+                            r5 = rem5 div 256;
+                            nc5 = if r5 <= 64 then 0 else r5;
+                            probe_slot(buf, nwi, nc, nc5, k5, hash_key(k5), ht, min(tw + 1, 100000000), uq)
+                        }
+                    } else {
+                        r4 = rem4 div 256;
+                        nc4 = if r4 <= 64 then 0 else r4;
+                        probe_slot(buf, nwi, nc, nc4, k4, hash_key(k4), ht, min(tw + 1, 100000000), uq)
+                    }
+                } else { scan_bytes(buf, nwi, nc, c, 0, ht, tw, uq) }
             }
-          } else {
-            r4 = rem4 div 256;
-            nc4 = if r4 <= 64 then 0 else r4;
-            probe_slot(buf, nwi, nc, nc4, k4, hash_key(k4), ht, min(tw + 1, 100000000), uq)
-          }
-        } else { scan_bytes(buf, nwi, nc, c, 0, ht, tw, uq) }
-      }
-    } else { scan_bytes(buf, nwi, nc, c, ck, ht, tw, uq) }
-  } else if ck > 0 { probe_slot(buf, wi, nc, 0, ck, hash_key(ck), ht, min(tw + 1, 100000000), uq) } else {
-    (ht, tw, uq)
-  }
+        } else { scan_bytes(buf, nwi, nc, c, ck, ht, tw, uq) }
+    } else if ck > 0 { probe_slot(buf, wi, nc, 0, ck, hash_key(ck), ht, min(tw + 1, 100000000), uq) } else {
+        (ht, tw, uq)
+    }
 } else {
-  b = bitAnd(cc, 255);
-  ncc = cc div 256;
-  low = bitOr(b, 32);
-  if low >= 97 && low <= 122 {
-    cand = ck * 32 + (low - 96);
-    nk = if cand <= 35184372088831 then cand else ck;
-    scan_bytes(buf, wi, nc, ncc, nk, ht, tw, uq)
-  } else if ck > 0 {
-    next_cc = if ncc <= 64 then 0 else ncc;
-    probe_slot(buf, wi, nc, next_cc, ck, hash_key(ck), ht, min(tw + 1, 100000000), uq)
-  } else {
-    next_cc = if ncc <= 64 then 0 else ncc;
-    scan_bytes(buf, wi, nc, next_cc, 0, ht, tw, uq)
-  }
+    b = bitAnd(cc, 255);
+    ncc = cc div 256;
+    low = bitOr(b, 32);
+    if low >= 97 && low <= 122 {
+        cand = ck * 32 + (low - 96);
+        nk = if cand <= 35184372088831 then cand else ck;
+        scan_bytes(buf, wi, nc, ncc, nk, ht, tw, uq)
+    } else if ck > 0 {
+        next_cc = if ncc <= 64 then 0 else ncc;
+        probe_slot(buf, wi, nc, next_cc, ck, hash_key(ck), ht, min(tw + 1, 100000000), uq)
+    } else {
+        next_cc = if ncc <= 64 then 0 else ncc;
+        scan_bytes(buf, wi, nc, next_cc, 0, ht, tw, uq)
+    }
 };
 
 local probe_slot(
-  buf: [U63],
-  wi: ChunkIdx,
-  nc: ChunkIdx,
-  cc: U63,
-  ck: WordKey,
-  sl: SlotIdx,
-  ht: [EntryWord],
-  tw: WordCnt,
-  uq: UniqueCnt,
+    buf: [U63],
+    wi: ChunkIdx,
+    nc: ChunkIdx,
+    cc: U63,
+    ck: WordKey,
+    sl: SlotIdx,
+    ht: [EntryWord],
+    tw: WordCnt,
+    uq: UniqueCnt,
 ) -> ([EntryWord], WordCnt, UniqueCnt) {
-  if sl < ht.len {
-    ew = ht[sl];
-    cur = ew div CNT_SHIFT;
-    if cur == ck {
-      cnt = bitAnd(ew, CNT_MASK);
-      new_ew = if cnt < CNT_MASK then bitAnd(ew + 1, 4611686018427387903) else ew;
-      ht2 = ht.set(sl, new_ew);
-      scan_bytes(buf, wi, nc, cc, 0, ht2, tw, uq)
-    } else if ew == 0 {
-      new_ew = min(ck * CNT_SHIFT + 1, 4611686018427387903);
-      ht2 = ht.set(sl, new_ew);
-      scan_bytes(buf, wi, nc, cc, 0, ht2, tw, min(uq + 1, TABLE_SIZE))
-    } else {
-      ns = bitAnd(sl + 1, TABLE_MASK);
-      probe_slot(buf, wi, nc, cc, ck, ns, ht, tw, uq)
-    }
-  } else { (ht, tw, uq) }
+    if sl < ht.len {
+        ew = ht[sl];
+        cur = ew div CNT_SHIFT;
+        if cur == ck {
+            cnt = bitAnd(ew, CNT_MASK);
+            new_ew = if cnt < CNT_MASK then bitAnd(ew + 1, 4611686018427387903) else ew;
+            ht2 = ht.set(sl, new_ew);
+            scan_bytes(buf, wi, nc, cc, 0, ht2, tw, uq)
+        } else if ew == 0 {
+            new_ew = min(ck * CNT_SHIFT + 1, 4611686018427387903);
+            ht2 = ht.set(sl, new_ew);
+            scan_bytes(buf, wi, nc, cc, 0, ht2, tw, min(uq + 1, TABLE_SIZE))
+        } else {
+            ns = bitAnd(sl + 1, TABLE_MASK);
+            probe_slot(buf, wi, nc, cc, ck, ns, ht, tw, uq)
+        }
+    } else { (ht, tw, uq) }
 }
 
 local align_key(k: WordKey) -> WordKey = if k == 0 || k >= TOP_SLOT_DIV { k } else {
-  nk = k * 32;
-  align_key(if nk >= 0 && nk <= 35184372088831 then nk else k)
+    nk = k * 32;
+    align_key(if nk >= 0 && nk <= 35184372088831 then nk else k)
 };
 
 /// Inserts `(ak, c)` into the sorted top-10 ranking (count descending, word ascending).
 local insert_top10(pos: int[0..=9], ak: WordKey, c: WordCnt, tk: [WordKey], tc: [WordCnt]) -> (
-  [WordKey],
-  [WordCnt],
+    [WordKey],
+    [WordCnt],
 ) {
-  if pos < tc.len && pos < tk.len {
-    cur_c = tc[pos];
-    cur_k = tk[pos];
-    better = c > cur_c || c == cur_c && (cur_c == 0 || ak < cur_k);
-    if better {
-      tk1: [WordKey] = tk.set(pos, ak);
-      tc1: [WordCnt] = tc.set(pos, c);
-      if pos == 9 || cur_c == 0 { (tk1, tc1) } else { insert_top10(pos + 1, cur_k, cur_c, tk1, tc1) }
-    } else if pos == 9 { (tk, tc) } else { insert_top10(pos + 1, ak, c, tk, tc) }
-  } else { (tk, tc) }
+    if pos < tc.len && pos < tk.len {
+        cur_c = tc[pos];
+        cur_k = tk[pos];
+        better = c > cur_c || c == cur_c && (cur_c == 0 || ak < cur_k);
+        if better {
+            tk1: [WordKey] = tk.set(pos, ak);
+            tc1: [WordCnt] = tc.set(pos, c);
+            if pos == 9 || cur_c == 0 { (tk1, tc1) } else { insert_top10(pos + 1, cur_k, cur_c, tk1, tc1) }
+        } else if pos == 9 { (tk, tc) } else { insert_top10(pos + 1, ak, c, tk, tc) }
+    } else { (tk, tc) }
 }
 
 /// Phase 3: Single-pass streaming top-10 selection with `min_c` threshold rejection.
 local collect_top10(ht: [EntryWord]) -> ([WordKey], [WordCnt]) {
-  tk0: [WordKey] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-  tc0: [WordCnt] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-  res = loop slot {
-    initial .tk: [WordKey] = tk0;
-    initial .tc: [WordCnt] = tc0;
-    initial .min_c: WordCnt = 0;
-    while slot < TABLE_SIZE;
-    ew = if slot < ht.len { ht[slot] } else { 0 };
-    if ew != 0 {
-      c = bitAnd(ew, CNT_MASK);
-      if c >= min_c {
-        k = min(ew div CNT_SHIFT, 35184372088831);
-        (tk2, tc2) = insert_top10(0, align_key(k), c, tk, tc);
-        tk' = tk2;
-        tc' = tc2;
-        min_c' = if tc2.len > 9 { tc2[9] } else { 0 };
-      };
+    tk0: [WordKey] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    tc0: [WordCnt] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    res = loop slot {
+        initial .tk: [WordKey] = tk0;
+        initial .tc: [WordCnt] = tc0;
+        initial .min_c: WordCnt = 0;
+        while slot < TABLE_SIZE;
+        ew = if slot < ht.len { ht[slot] } else { 0 };
+        if ew != 0 {
+            c = bitAnd(ew, CNT_MASK);
+            if c >= min_c {
+                k = min(ew div CNT_SHIFT, 35184372088831);
+                (tk2, tc2) = insert_top10(0, align_key(k), c, tk, tc);
+                tk' = tk2;
+                tc' = tc2;
+                min_c' = if tc2.len > 9 { tc2[9] } else { 0 };
+            };
+        };
     };
-  };
-  (res.tk, res.tc)
+    (res.tk, res.tc)
 }
 
 local unpack_word(key: WordKey, acc: Utf8String) -> Utf8String {
-  slot = key div TOP_SLOT_DIV;
-  if slot == 0 { acc } else {
-    cp = 96 + slot;
-    ch = if cp is int[97..=122] then from_codepoint(cp) else "a";
-    rest = bitAnd(key, TOP_SLOT_MASK) * 32;
-    unpack_word(rest, acc ++ ch)
-  }
+    slot = key div TOP_SLOT_DIV;
+    if slot == 0 { acc } else {
+        cp = 96 + slot;
+        ch = if cp is int[97..=122] then from_codepoint(cp) else "a";
+        rest = bitAnd(key, TOP_SLOT_MASK) * 32;
+        unpack_word(rest, acc ++ ch)
+    }
 }
 
 local format_top(
-  i: int[0..=10],
-  limit: int[0..=10],
-  tk: [WordKey],
-  tc: [WordCnt],
-  acc: Utf8String,
+    i: int[0..=10],
+    limit: int[0..=10],
+    tk: [WordKey],
+    tc: [WordCnt],
+    acc: Utf8String,
 ) -> Utf8String = if i >= limit { acc } else {
-  k = if i < tk.len { tk[i] } else { 0 };
-  c = if i < tc.len { tc[i] } else { 0 };
-  line = fmt_nonneg(i + 1) ++ ":" ++ unpack_word(k, "") ++ "=" ++ fmt_nonneg(c) ++ "\n";
-  format_top(i + 1, limit, tk, tc, acc ++ line)
+    k = if i < tk.len { tk[i] } else { 0 };
+    c = if i < tc.len { tc[i] } else { 0 };
+    line = fmt_nonneg(i + 1) ++ ":" ++ unpack_word(k, "") ++ "=" ++ fmt_nonneg(c) ++ "\n";
+    format_top(i + 1, limit, tk, tc, acc ++ line)
 };
 
 run_bench(raw_n: WordCnt) -> Utf8String {
-  buf = gen_corpus(raw_n);
-  n_chunks = min(buf.len(), 30000000);
-  ht0 = init_table();
-  (ht, total_words, unique) = scan_bytes(buf, 0, n_chunks, 0, 0, ht0, 0, 0);
-  (tk, tc) = collect_top10(ht);
-  top_n = min(unique, 10);
-  header = "words=" ++ fmt_nonneg(total_words) ++ " unique=" ++ fmt_nonneg(unique) ++ "\n";
-  format_top(0, top_n, tk, tc, header)
+    buf = gen_corpus(raw_n);
+    n_chunks = min(buf.len(), 30000000);
+    ht0 = init_table();
+    (ht, total_words, unique) = scan_bytes(buf, 0, n_chunks, 0, 0, ht0, 0, 0);
+    (tk, tc) = collect_top10(ht);
+    top_n = min(unique, 10);
+    header = "words=" ++ fmt_nonneg(total_words) ++ " unique=" ++ fmt_nonneg(unique) ++ "\n";
+    format_top(0, top_n, tk, tc, header)
 }
 
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "50000" };
-  n = parse_nonneg_int(raw_n, 50000);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "50000" };
+    n = parse_nonneg_int(raw_n, 50000);
+    out = run_bench(n);
+    m.stdout <- out;
 }

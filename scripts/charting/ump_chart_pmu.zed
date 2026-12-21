@@ -38,180 +38,180 @@ type BytesExpectation = #mustAllocate | #expectZero;
 
 /// Evaluates whether a `1x -> 8x` PMU instruction ratio satisfies the `10.5x` hard cap.
 local eval_linear_cap(w1: int, w8: int) -> bool = if w1 <= IDX_ZERO { false } else {
-  w8 * RATIO_DEN <= w1 * HARD_NUM
+    w8 * RATIO_DEN <= w1 * HARD_NUM
 };
 
 /// Evaluates whether observed heap bytes `(b1, b8)` satisfy `BytesExpectation`.
 local eval_bytes_expectation(b1: int, b8: int, exp: BytesExpectation) -> bool = match exp {
-  #mustAllocate -> b1 > IDX_ZERO && b8 > IDX_ZERO && b8 * RATIO_DEN <= b1 * HARD_NUM,
-  #expectZero -> b1 == IDX_ZERO && b8 == IDX_ZERO,
+    #mustAllocate -> b1 > IDX_ZERO && b8 > IDX_ZERO && b8 * RATIO_DEN <= b1 * HARD_NUM,
+    #expectZero -> b1 == IDX_ZERO && b8 == IDX_ZERO,
 };
 
 /// Builds a strictly `O(n)` non-overlapping `n`-row UMP comparison `Scene2D`.
 local build_ump_bars_scene(n: int) -> Scene2D {
-  row_h = 22.0;
-  h = 84.0 + int_to_f64(n) * row_h;
-  w = 760.0;
-  sc = scale_new(#linear, 0.0, 100.0, 88.0, 710.0);
-  bars = loop i {
-    initial .acc: [SceneNode] = [];
-    while i < n;
-    v = int_to_f64((i * 41 + 19) mod 100) + 1.0;
-    y = 42.0 + int_to_f64(i) * row_h;
-    bw = scale_map(sc, v) - 88.0;
-    clr = series_color(i);
-    acc' = acc
-      .push(#rect(x: 88.0, y:, width: bw, height: 12.0, rx: BAR_RX, style: style_fill(clr)))
-      .push(
-        #text(
-          x: 80.0,
-          y: y + 10.0,
-          content: fmt_f64(int_to_f64(i), 0),
-          font_size: FONT_TICK,
-          font_weight: "",
-          fill: COLORS[#ink],
-          anchor: #end,
-          rotate_deg: 0.0,
-        ),
-      );
-  }.acc;
-  s0 = new_canvas(w, h, "UMP PMU Scaling Probe", "Linear O(n) UMP chart benchmark");
-  push_layer(s0, "bars", bars)
+    row_h = 22.0;
+    h = 84.0 + int_to_f64(n) * row_h;
+    w = 760.0;
+    sc = scale_new(#linear, 0.0, 100.0, 88.0, 710.0);
+    bars = loop i {
+        initial .acc: [SceneNode] = [];
+        while i < n;
+        v = int_to_f64((i * 41 + 19) mod 100) + 1.0;
+        y = 42.0 + int_to_f64(i) * row_h;
+        bw = scale_map(sc, v) - 88.0;
+        clr = series_color(i);
+        acc' = acc
+            .push(#rect(x: 88.0, y:, width: bw, height: 12.0, rx: BAR_RX, style: style_fill(clr)))
+            .push(
+                #text(
+                    x: 80.0,
+                    y: y + 10.0,
+                    content: fmt_f64(int_to_f64(i), 0),
+                    font_size: FONT_TICK,
+                    font_weight: "",
+                    fill: COLORS[#ink],
+                    anchor: #end,
+                    rotate_deg: 0.0,
+                ),
+            );
+    }.acc;
+    s0 = new_canvas(w, h, "UMP PMU Scaling Probe", "Linear O(n) UMP chart benchmark");
+    push_layer(s0, "bars", bars)
 }
 
 /// Positive `O(n)` `BytesExpectation::MustAllocate` benchmark: renders `n` UMP bars to SVG.
 bench_ump_render_bars_alloc(n: int) -> int {
-  svg = to_svg(build_ump_bars_scene(n));
-  svg.byte_len
+    svg = to_svg(build_ump_bars_scene(n));
+    svg.byte_len
 }
 
 /// Positive `O(n)` `BytesExpectation::ExpectZero` benchmark: pure scalar UMP ratio & verdict scan.
 bench_ump_score_ratios_zero_alloc(n: int) -> int = loop i {
-  initial .wins = IDX_ZERO;
-  while i < n;
-  z_ms = int_to_f64((i * 17 + 5) mod 95 + 5);
-  c_ms = int_to_f64((i * 13 + 7) mod 40 + 5);
-  rat = fmax(0.1, fmin(50.0, z_ms / c_ms));
-  wins' = if rat <= 1.0 { wins + 1 } else { wins };
+    initial .wins = IDX_ZERO;
+    while i < n;
+    z_ms = int_to_f64((i * 17 + 5) mod 95 + 5);
+    c_ms = int_to_f64((i * 13 + 7) mod 40 + 5);
+    rat = fmax(0.1, fmin(50.0, z_ms / c_ms));
+    wins' = if rat <= 1.0 { wins + 1 } else { wins };
 }.wins;
 
 /// Negative control 1: deliberate `O(n^2)` CPU loop that must fail the `10.5x` hard cap.
 local neg_quadratic_cpu(n: int) -> int = loop i {
-  initial .acc = IDX_ZERO;
-  while i < n;
-  inner = loop j {
-    initial .s = IDX_ZERO;
-    while j < n;
-    s' = s + (i * 29 + j * 11) mod 97;
-  }.s;
-  acc' = acc + inner;
+    initial .acc = IDX_ZERO;
+    while i < n;
+    inner = loop j {
+        initial .s = IDX_ZERO;
+        while j < n;
+        s' = s + (i * 29 + j * 11) mod 97;
+    }.s;
+    acc' = acc + inner;
 }.acc;
 
 /// Negative control 2: unexpected heap allocation that must fail `BytesExpectation::ExpectZero`.
 local neg_unexpected_alloc(n: int) -> int {
-  xs = loop i {
-    initial .acc: [int] = [];
-    while i < n;
-    acc' = acc.push(i * 3 + 1);
-  }.acc;
-  xs.len
+    xs = loop i {
+        initial .acc: [int] = [];
+        while i < n;
+        acc' = acc.push(i * 3 + 1);
+    }.acc;
+    xs.len
 }
 
 local open_pmu() -> int {
-  r = pmu_open();
-  if r is int { r } else { -1 }
+    r = pmu_open();
+    if r is int { r } else { -1 }
 }
 
 local start_pmu(fd: int) -> () = match pmu_start(fd) { _ -> () };
 
 local stop_pmu(fd: int) -> int {
-  r = pmu_stop_read(fd);
-  if r is int { r } else { -1 }
+    r = pmu_stop_read(fd);
+    if r is int { r } else { -1 }
 }
 
 local close_pmu(fd: int) -> () = match pmu_close(fd) { _ -> () };
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `bench_ump_render_bars_alloc(n)`.
 local pmu_render_bars(n: int) -> int {
-  fd = open_pmu();
-  if fd < IDX_ZERO { -1 } else {
-    _ = start_pmu(fd);
-    len = bench_ump_render_bars_alloc(n);
-    cnt = stop_pmu(fd);
-    _ = close_pmu(fd);
-    if len > IDX_ZERO { cnt } else { -1 }
-  }
+    fd = open_pmu();
+    if fd < IDX_ZERO { -1 } else {
+        _ = start_pmu(fd);
+        len = bench_ump_render_bars_alloc(n);
+        cnt = stop_pmu(fd);
+        _ = close_pmu(fd);
+        if len > IDX_ZERO { cnt } else { -1 }
+    }
 }
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `bench_ump_score_ratios_zero_alloc(n)`.
 local pmu_score_zero(n: int) -> int {
-  fd = open_pmu();
-  if fd < IDX_ZERO { -1 } else {
-    _ = start_pmu(fd);
-    r = bench_ump_score_ratios_zero_alloc(n);
-    cnt = stop_pmu(fd);
-    _ = close_pmu(fd);
-    if r >= IDX_ZERO { cnt } else { -1 }
-  }
+    fd = open_pmu();
+    if fd < IDX_ZERO { -1 } else {
+        _ = start_pmu(fd);
+        r = bench_ump_score_ratios_zero_alloc(n);
+        cnt = stop_pmu(fd);
+        _ = close_pmu(fd);
+        if r >= IDX_ZERO { cnt } else { -1 }
+    }
 }
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `neg_quadratic_cpu(n)`.
 local pmu_neg_quad(n: int) -> int {
-  fd = open_pmu();
-  if fd < IDX_ZERO { -1 } else {
-    _ = start_pmu(fd);
-    r = neg_quadratic_cpu(n);
-    cnt = stop_pmu(fd);
-    _ = close_pmu(fd);
-    if r >= IDX_ZERO { cnt } else { -1 }
-  }
+    fd = open_pmu();
+    if fd < IDX_ZERO { -1 } else {
+        _ = start_pmu(fd);
+        r = neg_quadratic_cpu(n);
+        cnt = stop_pmu(fd);
+        _ = close_pmu(fd);
+        if r >= IDX_ZERO { cnt } else { -1 }
+    }
 }
 
 /// Formats one PMU gate log line with exact `1x`, `8x`, ratio, preferred ceiling, and status.
 local fmt_gate(name: Utf8String, w1: int, w8: int, expect_linear: bool) -> Utf8String {
-  ratio = if w1 > IDX_ZERO { f64(w8) / f64(w1) } else { 999.0 };
-  is_lin = eval_linear_cap(w1, w8);
-  pref = w1 > IDX_ZERO && w8 * RATIO_DEN <= w1 * PREF_NUM;
-  ok = if expect_linear { is_lin } else { w1 > IDX_ZERO && !is_lin };
-  st = if ok { "PASS" } else { "FAIL" };
-  name
-    ++ " 1x="
-    ++ show(w1)
-    ++ " 8x="
-    ++ show(w8)
-    ++ " ratio="
-    ++ fmt_fixed(ratio, DEC_RATIO)
-    ++ "x pref="
-    ++ if pref { "true" } else { "false" }
-    ++ " status="
-    ++ st
-    ++ "\n"
+    ratio = if w1 > IDX_ZERO { f64(w8) / f64(w1) } else { 999.0 };
+    is_lin = eval_linear_cap(w1, w8);
+    pref = w1 > IDX_ZERO && w8 * RATIO_DEN <= w1 * PREF_NUM;
+    ok = if expect_linear { is_lin } else { w1 > IDX_ZERO && !is_lin };
+    st = if ok { "PASS" } else { "FAIL" };
+    name
+        ++ " 1x="
+        ++ show(w1)
+        ++ " 8x="
+        ++ show(w8)
+        ++ " ratio="
+        ++ fmt_fixed(ratio, DEC_RATIO)
+        ++ "x pref="
+        ++ if pref { "true" } else { "false" }
+        ++ " status="
+        ++ st
+        ++ "\n"
 }
 
 /// Entrypoint: runs 2 positive `O(n)` UMP PMU gates + 2 fail-closed negative controls.
 main(m: MainArgs) -> int {
-  r0_1 = pmu_render_bars(N_SVG_SMALL);
-  r0_8 = pmu_render_bars(N_SVG_SMALL * SCALE_8X);
-  r1_1 = pmu_score_zero(N_SCORE_SMALL);
-  r1_8 = pmu_score_zero(N_SCORE_SMALL * SCALE_8X);
-  r2_1 = pmu_neg_quad(N_QUAD_SMALL);
-  r2_8 = pmu_neg_quad(N_QUAD_SMALL * SCALE_8X);
-  alloc_n = neg_unexpected_alloc(N_SVG_SMALL);
-  neg_alloc_rejected = alloc_n == N_SVG_SMALL
-    && !eval_bytes_expectation(alloc_n * 8, alloc_n * 64, #expectZero);
-  must_alloc_ok = eval_bytes_expectation(N_SVG_SMALL * 8, N_SVG_SMALL * 64, #mustAllocate);
-  zero_alloc_ok = eval_bytes_expectation(IDX_ZERO, IDX_ZERO, #expectZero);
-  ok = eval_linear_cap(r0_1, r0_8)
-    && eval_linear_cap(r1_1, r1_8)
-    && r2_1 > IDX_ZERO
-    && !eval_linear_cap(r2_1, r2_8)
-    && neg_alloc_rejected
-    && must_alloc_ok
-    && zero_alloc_ok;
-  m.stdout <- fmt_gate("PMU_UMP_RENDER_BARS_MUST_ALLOC", r0_1, r0_8, true)
-    ++ fmt_gate("PMU_UMP_SCORE_RATIOS_EXPECT_ZERO", r1_1, r1_8, true)
-    ++ fmt_gate("PMU_UMP_NEG_QUAD_CPU", r2_1, r2_8, false)
-    ++ "PMU_UMP_NEG_UNEXPECTED_ALLOC_REJECTED="
-    ++ if neg_alloc_rejected { "PASS\n" } else { "FAIL\n" };
-  if ok { 0 } else { 1 }
+    r0_1 = pmu_render_bars(N_SVG_SMALL);
+    r0_8 = pmu_render_bars(N_SVG_SMALL * SCALE_8X);
+    r1_1 = pmu_score_zero(N_SCORE_SMALL);
+    r1_8 = pmu_score_zero(N_SCORE_SMALL * SCALE_8X);
+    r2_1 = pmu_neg_quad(N_QUAD_SMALL);
+    r2_8 = pmu_neg_quad(N_QUAD_SMALL * SCALE_8X);
+    alloc_n = neg_unexpected_alloc(N_SVG_SMALL);
+    neg_alloc_rejected = alloc_n == N_SVG_SMALL
+        && !eval_bytes_expectation(alloc_n * 8, alloc_n * 64, #expectZero);
+    must_alloc_ok = eval_bytes_expectation(N_SVG_SMALL * 8, N_SVG_SMALL * 64, #mustAllocate);
+    zero_alloc_ok = eval_bytes_expectation(IDX_ZERO, IDX_ZERO, #expectZero);
+    ok = eval_linear_cap(r0_1, r0_8)
+        && eval_linear_cap(r1_1, r1_8)
+        && r2_1 > IDX_ZERO
+        && !eval_linear_cap(r2_1, r2_8)
+        && neg_alloc_rejected
+        && must_alloc_ok
+        && zero_alloc_ok;
+    m.stdout <- fmt_gate("PMU_UMP_RENDER_BARS_MUST_ALLOC", r0_1, r0_8, true)
+        ++ fmt_gate("PMU_UMP_SCORE_RATIOS_EXPECT_ZERO", r1_1, r1_8, true)
+        ++ fmt_gate("PMU_UMP_NEG_QUAD_CPU", r2_1, r2_8, false)
+        ++ "PMU_UMP_NEG_UNEXPECTED_ALLOC_REJECTED="
+        ++ if neg_alloc_rejected { "PASS\n" } else { "FAIL\n" };
+    if ok { 0 } else { 1 }
 }

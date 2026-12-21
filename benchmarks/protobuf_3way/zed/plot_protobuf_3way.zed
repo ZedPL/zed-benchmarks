@@ -9,223 +9,223 @@ import wire.{int_to_str};
 
 /// Maps a positive instruction count to bar width in `[12, max_w]` using log2 scaling.
 local log_bar_w(insns: int, max_w: int) -> int {
-  lg = loop step {
-    initial cur = max(insns, 1);
-    initial bits = 0;
-    while cur > 1;
-    cur' = shr(cur, 1);
-    bits' = bits + 1;
-    bits'
-  };
-  scaled = (lg - 8) * max_w / 11;
-  max(min(scaled, max_w), 12)
+    lg = loop step {
+        initial cur = max(insns, 1);
+        initial bits = 0;
+        while cur > 1;
+        cur' = shr(cur, 1);
+        bits' = bits + 1;
+        bits'
+    };
+    scaled = (lg - 8) * max_w / 11;
+    max(min(scaled, max_w), 12)
 }
 
 /// Renders one horizontal bar + 12px monospace value label.
 local svg_bar(x: int, y: int, insns: int, color: Utf8String, label: Utf8String) -> Utf8String {
-  w = log_bar_w(insns, 340);
-  tx = x + w + 8;
-  ty = y + 12;
-  "<rect x=\""
-    ++ int_to_str(x)
-    ++ "\" y=\""
-    ++ int_to_str(y)
-    ++ "\" width=\""
-    ++ int_to_str(w)
-    ++ "\" height=\"14\" rx=\"2\" fill=\""
-    ++ color
-    ++ "\"/>\n"
-    ++ "<text x=\""
-    ++ int_to_str(tx)
-    ++ "\" y=\""
-    ++ int_to_str(ty)
-    ++ "\" font-family=\"monospace\" font-size=\"12\" fill=\"#222\">"
-    ++ label
-    ++ "</text>\n"
+    w = log_bar_w(insns, 340);
+    tx = x + w + 8;
+    ty = y + 12;
+    "<rect x=\""
+        ++ int_to_str(x)
+        ++ "\" y=\""
+        ++ int_to_str(y)
+        ++ "\" width=\""
+        ++ int_to_str(w)
+        ++ "\" height=\"14\" rx=\"2\" fill=\""
+        ++ color
+        ++ "\"/>\n"
+        ++ "<text x=\""
+        ++ int_to_str(tx)
+        ++ "\" y=\""
+        ++ int_to_str(ty)
+        ++ "\" font-family=\"monospace\" font-size=\"12\" fill=\"#222\">"
+        ++ label
+        ++ "</text>\n"
 }
 
 /// Renders one 12px row label on the left margin.
 local svg_row_lbl(y: int, text: Utf8String) -> Utf8String {
-  "<text x=\"24\" y=\""
-    ++ int_to_str(y + 12)
-    ++ "\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#444\">"
-    ++ text
-    ++ "</text>\n"
+    "<text x=\"24\" y=\""
+        ++ int_to_str(y + 12)
+        ++ "\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#444\">"
+        ++ text
+        ++ "</text>\n"
 }
 
 /// Renders one legend swatch + 12px label at `(x, 782)`.
 local svg_legend(x: int, color: Utf8String, label: Utf8String) -> Utf8String {
-  "<rect x=\""
-    ++ int_to_str(x)
-    ++ "\" y=\"782\" width=\"14\" height=\"14\" rx=\"2\" fill=\""
-    ++ color
-    ++ "\"/>\n"
-    ++ "<text x=\""
-    ++ int_to_str(x + 20)
-    ++ "\" y=\"794\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#111\">"
-    ++ label
-    ++ "</text>\n"
+    "<rect x=\""
+        ++ int_to_str(x)
+        ++ "\" y=\"782\" width=\"14\" height=\"14\" rx=\"2\" fill=\""
+        ++ color
+        ++ "\"/>\n"
+        ++ "<text x=\""
+        ++ int_to_str(x + 20)
+        ++ "\" y=\"794\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#111\">"
+        ++ label
+        ++ "</text>\n"
 }
 
 /// Renders a bold sans-serif heading text element.
 local svg_heading(x: int, y: int, sz: int, fill: Utf8String, text: Utf8String) -> Utf8String {
-  "<text x=\""
-    ++ int_to_str(x)
-    ++ "\" y=\""
-    ++ int_to_str(y)
-    ++ "\" font-family=\"sans-serif\" font-size=\""
-    ++ int_to_str(sz)
-    ++ "\" font-weight=\"bold\" fill=\""
-    ++ fill
-    ++ "\">\n"
-    ++ text
-    ++ "</text>\n"
+    "<text x=\""
+        ++ int_to_str(x)
+        ++ "\" y=\""
+        ++ int_to_str(y)
+        ++ "\" font-family=\"sans-serif\" font-size=\""
+        ++ int_to_str(sz)
+        ++ "\" font-weight=\"bold\" fill=\""
+        ++ fill
+        ++ "\">\n"
+        ++ text
+        ++ "</text>\n"
 }
 
 /// Renders one workload group (6 Okabe-Ito bars for Serialize + 6 for Deserialize).
 local svg_group(
-  y0: int,
-  title: Utf8String,
-  gh_s: int,
-  ga_s: int,
-  wz_s: int,
-  bo_s: int,
-  bv_s: int,
-  zd_s: int,
-  gh_d: int,
-  ga_d: int,
-  wz_d: int,
-  bo_d: int,
-  bv_d: int,
-  zd_d: int,
+    y0: int,
+    title: Utf8String,
+    gh_s: int,
+    ga_s: int,
+    wz_s: int,
+    bo_s: int,
+    bv_s: int,
+    zd_s: int,
+    gh_d: int,
+    ga_d: int,
+    wz_d: int,
+    bo_d: int,
+    bv_d: int,
+    zd_d: int,
 ) -> Utf8String {
-  hdr = svg_heading(16, y0 + 16, 13, "#111", title);
-  lbls = svg_row_lbl(y0 + 24, "Google Heap")
-    ++ svg_row_lbl(y0 + 42, "Google Arena")
-    ++ svg_row_lbl(y0 + 60, "Wolaz C++")
-    ++ svg_row_lbl(y0 + 78, "Buffa Owned")
-    ++ svg_row_lbl(y0 + 96, "Buffa View")
-    ++ svg_row_lbl(y0 + 114, "Zed AOT (0 B)");
-  s_bars = svg_bar(190, y0 + 24, gh_s, "#0072B2", int_to_str(gh_s))
-    ++ svg_bar(190, y0 + 42, ga_s, "#56B4E9", int_to_str(ga_s))
-    ++ svg_bar(190, y0 + 60, wz_s, "#E69F00", int_to_str(wz_s))
-    ++ svg_bar(190, y0 + 78, bo_s, "#CC79A7", int_to_str(bo_s))
-    ++ svg_bar(190, y0 + 96, bv_s, "#009E73", int_to_str(bv_s))
-    ++ svg_bar(190, y0 + 114, zd_s, "#D55E00", int_to_str(zd_s));
-  d_bars = svg_bar(700, y0 + 24, gh_d, "#0072B2", int_to_str(gh_d))
-    ++ svg_bar(700, y0 + 42, ga_d, "#56B4E9", int_to_str(ga_d))
-    ++ svg_bar(700, y0 + 60, wz_d, "#E69F00", int_to_str(wz_d))
-    ++ svg_bar(700, y0 + 78, bo_d, "#CC79A7", int_to_str(bo_d))
-    ++ svg_bar(700, y0 + 96, bv_d, "#009E73", int_to_str(bv_d))
-    ++ svg_bar(700, y0 + 114, zd_d, "#D55E00", int_to_str(zd_d));
-  hdr ++ lbls ++ s_bars ++ d_bars
+    hdr = svg_heading(16, y0 + 16, 13, "#111", title);
+    lbls = svg_row_lbl(y0 + 24, "Google Heap")
+        ++ svg_row_lbl(y0 + 42, "Google Arena")
+        ++ svg_row_lbl(y0 + 60, "Wolaz C++")
+        ++ svg_row_lbl(y0 + 78, "Buffa Owned")
+        ++ svg_row_lbl(y0 + 96, "Buffa View")
+        ++ svg_row_lbl(y0 + 114, "Zed AOT (0 B)");
+    s_bars = svg_bar(190, y0 + 24, gh_s, "#0072B2", int_to_str(gh_s))
+        ++ svg_bar(190, y0 + 42, ga_s, "#56B4E9", int_to_str(ga_s))
+        ++ svg_bar(190, y0 + 60, wz_s, "#E69F00", int_to_str(wz_s))
+        ++ svg_bar(190, y0 + 78, bo_s, "#CC79A7", int_to_str(bo_s))
+        ++ svg_bar(190, y0 + 96, bv_s, "#009E73", int_to_str(bv_s))
+        ++ svg_bar(190, y0 + 114, zd_s, "#D55E00", int_to_str(zd_s));
+    d_bars = svg_bar(700, y0 + 24, gh_d, "#0072B2", int_to_str(gh_d))
+        ++ svg_bar(700, y0 + 42, ga_d, "#56B4E9", int_to_str(ga_d))
+        ++ svg_bar(700, y0 + 60, wz_d, "#E69F00", int_to_str(wz_d))
+        ++ svg_bar(700, y0 + 78, bo_d, "#CC79A7", int_to_str(bo_d))
+        ++ svg_bar(700, y0 + 96, bv_d, "#009E73", int_to_str(bv_d))
+        ++ svg_bar(700, y0 + 114, zd_d, "#D55E00", int_to_str(zd_d));
+    hdr ++ lbls ++ s_bars ++ d_bars
 }
 
 /// Renders workloads 1-3 (`telemetry_flat`, `packed_varints`, `deep_nested_tree`).
 local svg_groups_top() -> Utf8String {
-  g1 = svg_group(
-    72,
-    "1. telemetry_flat (129 B)",
-    1953,
-    2173,
-    619,
-    1216,
-    879,
-    7832,
-    3229,
-    3451,
-    3102,
-    2626,
-    2134,
-    11781,
-  );
-  g2 = svg_group(
-    210,
-    "2. packed_varints (2509 B)",
-    82088,
-    80901,
-    25900,
-    50394,
-    33577,
-    132773,
-    43160,
-    41974,
-    63554,
-    32448,
-    35403,
-    63237,
-  );
-  g3 = svg_group(
-    348,
-    "3. deep_nested_tree (394 B)",
-    28170,
-    19133,
-    3717,
-    12550,
-    5638,
-    35383,
-    32409,
-    23380,
-    16907,
-    18771,
-    17334,
-    21563,
-  );
-  g1 ++ g2 ++ g3
+    g1 = svg_group(
+        72,
+        "1. telemetry_flat (129 B)",
+        1953,
+        2173,
+        619,
+        1216,
+        879,
+        7832,
+        3229,
+        3451,
+        3102,
+        2626,
+        2134,
+        11781,
+    );
+    g2 = svg_group(
+        210,
+        "2. packed_varints (2509 B)",
+        82088,
+        80901,
+        25900,
+        50394,
+        33577,
+        132773,
+        43160,
+        41974,
+        63554,
+        32448,
+        35403,
+        63237,
+    );
+    g3 = svg_group(
+        348,
+        "3. deep_nested_tree (394 B)",
+        28170,
+        19133,
+        3717,
+        12550,
+        5638,
+        35383,
+        32409,
+        23380,
+        16907,
+        18771,
+        17334,
+        21563,
+    );
+    g1 ++ g2 ++ g3
 }
 
 /// Renders workloads 4-5 (`wide_selective_route`, `map_and_strings`).
 local svg_groups_bot() -> Utf8String {
-  g4 = svg_group(
-    486,
-    "4. wide_selective_route (420 B)",
-    11060,
-    10010,
-    2043,
-    4149,
-    2464,
-    26262,
-    9323,
-    8287,
-    5612,
-    5675,
-    3778,
-    5281,
-  );
-  g5 = svg_group(
-    624,
-    "5. map_and_strings (404 B)",
-    29195,
-    26922,
-    1996,
-    15677,
-    1974,
-    41045,
-    25158,
-    22783,
-    14384,
-    16418,
-    10574,
-    20941,
-  );
-  g4 ++ g5
+    g4 = svg_group(
+        486,
+        "4. wide_selective_route (420 B)",
+        11060,
+        10010,
+        2043,
+        4149,
+        2464,
+        26262,
+        9323,
+        8287,
+        5612,
+        5675,
+        3778,
+        5281,
+    );
+    g5 = svg_group(
+        624,
+        "5. map_and_strings (404 B)",
+        29195,
+        26922,
+        1996,
+        15677,
+        1974,
+        41045,
+        25158,
+        22783,
+        14384,
+        16418,
+        10574,
+        20941,
+    );
+    g4 ++ g5
 }
 
 /// Emits the complete 4-way SVG document to stdout.
 main(m: MainArgs) -> int {
-  title = "4-Way Protobuf Core-0 Hardware-PMU Shootout (Retired Instructions/op, log2 scale)";
-  head = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1240\" height=\"820\""
-    ++ " viewBox=\"0 0 1240 820\">\n"
-    ++ "<rect width=\"1240\" height=\"820\" fill=\"#ffffff\"/>\n"
-    ++ svg_heading(16, 30, 17, "#111", title)
-    ++ svg_heading(190, 56, 13, "#333", "Serialize (insns/op)")
-    ++ svg_heading(700, 56, 13, "#333", "Deserialize (insns/op)")
-    ++ svg_legend(16, "#0072B2", "Google Heap")
-    ++ svg_legend(155, "#56B4E9", "Google Arena")
-    ++ svg_legend(305, "#E69F00", "Wolaz C++ (0 B)")
-    ++ svg_legend(475, "#CC79A7", "Buffa Owned (Rust)")
-    ++ svg_legend(665, "#009E73", "Buffa View (Rust)")
-    ++ svg_legend(845, "#D55E00", "Zed AOT (0 B)");
-  m.stdout <- head ++ svg_groups_top() ++ svg_groups_bot() ++ "</svg>\n";
-  0
+    title = "4-Way Protobuf Core-0 Hardware-PMU Shootout (Retired Instructions/op, log2 scale)";
+    head = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1240\" height=\"820\""
+        ++ " viewBox=\"0 0 1240 820\">\n"
+        ++ "<rect width=\"1240\" height=\"820\" fill=\"#ffffff\"/>\n"
+        ++ svg_heading(16, 30, 17, "#111", title)
+        ++ svg_heading(190, 56, 13, "#333", "Serialize (insns/op)")
+        ++ svg_heading(700, 56, 13, "#333", "Deserialize (insns/op)")
+        ++ svg_legend(16, "#0072B2", "Google Heap")
+        ++ svg_legend(155, "#56B4E9", "Google Arena")
+        ++ svg_legend(305, "#E69F00", "Wolaz C++ (0 B)")
+        ++ svg_legend(475, "#CC79A7", "Buffa Owned (Rust)")
+        ++ svg_legend(665, "#009E73", "Buffa View (Rust)")
+        ++ svg_legend(845, "#D55E00", "Zed AOT (0 B)");
+    m.stdout <- head ++ svg_groups_top() ++ svg_groups_bot() ++ "</svg>\n";
+    0
 }

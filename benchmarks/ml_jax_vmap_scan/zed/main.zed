@@ -24,36 +24,36 @@ local FMT_SCALE = 1000000;
 local FMT_SCALE_F = 1000000.0;
 
 local fill_f(n: int, v: f64) -> [f64] = loop i {
-  initial .out: [f64] = [];
-  while i < n;
-  out' = out.push(v);
+    initial .out: [f64] = [];
+    while i < n;
+    out' = out.push(v);
 }.out;
 
 local trunc_i(x: f64) -> int {
-  neg = x < 0.0;
-  mag = if neg then 0.0 - x else x;
-  top = loop step {
-    initial .p = 1.0;
-    initial .k = 0;
-    initial .b = 1;
-    while step < 53 && p * 2.0 <= mag;
-    p' = p * 2.0;
-    k' = k + 1;
-    b' = b * 2;
-  };
-  res = loop step {
-    initial rem = mag;
-    initial p = top.p;
-    initial .acc = 0;
-    initial bit = top.b;
-    while step <= top.k;
-    take = rem >= p;
-    rem' = if take then rem - p else rem;
-    acc' = if take then acc + bit else acc;
-    p' = p * 0.5;
-    bit' = bit div 2;
-  }.acc;
-  if neg then 0 - res else res
+    neg = x < 0.0;
+    mag = if neg then 0.0 - x else x;
+    top = loop step {
+        initial .p = 1.0;
+        initial .k = 0;
+        initial .b = 1;
+        while step < 53 && p * 2.0 <= mag;
+        p' = p * 2.0;
+        k' = k + 1;
+        b' = b * 2;
+    };
+    res = loop step {
+        initial rem = mag;
+        initial p = top.p;
+        initial .acc = 0;
+        initial bit = top.b;
+        while step <= top.k;
+        take = rem >= p;
+        rem' = if take then rem - p else rem;
+        acc' = if take then acc + bit else acc;
+        p' = p * 0.5;
+        bit' = bit div 2;
+    }.acc;
+    if neg then 0 - res else res
 }
 
 local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
@@ -63,189 +63,189 @@ local potential_grad_scalar(x: f64) -> f64 = x + 0.4 * x * x * x - 0.25;
 
 /// Advances 1-D kinematics over [dt_s] with compile-time SI unit checking (erased to raw `f64`).
 local step_kinematics(pos_m: f64, vel_ms: f64, acc_ms2: f64, dt_s: f64) -> (f64, f64) {
-  p = pos_m with units("m");
-  v = vel_ms with units("m/s");
-  a = acc_ms2 with units("m/s^2");
-  dt = dt_s with units("s");
-  v_next = v + a * dt without units("m/s");
-  p_next = p + v * dt + 0.5 * a * dt * dt without units("m");
-  (p_next, v_next)
+    p = pos_m with units("m");
+    v = vel_ms with units("m/s");
+    a = acc_ms2 with units("m/s^2");
+    dt = dt_s with units("s");
+    v_next = v + a * dt without units("m/s");
+    p_next = p + v * dt + 0.5 * a * dt * dt without units("m");
+    (p_next, v_next)
 }
 
 local dec_digit(d: int) -> Utf8String = match d {
-  0 -> "0",
-  1 -> "1",
-  2 -> "2",
-  3 -> "3",
-  4 -> "4",
-  5 -> "5",
-  6 -> "6",
-  7 -> "7",
-  8 -> "8",
-  _ -> "9",
+    0 -> "0",
+    1 -> "1",
+    2 -> "2",
+    3 -> "3",
+    4 -> "4",
+    5 -> "5",
+    6 -> "6",
+    7 -> "7",
+    8 -> "8",
+    _ -> "9",
 };
 
 local hex_digit(d: int) -> Utf8String = match d {
-  0 -> "0",
-  1 -> "1",
-  2 -> "2",
-  3 -> "3",
-  4 -> "4",
-  5 -> "5",
-  6 -> "6",
-  7 -> "7",
-  8 -> "8",
-  9 -> "9",
-  10 -> "a",
-  11 -> "b",
-  12 -> "c",
-  13 -> "d",
-  14 -> "e",
-  _ -> "f",
+    0 -> "0",
+    1 -> "1",
+    2 -> "2",
+    3 -> "3",
+    4 -> "4",
+    5 -> "5",
+    6 -> "6",
+    7 -> "7",
+    8 -> "8",
+    9 -> "9",
+    10 -> "a",
+    11 -> "b",
+    12 -> "c",
+    13 -> "d",
+    14 -> "e",
+    _ -> "f",
 };
 
 local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < 10 {
-  dec_digit(n)
+    dec_digit(n)
 } else { int_dec(n div 10) ++ dec_digit(n mod 10) };
 
 local fmt_f6(x: f64) -> Utf8String {
-  neg = x < 0.0;
-  q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
-  ip = q div FMT_SCALE;
-  fp = q mod FMT_SCALE;
-  pad = loop k {
-    initial .rem = fp;
-    initial .s = "";
-    while k < 6;
-    s' = dec_digit(rem mod 10) ++ s;
-    rem' = rem div 10;
-  }.s;
-  (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
+    neg = x < 0.0;
+    q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
+    ip = q div FMT_SCALE;
+    fp = q mod FMT_SCALE;
+    pad = loop k {
+        initial .rem = fp;
+        initial .s = "";
+        while k < 6;
+        s' = dec_digit(rem mod 10) ++ s;
+        rem' = rem div 10;
+    }.s;
+    (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
 }
 
 local fmt_hex64(h: int) -> Utf8String = loop i {
-  initial .s = "";
-  while i < 16;
-  s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
+    initial .s = "";
+    while i < 16;
+    s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
 }.s;
 
 local parse_pos_int(s: Utf8String, fallback: int) -> int {
-  if s.byte_len <= 0 { fallback } else {
-    lp = loop i {
-      initial .acc = 0;
-      initial .ok = true;
-      while i < s.byte_len && ok;
-      b = s.byte_at(i);
-      if b is int[48..=57] {
-        acc' = acc * 10 + (b - 48);
-      } else {
-        ok' = false;
-      };
-    };
-    if lp.ok && lp.acc > 0 then lp.acc else fallback
-  }
+    if s.byte_len <= 0 { fallback } else {
+        lp = loop i {
+            initial .acc = 0;
+            initial .ok = true;
+            while i < s.byte_len && ok;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                acc' = acc * 10 + (b - 48);
+            } else {
+                ok' = false;
+            };
+        };
+        if lp.ok && lp.acc > 0 then lp.acc else fallback
+    }
 }
 
 /// Part A: Batched `vmap(grad(f))` gradient descent steps in-place (`RC == 1`) over flat `BATCH x DIM`.
 local run_vmap_energy(n_steps: int) -> f64 {
-  batch0 = loop idx {
-    initial .arr: [f64] = [];
-    while idx < BATCH_ELEMS;
-    b = idx div DIM;
-    j = idx mod DIM;
-    arr' = arr.push(f64((b * 13 + j * 7 + 5) mod 31 - 15) * 0.08);
-  }.arr;
-  vmap_iters = if n_steps div 5 > 1 then n_steps div 5 else 1;
-  batch_f = loop it {
-    initial .cur = batch0;
-    while it < vmap_iters;
-    cur' = loop idx {
-      initial .arr = cur;
-      while idx < BATCH_ELEMS;
-      x = if idx < arr.len { arr[idx] } else { 0.0 };
-      dj = potential_grad_scalar(x);
-      arr' = if idx < arr.len { arr.set(idx, x - 0.05 * dj) } else { arr };
+    batch0 = loop idx {
+        initial .arr: [f64] = [];
+        while idx < BATCH_ELEMS;
+        b = idx div DIM;
+        j = idx mod DIM;
+        arr' = arr.push(f64((b * 13 + j * 7 + 5) mod 31 - 15) * 0.08);
     }.arr;
-  }.cur;
-  loop idx {
-    initial .s = 0.0;
-    while idx < BATCH_ELEMS;
-    x = if idx < batch_f.len { batch_f[idx] } else { 0.0 };
-    s' = s + 0.5 * x * x + 0.1 * x * x * x * x - 0.25 * x;
-  }.s
+    vmap_iters = if n_steps div 5 > 1 then n_steps div 5 else 1;
+    batch_f = loop it {
+        initial .cur = batch0;
+        while it < vmap_iters;
+        cur' = loop idx {
+            initial .arr = cur;
+            while idx < BATCH_ELEMS;
+            x = if idx < arr.len { arr[idx] } else { 0.0 };
+            dj = potential_grad_scalar(x);
+            arr' = if idx < arr.len { arr.set(idx, x - 0.05 * dj) } else { arr };
+        }.arr;
+    }.cur;
+    loop idx {
+        initial .s = 0.0;
+        while idx < BATCH_ELEMS;
+        x = if idx < batch_f.len { batch_f[idx] } else { 0.0 };
+        s' = s + 0.5 * x * x + 0.1 * x * x * x * x - 0.25 * x;
+    }.s
 }
 
 /// Part B: Streaming diagonal SSM/RNN `lax.scan` (`RC == 1` in-place state) + SI unit-checked kinematics.
 local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
-  a_diag = loop i {
-    initial .o: [f64] = [];
-    while i < STATE;
-    o' = o.push(0.82 + 0.004 * f64(i));
-  }.o;
-  b_diag = loop i {
-    initial .o: [f64] = [];
-    while i < STATE;
-    o' = o.push(0.15 - 0.002 * f64(i));
-  }.o;
-  c_diag = loop i {
-    initial .o: [f64] = [];
-    while i < STATE;
-    o' = o.push(0.5 + 0.01 * f64(i mod 8));
-  }.o;
-  scan_res = loop t {
-    initial .h = fill_f(STATE, 0.0);
-    initial .y_sq = 0.0;
-    while t < n_steps;
-    step = loop i {
-      initial .hv = h;
-      initial .y = 0.0;
-      while i < STATE;
-      u = f64((t * 17 + i * 11 + 3) mod 29 - 14) * 0.05;
-      ai = if i < a_diag.len { a_diag[i] } else { 0.0 };
-      hvi = if i < hv.len { hv[i] } else { 0.0 };
-      bi = if i < b_diag.len { b_diag[i] } else { 0.0 };
-      ci = if i < c_diag.len { c_diag[i] } else { 0.0 };
-      hi = ai * hvi + bi * u;
-      hv' = if i < hv.len { hv.set(i, hi) } else { hv };
-      y' = y + ci * hi + 0.05 * u;
+    a_diag = loop i {
+        initial .o: [f64] = [];
+        while i < STATE;
+        o' = o.push(0.82 + 0.004 * f64(i));
+    }.o;
+    b_diag = loop i {
+        initial .o: [f64] = [];
+        while i < STATE;
+        o' = o.push(0.15 - 0.002 * f64(i));
+    }.o;
+    c_diag = loop i {
+        initial .o: [f64] = [];
+        while i < STATE;
+        o' = o.push(0.5 + 0.01 * f64(i mod 8));
+    }.o;
+    scan_res = loop t {
+        initial .h = fill_f(STATE, 0.0);
+        initial .y_sq = 0.0;
+        while t < n_steps;
+        step = loop i {
+            initial .hv = h;
+            initial .y = 0.0;
+            while i < STATE;
+            u = f64((t * 17 + i * 11 + 3) mod 29 - 14) * 0.05;
+            ai = if i < a_diag.len { a_diag[i] } else { 0.0 };
+            hvi = if i < hv.len { hv[i] } else { 0.0 };
+            bi = if i < b_diag.len { b_diag[i] } else { 0.0 };
+            ci = if i < c_diag.len { c_diag[i] } else { 0.0 };
+            hi = ai * hvi + bi * u;
+            hv' = if i < hv.len { hv.set(i, hi) } else { hv };
+            y' = y + ci * hi + 0.05 * u;
+        };
+        h' = step.hv;
+        y_sq' = y_sq + step.y * step.y;
     };
-    h' = step.hv;
-    y_sq' = y_sq + step.y * step.y;
-  };
-  h_final = scan_res.h;
-  kin = loop t {
-    initial .pos = 0.0;
-    initial .vel = 0.25;
-    while t < n_steps;
-    hidx = t mod STATE;
-    acc = if hidx < h_final.len { h_final[hidx] } else { 0.0 } * 0.1;
-    (np, nv) = step_kinematics(pos, vel, acc, DT);
-    pos' = np;
-    vel' = nv;
-  };
-  (h_final, scan_res.y_sq, kin.pos)
+    h_final = scan_res.h;
+    kin = loop t {
+        initial .pos = 0.0;
+        initial .vel = 0.25;
+        while t < n_steps;
+        hidx = t mod STATE;
+        acc = if hidx < h_final.len { h_final[hidx] } else { 0.0 } * 0.1;
+        (np, nv) = step_kinematics(pos, vel, acc, DT);
+        pos' = np;
+        vel' = nv;
+    };
+    (h_final, scan_res.y_sq, kin.pos)
 }
 
 main(m: MainArgs) {
-  n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 50) else 50;
-  grad_energy = run_vmap_energy(n_steps);
-  (h_final, y_sq, kin_pos) = run_ssm_kinematics(n_steps);
-  chk = loop i {
-    initial .h = FNV_OFFSET;
-    while i < STATE;
-    q = round_i(if i < h_final.len { h_final[i] } else { 0.0 } * FMT_SCALE_F);
-    h' = bitXor(h, bitAnd(q, I31_MASK)) * FNV_PRIME;
-  }.h;
-  chk2 = bitXor(chk, bitAnd(round_i(kin_pos * FMT_SCALE_F), I31_MASK)) * FNV_PRIME;
-  m.stdout <- "steps="
-    ++ int_dec(n_steps)
-    ++ " batch=32 state=32 energy="
-    ++ fmt_f6(grad_energy)
-    ++ " scan_l2="
-    ++ fmt_f6(sqrt(y_sq))
-    ++ " pos_m="
-    ++ fmt_f6(kin_pos)
-    ++ " chk="
-    ++ fmt_hex64(chk2)
-    ++ "\n";
+    n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 50) else 50;
+    grad_energy = run_vmap_energy(n_steps);
+    (h_final, y_sq, kin_pos) = run_ssm_kinematics(n_steps);
+    chk = loop i {
+        initial .h = FNV_OFFSET;
+        while i < STATE;
+        q = round_i(if i < h_final.len { h_final[i] } else { 0.0 } * FMT_SCALE_F);
+        h' = bitXor(h, bitAnd(q, I31_MASK)) * FNV_PRIME;
+    }.h;
+    chk2 = bitXor(chk, bitAnd(round_i(kin_pos * FMT_SCALE_F), I31_MASK)) * FNV_PRIME;
+    m.stdout <- "steps="
+        ++ int_dec(n_steps)
+        ++ " batch=32 state=32 energy="
+        ++ fmt_f6(grad_energy)
+        ++ " scan_l2="
+        ++ fmt_f6(sqrt(y_sq))
+        ++ " pos_m="
+        ++ fmt_f6(kin_pos)
+        ++ " chk="
+        ++ fmt_hex64(chk2)
+        ++ "\n";
 }

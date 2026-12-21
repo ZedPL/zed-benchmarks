@@ -9,49 +9,53 @@ import runner.host_io.{read_text_or, write_text};
 
 /// Resolves the repository root passed as CLI argument (or `.` when omitted).
 local resolve_root(m: MainArgs) -> Utf8String {
-  a1 = if m.args.len > 1 { m.args[1] } else { "" };
-  if a1.byte_len > 0 && a1 != "--" { a1 } else { "." }
+    a1 = if m.args.len > 1 { m.args[1] } else { "" };
+    if a1.byte_len > 0 && a1 != "--" { a1 } else { "." }
 }
 
 /// Writes an audited SVG string to `path` fail-closed and logs status on `m.stdout`.
 local emit_svg(m: MainArgs, path: Utf8String, res: AuditedSvg) -> bool = match res {
-  #auditFailed(msg:) -> {
-    m.stdout <- "AUDIT FAILED " ++ path ++ ": " ++ msg ++ "\n";
-    false
-  },
-  svg -> {
-    ok = write_text(path, svg);
-    if ok {
-      m.stdout <- "wrote " ++ path ++ "\n";
-    } else {
-      m.stdout <- "ERROR writing " ++ path ++ "\n";
-    };
-    ok
-  },
+    #auditFailed(msg:) -> {
+        m.stdout <- "AUDIT FAILED " ++ path ++ ": " ++ msg ++ "\n";
+        false
+    },
+    svg -> {
+        ok = write_text(path, svg);
+        if ok {
+            m.stdout <- "wrote " ++ path ++ "\n";
+        } else {
+            m.stdout <- "ERROR writing " ++ path ++ "\n";
+        };
+        ok
+    },
 };
 
 /// Entrypoint: parses `results/scaling_1to16.json` and emits the 2 audited multi-core SVG charts.
 main(m: MainArgs) -> int {
-  root = resolve_root(m);
-  src = read_text_or(root ++ "/results/scaling_1to16.json", "");
-  match parse_json(src) {
-    #invalidJson -> {
-      m.stdout <- "ERROR: invalid JSON in results/scaling_1to16.json\n";
-      1
-    },
-    #nestingTooDeep -> {
-      m.stdout <- "ERROR: nesting too deep in results/scaling_1to16.json\n";
-      1
-    },
-    doc -> {
-      ok0 = emit_svg(m, root ++ "/charts/multicore_speedup_curves.svg", render_multicore_speedup_svg(doc));
-      ok1 = emit_svg(
-        m,
-        root ++ "/charts/multicore_efficiency_pmu.svg",
-        render_multicore_efficiency_pmu_svg(doc),
-      );
-      m.stdout <- "plot_multicore_charts complete\n";
-      if ok0 && ok1 { 0 } else { 1 }
-    },
-  }
+    root = resolve_root(m);
+    src = read_text_or(root ++ "/results/scaling_1to16.json", "");
+    match parse_json(src) {
+        #invalidJson -> {
+            m.stdout <- "ERROR: invalid JSON in results/scaling_1to16.json\n";
+            1
+        },
+        #nestingTooDeep -> {
+            m.stdout <- "ERROR: nesting too deep in results/scaling_1to16.json\n";
+            1
+        },
+        doc -> {
+            ok0 = emit_svg(
+                m,
+                root ++ "/charts/multicore_speedup_curves.svg",
+                render_multicore_speedup_svg(doc),
+            );
+            ok1 = emit_svg(
+                m,
+                root ++ "/charts/multicore_efficiency_pmu.svg",
+                render_multicore_efficiency_pmu_svg(doc),
+            );
+            m.stdout <- "plot_multicore_charts complete\n";
+            if ok0 && ok1 { 0 } else { 1 }
+        },
+    }
 }

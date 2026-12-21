@@ -54,31 +54,31 @@ local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 
 /// Producer emitting [n] config updates with deliberate duplicate key overwrites (`i mod 1024`).
 local build_config_updates(n: int) -> Map(int, int) {
-  res = loop i {
-    initial .m: Map(int, int) = {};
-    initial .rng = INITIAL_SEED;
-    while i < n;
-    nxt = next_rng(rng);
-    k = i mod KEY_MOD;
-    m' = m.set(k, nxt);
-    rng' = nxt;
-  };
-  res.m
+    res = loop i {
+        initial .m: Map(int, int) = {};
+        initial .rng = INITIAL_SEED;
+        while i < n;
+        nxt = next_rng(rng);
+        k = i mod KEY_MOD;
+        m' = m.set(k, nxt);
+        rng' = nxt;
+    };
+    res.m
 }
 
 /// Consumer probing 4 fixed query keys (3 hits + 1 guaranteed `#notFound` miss).
 local query_hot_keys(m: Map(int, int)) -> (int, int, int, int, int) {
-  v0 = m.get(QUERY_K0) else #notFound -> @sentinel MISS_SENTINEL;
-  v1 = m.get(QUERY_K1) else #notFound -> @sentinel MISS_SENTINEL;
-  v2 = m.get(QUERY_K2) else #notFound -> @sentinel MISS_SENTINEL;
-  v3 = m.get(QUERY_K3) else #notFound -> @sentinel MISS_SENTINEL;
-  (v0, v1, v2, v3, v0 + v1 + v2 + v3)
+    v0 = m.get(QUERY_K0) else #notFound -> @sentinel MISS_SENTINEL;
+    v1 = m.get(QUERY_K1) else #notFound -> @sentinel MISS_SENTINEL;
+    v2 = m.get(QUERY_K2) else #notFound -> @sentinel MISS_SENTINEL;
+    v3 = m.get(QUERY_K3) else #notFound -> @sentinel MISS_SENTINEL;
+    (v0, v1, v2, v3, v0 + v1 + v2 + v3)
 }
 
 /// Executes the config-update producer and point-query consumer for [n] updates.
 local run_pipeline(n: int) -> (int, int, int, int, int) {
-  m = build_config_updates(n);
-  query_hot_keys(m)
+    m = build_config_updates(n);
+    query_hot_keys(m)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -86,7 +86,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -94,56 +94,56 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising Law M2a point-query inversion.
 bench_ump_map_point_query(n: int) -> int {
-  (_, _, _, _, total) = run_pipeline(n);
-  total
+    (_, _, _, _, total) = run_pipeline(n);
+    total
 }
 
 /// Runs `ump_map_point_query` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (v0, v1, v2, v3, total) = run_pipeline(n);
-  "n="
-    ++ fmt_int(n)
-    ++ " q0="
-    ++ fmt_int(v0)
-    ++ " q1="
-    ++ fmt_int(v1)
-    ++ " q2="
-    ++ fmt_int(v2)
-    ++ " q3="
-    ++ fmt_int(v3)
-    ++ " sum="
-    ++ fmt_int(total)
-    ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (v0, v1, v2, v3, total) = run_pipeline(n);
+    "n="
+        ++ fmt_int(n)
+        ++ " q0="
+        ++ fmt_int(v0)
+        ++ " q1="
+        ++ fmt_int(v1)
+        ++ " q2="
+        ++ fmt_int(v2)
+        ++ " q3="
+        ++ fmt_int(v3)
+        ++ " sum="
+        ++ fmt_int(total)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

@@ -2,51 +2,51 @@
 //! (`DeepNestedTree`).
 
 import wire.{
-  ByteBuf,
-  CHK_HASH_SEED,
-  CHK_MOD,
-  CHK_MUL,
-  I62,
-  M31,
-  MASK_U32,
-  MASK_U42,
-  MASK_U62,
-  Pos,
-  U32,
-  U62,
-  VARINT_CONT,
-  chk_hash_slice,
-  dec_fixed32,
-  dec_len_span,
-  dec_varint_u42,
-  skip_field,
-  zigzag_decode,
+    ByteBuf,
+    CHK_HASH_SEED,
+    CHK_MOD,
+    CHK_MUL,
+    I62,
+    M31,
+    MASK_U32,
+    MASK_U42,
+    MASK_U62,
+    Pos,
+    U32,
+    U62,
+    VARINT_CONT,
+    chk_hash_slice,
+    dec_fixed32,
+    dec_len_span,
+    dec_varint_u42,
+    skip_field,
+    zigzag_decode,
 };
 
 /// Local tree checksum helper (isolates multi-level tree call stack from `wire.chk_mix`).
 local t_mod_m31(x: U62) -> M31 {
-  t = bitAnd(x, CHK_MOD) + shr(x, 31);
-  u = bitAnd(t, CHK_MOD) + shr(t, 31);
-  if u >= CHK_MOD { u - CHK_MOD } else { u }
+    t = bitAnd(x, CHK_MOD) + shr(x, 31);
+    u = bitAnd(t, CHK_MOD) + shr(t, 31);
+    if u >= CHK_MOD { u - CHK_MOD } else { u }
 }
 
 /// Local tree `chk_mix` (identical Mersenne `2^31 - 1` formula, unboxed `i64`).
 local t_chk_mix(acc: M31, val: I62) -> M31 {
-  v: M31 = if val >= 0 {
-    pv: U62 = max(val, 0);
-    t_mod_m31(pv)
-  } else {
-    av: U62 = min(max(0 - val, 0), MASK_U62);
-    nv = t_mod_m31(av);
-    if nv == 0 { 0 } else { CHK_MOD - nv }
-  };
-  t_mod_m31(acc * CHK_MUL + v + 31)
+    v: M31 = if val >= 0 {
+        pv: U62 = max(val, 0);
+        t_mod_m31(pv)
+    } else {
+        av: U62 = min(max(0 - val, 0), MASK_U62);
+        nv = t_mod_m31(av);
+        if nv == 0 { 0 } else { CHK_MOD - nv }
+    };
+    t_mod_m31(acc * CHK_MUL + v + 31)
 }
 
 /// Local tree `chk_mix_u64`.
 local t_chk_mix_u64(acc: M31, val: U62) -> M31 = t_chk_mix(
-  t_chk_mix(acc, bitAnd(val, MASK_U32)),
-  bitAnd(shr(val, 32), MASK_U32),
+    t_chk_mix(acc, bitAnd(val, MASK_U32)),
+    bitAnd(shr(val, 32), MASK_U32),
 );
 
 /// Local tree `chk_mix_halves`.
@@ -54,384 +54,394 @@ local t_chk_mix_halves(acc: M31, lo: U32, hi: U32) -> M31 = t_chk_mix(t_chk_mix(
 
 /// Decodes one `TreeNodeL5` leaf and folds into running checksum `h` in 1 pass.
 local dec_l5(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
-  loop step {
-    initial pos: Pos = start;
-    initial id: U62 = 0;
-    initial weight: I62 = 0;
-    initial pkind: int[0..=2] = 0;
-    initial pval: U62 = 0;
-    while pos < end && step < 1048575;
-    tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
-    tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 1 {
-      pk = dec_varint_u42(buf, p0, end);
-      id' = bitAnd(pk, MASK_U42);
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 2 {
-      pk = dec_varint_u42(buf, p0, end);
-      weight' = zigzag_decode(bitAnd(pk, MASK_U42));
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 3 {
-      pk = dec_varint_u42(buf, p0, end);
-      pkind' = 1;
-      pval' = bitAnd(pk, MASK_U42);
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 4 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      pkind' = 2;
-      pval' = chk_hash_slice(buf, s0, se);
-      pos' = se;
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    if pos' < end { h } else {
-      h1 = t_chk_mix(t_chk_mix(h, id'), weight');
-      if pkind' != 0 { t_chk_mix(h1, pval') } else { h1 }
+    loop step {
+        initial pos: Pos = start;
+        initial id: U62 = 0;
+        initial weight: I62 = 0;
+        initial pkind: int[0..=2] = 0;
+        initial pval: U62 = 0;
+        while pos < end && step < 1048575;
+        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, pos, end)
+        };
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 1 {
+            pk = dec_varint_u42(buf, p0, end);
+            id' = bitAnd(pk, MASK_U42);
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 2 {
+            pk = dec_varint_u42(buf, p0, end);
+            weight' = zigzag_decode(bitAnd(pk, MASK_U42));
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 3 {
+            pk = dec_varint_u42(buf, p0, end);
+            pkind' = 1;
+            pval' = bitAnd(pk, MASK_U42);
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 4 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            pkind' = 2;
+            pval' = chk_hash_slice(buf, s0, se);
+            pos' = se;
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        if pos' < end { h } else {
+            h1 = t_chk_mix(t_chk_mix(h, id'), weight');
+            if pkind' != 0 { t_chk_mix(h1, pval') } else { h1 }
+        }
     }
-  }
 }
 
 /// Acyclic fallback child-folding loop calling `dec_l5` when child count != 2.
 local dec_l4_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
-  loop cstep {
-    initial pos: Pos = start;
-    initial acc: M31 = h;
-    while pos < end && cstep < 1048575;
-    tpk = dec_varint_u42(buf, pos, end);
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 2 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      acc' = dec_l5(buf, s0, se, acc);
-      pos' = se;
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    acc'
-  }
+    loop cstep {
+        initial pos: Pos = start;
+        initial acc: M31 = h;
+        while pos < end && cstep < 1048575;
+        tpk = dec_varint_u42(buf, pos, end);
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 2 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            acc' = dec_l5(buf, s0, se, acc);
+            pos' = se;
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        acc'
+    }
 }
 
 /// Decodes one `TreeNodeL4` node in 1 pass, capturing 2 `TreeNodeL5` child spans inline.
 local dec_l4(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
-  loop step {
-    initial pos: Pos = start;
-    initial id: U62 = 0;
-    initial mkind: int[0..=2] = 0;
-    initial mlo: U62 = 0;
-    initial mhi: U32 = 0;
-    initial ccnt: Pos = 0;
-    initial c0: U62 = 0;
-    initial c1: U62 = 0;
-    while pos < end && step < 1048575;
-    tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
-    tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 1 {
-      pk = dec_varint_u42(buf, p0, end);
-      id' = bitAnd(pk, MASK_U42);
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 2 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      sp = shl(s0, 24) + se;
-      c0' = if ccnt == 0 { sp } else { c0 };
-      c1' = if ccnt == 1 { sp } else { c1 };
-      ccnt' = min(ccnt + 1, 1048575);
-      pos' = se;
-    } else if fnum == 3 {
-      pk = dec_varint_u42(buf, p0, end);
-      mkind' = 1;
-      mlo' = bitAnd(pk, MASK_U42);
-      mhi' = 0;
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 4 {
-      mkind' = 2;
-      mlo' = dec_fixed32(buf, p0);
-      mhi' = dec_fixed32(buf, min(p0 + 4, 1048575));
-      pos' = min(p0 + 8, 1048575);
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    if pos' < end { h } else {
-      h1 = t_chk_mix(h, id');
-      h2 = if mkind' == 1 { t_chk_mix(h1, mlo') } else if mkind' == 2 {
-        t_chk_mix_halves(h1, bitAnd(mlo', 4294967295), mhi')
-      } else { h1 };
-      if ccnt' == 2 {
-        loop ci {
-          initial acc: M31 = h2;
-          while ci < 2;
-          sp = if ci == 0 { c0' } else { c1' };
-          acc' = dec_l5(buf, min(shr(sp, 24), 1048575), min(bitAnd(sp, 1048575), 1048575), acc);
-          acc'
+    loop step {
+        initial pos: Pos = start;
+        initial id: U62 = 0;
+        initial mkind: int[0..=2] = 0;
+        initial mlo: U62 = 0;
+        initial mhi: U32 = 0;
+        initial ccnt: Pos = 0;
+        initial c0: U62 = 0;
+        initial c1: U62 = 0;
+        while pos < end && step < 1048575;
+        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, pos, end)
+        };
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 1 {
+            pk = dec_varint_u42(buf, p0, end);
+            id' = bitAnd(pk, MASK_U42);
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 2 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            sp = shl(s0, 24) + se;
+            c0' = if ccnt == 0 { sp } else { c0 };
+            c1' = if ccnt == 1 { sp } else { c1 };
+            ccnt' = min(ccnt + 1, 1048575);
+            pos' = se;
+        } else if fnum == 3 {
+            pk = dec_varint_u42(buf, p0, end);
+            mkind' = 1;
+            mlo' = bitAnd(pk, MASK_U42);
+            mhi' = 0;
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 4 {
+            mkind' = 2;
+            mlo' = dec_fixed32(buf, p0);
+            mhi' = dec_fixed32(buf, min(p0 + 4, 1048575));
+            pos' = min(p0 + 8, 1048575);
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        if pos' < end { h } else {
+            h1 = t_chk_mix(h, id');
+            h2 = if mkind' == 1 { t_chk_mix(h1, mlo') } else if mkind' == 2 {
+                t_chk_mix_halves(h1, bitAnd(mlo', 4294967295), mhi')
+            } else { h1 };
+            if ccnt' == 2 {
+                loop ci {
+                    initial acc: M31 = h2;
+                    while ci < 2;
+                    sp = if ci == 0 { c0' } else { c1' };
+                    acc' = dec_l5(buf, min(shr(sp, 24), 1048575), min(bitAnd(sp, 1048575), 1048575), acc);
+                    acc'
+                }
+            } else if ccnt' == 0 { h2 } else { dec_l4_fallback(buf, start, end, h2) }
         }
-      } else if ccnt' == 0 { h2 } else { dec_l4_fallback(buf, start, end, h2) }
     }
-  }
 }
 
 /// Acyclic fallback child-folding loop calling `dec_l4` when child count != 2.
 local dec_l3_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
-  loop cstep {
-    initial pos: Pos = start;
-    initial acc: M31 = h;
-    while pos < end && cstep < 1048575;
-    tpk = dec_varint_u42(buf, pos, end);
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 2 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      acc' = dec_l4(buf, s0, se, acc);
-      pos' = se;
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    acc'
-  }
+    loop cstep {
+        initial pos: Pos = start;
+        initial acc: M31 = h;
+        while pos < end && cstep < 1048575;
+        tpk = dec_varint_u42(buf, pos, end);
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 2 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            acc' = dec_l4(buf, s0, se, acc);
+            pos' = se;
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        acc'
+    }
 }
 
 /// Decodes one `TreeNodeL3` node in 1 pass, capturing 2 `TreeNodeL4` child spans inline.
 local dec_l3(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
-  loop step {
-    initial pos: Pos = start;
-    initial id: U62 = 0;
-    initial kind: int[0..=2] = 0;
-    initial val: I62 = 0;
-    initial ccnt: Pos = 0;
-    initial c0: U62 = 0;
-    initial c1: U62 = 0;
-    while pos < end && step < 1048575;
-    tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
-    tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 1 {
-      pk = dec_varint_u42(buf, p0, end);
-      id' = bitAnd(pk, MASK_U42);
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 2 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      sp = shl(s0, 24) + se;
-      c0' = if ccnt == 0 { sp } else { c0 };
-      c1' = if ccnt == 1 { sp } else { c1 };
-      ccnt' = min(ccnt + 1, 1048575);
-      pos' = se;
-    } else if fnum == 3 {
-      pk = dec_varint_u42(buf, p0, end);
-      kind' = 1;
-      val' = zigzag_decode(bitAnd(pk, MASK_U42));
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 4 {
-      pk = dec_varint_u42(buf, p0, end);
-      kind' = 2;
-      val' = if bitAnd(pk, MASK_U42) != 0 { 1 } else { 0 };
-      pos' = min(shr(pk, 42), 1048575);
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    if pos' < end { h } else {
-      h1 = t_chk_mix(h, id');
-      h2 = if kind' != 0 { t_chk_mix(h1, val') } else { h1 };
-      if ccnt' == 2 {
-        loop ci {
-          initial acc: M31 = h2;
-          while ci < 2;
-          sp = if ci == 0 { c0' } else { c1' };
-          acc' = dec_l4(buf, min(shr(sp, 24), 1048575), min(bitAnd(sp, 1048575), 1048575), acc);
-          acc'
+    loop step {
+        initial pos: Pos = start;
+        initial id: U62 = 0;
+        initial kind: int[0..=2] = 0;
+        initial val: I62 = 0;
+        initial ccnt: Pos = 0;
+        initial c0: U62 = 0;
+        initial c1: U62 = 0;
+        while pos < end && step < 1048575;
+        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, pos, end)
+        };
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 1 {
+            pk = dec_varint_u42(buf, p0, end);
+            id' = bitAnd(pk, MASK_U42);
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 2 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            sp = shl(s0, 24) + se;
+            c0' = if ccnt == 0 { sp } else { c0 };
+            c1' = if ccnt == 1 { sp } else { c1 };
+            ccnt' = min(ccnt + 1, 1048575);
+            pos' = se;
+        } else if fnum == 3 {
+            pk = dec_varint_u42(buf, p0, end);
+            kind' = 1;
+            val' = zigzag_decode(bitAnd(pk, MASK_U42));
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 4 {
+            pk = dec_varint_u42(buf, p0, end);
+            kind' = 2;
+            val' = if bitAnd(pk, MASK_U42) != 0 { 1 } else { 0 };
+            pos' = min(shr(pk, 42), 1048575);
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        if pos' < end { h } else {
+            h1 = t_chk_mix(h, id');
+            h2 = if kind' != 0 { t_chk_mix(h1, val') } else { h1 };
+            if ccnt' == 2 {
+                loop ci {
+                    initial acc: M31 = h2;
+                    while ci < 2;
+                    sp = if ci == 0 { c0' } else { c1' };
+                    acc' = dec_l4(buf, min(shr(sp, 24), 1048575), min(bitAnd(sp, 1048575), 1048575), acc);
+                    acc'
+                }
+            } else if ccnt' == 0 { h2 } else { dec_l3_fallback(buf, start, end, h2) }
         }
-      } else if ccnt' == 0 { h2 } else { dec_l3_fallback(buf, start, end, h2) }
     }
-  }
 }
 
 /// Acyclic fallback child-folding loop calling `dec_l3` when child count != 2.
 local dec_l2_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
-  loop cstep {
-    initial pos: Pos = start;
-    initial acc: M31 = h;
-    while pos < end && cstep < 1048575;
-    tpk = dec_varint_u42(buf, pos, end);
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 2 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      acc' = dec_l3(buf, s0, se, acc);
-      pos' = se;
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    acc'
-  }
+    loop cstep {
+        initial pos: Pos = start;
+        initial acc: M31 = h;
+        while pos < end && cstep < 1048575;
+        tpk = dec_varint_u42(buf, pos, end);
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 2 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            acc' = dec_l3(buf, s0, se, acc);
+            pos' = se;
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        acc'
+    }
 }
 
 /// Decodes one `TreeNodeL2` branch in 1 pass, capturing 2 `TreeNodeL3` child spans inline.
 local dec_l2(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
-  loop step {
-    initial pos: Pos = start;
-    initial id: U62 = 0;
-    initial kind: int[0..=2] = 0;
-    initial val: U62 = 0;
-    initial ccnt: Pos = 0;
-    initial c0: U62 = 0;
-    initial c1: U62 = 0;
-    while pos < end && step < 1048575;
-    tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
-    tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 1 {
-      pk = dec_varint_u42(buf, p0, end);
-      id' = bitAnd(pk, MASK_U42);
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 2 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      sp = shl(s0, 24) + se;
-      c0' = if ccnt == 0 { sp } else { c0 };
-      c1' = if ccnt == 1 { sp } else { c1 };
-      ccnt' = min(ccnt + 1, 1048575);
-      pos' = se;
-    } else if fnum == 3 {
-      kind' = 1;
-      val' = dec_fixed32(buf, p0);
-      pos' = min(p0 + 4, 1048575);
-    } else if fnum == 4 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      kind' = 2;
-      val' = chk_hash_slice(buf, s0, se);
-      pos' = se;
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    if pos' < end { h } else {
-      h1 = t_chk_mix(h, id');
-      h2 = if kind' != 0 { t_chk_mix(h1, val') } else { h1 };
-      if ccnt' == 2 {
-        loop ci {
-          initial acc: M31 = h2;
-          while ci < 2;
-          sp = if ci == 0 { c0' } else { c1' };
-          acc' = dec_l3(buf, min(shr(sp, 24), 1048575), min(bitAnd(sp, 1048575), 1048575), acc);
-          acc'
+    loop step {
+        initial pos: Pos = start;
+        initial id: U62 = 0;
+        initial kind: int[0..=2] = 0;
+        initial val: U62 = 0;
+        initial ccnt: Pos = 0;
+        initial c0: U62 = 0;
+        initial c1: U62 = 0;
+        while pos < end && step < 1048575;
+        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, pos, end)
+        };
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 1 {
+            pk = dec_varint_u42(buf, p0, end);
+            id' = bitAnd(pk, MASK_U42);
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 2 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            sp = shl(s0, 24) + se;
+            c0' = if ccnt == 0 { sp } else { c0 };
+            c1' = if ccnt == 1 { sp } else { c1 };
+            ccnt' = min(ccnt + 1, 1048575);
+            pos' = se;
+        } else if fnum == 3 {
+            kind' = 1;
+            val' = dec_fixed32(buf, p0);
+            pos' = min(p0 + 4, 1048575);
+        } else if fnum == 4 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            kind' = 2;
+            val' = chk_hash_slice(buf, s0, se);
+            pos' = se;
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        if pos' < end { h } else {
+            h1 = t_chk_mix(h, id');
+            h2 = if kind' != 0 { t_chk_mix(h1, val') } else { h1 };
+            if ccnt' == 2 {
+                loop ci {
+                    initial acc: M31 = h2;
+                    while ci < 2;
+                    sp = if ci == 0 { c0' } else { c1' };
+                    acc' = dec_l3(buf, min(shr(sp, 24), 1048575), min(bitAnd(sp, 1048575), 1048575), acc);
+                    acc'
+                }
+            } else if ccnt' == 0 { h2 } else { dec_l2_fallback(buf, start, end, h2) }
         }
-      } else if ccnt' == 0 { h2 } else { dec_l2_fallback(buf, start, end, h2) }
     }
-  }
 }
 
 /// Acyclic fallback child-folding loop calling `dec_l2` when child count != 2.
 local dec_root_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
-  loop cstep {
-    initial pos: Pos = start;
-    initial acc: M31 = h;
-    while pos < end && cstep < 1048575;
-    tpk = dec_varint_u42(buf, pos, end);
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 2 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      acc' = dec_l2(buf, s0, se, acc);
-      pos' = se;
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    acc'
-  }
+    loop cstep {
+        initial pos: Pos = start;
+        initial acc: M31 = h;
+        while pos < end && cstep < 1048575;
+        tpk = dec_varint_u42(buf, pos, end);
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 2 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            acc' = dec_l2(buf, s0, se, acc);
+            pos' = se;
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        acc'
+    }
 }
 
 /// Zero-alloc 1-pass decoder + checksum for `DeepNestedTree`.
 dec_tree(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
-  loop step {
-    initial pos: Pos = start;
-    initial id: U62 = 0;
-    initial kind: int[0..=2] = 0;
-    initial val: U62 = CHK_HASH_SEED;
-    initial ccnt: Pos = 0;
-    initial c0: U62 = 0;
-    initial c1: U62 = 0;
-    while pos < end && step < 1048575;
-    tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
-    tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else { dec_varint_u42(buf, pos, end) };
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 1 {
-      pk = dec_varint_u42(buf, p0, end);
-      id' = bitAnd(pk, MASK_U42);
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 2 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      sp = shl(s0, 24) + se;
-      c0' = if ccnt == 0 { sp } else { c0 };
-      c1' = if ccnt == 1 { sp } else { c1 };
-      ccnt' = min(ccnt + 1, 1048575);
-      pos' = se;
-    } else if fnum == 3 {
-      pk = dec_varint_u42(buf, p0, end);
-      kind' = 1;
-      val' = bitAnd(pk, MASK_U42);
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 4 {
-      lp = dec_len_span(buf, p0, end);
-      s0 = bitAnd(lp, 1048575);
-      se = min(shr(lp, 20), 1048575);
-      kind' = 2;
-      val' = chk_hash_slice(buf, s0, se);
-      pos' = se;
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    if pos' < end { 0 } else {
-      h1 = t_chk_mix_u64(0, id');
-      h2 = if kind' != 0 { t_chk_mix(h1, val') } else { h1 };
-      if ccnt' == 2 {
-        loop ci {
-          initial acc: M31 = h2;
-          while ci < 2;
-          sp = if ci == 0 { c0' } else { c1' };
-          acc' = dec_l2(buf, min(shr(sp, 24), 1048575), min(bitAnd(sp, 1048575), 1048575), acc);
-          acc'
+    loop step {
+        initial pos: Pos = start;
+        initial id: U62 = 0;
+        initial kind: int[0..=2] = 0;
+        initial val: U62 = CHK_HASH_SEED;
+        initial ccnt: Pos = 0;
+        initial c0: U62 = 0;
+        initial c1: U62 = 0;
+        while pos < end && step < 1048575;
+        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, pos, end)
+        };
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 1 {
+            pk = dec_varint_u42(buf, p0, end);
+            id' = bitAnd(pk, MASK_U42);
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 2 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            sp = shl(s0, 24) + se;
+            c0' = if ccnt == 0 { sp } else { c0 };
+            c1' = if ccnt == 1 { sp } else { c1 };
+            ccnt' = min(ccnt + 1, 1048575);
+            pos' = se;
+        } else if fnum == 3 {
+            pk = dec_varint_u42(buf, p0, end);
+            kind' = 1;
+            val' = bitAnd(pk, MASK_U42);
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 4 {
+            lp = dec_len_span(buf, p0, end);
+            s0 = bitAnd(lp, 1048575);
+            se = min(shr(lp, 20), 1048575);
+            kind' = 2;
+            val' = chk_hash_slice(buf, s0, se);
+            pos' = se;
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        if pos' < end { 0 } else {
+            h1 = t_chk_mix_u64(0, id');
+            h2 = if kind' != 0 { t_chk_mix(h1, val') } else { h1 };
+            if ccnt' == 2 {
+                loop ci {
+                    initial acc: M31 = h2;
+                    while ci < 2;
+                    sp = if ci == 0 { c0' } else { c1' };
+                    acc' = dec_l2(buf, min(shr(sp, 24), 1048575), min(bitAnd(sp, 1048575), 1048575), acc);
+                    acc'
+                }
+            } else if ccnt' == 0 { h2 } else { dec_root_fallback(buf, start, end, h2) }
         }
-      } else if ccnt' == 0 { h2 } else { dec_root_fallback(buf, start, end, h2) }
     }
-  }
 }

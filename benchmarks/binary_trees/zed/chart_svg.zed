@@ -17,199 +17,207 @@ local ROW_STEP = 42;
 local FONT_SANS: Utf8String = "system-ui,-apple-system,sans-serif";
 
 local digit_str(d: int) -> Utf8String = match d {
-  0 -> "0",
-  1 -> "1",
-  2 -> "2",
-  3 -> "3",
-  4 -> "4",
-  5 -> "5",
-  6 -> "6",
-  7 -> "7",
-  8 -> "8",
-  _ -> "9",
+    0 -> "0",
+    1 -> "1",
+    2 -> "2",
+    3 -> "3",
+    4 -> "4",
+    5 -> "5",
+    6 -> "6",
+    7 -> "7",
+    8 -> "8",
+    _ -> "9",
 };
 
 local fmt_i_pos(n: int, acc: Utf8String) -> Utf8String = if n <= 0 { acc } else {
-  fmt_i_pos(n div 10, digit_str(n mod 10) ++ acc)
+    fmt_i_pos(n div 10, digit_str(n mod 10) ++ acc)
 };
 
 local fmt_i(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_i_pos(-n, "") } else {
-  fmt_i_pos(n, "")
+    fmt_i_pos(n, "")
 };
 
 local svg_rect(x: int, y: int, w: int, h: int, fill: Utf8String, rx: int, stroke: Utf8String) -> Utf8String {
-  st = if stroke == "" then "" else " stroke=\"" ++ stroke ++ "\"";
-  "<rect x=\""
-    ++ fmt_i(x)
-    ++ "\" y=\""
-    ++ fmt_i(y)
-    ++ "\" width=\""
-    ++ fmt_i(w)
-    ++ "\" height=\""
-    ++ fmt_i(h)
-    ++ "\" fill=\""
-    ++ fill
-    ++ "\" rx=\""
-    ++ fmt_i(rx)
-    ++ "\""
-    ++ st
-    ++ "/>\n"
+    st = if stroke == "" then "" else " stroke=\"" ++ stroke ++ "\"";
+    "<rect x=\""
+        ++ fmt_i(x)
+        ++ "\" y=\""
+        ++ fmt_i(y)
+        ++ "\" width=\""
+        ++ fmt_i(w)
+        ++ "\" height=\""
+        ++ fmt_i(h)
+        ++ "\" fill=\""
+        ++ fill
+        ++ "\" rx=\""
+        ++ fmt_i(rx)
+        ++ "\""
+        ++ st
+        ++ "/>\n"
 }
 
 local svg_text(
-  x: int,
-  y: int,
-  size: int,
-  weight: Utf8String,
-  fill: Utf8String,
-  anchor: Utf8String,
-  body: Utf8String,
+    x: int,
+    y: int,
+    size: int,
+    weight: Utf8String,
+    fill: Utf8String,
+    anchor: Utf8String,
+    body: Utf8String,
 ) -> Utf8String {
-  anc = if anchor == "" then "" else " text-anchor=\"" ++ anchor ++ "\"";
-  "<text x=\""
-    ++ fmt_i(x)
-    ++ "\" y=\""
-    ++ fmt_i(y)
-    ++ "\""
-    ++ anc
-    ++ " font-family=\""
-    ++ FONT_SANS
-    ++ "\" font-size=\""
-    ++ fmt_i(size)
-    ++ "\" font-weight=\""
-    ++ weight
-    ++ "\" fill=\""
-    ++ fill
-    ++ "\">"
-    ++ body
-    ++ "</text>\n"
+    anc = if anchor == "" then "" else " text-anchor=\"" ++ anchor ++ "\"";
+    "<text x=\""
+        ++ fmt_i(x)
+        ++ "\" y=\""
+        ++ fmt_i(y)
+        ++ "\""
+        ++ anc
+        ++ " font-family=\""
+        ++ FONT_SANS
+        ++ "\" font-size=\""
+        ++ fmt_i(size)
+        ++ "\" font-weight=\""
+        ++ weight
+        ++ "\" fill=\""
+        ++ fill
+        ++ "\">"
+        ++ body
+        ++ "</text>\n"
 }
 
 local svg_line(
-  x1: int,
-  y1: int,
-  x2: int,
-  y2: int,
-  stroke: Utf8String,
-  w: Utf8String,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    stroke: Utf8String,
+    w: Utf8String,
 ) -> Utf8String = "<line x1=\""
-  ++ fmt_i(x1)
-  ++ "\" y1=\""
-  ++ fmt_i(y1)
-  ++ "\" x2=\""
-  ++ fmt_i(x2)
-  ++ "\" y2=\""
-  ++ fmt_i(y2)
-  ++ "\" stroke=\""
-  ++ stroke
-  ++ "\" stroke-width=\""
-  ++ w
-  ++ "\"/>\n";
+    ++ fmt_i(x1)
+    ++ "\" y1=\""
+    ++ fmt_i(y1)
+    ++ "\" x2=\""
+    ++ fmt_i(x2)
+    ++ "\" y2=\""
+    ++ fmt_i(y2)
+    ++ "\" stroke=\""
+    ++ stroke
+    ++ "\" stroke-width=\""
+    ++ w
+    ++ "\"/>\n";
 
 local panel_frame(
-  px: int,
-  pw: int,
-  title: Utf8String,
-  tick1_x: int,
-  tick1: Utf8String,
-  tick2_x: int,
-  tick2: Utf8String,
+    px: int,
+    pw: int,
+    title: Utf8String,
+    tick1_x: int,
+    tick1: Utf8String,
+    tick2_x: int,
+    tick2: Utf8String,
 ) -> Utf8String {
-  yb = PANEL_Y0 + PANEL_H;
-  svg_rect(px, PANEL_Y0, pw, PANEL_H, "#F8FAFC", 4, "")
-    ++ svg_line(tick1_x, PANEL_Y0, tick1_x, yb, "#E2E8F0", "1")
-    ++ svg_line(tick2_x, PANEL_Y0, tick2_x, yb, "#E2E8F0", "1")
-    ++ svg_line(px, yb, px + pw, yb, "#94A3B8", "1")
-    ++ svg_line(px, PANEL_Y0, px, yb, "#94A3B8", "1")
-    ++ svg_text(px + pw div 2, PANEL_Y0 - 14, 16, "700", "#0F172A", "middle", title)
-    ++ svg_text(tick1_x, yb + 20, 12, "500", "#475569", "middle", tick1)
-    ++ svg_text(tick2_x, yb + 20, 12, "500", "#475569", "middle", tick2)
+    yb = PANEL_Y0 + PANEL_H;
+    svg_rect(px, PANEL_Y0, pw, PANEL_H, "#F8FAFC", 4, "")
+        ++ svg_line(tick1_x, PANEL_Y0, tick1_x, yb, "#E2E8F0", "1")
+        ++ svg_line(tick2_x, PANEL_Y0, tick2_x, yb, "#E2E8F0", "1")
+        ++ svg_line(px, yb, px + pw, yb, "#94A3B8", "1")
+        ++ svg_line(px, PANEL_Y0, px, yb, "#94A3B8", "1")
+        ++ svg_text(px + pw div 2, PANEL_Y0 - 14, 16, "700", "#0F172A", "middle", title)
+        ++ svg_text(tick1_x, yb + 20, 12, "500", "#475569", "middle", tick1)
+        ++ svg_text(tick2_x, yb + 20, 12, "500", "#475569", "middle", tick2)
 }
 
 local bar_row(
-  px: int,
-  idx: int,
-  lang: Utf8String,
-  bw: int,
-  fill: Utf8String,
-  val_label: Utf8String,
-  is_zed: bool,
+    px: int,
+    idx: int,
+    lang: Utf8String,
+    bw: int,
+    fill: Utf8String,
+    val_label: Utf8String,
+    is_zed: bool,
 ) -> Utf8String {
-  y = PANEL_Y0 + 16 + ROW_STEP * idx;
-  lw = if is_zed then "700" else "500";
-  lc = if is_zed then "#0072B2" else "#0F172A";
-  svg_text(px - 10, y + 17, 12, lw, lc, "end", lang)
-    ++ svg_rect(px, y, bw, 24, fill, 3, "")
-    ++ svg_text(px + bw + 8, y + 17, 12, lw, lc, "start", val_label)
+    y = PANEL_Y0 + 16 + ROW_STEP * idx;
+    lw = if is_zed then "700" else "500";
+    lc = if is_zed then "#0072B2" else "#0F172A";
+    svg_text(px - 10, y + 17, 12, lw, lc, "end", lang)
+        ++ svg_rect(px, y, bw, 24, fill, 3, "")
+        ++ svg_text(px + bw + 8, y + 17, 12, lw, lc, "start", val_label)
 }
 
 local render_runtime_panel() -> Utf8String {
-  px = 92;
-  pw = 384;
-  panel_frame(px, pw, "Cold Runtime (ms, linear)", px + 120, "2.0s", px + 240, "4.0s")
-    ++ bar_row(px, 0, "Zed", 86, "#0072B2", "1.43s (0.41x)", true)
-    ++ bar_row(px, 1, "C (-O3)", 208, "#475569", "3.47s (1.00x)", false)
-    ++ bar_row(px, 2, "C++", 76, "#009E73", "1.27s (ref)", false)
-    ++ bar_row(px, 3, "Rust", 99, "#E69F00", "1.65s (ref)", false)
-    ++ bar_row(px, 4, "Go", 112, "#56B4E9", "1.86s (ref)", false)
-    ++ bar_row(px, 5, "Java", 24, "#CC79A7", "401ms (ref)", false)
-    ++ bar_row(px, 6, "Julia", 44, "#009E73", "741ms (ref)", false)
-    ++ bar_row(px, 7, "Python", 270, "#D55E00", "5.66s (ref)", false)
+    px = 92;
+    pw = 384;
+    panel_frame(px, pw, "Cold Runtime (ms, linear)", px + 120, "2.0s", px + 240, "4.0s")
+        ++ bar_row(px, 0, "Zed", 86, "#0072B2", "1.43s (0.41x)", true)
+        ++ bar_row(px, 1, "C (-O3)", 208, "#475569", "3.47s (1.00x)", false)
+        ++ bar_row(px, 2, "C++", 76, "#009E73", "1.27s (ref)", false)
+        ++ bar_row(px, 3, "Rust", 99, "#E69F00", "1.65s (ref)", false)
+        ++ bar_row(px, 4, "Go", 112, "#56B4E9", "1.86s (ref)", false)
+        ++ bar_row(px, 5, "Java", 24, "#CC79A7", "401ms (ref)", false)
+        ++ bar_row(px, 6, "Julia", 44, "#009E73", "741ms (ref)", false)
+        ++ bar_row(px, 7, "Python", 270, "#D55E00", "5.66s (ref)", false)
 }
 
 local render_rss_panel() -> Utf8String {
-  px = 584;
-  pw = 384;
-  panel_frame(px, pw, "Peak RSS Memory (MiB)", px + 100, "100 MiB", px + 200, "200 MiB")
-    ++ bar_row(px, 0, "Zed", 15, "#0072B2", "14.3 MiB (0.45x)", true)
-    ++ bar_row(px, 1, "C (-O3)", 32, "#475569", "32.0 MiB (1.00x)", false)
-    ++ bar_row(px, 2, "C++", 36, "#009E73", "35.9 MiB (ref)", false)
-    ++ bar_row(px, 3, "Rust", 34, "#E69F00", "33.9 MiB (ref)", false)
-    ++ bar_row(px, 4, "Go", 48, "#56B4E9", "48.4 MiB (ref)", false)
-    ++ bar_row(px, 5, "Java", 269, "#CC79A7", "269.2 MiB (ref)", false)
-    ++ bar_row(px, 6, "Julia", 258, "#009E73", "257.5 MiB (ref)", false)
-    ++ bar_row(px, 7, "Python", 42, "#D55E00", "42.2 MiB (ref)", false)
+    px = 584;
+    pw = 384;
+    panel_frame(px, pw, "Peak RSS Memory (MiB)", px + 100, "100 MiB", px + 200, "200 MiB")
+        ++ bar_row(px, 0, "Zed", 15, "#0072B2", "14.3 MiB (0.45x)", true)
+        ++ bar_row(px, 1, "C (-O3)", 32, "#475569", "32.0 MiB (1.00x)", false)
+        ++ bar_row(px, 2, "C++", 36, "#009E73", "35.9 MiB (ref)", false)
+        ++ bar_row(px, 3, "Rust", 34, "#E69F00", "33.9 MiB (ref)", false)
+        ++ bar_row(px, 4, "Go", 48, "#56B4E9", "48.4 MiB (ref)", false)
+        ++ bar_row(px, 5, "Java", 269, "#CC79A7", "269.2 MiB (ref)", false)
+        ++ bar_row(px, 6, "Julia", 258, "#009E73", "257.5 MiB (ref)", false)
+        ++ bar_row(px, 7, "Python", 42, "#D55E00", "42.2 MiB (ref)", false)
 }
 
 local render_pmu_panel() -> Utf8String {
-  px = 1076;
-  pw = 368;
-  panel_frame(px, pw, "Hardware PMU Instructions", px + 100, "25B", px + 200, "50B")
-    ++ bar_row(px, 0, "Zed", 38, "#0072B2", "9.52B (0.66x)", true)
-    ++ bar_row(px, 1, "C (-O3)", 58, "#475569", "14.50B (1.00x)", false)
-    ++ bar_row(px, 2, "C++", 93, "#009E73", "23.14B (ref)", false)
-    ++ bar_row(px, 3, "Rust", 103, "#E69F00", "25.78B (ref)", false)
-    ++ bar_row(px, 4, "Go", 123, "#56B4E9", "30.78B (ref)", false)
-    ++ bar_row(px, 5, "Java", 20, "#CC79A7", "4.90B (ref)", false)
-    ++ bar_row(px, 6, "Julia", 36, "#009E73", "8.98B (ref)", false)
-    ++ bar_row(px, 7, "Python", 260, "#D55E00", "84.62B (ref)", false)
+    px = 1076;
+    pw = 368;
+    panel_frame(px, pw, "Hardware PMU Instructions", px + 100, "25B", px + 200, "50B")
+        ++ bar_row(px, 0, "Zed", 38, "#0072B2", "9.52B (0.66x)", true)
+        ++ bar_row(px, 1, "C (-O3)", 58, "#475569", "14.50B (1.00x)", false)
+        ++ bar_row(px, 2, "C++", 93, "#009E73", "23.14B (ref)", false)
+        ++ bar_row(px, 3, "Rust", 103, "#E69F00", "25.78B (ref)", false)
+        ++ bar_row(px, 4, "Go", 123, "#56B4E9", "30.78B (ref)", false)
+        ++ bar_row(px, 5, "Java", 20, "#CC79A7", "4.90B (ref)", false)
+        ++ bar_row(px, 6, "Julia", 36, "#009E73", "8.98B (ref)", false)
+        ++ bar_row(px, 7, "Python", 260, "#D55E00", "84.62B (ref)", false)
 }
 
 build_svg() -> Utf8String {
-  sub = "Domain: memory-allocation-trees | N = 18"
-    ++ " | Core-0 Hardware PMU 5-run median for Zed &amp; C11 -O3 | Lower is better";
-  ftr = "Generated in pure Zed (benchmarks/binary_trees/zed/chart_svg.zed)"
-    ++ " | Zed AOT: 264 KB stripped ELF, 5.27 IPC, 0.41x wall &amp; 0.45x RSS vs C11 -O3";
-  "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "
-    ++ fmt_i(CANVAS_W)
-    ++ " "
-    ++ fmt_i(CANVAS_H)
-    ++ "\" width=\""
-    ++ fmt_i(CANVAS_W)
-    ++ "\" height=\""
-    ++ fmt_i(CANVAS_H)
-    ++ "\" role=\"img\">\n"
-    ++ svg_rect(0, 0, CANVAS_W, CANVAS_H, "#FFFFFF", 0, "")
-    ++ svg_text(740, 34, 22, "800", "#0F172A", "middle", "Binary Trees — Cross-Language Breakdown (N = 18)")
-    ++ svg_text(740, 58, 13, "400", "#475569", "middle", sub)
-    ++ render_runtime_panel()
-    ++ render_rss_panel()
-    ++ render_pmu_panel()
-    ++ svg_rect(40, 488, 1400, 36, "#F8FAFC", 6, "#CBD5E1")
-    ++ svg_text(740, 511, 12, "600", "#334155", "middle", ftr)
-    ++ "</svg>\n"
+    sub = "Domain: memory-allocation-trees | N = 18"
+        ++ " | Core-0 Hardware PMU 5-run median for Zed &amp; C11 -O3 | Lower is better";
+    ftr = "Generated in pure Zed (benchmarks/binary_trees/zed/chart_svg.zed)"
+        ++ " | Zed AOT: 264 KB stripped ELF, 5.27 IPC, 0.41x wall &amp; 0.45x RSS vs C11 -O3";
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "
+        ++ fmt_i(CANVAS_W)
+        ++ " "
+        ++ fmt_i(CANVAS_H)
+        ++ "\" width=\""
+        ++ fmt_i(CANVAS_W)
+        ++ "\" height=\""
+        ++ fmt_i(CANVAS_H)
+        ++ "\" role=\"img\">\n"
+        ++ svg_rect(0, 0, CANVAS_W, CANVAS_H, "#FFFFFF", 0, "")
+        ++ svg_text(
+            740,
+            34,
+            22,
+            "800",
+            "#0F172A",
+            "middle",
+            "Binary Trees — Cross-Language Breakdown (N = 18)",
+        )
+        ++ svg_text(740, 58, 13, "400", "#475569", "middle", sub)
+        ++ render_runtime_panel()
+        ++ render_rss_panel()
+        ++ render_pmu_panel()
+        ++ svg_rect(40, 488, 1400, 36, "#F8FAFC", 6, "#CBD5E1")
+        ++ svg_text(740, 511, 12, "600", "#334155", "middle", ftr)
+        ++ "</svg>\n"
 }
 
 main(m: MainArgs) {
-  m.stdout <- build_svg();
+    m.stdout <- build_svg();
 }

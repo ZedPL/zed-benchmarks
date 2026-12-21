@@ -151,276 +151,282 @@ local hex_byte(n: int[0..=15]) -> Byte = if n < 10 then 48 + n else 87 + n;
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
-  ++ dec_digit(v mod 10);
+    ++ dec_digit(v mod 10);
 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex14(v div 16, rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
+    == 0 then acc else fmt_hex14(v div 16, rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
 
 /// Parses a leading non-negative line count (`16..=10_000_000`) from [s], or returns [fallback].
 local parse_lines(s: Utf8String, fallback: LineCount) -> LineCount {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=10000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * 10 + (b - 48);
-          acc' = if next <= MAX_LINES then next else MAX_LINES;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=10000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * 10 + (b - 48);
+                    acc' = if next <= MAX_LINES then next else MAX_LINES;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_LINES then MIN_LINES else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_LINES then MIN_LINES else v
+    }
 }
 
 /// Cold interior transition for severity DFA (`st` in `1..=16`).
 local sev_step_mid(st: SevState, b: Byte) -> SevState = match st {
-  1 -> match b { 73 -> 2, 87 -> 5, 69 -> 8, 70 -> 12, 91 -> 1, _ -> 0 },
-  2 -> if b == 78 then 3 else if b == 91 then 1 else 0,
-  3 -> if b == 70 then 4 else if b == 91 then 1 else 0,
-  4 -> if b == 79 then 16 else if b == 91 then 1 else 0,
-  5 -> if b == 65 then 6 else if b == 91 then 1 else 0,
-  6 -> if b == 82 then 7 else if b == 91 then 1 else 0,
-  7 -> if b == 78 then 16 else if b == 91 then 1 else 0,
-  8 -> if b == 82 then 9 else if b == 91 then 1 else 0,
-  9 -> if b == 82 then 10 else if b == 91 then 1 else 0,
-  10 -> if b == 79 then 11 else if b == 91 then 1 else 0,
-  11 -> if b == 82 then 16 else if b == 91 then 1 else 0,
-  12 -> if b == 65 then 13 else if b == 91 then 1 else 0,
-  13 -> if b == 84 then 14 else if b == 91 then 1 else 0,
-  14 -> if b == 65 then 15 else if b == 91 then 1 else 0,
-  15 -> if b == 76 then 16 else if b == 91 then 1 else 0,
-  16 -> if b == 93 then 17 else if b == 91 then 1 else 0,
-  _ -> st,
+    1 -> match b { 73 -> 2, 87 -> 5, 69 -> 8, 70 -> 12, 91 -> 1, _ -> 0 },
+    2 -> if b == 78 then 3 else if b == 91 then 1 else 0,
+    3 -> if b == 70 then 4 else if b == 91 then 1 else 0,
+    4 -> if b == 79 then 16 else if b == 91 then 1 else 0,
+    5 -> if b == 65 then 6 else if b == 91 then 1 else 0,
+    6 -> if b == 82 then 7 else if b == 91 then 1 else 0,
+    7 -> if b == 78 then 16 else if b == 91 then 1 else 0,
+    8 -> if b == 82 then 9 else if b == 91 then 1 else 0,
+    9 -> if b == 82 then 10 else if b == 91 then 1 else 0,
+    10 -> if b == 79 then 11 else if b == 91 then 1 else 0,
+    11 -> if b == 82 then 16 else if b == 91 then 1 else 0,
+    12 -> if b == 65 then 13 else if b == 91 then 1 else 0,
+    13 -> if b == 84 then 14 else if b == 91 then 1 else 0,
+    14 -> if b == 65 then 15 else if b == 91 then 1 else 0,
+    15 -> if b == 76 then 16 else if b == 91 then 1 else 0,
+    16 -> if b == 93 then 17 else if b == 91 then 1 else 0,
+    _ -> st,
 };
 
 /// Cold interior transition for hex-ID DFA (`st` in `1..=14`).
 local hex_step_mid(st: HexState, b: Byte, is_dig: bool) -> HexState {
-  is_hx = is_dig || b >= 97 && b <= 102;
-  match st {
-    1 -> if b == 100 then 2 else if b == 105 then 1 else 0,
-    2 -> if b == 61 then 3 else if b == 105 then 1 else 0,
-    3 -> if b == 48 then 4 else if b == 105 then 1 else 0,
-    4 -> if b == 120 then 5 else if b == 105 then 1 else 0,
-    14 -> if is_hx then 14 else if b == 105 then 1 else 0,
-    _ -> {
-      nxt = st + 1;
-      if is_hx { if nxt <= 13 then nxt else 14 } else if st >= HEX_MIN_OK { 15 } else if b == 105 { 1 } else {
-        0
-      }
-    },
-  }
+    is_hx = is_dig || b >= 97 && b <= 102;
+    match st {
+        1 -> if b == 100 then 2 else if b == 105 then 1 else 0,
+        2 -> if b == 61 then 3 else if b == 105 then 1 else 0,
+        3 -> if b == 48 then 4 else if b == 105 then 1 else 0,
+        4 -> if b == 120 then 5 else if b == 105 then 1 else 0,
+        14 -> if is_hx then 14 else if b == 105 then 1 else 0,
+        _ -> {
+            nxt = st + 1;
+            if is_hx { if nxt <= 13 then nxt else 14 } else if st >= HEX_MIN_OK { 15 } else if b == 105 {
+                1
+            } else { 0 }
+        },
+    }
 }
 
 /// Scans [n] little-endian ASCII bytes in [word] through all four DFAs in one register loop.
 local feed_chunk(st: DfaState, word: U56, n: ChunkLen) -> DfaState {
-  ts_init_r = bitAnd(st, 31);
-  sev_init_r = bitAnd(shr(st, 5), 31);
-  res = loop i {
-    initial .w: U56 = word;
-    initial .ts: TsState = if ts_init_r <= TS_LEN then ts_init_r else TS_LEN;
-    initial .sev: SevState = if sev_init_r <= SEV_ACCEPT then sev_init_r else SEV_ACCEPT;
-    initial .hx: HexState = bitAnd(shr(st, 10), 15);
-    initial .kv: KvState = bitAnd(shr(st, 14), 3);
-    initial .cnt: int[0..=63] = bitAnd(shr(st, 16), 63);
-    while i < n;
-    b: Byte = bitAnd(w, 255);
-    w' = shr(w, 8);
-    is_dig = b >= 48 && b <= 57;
-    is_low = b >= 97 && b <= 122;
-    ts' = if ts >= 19 { 19 } else if ts == 4 { if b == 45 then 5 else if is_dig then 4 else 0 } else if ts
-      == 7 { if b == 45 then 8 else if is_dig then 3 else 0 } else if ts == 10 {
-      if b == 84 then 11 else if is_dig then 3 else 0
-    } else if ts == 13 { if b == 58 then 14 else if is_dig then 3 else 0 } else if ts == 16 {
-      if b == 58 then 17 else if is_dig then 3 else 0
-    } else if is_dig {
-      ts_nxt = ts + 1;
-      if ts_nxt >= 0 && ts_nxt <= 19 then ts_nxt else 19
-    } else { 0 };
-    sev' = if sev == 0 { if b == 91 then 1 else 0 } else if sev == SEV_ACCEPT { SEV_ACCEPT } else {
-      sev_step_mid(sev, b)
+    ts_init_r = bitAnd(st, 31);
+    sev_init_r = bitAnd(shr(st, 5), 31);
+    res = loop i {
+        initial .w: U56 = word;
+        initial .ts: TsState = if ts_init_r <= TS_LEN then ts_init_r else TS_LEN;
+        initial .sev: SevState = if sev_init_r <= SEV_ACCEPT then sev_init_r else SEV_ACCEPT;
+        initial .hx: HexState = bitAnd(shr(st, 10), 15);
+        initial .kv: KvState = bitAnd(shr(st, 14), 3);
+        initial .cnt: int[0..=63] = bitAnd(shr(st, 16), 63);
+        while i < n;
+        b: Byte = bitAnd(w, 255);
+        w' = shr(w, 8);
+        is_dig = b >= 48 && b <= 57;
+        is_low = b >= 97 && b <= 122;
+        ts' = if ts >= 19 { 19 } else if ts == 4 { if b == 45 then 5 else if is_dig then 4 else 0 } else if ts
+            == 7 { if b == 45 then 8 else if is_dig then 3 else 0 } else if ts == 10 {
+            if b == 84 then 11 else if is_dig then 3 else 0
+        } else if ts == 13 { if b == 58 then 14 else if is_dig then 3 else 0 } else if ts == 16 {
+            if b == 58 then 17 else if is_dig then 3 else 0
+        } else if is_dig {
+            ts_nxt = ts + 1;
+            if ts_nxt >= 0 && ts_nxt <= 19 then ts_nxt else 19
+        } else { 0 };
+        sev' = if sev == 0 { if b == 91 then 1 else 0 } else if sev == SEV_ACCEPT { SEV_ACCEPT } else {
+            sev_step_mid(sev, b)
+        };
+        hx' = if hx == 0 { if b == 105 then 1 else 0 } else if hx == HEX_ACCEPT { HEX_ACCEPT } else {
+            hex_step_mid(hx, b, is_dig)
+        };
+        kv' = if kv == KV_START { if is_low then KV_KEY else KV_START } else if kv == KV_KEY {
+            if is_low then KV_KEY else if b == 61 then KV_EQ else KV_START
+        } else if is_dig { KV_VAL } else if is_low { KV_KEY } else { KV_START };
+        cnt' = if kv == KV_VAL && !is_dig && cnt < 63 then cnt + 1 else cnt;
     };
-    hx' = if hx == 0 { if b == 105 then 1 else 0 } else if hx == HEX_ACCEPT { HEX_ACCEPT } else {
-      hex_step_mid(hx, b, is_dig)
-    };
-    kv' = if kv == KV_START { if is_low then KV_KEY else KV_START } else if kv == KV_KEY {
-      if is_low then KV_KEY else if b == 61 then KV_EQ else KV_START
-    } else if is_dig { KV_VAL } else if is_low { KV_KEY } else { KV_START };
-    cnt' = if kv == KV_VAL && !is_dig && cnt < 63 then cnt + 1 else cnt;
-  };
-  res.ts + res.sev * 32 + res.hx * 1024 + res.kv * 16384 + res.cnt * 65536
+    res.ts + res.sev * 32 + res.hx * 1024 + res.kv * 16384 + res.cnt * 65536
 }
 
 /// Packs and feeds a 2- or 3-digit positive decimal value [v] (`0..=999`) plus optional trailing space.
 local feed_dec_val(st: DfaState, v: DecVal, with_space: bool) -> DfaState {
-  if v >= 100 {
-    d0 = 48 + v div 100;
-    rem = v mod 100;
-    d1 = 48 + rem div 10;
-    d2 = 48 + rem mod 10;
-    w = d0 + d1 * SHIFT_1B + d2 * SHIFT_2B;
-    if with_space { feed_chunk(st, w + 32 * SHIFT_3B, 4) } else { feed_chunk(st, w, 3) }
-  } else {
-    d0 = 48 + v div 10;
-    d1 = 48 + v mod 10;
-    w = d0 + d1 * SHIFT_1B;
-    if with_space { feed_chunk(st, w + 32 * SHIFT_2B, 3) } else { feed_chunk(st, w, 2) }
-  }
+    if v >= 100 {
+        d0 = 48 + v div 100;
+        rem = v mod 100;
+        d1 = 48 + rem div 10;
+        d2 = 48 + rem mod 10;
+        w = d0 + d1 * SHIFT_1B + d2 * SHIFT_2B;
+        if with_space { feed_chunk(st, w + 32 * SHIFT_3B, 4) } else { feed_chunk(st, w, 3) }
+    } else {
+        d0 = 48 + v div 10;
+        d1 = 48 + v mod 10;
+        w = d0 + d1 * SHIFT_1B;
+        if with_space { feed_chunk(st, w + 32 * SHIFT_2B, 3) } else { feed_chunk(st, w, 2) }
+    }
 }
 
 /// Packs and feeds a non-negative integer [v] formatted as lowercase ASCII hex plus trailing space.
 local feed_hex_sp(st: DfaState, v: HexVal) -> DfaState {
-  h0 = hex_byte(bitAnd(v, 15));
-  if v < 16 { feed_chunk(st, h0 + 32 * SHIFT_1B, 2) } else if v < 256 {
-    h1 = hex_byte(bitAnd(shr(v, 4), 15));
-    feed_chunk(st, h1 + h0 * SHIFT_1B + 32 * SHIFT_2B, 3)
-  } else if v < 4096 {
-    h1 = hex_byte(bitAnd(shr(v, 4), 15));
-    h2 = hex_byte(bitAnd(shr(v, 8), 15));
-    feed_chunk(st, h2 + h1 * SHIFT_1B + h0 * SHIFT_2B + 32 * SHIFT_3B, 4)
-  } else if v < 65536 {
-    h1 = hex_byte(bitAnd(shr(v, 4), 15));
-    h2 = hex_byte(bitAnd(shr(v, 8), 15));
-    h3 = hex_byte(bitAnd(shr(v, 12), 15));
-    feed_chunk(st, h3 + h2 * SHIFT_1B + h1 * SHIFT_2B + h0 * SHIFT_3B + 32 * SHIFT_4B, 5)
-  } else if v < 1048576 {
-    h1 = hex_byte(bitAnd(shr(v, 4), 15));
-    h2 = hex_byte(bitAnd(shr(v, 8), 15));
-    h3 = hex_byte(bitAnd(shr(v, 12), 15));
-    h4 = hex_byte(bitAnd(shr(v, 16), 15));
-    w = h4 + h3 * SHIFT_1B + h2 * SHIFT_2B + h1 * SHIFT_3B + h0 * SHIFT_4B + 32 * SHIFT_5B;
-    feed_chunk(st, w, 6)
-  } else {
-    h1 = hex_byte(bitAnd(shr(v, 4), 15));
-    h2 = hex_byte(bitAnd(shr(v, 8), 15));
-    h3 = hex_byte(bitAnd(shr(v, 12), 15));
-    h4 = hex_byte(bitAnd(shr(v, 16), 15));
-    h5 = hex_byte(bitAnd(shr(v, 20), 15));
-    w = h5 + h4 * SHIFT_1B + h3 * SHIFT_2B + h2 * SHIFT_3B + h1 * SHIFT_4B + h0 * SHIFT_5B + 32 * SHIFT_6B;
-    feed_chunk(st, w, 7)
-  }
+    h0 = hex_byte(bitAnd(v, 15));
+    if v < 16 { feed_chunk(st, h0 + 32 * SHIFT_1B, 2) } else if v < 256 {
+        h1 = hex_byte(bitAnd(shr(v, 4), 15));
+        feed_chunk(st, h1 + h0 * SHIFT_1B + 32 * SHIFT_2B, 3)
+    } else if v < 4096 {
+        h1 = hex_byte(bitAnd(shr(v, 4), 15));
+        h2 = hex_byte(bitAnd(shr(v, 8), 15));
+        feed_chunk(st, h2 + h1 * SHIFT_1B + h0 * SHIFT_2B + 32 * SHIFT_3B, 4)
+    } else if v < 65536 {
+        h1 = hex_byte(bitAnd(shr(v, 4), 15));
+        h2 = hex_byte(bitAnd(shr(v, 8), 15));
+        h3 = hex_byte(bitAnd(shr(v, 12), 15));
+        feed_chunk(st, h3 + h2 * SHIFT_1B + h1 * SHIFT_2B + h0 * SHIFT_3B + 32 * SHIFT_4B, 5)
+    } else if v < 1048576 {
+        h1 = hex_byte(bitAnd(shr(v, 4), 15));
+        h2 = hex_byte(bitAnd(shr(v, 8), 15));
+        h3 = hex_byte(bitAnd(shr(v, 12), 15));
+        h4 = hex_byte(bitAnd(shr(v, 16), 15));
+        w = h4 + h3 * SHIFT_1B + h2 * SHIFT_2B + h1 * SHIFT_3B + h0 * SHIFT_4B + 32 * SHIFT_5B;
+        feed_chunk(st, w, 6)
+    } else {
+        h1 = hex_byte(bitAnd(shr(v, 4), 15));
+        h2 = hex_byte(bitAnd(shr(v, 8), 15));
+        h3 = hex_byte(bitAnd(shr(v, 12), 15));
+        h4 = hex_byte(bitAnd(shr(v, 16), 15));
+        h5 = hex_byte(bitAnd(shr(v, 20), 15));
+        w = h5
+            + h4 * SHIFT_1B
+            + h3 * SHIFT_2B
+            + h2 * SHIFT_3B
+            + h1 * SHIFT_4B
+            + h0 * SHIFT_5B
+            + 32 * SHIFT_6B;
+        feed_chunk(st, w, 7)
+    }
 }
 
 /// Feeds a severity tag (`[INFO]`, `[WARN]`, `[ERROR]`, or `[FATAL]`) through all four DFAs.
 local feed_sev_tag(st: DfaState, sev_i: TagIdx) -> DfaState = match sev_i {
-  0 -> feed_chunk(st, CHUNK_SEV_INFO, 6),
-  1 -> feed_chunk(st, CHUNK_SEV_WARN, 6),
-  2 -> feed_chunk(st, CHUNK_SEV_ERROR, 7),
-  3 -> feed_chunk(st, CHUNK_SEV_FATAL, 7),
+    0 -> feed_chunk(st, CHUNK_SEV_INFO, 6),
+    1 -> feed_chunk(st, CHUNK_SEV_WARN, 6),
+    2 -> feed_chunk(st, CHUNK_SEV_ERROR, 7),
+    3 -> feed_chunk(st, CHUNK_SEV_FATAL, 7),
 };
 
 /// Feeds a metric key plus `=` (`lat=`, `code=`, `retry=`, or `bytes=`) through all four DFAs.
 local feed_key_eq(st: DfaState, ki: TagIdx) -> DfaState = match ki {
-  0 -> feed_chunk(st, CHUNK_KEY_LAT, 4),
-  1 -> feed_chunk(st, CHUNK_KEY_CODE, 5),
-  2 -> feed_chunk(st, CHUNK_KEY_RETRY, 6),
-  3 -> feed_chunk(st, CHUNK_KEY_BYTES, 6),
+    0 -> feed_chunk(st, CHUNK_KEY_LAT, 4),
+    1 -> feed_chunk(st, CHUNK_KEY_CODE, 5),
+    2 -> feed_chunk(st, CHUNK_KEY_RETRY, 6),
+    3 -> feed_chunk(st, CHUNK_KEY_BYTES, 6),
 };
 
 /// Synthesizes one deterministic log line into 7-byte ASCII chunks and scans all four DFAs.
 local synth_and_scan_line(idx: int[0..=10000000], s1: U31, s2: U31) -> DfaState {
-  mon: Dec2 = shr(s1, 16) mod 12 + 1;
-  day: Dec2 = shr(s1, 12) mod 28 + 1;
-  hr: Dec2 = shr(s1, 8) mod 24;
-  mn: Dec2 = shr(s1, 2) mod 60;
-  sc: Dec2 = s2 mod 60;
-  sev_i: TagIdx = shr(s2, 6) mod 4;
-  hex_id: HexVal = bitAnd(shr(s2, 10), 1048575) + 4096;
-  k1: TagIdx = shr(s2, 18) mod 4;
-  k2: TagIdx = (k1 + 1) mod 4;
-  v1: DecVal = shr(s1, 4) mod 900 + 10;
-  v2: DecVal = shr(s2, 2) mod 500 + 100;
-  kind = idx mod MALFORMED_MOD;
-  sep: Byte = if kind == 0 then 47 else 45;
-  mid: Byte = if kind == 0 then 32 else 84;
-  c0: U56 = (if kind == 0 then CHUNK_2026_SLASH else CHUNK_2026_DASH)
-    + (48 + mon div 10) * SHIFT_5B
-    + (48 + mon mod 10) * SHIFT_6B;
-  c1: U56 = sep
-    + (48 + day div 10) * SHIFT_1B
-    + (48 + day mod 10) * SHIFT_2B
-    + mid * SHIFT_3B
-    + (48 + hr div 10) * SHIFT_4B
-    + (48 + hr mod 10) * SHIFT_5B
-    + 58 * SHIFT_6B;
-  c2: U56 = 48
-    + mn div 10
-    + (48 + mn mod 10) * SHIFT_1B
-    + 58 * SHIFT_2B
-    + (48 + sc div 10) * SHIFT_3B
-    + (48 + sc mod 10) * SHIFT_4B
-    + 32 * SHIFT_5B;
-  p2 = feed_chunk(feed_chunk(feed_chunk(0, c0, 7), c1, 7), c2, 6);
-  if kind == 0 {
-    m1 = feed_chunk(feed_chunk(feed_chunk(p2, CHUNK_DEBUG, 7), CHUNK_AB_TAIL, 7), CHUNK_B_SP, 2);
-    feed_chunk(feed_key_eq(m1, k1), CHUNK_ERR, 3)
-  } else {
-    g1 = feed_chunk(feed_sev_tag(p2, sev_i), CHUNK_HEX_PFX, 6);
-    hv: HexVal = if kind == MALFORMED_HEX_KIND then bitAnd(hex_id, 255) else hex_id;
-    g2 = feed_hex_sp(g1, hv);
-    if kind == MALFORMED_HEX_KIND { feed_dec_val(feed_key_eq(g2, k1), v1, false) } else {
-      g3 = feed_dec_val(feed_key_eq(g2, k1), v1, true);
-      feed_dec_val(feed_key_eq(g3, k2), v2, false)
+    mon: Dec2 = shr(s1, 16) mod 12 + 1;
+    day: Dec2 = shr(s1, 12) mod 28 + 1;
+    hr: Dec2 = shr(s1, 8) mod 24;
+    mn: Dec2 = shr(s1, 2) mod 60;
+    sc: Dec2 = s2 mod 60;
+    sev_i: TagIdx = shr(s2, 6) mod 4;
+    hex_id: HexVal = bitAnd(shr(s2, 10), 1048575) + 4096;
+    k1: TagIdx = shr(s2, 18) mod 4;
+    k2: TagIdx = (k1 + 1) mod 4;
+    v1: DecVal = shr(s1, 4) mod 900 + 10;
+    v2: DecVal = shr(s2, 2) mod 500 + 100;
+    kind = idx mod MALFORMED_MOD;
+    sep: Byte = if kind == 0 then 47 else 45;
+    mid: Byte = if kind == 0 then 32 else 84;
+    c0: U56 = (if kind == 0 then CHUNK_2026_SLASH else CHUNK_2026_DASH)
+        + (48 + mon div 10) * SHIFT_5B
+        + (48 + mon mod 10) * SHIFT_6B;
+    c1: U56 = sep
+        + (48 + day div 10) * SHIFT_1B
+        + (48 + day mod 10) * SHIFT_2B
+        + mid * SHIFT_3B
+        + (48 + hr div 10) * SHIFT_4B
+        + (48 + hr mod 10) * SHIFT_5B
+        + 58 * SHIFT_6B;
+    c2: U56 = 48
+        + mn div 10
+        + (48 + mn mod 10) * SHIFT_1B
+        + 58 * SHIFT_2B
+        + (48 + sc div 10) * SHIFT_3B
+        + (48 + sc mod 10) * SHIFT_4B
+        + 32 * SHIFT_5B;
+    p2 = feed_chunk(feed_chunk(feed_chunk(0, c0, 7), c1, 7), c2, 6);
+    if kind == 0 {
+        m1 = feed_chunk(feed_chunk(feed_chunk(p2, CHUNK_DEBUG, 7), CHUNK_AB_TAIL, 7), CHUNK_B_SP, 2);
+        feed_chunk(feed_key_eq(m1, k1), CHUNK_ERR, 3)
+    } else {
+        g1 = feed_chunk(feed_sev_tag(p2, sev_i), CHUNK_HEX_PFX, 6);
+        hv: HexVal = if kind == MALFORMED_HEX_KIND then bitAnd(hex_id, 255) else hex_id;
+        g2 = feed_hex_sp(g1, hv);
+        if kind == MALFORMED_HEX_KIND { feed_dec_val(feed_key_eq(g2, k1), v1, false) } else {
+            g3 = feed_dec_val(feed_key_eq(g2, k1), v1, true);
+            feed_dec_val(feed_key_eq(g3, k2), v2, false)
+        }
     }
-  }
 }
 
 /// Runs all four DFA matchers across [total_lines] generated log lines.
 local run_matcher(total_lines: LineCount) = loop i {
-  initial .rng: U31 = LCG_SEED;
-  initial .ts_hits = 0;
-  initial .sev_hits = 0;
-  initial .hex_hits = 0;
-  initial .kv_hits = 0;
-  initial .chk: U56 = 0;
-  while i < total_lines;
-  s1: U31 = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
-  s2: U31 = bitAnd(s1 * LCG_MULT + LCG_INC, LCG_MASK);
-  st = synth_and_scan_line(i, s1, s2);
-  ts = if bitAnd(st, 31) == TS_LEN then 1 else 0;
-  sev = if bitAnd(shr(st, 5), 31) == SEV_ACCEPT then 1 else 0;
-  hx_s = bitAnd(shr(st, 10), 15);
-  hx = if hx_s == HEX_ACCEPT || hx_s >= HEX_MIN_OK && hx_s <= HEX_MAX_OK then 1 else 0;
-  kv_c = bitAnd(shr(st, 16), 63);
-  kv = if bitAnd(shr(st, 14), 3) == KV_VAL then kv_c + 1 else kv_c;
-  rng' = s2;
-  ts_hits' = ts_hits + ts;
-  sev_hits' = sev_hits + sev;
-  hex_hits' = hex_hits + hx;
-  kv_hits' = kv_hits + kv;
-  chk' = bitAnd(chk * CHK_MULT + ts * 8 + sev * 4 + hx * 2 + kv, MASK56);
+    initial .rng: U31 = LCG_SEED;
+    initial .ts_hits = 0;
+    initial .sev_hits = 0;
+    initial .hex_hits = 0;
+    initial .kv_hits = 0;
+    initial .chk: U56 = 0;
+    while i < total_lines;
+    s1: U31 = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+    s2: U31 = bitAnd(s1 * LCG_MULT + LCG_INC, LCG_MASK);
+    st = synth_and_scan_line(i, s1, s2);
+    ts = if bitAnd(st, 31) == TS_LEN then 1 else 0;
+    sev = if bitAnd(shr(st, 5), 31) == SEV_ACCEPT then 1 else 0;
+    hx_s = bitAnd(shr(st, 10), 15);
+    hx = if hx_s == HEX_ACCEPT || hx_s >= HEX_MIN_OK && hx_s <= HEX_MAX_OK then 1 else 0;
+    kv_c = bitAnd(shr(st, 16), 63);
+    kv = if bitAnd(shr(st, 14), 3) == KV_VAL then kv_c + 1 else kv_c;
+    rng' = s2;
+    ts_hits' = ts_hits + ts;
+    sev_hits' = sev_hits + sev;
+    hex_hits' = hex_hits + hx;
+    kv_hits' = kv_hits + kv;
+    chk' = bitAnd(chk * CHK_MULT + ts * 8 + sev * 4 + hx * 2 + kv, MASK56);
 };
 
 /// Executes `regex_nfa_dfa` for [total_lines] lines and formats the canonical digest line.
 run_bench(total_lines: LineCount) -> Utf8String {
-  res = run_matcher(total_lines);
-  "lines="
-    ++ fmt_nonneg(total_lines)
-    ++ " ts="
-    ++ fmt_nonneg(max(res.ts_hits, 0))
-    ++ " sev="
-    ++ fmt_nonneg(max(res.sev_hits, 0))
-    ++ " hex="
-    ++ fmt_nonneg(max(res.hex_hits, 0))
-    ++ " kv="
-    ++ fmt_nonneg(max(res.kv_hits, 0))
-    ++ " chk="
-    ++ fmt_hex14(res.chk, 14, "")
-    ++ "\n"
+    res = run_matcher(total_lines);
+    "lines="
+        ++ fmt_nonneg(total_lines)
+        ++ " ts="
+        ++ fmt_nonneg(max(res.ts_hits, 0))
+        ++ " sev="
+        ++ fmt_nonneg(max(res.sev_hits, 0))
+        ++ " hex="
+        ++ fmt_nonneg(max(res.hex_hits, 0))
+        ++ " kv="
+        ++ fmt_nonneg(max(res.kv_hits, 0))
+        ++ " chk="
+        ++ fmt_hex14(res.chk, 14, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = if ARGV_LINES < m.args.len { m.args[ARGV_LINES] } else { "65536" };
-  n = parse_lines(raw, DEFAULT_LINES);
-  m.stdout <- run_bench(n);
+    raw = if ARGV_LINES < m.args.len { m.args[ARGV_LINES] } else { "65536" };
+    n = parse_lines(raw, DEFAULT_LINES);
+    m.stdout <- run_bench(n);
 }

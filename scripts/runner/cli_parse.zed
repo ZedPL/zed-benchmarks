@@ -2,13 +2,13 @@
 // (`PortCaps = []`).
 
 import runner.str_util.{
-  IDX_ZERO,
-  NOT_FOUND,
-  STEP_ONE,
-  parse_int,
-  str_byte_slice,
-  str_find_from,
-  str_starts_with,
+    IDX_ZERO,
+    NOT_FOUND,
+    STEP_ONE,
+    parse_int,
+    str_byte_slice,
+    str_find_from,
+    str_starts_with,
 };
 
 /// Length of `"--"` long-option prefix.
@@ -22,110 +22,110 @@ struct CliArgs { opts: [CliOpt], pos: [Utf8String] }
 
 /// Returns `true` iff `name` appears in the `bool_flags` list.
 local is_bool_flag(name: Utf8String, bool_flags: [Utf8String]) -> bool = loop {
-  initial i = IDX_ZERO;
-  initial .found = false;
-  while i < bool_flags.len && !found;
-  flg = if i >= 0 && i < bool_flags.len { bool_flags[i] } else { "" };
-  found' = flg == name;
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .found = false;
+    while i < bool_flags.len && !found;
+    flg = if i >= 0 && i < bool_flags.len { bool_flags[i] } else { "" };
+    found' = flg == name;
+    i' = i + STEP_ONE;
 }.found;
 
 /// Parses `argv` (skipping `argv[0]` program name when `skip_prog` is `true`) into `CliArgs`.
 cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliArgs {
-  start = if skip_prog && argv.len > IDX_ZERO { STEP_ONE } else { IDX_ZERO };
-  res = loop {
-    initial .i = start;
-    initial .opts: [CliOpt] = [];
-    initial .pos: [Utf8String] = [];
-    initial .after_dd = false;
-    while i < argv.len;
-    tok = if i >= 0 && i < argv.len { argv[i] } else { "" };
-    if after_dd {
-      pos' = pos.push(tok);
-      i' = i + STEP_ONE;
-    } else if tok == "--" {
-      after_dd' = true;
-      i' = i + STEP_ONE;
-    } else if str_starts_with(tok, "--") && tok.byte_len > DASH_DASH_LEN {
-      eq_idx = str_find_from(tok, "=", DASH_DASH_LEN);
-      if eq_idx >= IDX_ZERO {
-        k = str_byte_slice(tok, DASH_DASH_LEN, eq_idx);
-        v = str_byte_slice(tok, eq_idx + STEP_ONE, tok.byte_len);
-        opts' = opts.push(CliOpt(key: k, val: v));
-        i' = i + STEP_ONE;
-      } else {
-        k = str_byte_slice(tok, DASH_DASH_LEN, tok.byte_len);
-        if is_bool_flag(k, bool_flags) || i + STEP_ONE >= argv.len {
-          opts' = opts.push(CliOpt(key: k, val: "true"));
-          i' = i + STEP_ONE;
+    start = if skip_prog && argv.len > IDX_ZERO { STEP_ONE } else { IDX_ZERO };
+    res = loop {
+        initial .i = start;
+        initial .opts: [CliOpt] = [];
+        initial .pos: [Utf8String] = [];
+        initial .after_dd = false;
+        while i < argv.len;
+        tok = if i >= 0 && i < argv.len { argv[i] } else { "" };
+        if after_dd {
+            pos' = pos.push(tok);
+            i' = i + STEP_ONE;
+        } else if tok == "--" {
+            after_dd' = true;
+            i' = i + STEP_ONE;
+        } else if str_starts_with(tok, "--") && tok.byte_len > DASH_DASH_LEN {
+            eq_idx = str_find_from(tok, "=", DASH_DASH_LEN);
+            if eq_idx >= IDX_ZERO {
+                k = str_byte_slice(tok, DASH_DASH_LEN, eq_idx);
+                v = str_byte_slice(tok, eq_idx + STEP_ONE, tok.byte_len);
+                opts' = opts.push(CliOpt(key: k, val: v));
+                i' = i + STEP_ONE;
+            } else {
+                k = str_byte_slice(tok, DASH_DASH_LEN, tok.byte_len);
+                if is_bool_flag(k, bool_flags) || i + STEP_ONE >= argv.len {
+                    opts' = opts.push(CliOpt(key: k, val: "true"));
+                    i' = i + STEP_ONE;
+                } else {
+                    ni = i + STEP_ONE;
+                    nxt = if ni >= 0 && ni < argv.len { argv[ni] } else { "" };
+                    opts' = opts.push(CliOpt(key: k, val: nxt));
+                    i' = i + DASH_DASH_LEN;
+                }
+            }
+        } else if tok == "-h" {
+            opts' = opts.push(CliOpt(key: "help", val: "true"));
+            i' = i + STEP_ONE;
         } else {
-          ni = i + STEP_ONE;
-          nxt = if ni >= 0 && ni < argv.len { argv[ni] } else { "" };
-          opts' = opts.push(CliOpt(key: k, val: nxt));
-          i' = i + DASH_DASH_LEN;
+            pos' = pos.push(tok);
+            i' = i + STEP_ONE;
         }
-      }
-    } else if tok == "-h" {
-      opts' = opts.push(CliOpt(key: "help", val: "true"));
-      i' = i + STEP_ONE;
-    } else {
-      pos' = pos.push(tok);
-      i' = i + STEP_ONE;
-    }
-  };
-  CliArgs(opts: res.opts, pos: res.pos)
+    };
+    CliArgs(opts: res.opts, pos: res.pos)
 }
 
 /// Returns `true` iff flag `key` was supplied on the command line.
 cli_has(a: CliArgs, key: Utf8String) -> bool = loop {
-  initial i = IDX_ZERO;
-  initial .found = false;
-  while i < a.opts.len && !found;
-  o = if i >= 0 && i < a.opts.len { a.opts[i] } else { CliOpt(key: "", val: "") };
-  found' = o.key == key;
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .found = false;
+    while i < a.opts.len && !found;
+    o = if i >= 0 && i < a.opts.len { a.opts[i] } else { CliOpt(key: "", val: "") };
+    found' = o.key == key;
+    i' = i + STEP_ONE;
 }.found;
 
 /// Returns the last string value supplied for flag `key`, or `fallback` if absent.
 cli_str(a: CliArgs, key: Utf8String, fallback: Utf8String) -> Utf8String = loop {
-  initial i = IDX_ZERO;
-  initial .cur = fallback;
-  while i < a.opts.len;
-  o = if i >= 0 && i < a.opts.len { a.opts[i] } else { CliOpt(key: "", val: "") };
-  cur' = if o.key == key { o.val } else { cur };
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .cur = fallback;
+    while i < a.opts.len;
+    o = if i >= 0 && i < a.opts.len { a.opts[i] } else { CliOpt(key: "", val: "") };
+    cur' = if o.key == key { o.val } else { cur };
+    i' = i + STEP_ONE;
 }.cur;
 
 /// Returns the integer value supplied for flag `key`, or `fallback` if absent or non-integer.
 cli_int(a: CliArgs, key: Utf8String, fallback: int) -> int {
-  raw = cli_str(a, key, "");
-  if raw == "" { fallback } else { parse_int(raw) else #invalidInt -> @sentinel fallback }
+    raw = cli_str(a, key, "");
+    if raw == "" { fallback } else { parse_int(raw) else #invalidInt -> @sentinel fallback }
 }
 
 /// Returns `true` iff boolean flag `key` was supplied and not explicitly `"false"`.
 cli_bool(a: CliArgs, key: Utf8String) -> bool {
-  raw = cli_str(a, key, "");
-  raw != "" && raw != "false" && raw != "0"
+    raw = cli_str(a, key, "");
+    raw != "" && raw != "false" && raw != "0"
 }
 
 /// Splits a comma-separated CLI option value into trimmed non-empty strings.
 cli_csv(a: CliArgs, key: Utf8String) -> [Utf8String] {
-  raw = cli_str(a, key, "");
-  if raw == "" { [] } else {
-    parts = raw.split(",");
-    loop {
-      initial i = IDX_ZERO;
-      initial .out: [Utf8String] = [];
-      while i < parts.len;
-      p = if i >= 0 && i < parts.len { parts[i] } else { "" };
-      t = p.trim();
-      out' = if t.byte_len > IDX_ZERO { out.push(t) } else { out };
-      i' = i + STEP_ONE;
-    }.out
-  }
+    raw = cli_str(a, key, "");
+    if raw == "" { [] } else {
+        parts = raw.split(",");
+        loop {
+            initial i = IDX_ZERO;
+            initial .out: [Utf8String] = [];
+            while i < parts.len;
+            p = if i >= 0 && i < parts.len { parts[i] } else { "" };
+            t = p.trim();
+            out' = if t.byte_len > IDX_ZERO { out.push(t) } else { out };
+            i' = i + STEP_ONE;
+        }.out
+    }
 }
 
 /// Returns the positional argument at `idx`, or `fallback` if out of bounds.
 cli_pos(a: CliArgs, idx: int, fallback: Utf8String) -> Utf8String = if idx < IDX_ZERO || idx >= a.pos.len {
-  fallback
+    fallback
 } else { a.pos[idx] };

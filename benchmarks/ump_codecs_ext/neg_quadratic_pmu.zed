@@ -8,16 +8,16 @@ local MOD_VAL = 997;
 
 /// Deliberate `O(n^2)` kernel used as a fail-closed PMU regression negative control.
 bench_neg_quadratic(n: int) -> int {
-  loop i {
-    initial acc = 0;
-    while i < n;
-    inner = loop j {
-      initial s = 0;
-      while j < n;
-      s' = (s + i + j) mod MOD_VAL;
-      s'
-    };
-    acc' = (acc + inner) mod MOD_VAL;
-    acc'
-  }
+    loop i {
+        initial acc = 0;
+        while i < n;
+        inner = loop j {
+            initial s = 0;
+            while j < n;
+            s' = (s + i + j) mod MOD_VAL;
+            s'
+        };
+        acc' = (acc + inner) mod MOD_VAL;
+        acc'
+    }
 }

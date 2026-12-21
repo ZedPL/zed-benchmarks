@@ -99,49 +99,49 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a 4-bit nibble `0..=15` to lowercase ASCII hex.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
+    if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
 );
 
 /// Formats any non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
-  v div DEC_BASE,
+    v div DEC_BASE,
 )
-  ++ dec_digit(v mod DEC_BASE);
+    ++ dec_digit(v mod DEC_BASE);
 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+    == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
 
 /// Parses a leading per-shard event count (`16..=2_000_000`) from [s], or returns [fallback].
 local parse_events(s: Utf8String, fallback: EventCount) -> EventCount {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=2000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_EVENTS then next else MAX_EVENTS;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=2000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_EVENTS then next else MAX_EVENTS;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_EVENTS then MIN_EVENTS else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_EVENTS then MIN_EVENTS else v
+    }
 }
 
 /// Allocates a zero-initialized integer buffer of length [cap].
 local zero_buf(cap: int[1..=64]) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < cap;
-  out' = out.push(0);
+    initial .out: [int] = [];
+    while i < cap;
+    out' = out.push(0);
 }.out;
 
 /// Creates an empty fixed-capacity ring queue of capacity `Q_CAP`.
@@ -149,222 +149,222 @@ local new_queue() -> RingQueue = { data: zero_buf(Q_CAP), head: 0, tail: 0, len:
 
 /// Creates an empty bounded channel of capacity `CHAN_CAP`.
 local new_chan() -> BoundedChan = {
-  vals: zero_buf(CHAN_CAP),
-  prios: zero_buf(CHAN_CAP),
-  head: 0,
-  tail: 0,
-  len: 0,
+    vals: zero_buf(CHAN_CAP),
+    prios: zero_buf(CHAN_CAP),
+    head: 0,
+    tail: 0,
+    len: 0,
 };
 
 /// Pushes [v] into [q] if space permits, returning `(updated_queue, pushed)`.
 local rq_push(q: RingQueue, v: int) -> (RingQueue, bool) {
-  if q.len >= Q_CAP { (q, false) } else {
-    d = if q.tail >= 0 && q.tail < q.data.len { q.data.set(q.tail, v) } else { q.data };
-    nt = (q.tail + 1) mod Q_CAP;
-    ({ data: d, head: q.head, tail: nt, len: q.len + 1 }, true)
-  }
+    if q.len >= Q_CAP { (q, false) } else {
+        d = if q.tail >= 0 && q.tail < q.data.len { q.data.set(q.tail, v) } else { q.data };
+        nt = (q.tail + 1) mod Q_CAP;
+        ({ data: d, head: q.head, tail: nt, len: q.len + 1 }, true)
+    }
 }
 
 /// Pops the oldest element from [q] if non-empty, returning `(updated_queue, val, ok)`.
 local rq_pop(q: RingQueue) -> (RingQueue, int, bool) {
-  if q.len <= 0 { (q, 0, false) } else {
-    v = if q.head >= 0 && q.head < q.data.len { q.data[q.head] } else { 0 };
-    nh = (q.head + 1) mod Q_CAP;
-    ({ data: q.data, head: nh, tail: q.tail, len: q.len - 1 }, v, true)
-  }
+    if q.len <= 0 { (q, 0, false) } else {
+        v = if q.head >= 0 && q.head < q.data.len { q.data[q.head] } else { 0 };
+        nh = (q.head + 1) mod Q_CAP;
+        ({ data: q.data, head: nh, tail: q.tail, len: q.len - 1 }, v, true)
+    }
 }
 
 /// Pushes `(val, prio)` into bounded channel [c] if space permits.
 local chan_push(c: BoundedChan, val: int, prio: int) -> BoundedChan {
-  if c.len >= CHAN_CAP { c } else {
-    vs = if c.tail >= 0 && c.tail < c.vals.len { c.vals.set(c.tail, val) } else { c.vals };
-    ps = if c.tail >= 0 && c.tail < c.prios.len { c.prios.set(c.tail, prio) } else { c.prios };
-    nt = (c.tail + 1) mod CHAN_CAP;
-    { vals: vs, prios: ps, head: c.head, tail: nt, len: c.len + 1 }
-  }
+    if c.len >= CHAN_CAP { c } else {
+        vs = if c.tail >= 0 && c.tail < c.vals.len { c.vals.set(c.tail, val) } else { c.vals };
+        ps = if c.tail >= 0 && c.tail < c.prios.len { c.prios.set(c.tail, prio) } else { c.prios };
+        nt = (c.tail + 1) mod CHAN_CAP;
+        { vals: vs, prios: ps, head: c.head, tail: nt, len: c.len + 1 }
+    }
 }
 
 /// Pops the oldest `(val, prio)` message from bounded channel [c] if non-empty.
 local chan_pop(c: BoundedChan) -> (BoundedChan, int, int, bool) {
-  if c.len <= 0 { (c, 0, 0, false) } else {
-    v = if c.head >= 0 && c.head < c.vals.len { c.vals[c.head] } else { 0 };
-    p = if c.head >= 0 && c.head < c.prios.len { c.prios[c.head] } else { 0 };
-    nh = (c.head + 1) mod CHAN_CAP;
-    ({ vals: c.vals, prios: c.prios, head: nh, tail: c.tail, len: c.len - 1 }, v, p, true)
-  }
+    if c.len <= 0 { (c, 0, 0, false) } else {
+        v = if c.head >= 0 && c.head < c.vals.len { c.vals[c.head] } else { 0 };
+        p = if c.head >= 0 && c.head < c.prios.len { c.prios[c.head] } else { 0 };
+        nh = (c.head + 1) mod CHAN_CAP;
+        ({ vals: c.vals, prios: c.prios, head: nh, tail: c.tail, len: c.len - 1 }, v, p, true)
+    }
 }
 
 /// Runs one ingress burst of up to `INGRESS_BURST` events when not paused.
 local step_ingress(
-  hi: RingQueue,
-  mid: RingQueue,
-  lo: RingQueue,
-  rng0: U31,
-  ing0: int,
-  drop0: int,
-  total: EventCount,
-  paused: bool,
+    hi: RingQueue,
+    mid: RingQueue,
+    lo: RingQueue,
+    rng0: U31,
+    ing0: int,
+    drop0: int,
+    total: EventCount,
+    paused: bool,
 ) = loop k {
-  initial .q_hi: RingQueue = hi;
-  initial .q_mid: RingQueue = mid;
-  initial .q_lo: RingQueue = lo;
-  initial .rng: U31 = rng0;
-  initial .ing = ing0;
-  initial .drop = drop0;
-  while !paused && k < INGRESS_BURST && ing < total;
-  s = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
-  prio = shr(s, PRIO_SHIFT) mod NUM_PRIOS;
-  payload = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
-  if prio == PRIO_HI {
-    (nhi, ok) = rq_push(q_hi, payload);
-    q_hi' = nhi;
-    drop' = if ok then drop else drop + 1;
-  } else if prio == PRIO_MID {
-    (nmid, ok) = rq_push(q_mid, payload);
-    q_mid' = nmid;
-    drop' = if ok then drop else drop + 1;
-  } else {
-    (nlo, ok) = rq_push(q_lo, payload);
-    q_lo' = nlo;
-    drop' = if ok then drop else drop + 1;
-  };
-  rng' = s;
-  ing' = ing + 1;
+    initial .q_hi: RingQueue = hi;
+    initial .q_mid: RingQueue = mid;
+    initial .q_lo: RingQueue = lo;
+    initial .rng: U31 = rng0;
+    initial .ing = ing0;
+    initial .drop = drop0;
+    while !paused && k < INGRESS_BURST && ing < total;
+    s = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+    prio = shr(s, PRIO_SHIFT) mod NUM_PRIOS;
+    payload = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
+    if prio == PRIO_HI {
+        (nhi, ok) = rq_push(q_hi, payload);
+        q_hi' = nhi;
+        drop' = if ok then drop else drop + 1;
+    } else if prio == PRIO_MID {
+        (nmid, ok) = rq_push(q_mid, payload);
+        q_mid' = nmid;
+        drop' = if ok then drop else drop + 1;
+    } else {
+        (nlo, ok) = rq_push(q_lo, payload);
+        q_lo' = nlo;
+        drop' = if ok then drop else drop + 1;
+    };
+    rng' = s;
+    ing' = ing + 1;
 };
 
 /// Runs Stage 1 priority drain from `(hi, mid, lo)` into bounded channel [ch0].
 local step_stage1(hi: RingQueue, mid: RingQueue, lo: RingQueue, ch0: BoundedChan, tick: int) = loop k {
-  initial .q_hi: RingQueue = hi;
-  initial .q_mid: RingQueue = mid;
-  initial .q_lo: RingQueue = lo;
-  initial .ch: BoundedChan = ch0;
-  initial .active = true;
-  while active && k < STAGE1_BATCH && ch.len < CHAN_CAP;
-  if q_hi.len > 0 {
-    (nhi, payload, _ok) = rq_pop(q_hi);
-    val = bitAnd(payload * (PRIO_HI + PRIO_MULT_BASE) + tick, VAL_MASK);
-    q_hi' = nhi;
-    ch' = chan_push(ch, val, PRIO_HI);
-  } else if q_mid.len > 0 {
-    (nmid, payload, _ok) = rq_pop(q_mid);
-    val = bitAnd(payload * (PRIO_MID + PRIO_MULT_BASE) + tick, VAL_MASK);
-    q_mid' = nmid;
-    ch' = chan_push(ch, val, PRIO_MID);
-  } else if q_lo.len > 0 {
-    (nlo, payload, _ok) = rq_pop(q_lo);
-    val = bitAnd(payload * (PRIO_LO + PRIO_MULT_BASE) + tick, VAL_MASK);
-    q_lo' = nlo;
-    ch' = chan_push(ch, val, PRIO_LO);
-  } else {
-    active' = false;
-  };
+    initial .q_hi: RingQueue = hi;
+    initial .q_mid: RingQueue = mid;
+    initial .q_lo: RingQueue = lo;
+    initial .ch: BoundedChan = ch0;
+    initial .active = true;
+    while active && k < STAGE1_BATCH && ch.len < CHAN_CAP;
+    if q_hi.len > 0 {
+        (nhi, payload, _ok) = rq_pop(q_hi);
+        val = bitAnd(payload * (PRIO_HI + PRIO_MULT_BASE) + tick, VAL_MASK);
+        q_hi' = nhi;
+        ch' = chan_push(ch, val, PRIO_HI);
+    } else if q_mid.len > 0 {
+        (nmid, payload, _ok) = rq_pop(q_mid);
+        val = bitAnd(payload * (PRIO_MID + PRIO_MULT_BASE) + tick, VAL_MASK);
+        q_mid' = nmid;
+        ch' = chan_push(ch, val, PRIO_MID);
+    } else if q_lo.len > 0 {
+        (nlo, payload, _ok) = rq_pop(q_lo);
+        val = bitAnd(payload * (PRIO_LO + PRIO_MULT_BASE) + tick, VAL_MASK);
+        q_lo' = nlo;
+        ch' = chan_push(ch, val, PRIO_LO);
+    } else {
+        active' = false;
+    };
 };
 
 /// Runs Stage 2 consumer drain from bounded channel [ch0] up to [limit] messages.
 local step_stage2(ch0: BoundedChan, proc0: int, chk0: U56, limit: int) = loop k {
-  initial .ch: BoundedChan = ch0;
-  initial .proc = proc0;
-  initial .chk: U56 = chk0;
-  initial .active = true;
-  while active && k < limit;
-  (nch, val, prio, ok) = chan_pop(ch);
-  if ok {
-    ch' = nch;
-    proc' = proc + 1;
-    chk' = bitAnd(chk * CHK_MULT + val + prio * PRIO_CHK_WEIGHT, MASK56);
-  } else {
-    active' = false;
-  };
+    initial .ch: BoundedChan = ch0;
+    initial .proc = proc0;
+    initial .chk: U56 = chk0;
+    initial .active = true;
+    while active && k < limit;
+    (nch, val, prio, ok) = chan_pop(ch);
+    if ok {
+        ch' = nch;
+        proc' = proc + 1;
+        chk' = bitAnd(chk * CHK_MULT + val + prio * PRIO_CHK_WEIGHT, MASK56);
+    } else {
+        active' = false;
+    };
 };
 
 /// Executes one independent priority event-loop shard [shard_id] over [total_events] events.
 local run_shard(shard_id: int, total_events: EventCount) -> ShardDigest {
-  seed0: U31 = bitAnd(LCG_SEED_BASE + shard_id * SHARD_SEED_STRIDE, LCG_MASK);
-  st = loop tick {
-    initial .q_hi: RingQueue = new_queue();
-    initial .q_mid: RingQueue = new_queue();
-    initial .q_lo: RingQueue = new_queue();
-    initial .ch: BoundedChan = new_chan();
-    initial .rng: U31 = seed0;
-    initial .ing = 0;
-    initial .proc = 0;
-    initial .drop = 0;
-    initial .pauses = 0;
-    initial .resumes = 0;
-    initial .paused = false;
-    initial .chk: U56 = 0;
-    while ing < total_events || q_hi.len > 0 || q_mid.len > 0 || q_lo.len > 0 || ch.len > 0;
-    r_in = step_ingress(q_hi, q_mid, q_lo, rng, ing, drop, total_events, paused);
-    r_s1 = step_stage1(r_in.q_hi, r_in.q_mid, r_in.q_lo, ch, tick);
-    trig_pause = !paused && r_s1.ch.len >= CHAN_HI_WM;
-    mid_paused = paused || trig_pause;
-    mid_pauses = if trig_pause then pauses + 1 else pauses;
-    drain_limit = if mid_paused then STAGE2_PAUSED else STAGE2_NORMAL;
-    r_s2 = step_stage2(r_s1.ch, proc, chk, drain_limit);
-    trig_resume = mid_paused && r_s2.ch.len <= CHAN_LO_WM;
-    q_hi' = r_s1.q_hi;
-    q_mid' = r_s1.q_mid;
-    q_lo' = r_s1.q_lo;
-    ch' = r_s2.ch;
-    rng' = r_in.rng;
-    ing' = r_in.ing;
-    proc' = r_s2.proc;
-    drop' = r_in.drop;
-    pauses' = mid_pauses;
-    resumes' = if trig_resume then resumes + 1 else resumes;
-    paused' = if trig_resume then false else mid_paused;
-    chk' = r_s2.chk;
-  };
-  ShardDigest(proc: st.proc, drop: st.drop, pauses: st.pauses, resumes: st.resumes, chk: st.chk)
+    seed0: U31 = bitAnd(LCG_SEED_BASE + shard_id * SHARD_SEED_STRIDE, LCG_MASK);
+    st = loop tick {
+        initial .q_hi: RingQueue = new_queue();
+        initial .q_mid: RingQueue = new_queue();
+        initial .q_lo: RingQueue = new_queue();
+        initial .ch: BoundedChan = new_chan();
+        initial .rng: U31 = seed0;
+        initial .ing = 0;
+        initial .proc = 0;
+        initial .drop = 0;
+        initial .pauses = 0;
+        initial .resumes = 0;
+        initial .paused = false;
+        initial .chk: U56 = 0;
+        while ing < total_events || q_hi.len > 0 || q_mid.len > 0 || q_lo.len > 0 || ch.len > 0;
+        r_in = step_ingress(q_hi, q_mid, q_lo, rng, ing, drop, total_events, paused);
+        r_s1 = step_stage1(r_in.q_hi, r_in.q_mid, r_in.q_lo, ch, tick);
+        trig_pause = !paused && r_s1.ch.len >= CHAN_HI_WM;
+        mid_paused = paused || trig_pause;
+        mid_pauses = if trig_pause then pauses + 1 else pauses;
+        drain_limit = if mid_paused then STAGE2_PAUSED else STAGE2_NORMAL;
+        r_s2 = step_stage2(r_s1.ch, proc, chk, drain_limit);
+        trig_resume = mid_paused && r_s2.ch.len <= CHAN_LO_WM;
+        q_hi' = r_s1.q_hi;
+        q_mid' = r_s1.q_mid;
+        q_lo' = r_s1.q_lo;
+        ch' = r_s2.ch;
+        rng' = r_in.rng;
+        ing' = r_in.ing;
+        proc' = r_s2.proc;
+        drop' = r_in.drop;
+        pauses' = mid_pauses;
+        resumes' = if trig_resume then resumes + 1 else resumes;
+        paused' = if trig_resume then false else mid_paused;
+        chk' = r_s2.chk;
+    };
+    ShardDigest(proc: st.proc, drop: st.drop, pauses: st.pauses, resumes: st.resumes, chk: st.chk)
 }
 
 /// Builds `[0, 1, ..., NUM_SHARDS - 1]` for parallel sharded event-loop dispatch.
 local make_shard_ids() -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < NUM_SHARDS;
-  out' = out.push(i);
+    initial .out: [int] = [];
+    while i < NUM_SHARDS;
+    out' = out.push(i);
 }.out;
 
 /// Executes all 16 event-loop shards for [events_per_shard] and formats canonical stdout.
 run_bench(events_per_shard: EventCount) -> Utf8String {
-  shards = for sid in make_shard_ids() { run_shard(sid, events_per_shard) };
-  agg = loop i {
-    initial .proc = 0;
-    initial .drop = 0;
-    initial .pauses = 0;
-    initial .resumes = 0;
-    initial .chk: U56 = 0;
-    while i < shards.len;
-    sd = shards[i];
-    proc' = proc + sd.proc;
-    drop' = drop + sd.drop;
-    pauses' = pauses + sd.pauses;
-    resumes' = resumes + sd.resumes;
-    chk' = bitAnd(chk + sd.chk, MASK56);
-  };
-  parts: [Utf8String] = [
-    "shards=",
-    fmt_nonneg(NUM_SHARDS),
-    " events_per_shard=",
-    fmt_nonneg(events_per_shard),
-    " processed=",
-    fmt_nonneg(max(agg.proc, 0)),
-    " dropped=",
-    fmt_nonneg(max(agg.drop, 0)),
-    " pauses=",
-    fmt_nonneg(max(agg.pauses, 0)),
-    " resumes=",
-    fmt_nonneg(max(agg.resumes, 0)),
-    " chk=",
-    fmt_hex14(agg.chk, HEX_DIGITS, ""),
-    "\n",
-  ];
-  parts.concat("")
+    shards = for sid in make_shard_ids() { run_shard(sid, events_per_shard) };
+    agg = loop i {
+        initial .proc = 0;
+        initial .drop = 0;
+        initial .pauses = 0;
+        initial .resumes = 0;
+        initial .chk: U56 = 0;
+        while i < shards.len;
+        sd = shards[i];
+        proc' = proc + sd.proc;
+        drop' = drop + sd.drop;
+        pauses' = pauses + sd.pauses;
+        resumes' = resumes + sd.resumes;
+        chk' = bitAnd(chk + sd.chk, MASK56);
+    };
+    parts: [Utf8String] = [
+        "shards=",
+        fmt_nonneg(NUM_SHARDS),
+        " events_per_shard=",
+        fmt_nonneg(events_per_shard),
+        " processed=",
+        fmt_nonneg(max(agg.proc, 0)),
+        " dropped=",
+        fmt_nonneg(max(agg.drop, 0)),
+        " pauses=",
+        fmt_nonneg(max(agg.pauses, 0)),
+        " resumes=",
+        fmt_nonneg(max(agg.resumes, 0)),
+        " chk=",
+        fmt_hex14(agg.chk, HEX_DIGITS, ""),
+        "\n",
+    ];
+    parts.concat("")
 }
 
 /// CLI entry point: `sharded_event_loop [--test | EVENTS_PER_SHARD]`.
 main(m: MainArgs) {
-  arg1 = if m.args.len > 1 { m.args[1] } else { "16384" };
-  n: EventCount = if arg1 == "--test" { TEST_EVENTS } else { parse_events(arg1, DEFAULT_EVENTS) };
-  m.stdout <- run_bench(n);
+    arg1 = if m.args.len > 1 { m.args[1] } else { "16384" };
+    n: EventCount = if arg1 == "--test" { TEST_EVENTS } else { parse_events(arg1, DEFAULT_EVENTS) };
+    m.stdout <- run_bench(n);
 }

@@ -71,207 +71,207 @@ local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(if n < 10 then 4
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_uint(v div 10)
-  ++ dec_digit(v mod 10);
+    ++ dec_digit(v mod 10);
 
 /// Formats any signed integer [v] in canonical base-10 ASCII.
 local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex14(v div 16, rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
+    == 0 then acc else fmt_hex14(v div 16, rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
 
 /// Parses a leading non-negative CLI record count (`0..=10^8`) from [s], returning [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=100000000]) -> int[0..=100000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=100000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * 10 + (b - 48);
-          acc' = if next <= 100000000 then next else 100000000;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=100000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * 10 + (b - 48);
+                    acc' = if next <= 100000000 then next else 100000000;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw then parsed.acc else fallback
-  }
+        if parsed.saw then parsed.acc else fallback
+    }
 }
 
 /// Builds the 2048-record synthetic JSON pool packed into 7-byte `[U56]` words with `(c_pos, rlen)` spans.
 local build_pool() -> ([U56], [SpanWord]) {
-  fin = loop idx {
-    initial .rng: U31 = 987654321;
-    initial .chunks: [U56] = [];
-    initial .c_cur: ChunkPos = 0;
-    initial .spans: [SpanWord] = [];
-    while idx < POOL_SIZE;
-    s1 = bitAnd(rng * 1103515245 + 12345, 2147483647);
-    id_val = s1 mod 100000;
-    s2 = bitAnd(s1 * 1103515245 + 12345, 2147483647);
-    score_val = s2 mod 2001 - 1000;
-    s3 = bitAnd(s2 * 1103515245 + 12345, 2147483647);
-    msg_len = 8 + s3 mod 24;
-    b1: [Byte] = [123, 34, 105, 100, 34, 58];
-    b2a = if id_val >= 10000 then b1.push(48 + id_val div 10000 mod 10) else b1;
-    b2b = if id_val >= 1000 then b2a.push(48 + id_val div 1000 mod 10) else b2a;
-    b2c = if id_val >= 100 then b2b.push(48 + id_val div 100 mod 10) else b2b;
-    b2d = if id_val >= 10 then b2c.push(48 + id_val div 10 mod 10) else b2c;
-    b2 = b2d.push(48 + id_val mod 10);
-    b3 = b2.push(44).push(34).push(118).push(34).push(58);
-    b4s = if score_val < 0 then b3.push(45) else b3;
-    asv = if score_val < 0 then -score_val else score_val;
-    b4a = if asv >= 1000 then b4s.push(48 + asv div 1000 mod 10) else b4s;
-    b4b = if asv >= 100 then b4a.push(48 + asv div 100 mod 10) else b4a;
-    b4c = if asv >= 10 then b4b.push(48 + asv div 10 mod 10) else b4b;
-    b4 = b4c.push(48 + asv mod 10);
-    b5 = b4.push(44).push(34).push(109).push(34).push(58).push(34);
-    msg = loop k {
-      initial .mrng: U31 = s3;
-      initial .mbuf: [Byte] = b5;
-      while k < msg_len;
-      ms1 = bitAnd(mrng * 1103515245 + 12345, 2147483647);
-      t = ms1 mod 100;
-      ms2 = bitAnd(ms1 * 1103515245 + 12345, 2147483647);
-      mrng' = ms2;
-      mbuf' = if t < 6 { mbuf.push(92).push(ESC_CHARS[bitAnd(ms2, 7)]) } else if t < 11 {
-        mbuf.push(bitAnd(ms2, 31))
-      } else if t < 16 { mbuf.push(195).push(128 + bitAnd(ms2, 63)) } else if t < 24 {
-        mbuf.push(PUNCT_CHARS[bitAnd(ms2, 7)])
-      } else if t < 42 { mbuf.push(48 + ms2 mod 10) } else {
-        c = ms2 mod 52;
-        mbuf.push(if c < 26 then 97 + c else 65 + (c - 26))
-      };
+    fin = loop idx {
+        initial .rng: U31 = 987654321;
+        initial .chunks: [U56] = [];
+        initial .c_cur: ChunkPos = 0;
+        initial .spans: [SpanWord] = [];
+        while idx < POOL_SIZE;
+        s1 = bitAnd(rng * 1103515245 + 12345, 2147483647);
+        id_val = s1 mod 100000;
+        s2 = bitAnd(s1 * 1103515245 + 12345, 2147483647);
+        score_val = s2 mod 2001 - 1000;
+        s3 = bitAnd(s2 * 1103515245 + 12345, 2147483647);
+        msg_len = 8 + s3 mod 24;
+        b1: [Byte] = [123, 34, 105, 100, 34, 58];
+        b2a = if id_val >= 10000 then b1.push(48 + id_val div 10000 mod 10) else b1;
+        b2b = if id_val >= 1000 then b2a.push(48 + id_val div 1000 mod 10) else b2a;
+        b2c = if id_val >= 100 then b2b.push(48 + id_val div 100 mod 10) else b2b;
+        b2d = if id_val >= 10 then b2c.push(48 + id_val div 10 mod 10) else b2c;
+        b2 = b2d.push(48 + id_val mod 10);
+        b3 = b2.push(44).push(34).push(118).push(34).push(58);
+        b4s = if score_val < 0 then b3.push(45) else b3;
+        asv = if score_val < 0 then -score_val else score_val;
+        b4a = if asv >= 1000 then b4s.push(48 + asv div 1000 mod 10) else b4s;
+        b4b = if asv >= 100 then b4a.push(48 + asv div 100 mod 10) else b4a;
+        b4c = if asv >= 10 then b4b.push(48 + asv div 10 mod 10) else b4b;
+        b4 = b4c.push(48 + asv mod 10);
+        b5 = b4.push(44).push(34).push(109).push(34).push(58).push(34);
+        msg = loop k {
+            initial .mrng: U31 = s3;
+            initial .mbuf: [Byte] = b5;
+            while k < msg_len;
+            ms1 = bitAnd(mrng * 1103515245 + 12345, 2147483647);
+            t = ms1 mod 100;
+            ms2 = bitAnd(ms1 * 1103515245 + 12345, 2147483647);
+            mrng' = ms2;
+            mbuf' = if t < 6 { mbuf.push(92).push(ESC_CHARS[bitAnd(ms2, 7)]) } else if t < 11 {
+                mbuf.push(bitAnd(ms2, 31))
+            } else if t < 16 { mbuf.push(195).push(128 + bitAnd(ms2, 63)) } else if t < 24 {
+                mbuf.push(PUNCT_CHARS[bitAnd(ms2, 7)])
+            } else if t < 42 { mbuf.push(48 + ms2 mod 10) } else {
+                c = ms2 mod 52;
+                mbuf.push(if c < 26 then 97 + c else 65 + (c - 26))
+            };
+        };
+        rec_raw = msg.mbuf.push(34).push(125);
+        rlen = min(rec_raw.len(), 255);
+        c_start = c_cur;
+        pk = loop pos {
+            initial .chunk: U56 = 0;
+            initial .bmul: ByteMul = 1;
+            initial .cnt: int[0..=6] = 0;
+            initial .pchunks: [U56] = chunks;
+            initial .pcur: ChunkPos = c_cur;
+            while pos < rlen;
+            b = if pos < rec_raw.len { rec_raw[pos] } else { 0 };
+            cand = chunk + b * bmul;
+            nchunk = if cand <= MASK56 then cand else chunk;
+            if cnt == 6 {
+                chunk' = 0;
+                bmul' = 1;
+                cnt' = 0;
+                pchunks' = pchunks.push(nchunk);
+                pcur' = min(pcur + 1, 30000);
+            } else {
+                chunk' = nchunk;
+                bmul' = if bmul <= 1099511627776 then bmul * 256 else 281474976710656;
+                cnt' = cnt + 1;
+            };
+        };
+        c2 = if pk.cnt > 0 then pk.pchunks.push(pk.chunk) else pk.pchunks;
+        nc = if pk.cnt > 0 then min(pk.pcur + 1, 30000) else pk.pcur;
+        rng' = msg.mrng;
+        chunks' = c2;
+        c_cur' = nc;
+        spans' = spans.push(c_start * SPAN_SHIFT + rlen);
     };
-    rec_raw = msg.mbuf.push(34).push(125);
-    rlen = min(rec_raw.len(), 255);
-    c_start = c_cur;
-    pk = loop pos {
-      initial .chunk: U56 = 0;
-      initial .bmul: ByteMul = 1;
-      initial .cnt: int[0..=6] = 0;
-      initial .pchunks: [U56] = chunks;
-      initial .pcur: ChunkPos = c_cur;
-      while pos < rlen;
-      b = if pos < rec_raw.len { rec_raw[pos] } else { 0 };
-      cand = chunk + b * bmul;
-      nchunk = if cand <= MASK56 then cand else chunk;
-      if cnt == 6 {
-        chunk' = 0;
-        bmul' = 1;
-        cnt' = 0;
-        pchunks' = pchunks.push(nchunk);
-        pcur' = min(pcur + 1, 30000);
-      } else {
-        chunk' = nchunk;
-        bmul' = if bmul <= 1099511627776 then bmul * 256 else 281474976710656;
-        cnt' = cnt + 1;
-      };
-    };
-    c2 = if pk.cnt > 0 then pk.pchunks.push(pk.chunk) else pk.pchunks;
-    nc = if pk.cnt > 0 then min(pk.pcur + 1, 30000) else pk.pcur;
-    rng' = msg.mrng;
-    chunks' = c2;
-    c_cur' = nc;
-    spans' = spans.push(c_start * SPAN_SHIFT + rlen);
-  };
-  (fin.chunks, fin.spans)
+    (fin.chunks, fin.spans)
 }
 
 /// Folds per-record checksum [rrk] and record index [i] into the 56-bit global checksum [ck].
 local roll_chk(ck: U56, rrk: U56, i: RecIdx) -> U56 {
-  hi_scaled = bitAnd(bitAnd(shr(ck, 48), 255) * 131, 255) * SPLIT48_DIV;
-  bitAnd(bitAnd(ck, SPLIT48_MASK) * 131 + hi_scaled + rrk + bitAnd(i, 255), MASK56)
+    hi_scaled = bitAnd(bitAnd(shr(ck, 48), 255) * 131, 255) * SPLIT48_DIV;
+    bitAnd(bitAnd(ck, SPLIT48_MASK) * 131 + hi_scaled + rrk + bitAnd(i, 255), MASK56)
 }
 
 /// Scans [raw_n] pool-selected JSON records using an inline 256-entry `.rodata` LUT and static `IntervalSet`
 /// unescaped fast path, accumulating totals directly in registers with zero heap tuples.
 local scan_all_records(raw_n: RecIdx, pl: [U56], sp: [SpanWord]) = loop i {
-  initial .te: TotCount = 0;
-  initial .tq: TotCount = 0;
-  initial .tt: TotCount = 0;
-  initial .to: TotCount = 0;
-  initial .tv: TotSum = 0;
-  initial .ck: U56 = 0;
-  while i < raw_n;
-  sidx = bitAnd(i * 131 + shr(i, 4), 2047);
-  sword = if sidx >= 0 && sidx < sp.len { sp[sidx] } else { 0 };
-  c0: ChunkPos = min(shr(sword, 8), 30000);
-  rec = loop step {
-    initial .cp: ChunkPos = min(c0 + 1, 30000);
-    initial .ch: U56 = if c0 < pl.len { pl[c0] } else { 0 };
-    initial .rc: int[1..=7] = 7;
-    initial .m: ScanMode = 0;
-    initial .na: NumAcc = 0;
-    initial .en: TotCount = te;
-    initial .es: TotCount = tq;
-    initial .tk: TotCount = tt;
-    initial .ob: TotCount = to;
-    initial .sm: TotSum = tv;
-    initial .rk: U56 = 0;
-    while step < bitAnd(sword, SPAN_MASK);
-    b = bitAnd(ch, 255);
-    if rc <= 1 {
-      ch' = if cp < pl.len { pl[cp] } else { 0 };
-      cp' = min(cp + 1, 30000);
-      rc' = 7;
-    } else {
-      ch' = shr(ch, 8);
-      rc' = rc - 1;
+    initial .te: TotCount = 0;
+    initial .tq: TotCount = 0;
+    initial .tt: TotCount = 0;
+    initial .to: TotCount = 0;
+    initial .tv: TotSum = 0;
+    initial .ck: U56 = 0;
+    while i < raw_n;
+    sidx = bitAnd(i * 131 + shr(i, 4), 2047);
+    sword = if sidx >= 0 && sidx < sp.len { sp[sidx] } else { 0 };
+    c0: ChunkPos = min(shr(sword, 8), 30000);
+    rec = loop step {
+        initial .cp: ChunkPos = min(c0 + 1, 30000);
+        initial .ch: U56 = if c0 < pl.len { pl[c0] } else { 0 };
+        initial .rc: int[1..=7] = 7;
+        initial .m: ScanMode = 0;
+        initial .na: NumAcc = 0;
+        initial .en: TotCount = te;
+        initial .es: TotCount = tq;
+        initial .tk: TotCount = tt;
+        initial .ob: TotCount = to;
+        initial .sm: TotSum = tv;
+        initial .rk: U56 = 0;
+        while step < bitAnd(sword, SPAN_MASK);
+        b = bitAnd(ch, 255);
+        if rc <= 1 {
+            ch' = if cp < pl.len { pl[cp] } else { 0 };
+            cp' = min(cp + 1, 30000);
+            rc' = 7;
+        } else {
+            ch' = shr(ch, 8);
+            rc' = rc - 1;
+        };
+        cls = match b {
+            34 -> 1,
+            92 -> 2,
+            (8 | 9 | 10 | 12 | 13) -> 3,
+            (0..=31) -> 4,
+            (123 | 125 | 91 | 93 | 58 | 44) -> 5,
+            32 -> 6,
+            (48..=57) -> 7,
+            45 -> 8,
+            ((65..=90) | (97..=122) | 95) -> 9,
+            (128..=255) -> 10,
+            _ -> 11,
+        };
+        rk' = bitAnd(rk * 31 + cls, MASK56);
+        if m == 1 {
+            if b is not int[0..=31, 34, 92] {
+                ob' = min(ob + 1, 100000000000000);
+            } else if cls == 1 {
+                m' = 0;
+            } else {
+                m' = if cls == 2 then 2 else 1;
+                en' = min(en + 1, 100000000000000);
+                es' = if cls == 2 then min(es + 1, 100000000000000) else es;
+                ob' = min(ob + (if cls == 4 then 6 else 2), 100000000000000);
+            };
+        } else if m == 2 {
+            m' = 1;
+            ob' = min(ob + 1, 100000000000000);
+        } else if cls == 7 {
+            cn = (if m >= 3 then na * 10 else 0) + (if b >= 48 && b <= 57 then b - 48 else 0);
+            na' = if cn <= 100000000 then cn else 100000000;
+            m' = if m == 4 then 4 else 3;
+        } else {
+            cs = sm + (if m == 3 then na else if m == 4 then -na else 0);
+            sm' = if cs >= -1000000000000000 && cs <= 1000000000000000 then cs else sm;
+            tk' = if cls == 5 then min(tk + 1, 100000000000000) else tk;
+            m' = if cls == 8 && m == 0 then 4 else if cls == 1 then 1 else 0;
+            na' = 0;
+        };
     };
-    cls = match b {
-      34 -> 1,
-      92 -> 2,
-      (8 | 9 | 10 | 12 | 13) -> 3,
-      (0..=31) -> 4,
-      (123 | 125 | 91 | 93 | 58 | 44) -> 5,
-      32 -> 6,
-      (48..=57) -> 7,
-      45 -> 8,
-      ((65..=90) | (97..=122) | 95) -> 9,
-      (128..=255) -> 10,
-      _ -> 11,
-    };
-    rk' = bitAnd(rk * 31 + cls, MASK56);
-    if m == 1 {
-      if b is not int[0..=31, 34, 92] {
-        ob' = min(ob + 1, 100000000000000);
-      } else if cls == 1 {
-        m' = 0;
-      } else {
-        m' = if cls == 2 then 2 else 1;
-        en' = min(en + 1, 100000000000000);
-        es' = if cls == 2 then min(es + 1, 100000000000000) else es;
-        ob' = min(ob + (if cls == 4 then 6 else 2), 100000000000000);
-      };
-    } else if m == 2 {
-      m' = 1;
-      ob' = min(ob + 1, 100000000000000);
-    } else if cls == 7 {
-      cn = (if m >= 3 then na * 10 else 0) + (if b >= 48 && b <= 57 then b - 48 else 0);
-      na' = if cn <= 100000000 then cn else 100000000;
-      m' = if m == 4 then 4 else 3;
-    } else {
-      cs = sm + (if m == 3 then na else if m == 4 then -na else 0);
-      sm' = if cs >= -1000000000000000 && cs <= 1000000000000000 then cs else sm;
-      tk' = if cls == 5 then min(tk + 1, 100000000000000) else tk;
-      m' = if cls == 8 && m == 0 then 4 else if cls == 1 then 1 else 0;
-      na' = 0;
-    };
-  };
-  cs = rec.sm + (if rec.m == 3 then rec.na else if rec.m == 4 then -rec.na else 0);
-  ck' = roll_chk(ck, rec.rk, i);
-  te' = rec.en;
-  tq' = rec.es;
-  tt' = rec.tk;
-  to' = rec.ob;
-  tv' = if cs >= -1000000000000000 && cs <= 1000000000000000 then cs else rec.sm;
+    cs = rec.sm + (if rec.m == 3 then rec.na else if rec.m == 4 then -rec.na else 0);
+    ck' = roll_chk(ck, rec.rk, i);
+    te' = rec.en;
+    tq' = rec.es;
+    tt' = rec.tk;
+    to' = rec.ob;
+    tv' = if cs >= -1000000000000000 && cs <= 1000000000000000 then cs else rec.sm;
 };
 
 /// Runs `json_escape_scan` over [raw_n] records (`0..=10^8`) and formats the canonical summary line.
@@ -282,23 +282,23 @@ local scan_all_records(raw_n: RecIdx, pl: [U56], sp: [SpanWord]) = loop i {
 /// ## Returns
 /// Canonical single-line `records=... esc_needed=... chk=<14-hex>\n` report.
 run_bench(raw_n: int[0..=100000000]) -> Utf8String {
-  (pool, spans) = build_pool();
-  res = scan_all_records(raw_n, pool, spans);
-  "records="
-    ++ fmt_int(raw_n)
-    ++ " esc_needed="
-    ++ fmt_int(res.te)
-    ++ " esc_seqs="
-    ++ fmt_int(res.tq)
-    ++ " tokens="
-    ++ fmt_int(res.tt)
-    ++ " out_bytes="
-    ++ fmt_int(res.to)
-    ++ " val_sum="
-    ++ fmt_int(res.tv)
-    ++ " chk="
-    ++ fmt_hex14(res.ck, 14, "")
-    ++ "\n"
+    (pool, spans) = build_pool();
+    res = scan_all_records(raw_n, pool, spans);
+    "records="
+        ++ fmt_int(raw_n)
+        ++ " esc_needed="
+        ++ fmt_int(res.te)
+        ++ " esc_seqs="
+        ++ fmt_int(res.tq)
+        ++ " tokens="
+        ++ fmt_int(res.tt)
+        ++ " out_bytes="
+        ++ fmt_int(res.to)
+        ++ " val_sum="
+        ++ fmt_int(res.tv)
+        ++ " chk="
+        ++ fmt_hex14(res.ck, 14, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `50000`) and writing to `m.stdout`.
@@ -306,8 +306,8 @@ run_bench(raw_n: int[0..=100000000]) -> Utf8String {
 /// ## Params
 /// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
-  raw_n = if 1 < m.args.len { m.args[1] } else { "50000" };
-  n = parse_nonneg_int(raw_n, 50000);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if 1 < m.args.len { m.args[1] } else { "50000" };
+    n = parse_nonneg_int(raw_n, 50000);
+    out = run_bench(n);
+    m.stdout <- out;
 }

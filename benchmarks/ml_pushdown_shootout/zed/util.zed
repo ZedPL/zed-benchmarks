@@ -32,9 +32,9 @@ set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, 
 
 /// Allocates a flat `f64` array of length [n] initialized to [v].
 fill_f(n: int, v: f64) -> [f64] = loop i {
-  initial .out: [f64] = [];
-  while i < n;
-  out' = out.push(v);
+    initial .out: [f64] = [];
+    while i < n;
+    out' = out.push(v);
 }.out;
 
 /// Rounds finite [x] to the nearest integer (ties away from zero).
@@ -45,41 +45,45 @@ quant_f6(x: f64) -> int = round_i(x * FMT_SCALE_F);
 
 /// Computes `2^exp` via binary exponentiation for integer [exp].
 local pow2_f(exp: int) -> f64 {
-  neg = exp < 0;
-  ae = if neg then 0 - exp else exp;
-  loop {
-    initial .acc = 1.0;
-    initial base = if neg then 0.5 else 2.0;
-    initial rem = ae;
-    while rem > 0;
-    acc' = if bitAnd(rem, 1) == 1 then acc * base else acc;
-    base' = base * base;
-    rem' = shr(rem, 1);
-  }.acc
+    neg = exp < 0;
+    ae = if neg then 0 - exp else exp;
+    loop {
+        initial .acc = 1.0;
+        initial base = if neg then 0.5 else 2.0;
+        initial rem = ae;
+        while rem > 0;
+        acc' = if bitAnd(rem, 1) == 1 then acc * base else acc;
+        base' = base * base;
+        rem' = shr(rem, 1);
+    }.acc
 }
 
 /// Range-reduced degree-10 minimax/Taylor `exp(x)` matching IEEE `f64` to `< 1e-12`.
 exp_f(x: f64) -> f64 {
-  cx = if x < -700.0 then -700.0 else if x > 700.0 then 700.0 else x;
-  k = round_i(cx * INV_LN2);
-  r = cx - f64(k) * LN2;
-  poly = 1.0
-    + r
-      * (1.0
+    cx = if x < -700.0 then -700.0 else if x > 700.0 then 700.0 else x;
+    k = round_i(cx * INV_LN2);
+    r = cx - f64(k) * LN2;
+    poly = 1.0
         + r
-          * (0.5
-            + r
-              * (1.0 / 6.0
+            * (1.0
                 + r
-                  * (1.0 / 24.0
-                    + r
-                      * (1.0 / 120.0
+                    * (0.5
                         + r
-                          * (1.0 / 720.0
-                            + r
-                              * (1.0 / 5040.0
-                                + r * (1.0 / 40320.0 + r * (1.0 / 362880.0 + r / 3628800.0)))))))));
-  poly * pow2_f(k)
+                            * (1.0 / 6.0
+                                + r
+                                    * (1.0 / 24.0
+                                        + r
+                                            * (1.0 / 120.0
+                                                + r
+                                                    * (1.0 / 720.0
+                                                        + r
+                                                            * (1.0 / 5040.0
+                                                                + r
+                                                                    * (1.0 / 40320.0
+                                                                        + r
+                                                                            * (1.0 / 362880.0
+                                                                                + r / 3628800.0)))))))));
+    poly * pow2_f(k)
 }
 
 /// Mixes integer [v] into 56-bit FNV-1a accumulator [h].
@@ -90,52 +94,52 @@ local dec_digit(d: int) -> Utf8String = from_codepoint(48 + (if d < 0 then 0 els
 
 /// Formats a hex nibble `0..=15` as lowercase ASCII hex.
 local hex_digit(d: int) -> Utf8String {
-  c = if d < 0 then 0 else if d > 15 then 15 else d;
-  from_codepoint(if c < 10 then 48 + c else 87 + c)
+    c = if d < 0 then 0 else if d > 15 then 15 else d;
+    from_codepoint(if c < 10 then 48 + c else 87 + c)
 }
 
 /// Formats signed integer [n] in base 10.
 fmt_int(n: int) -> Utf8String = if n < 0 { "-" ++ fmt_int(0 - n) } else if n < 10 { dec_digit(n) } else {
-  fmt_int(n div 10) ++ dec_digit(n mod 10)
+    fmt_int(n div 10) ++ dec_digit(n mod 10)
 };
 
 /// Formats `f64` [x] with 6 fractional decimal digits.
 fmt_f6(x: f64) -> Utf8String {
-  neg = x < 0.0;
-  q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
-  ip = q div FMT_SCALE;
-  fp = q mod FMT_SCALE;
-  pad = loop k {
-    initial .rem = fp;
-    initial .s = "";
-    while k < 6;
-    s' = dec_digit(rem mod 10) ++ s;
-    rem' = rem div 10;
-  }.s;
-  (if neg && q > 0 then "-" else "") ++ fmt_int(ip) ++ "." ++ pad
+    neg = x < 0.0;
+    q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
+    ip = q div FMT_SCALE;
+    fp = q mod FMT_SCALE;
+    pad = loop k {
+        initial .rem = fp;
+        initial .s = "";
+        while k < 6;
+        s' = dec_digit(rem mod 10) ++ s;
+        rem' = rem div 10;
+    }.s;
+    (if neg && q > 0 then "-" else "") ++ fmt_int(ip) ++ "." ++ pad
 }
 
 /// Formats 56-bit hash [h] as 14 lowercase hex characters.
 fmt_hex14(h: int) -> Utf8String = loop i {
-  initial .s = "";
-  while i < 14;
-  s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
+    initial .s = "";
+    while i < 14;
+    s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
 }.s;
 
 /// Parses a positive base-10 integer from [s], returning [fallback] on empty or invalid input.
 parse_uint(s: Utf8String, fallback: int) -> int {
-  if s.byte_len <= 0 { fallback } else {
-    lp = loop i {
-      initial .acc = 0;
-      initial .ok = true;
-      while i < s.byte_len && ok;
-      b = s.byte_at(i);
-      if b is int[48..=57] {
-        acc' = acc * 10 + (b - 48);
-      } else {
-        ok' = false;
-      };
-    };
-    if lp.ok && lp.acc > 0 then lp.acc else fallback
-  }
+    if s.byte_len <= 0 { fallback } else {
+        lp = loop i {
+            initial .acc = 0;
+            initial .ok = true;
+            while i < s.byte_len && ok;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                acc' = acc * 10 + (b - 48);
+            } else {
+                ok' = false;
+            };
+        };
+        if lp.ok && lp.acc > 0 then lp.acc else fallback
+    }
 }

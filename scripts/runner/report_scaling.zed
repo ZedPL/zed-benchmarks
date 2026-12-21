@@ -2,24 +2,24 @@
 // (`PortCaps = []`).
 
 import runner.json_parse.{
-  JsonField,
-  JsonVal,
-  j_null,
-  json_arr_or,
-  json_f64_or,
-  json_int_or,
-  json_obj_or,
-  json_str_or,
+    JsonField,
+    JsonVal,
+    j_null,
+    json_arr_or,
+    json_f64_or,
+    json_int_or,
+    json_obj_or,
+    json_str_or,
 };
 import runner.str_util.{
-  IDX_ZERO,
-  STEP_ONE,
-  fmt_fixed,
-  pad_right,
-  str_contains,
-  str_join,
-  str_repeat,
-  str_replace,
+    IDX_ZERO,
+    STEP_ONE,
+    fmt_fixed,
+    pad_right,
+    str_contains,
+    str_join,
+    str_repeat,
+    str_replace,
 };
 
 /// Decimals for wall time in milliseconds.
@@ -42,277 +42,277 @@ NAME_COL_WIDTH = 24;
 
 /// Extracts per-core map from a benchmark entry, supporting `"cores"`, `"by_cores"`, and `"points"`.
 local bench_core_map(bval: JsonVal) -> JsonVal {
-  c0 = json_obj_or(bval, "cores");
-  if c0.obj_v.len > IDX_ZERO { c0 } else {
-    c1 = json_obj_or(bval, "by_cores");
-    if c1.obj_v.len > IDX_ZERO { c1 } else { json_obj_or(bval, "points") }
-  }
+    c0 = json_obj_or(bval, "cores");
+    if c0.obj_v.len > IDX_ZERO { c0 } else {
+        c1 = json_obj_or(bval, "by_cores");
+        if c1.obj_v.len > IDX_ZERO { c1 } else { json_obj_or(bval, "points") }
+    }
 }
 
 /// Returns the maximum core count in `cores` (at least `1`).
 local max_core_count(cores: [int]) -> int = loop {
-  initial i = IDX_ZERO;
-  initial .mx = STEP_ONE;
-  while i < cores.len;
-  c = if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE };
-  mx' = if c > mx { c } else { mx };
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .mx = STEP_ONE;
+    while i < cores.len;
+    c = if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE };
+    mx' = if c > mx { c } else { mx };
+    i' = i + STEP_ONE;
 }.mx;
 
 /// Escapes a field per RFC 4180 CSV when it contains commas, quotes, or newlines.
 local csv_escape(s: Utf8String) -> Utf8String = if str_contains(s, ",")
-  || str_contains(s, "\"")
-  || str_contains(s, "\n")
-  || str_contains(s, "\r") { "\"" ++ str_replace(s, "\"", "\"\"") ++ "\"" } else { s };
+    || str_contains(s, "\"")
+    || str_contains(s, "\n")
+    || str_contains(s, "\r") { "\"" ++ str_replace(s, "\"", "\"\"") ++ "\"" } else { s };
 
 /// Renders the `SCALING_1TO16_REPORT.md` Markdown report from parsed scaling JSON.
 render_scaling_report(root: JsonVal) -> Utf8String {
-  meta = json_obj_or(root, "metadata");
-  host = json_obj_or(root, "host");
-  cpu = json_str_or(meta, "cpu", json_str_or(host, "cpu_model", "x86_64 Linux"));
-  mode = json_str_or(meta, "mode", json_str_or(root, "mode", "full"));
-  ts = json_str_or(meta, "timestamp", json_str_or(root, "timestamp_utc", "unknown"));
-  c_m = json_arr_or(meta, "cores");
-  cores = extract_core_list(if c_m.len > IDX_ZERO { c_m } else { json_arr_or(root, "core_counts") });
-  b_m = json_obj_or(root, "benchmarks").obj_v;
-  benches = if b_m.len > IDX_ZERO { b_m } else { json_obj_or(root, "results").obj_v };
-  hdr: [Utf8String] = [
-    "# Zed 1-to-16 Core Scaling Report",
-    "",
-    "- **CPU:** " ++ cpu,
-    "- **Mode:** `" ++ mode ++ "` | **Timestamp:** `" ++ ts ++ "`",
-    "- **Core Sweep:** `" ++ format_int_list(cores) ++ "`",
-    "",
-  ];
-  mat = render_speedup_matrix(benches, cores);
-  mmd = render_mermaid_chart(benches, cores);
-  bar = render_ascii_efficiency(benches, cores);
-  a1 = append_all(hdr, mat);
-  a2 = append_all(a1, mmd);
-  a3 = append_all(a2, bar);
-  str_join(a3, "\n") ++ "\n"
+    meta = json_obj_or(root, "metadata");
+    host = json_obj_or(root, "host");
+    cpu = json_str_or(meta, "cpu", json_str_or(host, "cpu_model", "x86_64 Linux"));
+    mode = json_str_or(meta, "mode", json_str_or(root, "mode", "full"));
+    ts = json_str_or(meta, "timestamp", json_str_or(root, "timestamp_utc", "unknown"));
+    c_m = json_arr_or(meta, "cores");
+    cores = extract_core_list(if c_m.len > IDX_ZERO { c_m } else { json_arr_or(root, "core_counts") });
+    b_m = json_obj_or(root, "benchmarks").obj_v;
+    benches = if b_m.len > IDX_ZERO { b_m } else { json_obj_or(root, "results").obj_v };
+    hdr: [Utf8String] = [
+        "# Zed 1-to-16 Core Scaling Report",
+        "",
+        "- **CPU:** " ++ cpu,
+        "- **Mode:** `" ++ mode ++ "` | **Timestamp:** `" ++ ts ++ "`",
+        "- **Core Sweep:** `" ++ format_int_list(cores) ++ "`",
+        "",
+    ];
+    mat = render_speedup_matrix(benches, cores);
+    mmd = render_mermaid_chart(benches, cores);
+    bar = render_ascii_efficiency(benches, cores);
+    a1 = append_all(hdr, mat);
+    a2 = append_all(a1, mmd);
+    a3 = append_all(a2, bar);
+    str_join(a3, "\n") ++ "\n"
 }
 
 /// Renders RFC 4180 CSV rows for `run_multicore_scaling.zed` (`results/multicore_scaling.csv`).
 render_multicore_csv(root: JsonVal) -> Utf8String {
-  b0 = json_obj_or(root, "benchmarks").obj_v;
-  benches = if b0.len > IDX_ZERO { b0 } else { json_obj_or(root, "results").obj_v };
-  rows: [Utf8String] = [
-    "benchmark,cores,wall_median_ms,speedup_vs_1c,efficiency_pct,instructions,cycles,ipc",
-  ];
-  out = loop {
-    initial bi = IDX_ZERO;
-    initial .acc = rows;
-    while bi < benches.len;
-    b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
-    cmap = bench_core_map(b.val);
-    pts = cmap.obj_v;
-    base_ms = point_wall_ms(json_obj_or(cmap, "1"));
-    acc' = append_csv_points(acc, b.key, pts, base_ms);
-    bi' = bi + STEP_ONE;
-  }.acc;
-  str_join(out, "\n") ++ "\n"
+    b0 = json_obj_or(root, "benchmarks").obj_v;
+    benches = if b0.len > IDX_ZERO { b0 } else { json_obj_or(root, "results").obj_v };
+    rows: [Utf8String] = [
+        "benchmark,cores,wall_median_ms,speedup_vs_1c,efficiency_pct,instructions,cycles,ipc",
+    ];
+    out = loop {
+        initial bi = IDX_ZERO;
+        initial .acc = rows;
+        while bi < benches.len;
+        b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
+        cmap = bench_core_map(b.val);
+        pts = cmap.obj_v;
+        base_ms = point_wall_ms(json_obj_or(cmap, "1"));
+        acc' = append_csv_points(acc, b.key, pts, base_ms);
+        bi' = bi + STEP_ONE;
+    }.acc;
+    str_join(out, "\n") ++ "\n"
 }
 
 /// Appends per-core CSV rows for one benchmark.
 local append_csv_points(
-  acc: [Utf8String],
-  bench_name: Utf8String,
-  pts: [JsonField],
-  base_ms: f64,
+    acc: [Utf8String],
+    bench_name: Utf8String,
+    pts: [JsonField],
+    base_ms: f64,
 ) -> [Utf8String] = loop {
-  initial i = IDX_ZERO;
-  initial .out = acc;
-  while i < pts.len;
-  pt = if i >= 0 && i < pts.len { pts[i] } else { JsonField(key: "", val: j_null()) };
-  ms = point_wall_ms(pt.val);
-  c_num = json_int_or(pt.val, "cores", STEP_ONE);
-  spd = if ms > 0.0 && base_ms > 0.0 { base_ms / ms } else { 0.0 };
-  eff = if c_num > IDX_ZERO { spd / f64(c_num) * PCT_SCALE } else { 0.0 };
-  ins = json_int_or(pt.val, "instructions", IDX_ZERO);
-  cyc = json_int_or(pt.val, "cycles", IDX_ZERO);
-  ipc = json_f64_or(pt.val, "ipc", 0.0);
-  line = csv_escape(bench_name)
-    ++ ","
-    ++ pt.key
-    ++ ","
-    ++ fmt_fixed(ms, DEC_MS)
-    ++ ","
-    ++ fmt_fixed(spd, DEC_SPD)
-    ++ ","
-    ++ fmt_fixed(eff, DEC_PCT)
-    ++ ","
-    ++ show(ins)
-    ++ ","
-    ++ show(cyc)
-    ++ ","
-    ++ fmt_fixed(ipc, DEC_SPD);
-  out' = out.push(line);
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .out = acc;
+    while i < pts.len;
+    pt = if i >= 0 && i < pts.len { pts[i] } else { JsonField(key: "", val: j_null()) };
+    ms = point_wall_ms(pt.val);
+    c_num = json_int_or(pt.val, "cores", STEP_ONE);
+    spd = if ms > 0.0 && base_ms > 0.0 { base_ms / ms } else { 0.0 };
+    eff = if c_num > IDX_ZERO { spd / f64(c_num) * PCT_SCALE } else { 0.0 };
+    ins = json_int_or(pt.val, "instructions", IDX_ZERO);
+    cyc = json_int_or(pt.val, "cycles", IDX_ZERO);
+    ipc = json_f64_or(pt.val, "ipc", 0.0);
+    line = csv_escape(bench_name)
+        ++ ","
+        ++ pt.key
+        ++ ","
+        ++ fmt_fixed(ms, DEC_MS)
+        ++ ","
+        ++ fmt_fixed(spd, DEC_SPD)
+        ++ ","
+        ++ fmt_fixed(eff, DEC_PCT)
+        ++ ","
+        ++ show(ins)
+        ++ ","
+        ++ show(cyc)
+        ++ ","
+        ++ fmt_fixed(ipc, DEC_SPD);
+    out' = out.push(line);
+    i' = i + STEP_ONE;
 }.out;
 
 /// Appends every element of `b` onto `a`.
 local append_all(a: [Utf8String], b: [Utf8String]) -> [Utf8String] = loop {
-  initial i = IDX_ZERO;
-  initial .out = a;
-  while i < b.len;
-  out' = out.push(if i >= 0 && i < b.len { b[i] } else { "" });
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .out = a;
+    while i < b.len;
+    out' = out.push(if i >= 0 && i < b.len { b[i] } else { "" });
+    i' = i + STEP_ONE;
 }.out;
 
 /// Extracts integer core counts from a JSON array of numbers.
 local extract_core_list(xs: [JsonVal]) -> [int] = loop {
-  initial i = IDX_ZERO;
-  initial .out: [int] = [];
-  while i < xs.len;
-  v = if i >= 0 && i < xs.len { xs[i] } else { j_null() };
-  n = json_int_or(
-    JsonVal(
-      kind: #jObj,
-      bool_v: false,
-      num_raw: "",
-      str_v: "",
-      arr_v: [],
-      obj_v: [JsonField(key: "n", val: v)],
-    ),
-    "n",
-    IDX_ZERO,
-  );
-  out' = if n > IDX_ZERO { out.push(n) } else { out };
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .out: [int] = [];
+    while i < xs.len;
+    v = if i >= 0 && i < xs.len { xs[i] } else { j_null() };
+    n = json_int_or(
+        JsonVal(
+            kind: #jObj,
+            bool_v: false,
+            num_raw: "",
+            str_v: "",
+            arr_v: [],
+            obj_v: [JsonField(key: "n", val: v)],
+        ),
+        "n",
+        IDX_ZERO,
+    );
+    out' = if n > IDX_ZERO { out.push(n) } else { out };
+    i' = i + STEP_ONE;
 }.out;
 
 /// Formats an integer list as comma-separated text.
 local format_int_list(xs: [int]) -> Utf8String {
-  parts = loop {
-    initial i = IDX_ZERO;
-    initial .out: [Utf8String] = [];
-    while i < xs.len;
-    out' = out.push(show(if i >= 0 && i < xs.len { xs[i] } else { IDX_ZERO }));
-    i' = i + STEP_ONE;
-  }.out;
-  str_join(parts, ", ")
+    parts = loop {
+        initial i = IDX_ZERO;
+        initial .out: [Utf8String] = [];
+        while i < xs.len;
+        out' = out.push(show(if i >= 0 && i < xs.len { xs[i] } else { IDX_ZERO }));
+        i' = i + STEP_ONE;
+    }.out;
+    str_join(parts, ", ")
 }
 
 /// Extracts median wall time in milliseconds from a single core-count point.
 local point_wall_ms(pt: JsonVal) -> f64 {
-  ms = json_f64_or(pt, "wall_median_ms", -1.0);
-  if ms >= 0.0 { ms } else { json_f64_or(pt, "median_ms", 0.0) }
+    ms = json_f64_or(pt, "wall_median_ms", -1.0);
+    if ms >= 0.0 { ms } else { json_f64_or(pt, "median_ms", 0.0) }
 }
 
 /// Renders the speedup matrix table across all benchmarks and core counts.
 local render_speedup_matrix(benches: [JsonField], cores: [int]) -> [Utf8String] {
-  hdr_cols = loop {
-    initial i = IDX_ZERO;
-    initial .c: [Utf8String] = ["Benchmark", "1c (ms)"];
-    while i < cores.len;
-    c' = c.push(show(if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE }) ++ "c");
-    i' = i + STEP_ONE;
-  }.c;
-  sep_cols = loop {
-    initial i = IDX_ZERO;
-    initial .c: [Utf8String] = [":---", "---:"];
-    while i < cores.len;
-    c' = c.push("---:");
-    i' = i + STEP_ONE;
-  }.c;
-  base: [Utf8String] = [
-    "## Speedup Matrix (vs 1 Core)",
-    "",
-    "| " ++ str_join(hdr_cols, " | ") ++ " |",
-    "| " ++ str_join(sep_cols, " | ") ++ " |",
-  ];
-  rows = loop {
-    initial bi = IDX_ZERO;
-    initial .out = base;
-    while bi < benches.len;
-    b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
-    c_obj = bench_core_map(b.val);
-    base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
-    cells = loop {
-      initial ci = IDX_ZERO;
-      initial .c: [Utf8String] = ["`" ++ b.key ++ "`", fmt_fixed(base_ms, DEC_MS)];
-      while ci < cores.len;
-      ck = show(if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE });
-      ms = point_wall_ms(json_obj_or(c_obj, ck));
-      spd = if ms > 0.0 && base_ms > 0.0 { fmt_fixed(base_ms / ms, DEC_SPD) ++ "x" } else { "—" };
-      c' = c.push(spd);
-      ci' = ci + STEP_ONE;
+    hdr_cols = loop {
+        initial i = IDX_ZERO;
+        initial .c: [Utf8String] = ["Benchmark", "1c (ms)"];
+        while i < cores.len;
+        c' = c.push(show(if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE }) ++ "c");
+        i' = i + STEP_ONE;
     }.c;
-    out' = out.push("| " ++ str_join(cells, " | ") ++ " |");
-    bi' = bi + STEP_ONE;
-  }.out;
-  rows.push("")
+    sep_cols = loop {
+        initial i = IDX_ZERO;
+        initial .c: [Utf8String] = [":---", "---:"];
+        while i < cores.len;
+        c' = c.push("---:");
+        i' = i + STEP_ONE;
+    }.c;
+    base: [Utf8String] = [
+        "## Speedup Matrix (vs 1 Core)",
+        "",
+        "| " ++ str_join(hdr_cols, " | ") ++ " |",
+        "| " ++ str_join(sep_cols, " | ") ++ " |",
+    ];
+    rows = loop {
+        initial bi = IDX_ZERO;
+        initial .out = base;
+        while bi < benches.len;
+        b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
+        c_obj = bench_core_map(b.val);
+        base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
+        cells = loop {
+            initial ci = IDX_ZERO;
+            initial .c: [Utf8String] = ["`" ++ b.key ++ "`", fmt_fixed(base_ms, DEC_MS)];
+            while ci < cores.len;
+            ck = show(if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE });
+            ms = point_wall_ms(json_obj_or(c_obj, ck));
+            spd = if ms > 0.0 && base_ms > 0.0 { fmt_fixed(base_ms / ms, DEC_SPD) ++ "x" } else { "—" };
+            c' = c.push(spd);
+            ci' = ci + STEP_ONE;
+        }.c;
+        out' = out.push("| " ++ str_join(cells, " | ") ++ " |");
+        bi' = bi + STEP_ONE;
+    }.out;
+    rows.push("")
 }
 
 /// Renders a Mermaid `xychart-beta` speedup plot across core counts.
 local render_mermaid_chart(benches: [JsonField], cores: [int]) -> [Utf8String] = if benches.len == IDX_ZERO
-  || cores.len == IDX_ZERO { [] } else {
-  max_c = max_core_count(cores);
-  x_labels = format_int_list(cores);
-  base: [Utf8String] = [
-    "## Scaling Curve (Mermaid)",
-    "",
-    "```mermaid",
-    "xychart-beta",
-    "    title \"Speedup vs Core Count\"",
-    "    x-axis [" ++ x_labels ++ "]",
-    "    y-axis \"Speedup (x)\" 0 --> " ++ show(max_c),
-  ];
-  lines = loop {
-    initial bi = IDX_ZERO;
-    initial .out = base;
-    while bi < benches.len;
-    b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
-    c_obj = bench_core_map(b.val);
-    base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
-    pts = loop {
-      initial ci = IDX_ZERO;
-      initial .p: [Utf8String] = [];
-      while ci < cores.len;
-      ck = show(if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE });
-      ms = point_wall_ms(json_obj_or(c_obj, ck));
-      v = if ms > 0.0 && base_ms > 0.0 { fmt_fixed(base_ms / ms, DEC_SPD) } else { "0.00" };
-      p' = p.push(v);
-      ci' = ci + STEP_ONE;
-    }.p;
-    out' = out.push("    line \"" ++ b.key ++ "\" [" ++ str_join(pts, ", ") ++ "]");
-    bi' = bi + STEP_ONE;
-  }.out;
-  lines.push("```").push("")
+    || cores.len == IDX_ZERO { [] } else {
+    max_c = max_core_count(cores);
+    x_labels = format_int_list(cores);
+    base: [Utf8String] = [
+        "## Scaling Curve (Mermaid)",
+        "",
+        "```mermaid",
+        "xychart-beta",
+        "    title \"Speedup vs Core Count\"",
+        "    x-axis [" ++ x_labels ++ "]",
+        "    y-axis \"Speedup (x)\" 0 --> " ++ show(max_c),
+    ];
+    lines = loop {
+        initial bi = IDX_ZERO;
+        initial .out = base;
+        while bi < benches.len;
+        b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
+        c_obj = bench_core_map(b.val);
+        base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
+        pts = loop {
+            initial ci = IDX_ZERO;
+            initial .p: [Utf8String] = [];
+            while ci < cores.len;
+            ck = show(if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE });
+            ms = point_wall_ms(json_obj_or(c_obj, ck));
+            v = if ms > 0.0 && base_ms > 0.0 { fmt_fixed(base_ms / ms, DEC_SPD) } else { "0.00" };
+            p' = p.push(v);
+            ci' = ci + STEP_ONE;
+        }.p;
+        out' = out.push("    line \"" ++ b.key ++ "\" [" ++ str_join(pts, ", ") ++ "]");
+        bi' = bi + STEP_ONE;
+    }.out;
+    lines.push("```").push("")
 };
 
 /// Renders an ASCII parallel-efficiency bar chart at the maximum tested core count.
 local render_ascii_efficiency(benches: [JsonField], cores: [int]) -> [Utf8String] = if benches.len == IDX_ZERO
-  || cores.len == IDX_ZERO { [] } else {
-  max_c = max_core_count(cores);
-  max_key = show(max_c);
-  base: [Utf8String] = ["## Parallel Efficiency at " ++ max_key ++ " Cores", "", "```text"];
-  lines = loop {
-    initial bi = IDX_ZERO;
-    initial .out = base;
-    while bi < benches.len;
-    b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
-    c_obj = bench_core_map(b.val);
-    base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
-    top_ms = point_wall_ms(json_obj_or(c_obj, max_key));
-    spd = if top_ms > 0.0 && base_ms > 0.0 { base_ms / top_ms } else { 0.0 };
-    eff = if max_c > IDX_ZERO { spd / f64(max_c) * PCT_SCALE } else { 0.0 };
-    bar_n = min(
-      max(int(eff / PCT_SCALE * f64(ASCII_BAR_WIDTH)) else #notFinite -> @sentinel IDX_ZERO, IDX_ZERO),
-      ASCII_BAR_WIDTH,
-    );
-    bar = str_repeat("#", bar_n) ++ str_repeat(".", ASCII_BAR_WIDTH - bar_n);
-    row = pad_right(b.key, NAME_COL_WIDTH)
-      ++ " ["
-      ++ bar
-      ++ "] "
-      ++ fmt_fixed(spd, DEC_SPD)
-      ++ "x ("
-      ++ fmt_fixed(eff, DEC_PCT)
-      ++ "%)";
-    out' = out.push(row);
-    bi' = bi + STEP_ONE;
-  }.out;
-  lines.push("```").push("")
+    || cores.len == IDX_ZERO { [] } else {
+    max_c = max_core_count(cores);
+    max_key = show(max_c);
+    base: [Utf8String] = ["## Parallel Efficiency at " ++ max_key ++ " Cores", "", "```text"];
+    lines = loop {
+        initial bi = IDX_ZERO;
+        initial .out = base;
+        while bi < benches.len;
+        b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
+        c_obj = bench_core_map(b.val);
+        base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
+        top_ms = point_wall_ms(json_obj_or(c_obj, max_key));
+        spd = if top_ms > 0.0 && base_ms > 0.0 { base_ms / top_ms } else { 0.0 };
+        eff = if max_c > IDX_ZERO { spd / f64(max_c) * PCT_SCALE } else { 0.0 };
+        bar_n = min(
+            max(int(eff / PCT_SCALE * f64(ASCII_BAR_WIDTH)) else #notFinite -> @sentinel IDX_ZERO, IDX_ZERO),
+            ASCII_BAR_WIDTH,
+        );
+        bar = str_repeat("#", bar_n) ++ str_repeat(".", ASCII_BAR_WIDTH - bar_n);
+        row = pad_right(b.key, NAME_COL_WIDTH)
+            ++ " ["
+            ++ bar
+            ++ "] "
+            ++ fmt_fixed(spd, DEC_SPD)
+            ++ "x ("
+            ++ fmt_fixed(eff, DEC_PCT)
+            ++ "%)";
+        out' = out.push(row);
+        bi' = bi + STEP_ONE;
+    }.out;
+    lines.push("```").push("")
 };

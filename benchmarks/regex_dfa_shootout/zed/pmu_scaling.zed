@@ -4,21 +4,21 @@
 //! `log_parse`, `email_url`, and adversarial `(a+)+b` (`redos_ab`).
 
 import dfa_core.{
-  Pos,
-  build_email_url_corpus,
-  build_log_corpus,
-  build_redos_corpus,
-  int_to_str,
-  pack_bytes_u56,
+    Pos,
+    build_email_url_corpus,
+    build_log_corpus,
+    build_redos_corpus,
+    int_to_str,
+    pack_bytes_u56,
 };
 import dfa_workloads.{PackedRes, dfa_email_url, dfa_log_parse, dfa_redos_ab};
 
 local fmt_ratio(hi: int, lo: int) -> Utf8String {
-  scaled = if lo > 0 { (hi * 100 + lo / 2) / lo } else { 0 };
-  whole = scaled / 100;
-  frac = scaled mod 100;
-  fstr = if frac < 10 { "0" ++ int_to_str(frac) } else { int_to_str(frac) };
-  int_to_str(whole) ++ "." ++ fstr
+    scaled = if lo > 0 { (hi * 100 + lo / 2) / lo } else { 0 };
+    whole = scaled / 100;
+    frac = scaled mod 100;
+    fstr = if frac < 10 { "0" ++ int_to_str(frac) } else { int_to_str(frac) };
+    int_to_str(whole) ++ "." ++ fstr
 }
 
 local cur_heap() -> int = heap_alloc_bytes() else #pmuUnavailable -> @sentinel 0;
@@ -26,103 +26,103 @@ local cur_heap() -> int = heap_alloc_bytes() else #pmuUnavailable -> @sentinel 0
 local pmu_go(fd: int) -> () = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
 
 local pmu_rd(fd: int) -> int = if fd > 0 {
-  pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
+    pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
 } else { 0 };
 
 local measure_log(fd: int, scale: Pos, iters: int) -> [int] {
-  raw = build_log_corpus(min(256 * scale, 32768));
-  _ = dfa_log_parse(raw);
-  h0 = cur_heap();
-  _ = pmu_go(fd);
-  _ = loop i {
-    initial r: PackedRes = 0;
-    while i < iters;
-    r' = dfa_log_parse(raw);
-    r'
-  };
-  ins = pmu_rd(fd);
-  h1 = cur_heap();
-  [ins, h1 - h0]
+    raw = build_log_corpus(min(256 * scale, 32768));
+    _ = dfa_log_parse(raw);
+    h0 = cur_heap();
+    _ = pmu_go(fd);
+    _ = loop i {
+        initial r: PackedRes = 0;
+        while i < iters;
+        r' = dfa_log_parse(raw);
+        r'
+    };
+    ins = pmu_rd(fd);
+    h1 = cur_heap();
+    [ins, h1 - h0]
 }
 
 local measure_eu(fd: int, scale: Pos, iters: int) -> [int] {
-  raw = build_email_url_corpus(min(128 * scale, 16384));
-  _ = dfa_email_url(raw);
-  h0 = cur_heap();
-  _ = pmu_go(fd);
-  _ = loop i {
-    initial r: PackedRes = 0;
-    while i < iters;
-    r' = dfa_email_url(raw);
-    r'
-  };
-  ins = pmu_rd(fd);
-  h1 = cur_heap();
-  [ins, h1 - h0]
+    raw = build_email_url_corpus(min(128 * scale, 16384));
+    _ = dfa_email_url(raw);
+    h0 = cur_heap();
+    _ = pmu_go(fd);
+    _ = loop i {
+        initial r: PackedRes = 0;
+        while i < iters;
+        r' = dfa_email_url(raw);
+        r'
+    };
+    ins = pmu_rd(fd);
+    h1 = cur_heap();
+    [ins, h1 - h0]
 }
 
 local measure_redos(fd: int, scale: Pos, iters: int) -> [int] {
-  raw = build_redos_corpus(min(2048 * scale, 131072));
-  nbytes: Pos = min(max(raw.len, 0), 1048575);
-  chunks = pack_bytes_u56(raw);
-  _ = dfa_redos_ab(chunks, nbytes);
-  h0 = cur_heap();
-  _ = pmu_go(fd);
-  _ = loop i {
-    initial r: PackedRes = 0;
-    while i < iters;
-    r' = dfa_redos_ab(chunks, nbytes);
-    r'
-  };
-  ins = pmu_rd(fd);
-  h1 = cur_heap();
-  [ins, h1 - h0]
+    raw = build_redos_corpus(min(2048 * scale, 131072));
+    nbytes: Pos = min(max(raw.len, 0), 1048575);
+    chunks = pack_bytes_u56(raw);
+    _ = dfa_redos_ab(chunks, nbytes);
+    h0 = cur_heap();
+    _ = pmu_go(fd);
+    _ = loop i {
+        initial r: PackedRes = 0;
+        while i < iters;
+        r' = dfa_redos_ab(chunks, nbytes);
+        r'
+    };
+    ins = pmu_rd(fd);
+    h1 = cur_heap();
+    [ins, h1 - h0]
 }
 
 local get_i(xs: [int], idx: int, dflt: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { dflt };
 
 local fmt_line(name: Utf8String, m1: [int], m8: [int], ok: bool) -> Utf8String {
-  i1 = get_i(m1, 0, 0);
-  i8 = get_i(m8, 0, 0);
-  hb = get_i(m1, 1, 0) + get_i(m8, 1, 0);
-  "PMU_SCALE\t"
-    ++ name
-    ++ "\t1x="
-    ++ int_to_str(i1)
-    ++ "\t8x="
-    ++ int_to_str(i8)
-    ++ "\tratio="
-    ++ fmt_ratio(i8, i1)
-    ++ "x\theap_b="
-    ++ int_to_str(hb)
-    ++ "\t"
-    ++ if ok { "PASS" } else { "FAIL" }
-    ++ "\n"
+    i1 = get_i(m1, 0, 0);
+    i8 = get_i(m8, 0, 0);
+    hb = get_i(m1, 1, 0) + get_i(m8, 1, 0);
+    "PMU_SCALE\t"
+        ++ name
+        ++ "\t1x="
+        ++ int_to_str(i1)
+        ++ "\t8x="
+        ++ int_to_str(i8)
+        ++ "\tratio="
+        ++ fmt_ratio(i8, i1)
+        ++ "x\theap_b="
+        ++ int_to_str(hb)
+        ++ "\t"
+        ++ if ok { "PASS" } else { "FAIL" }
+        ++ "\n"
 }
 
 main(m: MainArgs) -> int {
-  fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
-  l1 = measure_log(fd, 1, 20);
-  l8 = measure_log(fd, 8, 20);
-  e1 = measure_eu(fd, 1, 20);
-  e8 = measure_eu(fd, 8, 20);
-  r1 = measure_redos(fd, 1, 20);
-  r8 = measure_redos(fd, 8, 20);
-  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
-  li1 = get_i(l1, 0, 0);
-  li8 = get_i(l8, 0, 0);
-  lh = get_i(l1, 1, 1) + get_i(l8, 1, 1);
-  ok_l = li1 > 0 && li8 * 10 <= li1 * 105 && lh == 0;
-  ei1 = get_i(e1, 0, 0);
-  ei8 = get_i(e8, 0, 0);
-  eh = get_i(e1, 1, 1) + get_i(e8, 1, 1);
-  ok_e = ei1 > 0 && ei8 * 10 <= ei1 * 105 && eh == 0;
-  ri1 = get_i(r1, 0, 0);
-  ri8 = get_i(r8, 0, 0);
-  rh = get_i(r1, 1, 1) + get_i(r8, 1, 1);
-  ok_r = ri1 > 0 && ri8 * 10 <= ri1 * 105 && rh == 0;
-  m.stdout <- fmt_line("log_parse_linear", l1, l8, ok_l);
-  m.stdout <- fmt_line("email_url_linear", e1, e8, ok_e);
-  m.stdout <- fmt_line("redos_ab_linear", r1, r8, ok_r);
-  if ok_l && ok_e && ok_r { 0 } else { 1 }
+    fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
+    l1 = measure_log(fd, 1, 20);
+    l8 = measure_log(fd, 8, 20);
+    e1 = measure_eu(fd, 1, 20);
+    e8 = measure_eu(fd, 8, 20);
+    r1 = measure_redos(fd, 1, 20);
+    r8 = measure_redos(fd, 8, 20);
+    _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
+    li1 = get_i(l1, 0, 0);
+    li8 = get_i(l8, 0, 0);
+    lh = get_i(l1, 1, 1) + get_i(l8, 1, 1);
+    ok_l = li1 > 0 && li8 * 10 <= li1 * 105 && lh == 0;
+    ei1 = get_i(e1, 0, 0);
+    ei8 = get_i(e8, 0, 0);
+    eh = get_i(e1, 1, 1) + get_i(e8, 1, 1);
+    ok_e = ei1 > 0 && ei8 * 10 <= ei1 * 105 && eh == 0;
+    ri1 = get_i(r1, 0, 0);
+    ri8 = get_i(r8, 0, 0);
+    rh = get_i(r1, 1, 1) + get_i(r8, 1, 1);
+    ok_r = ri1 > 0 && ri8 * 10 <= ri1 * 105 && rh == 0;
+    m.stdout <- fmt_line("log_parse_linear", l1, l8, ok_l);
+    m.stdout <- fmt_line("email_url_linear", e1, e8, ok_e);
+    m.stdout <- fmt_line("redos_ab_linear", r1, r8, ok_r);
+    if ok_l && ok_e && ok_r { 0 } else { 1 }
 }

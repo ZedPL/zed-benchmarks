@@ -50,88 +50,88 @@ ONE = 1;
 
 /// Returns the 64 FIPS 180-4 SHA-256 round constants `K[0..64]`.
 local sha256_k() -> [int] = [
-  1116352408,
-  1899447441,
-  3049323471,
-  3921009573,
-  961987163,
-  1508970993,
-  2453635748,
-  2870763221,
-  3624381080,
-  310598401,
-  607225278,
-  1426881987,
-  1925078388,
-  2162078206,
-  2614888103,
-  3248222580,
-  3835390401,
-  4022224774,
-  264347078,
-  604807628,
-  770255983,
-  1249150122,
-  1555081692,
-  1996064986,
-  2554220882,
-  2821834349,
-  2952996808,
-  3210313671,
-  3336571891,
-  3584528711,
-  113926993,
-  338241895,
-  666307205,
-  773529912,
-  1294757372,
-  1396182291,
-  1695183700,
-  1986661051,
-  2177026350,
-  2456956037,
-  2730485921,
-  2820302411,
-  3259730800,
-  3345764771,
-  3516065817,
-  3600352804,
-  4094571909,
-  275423344,
-  430227734,
-  506948616,
-  659060556,
-  883997877,
-  958139571,
-  1322822218,
-  1537002063,
-  1747873779,
-  1955562222,
-  2024104815,
-  2227730452,
-  2361852424,
-  2428436474,
-  2756734187,
-  3204031479,
-  3329325298,
+    1116352408,
+    1899447441,
+    3049323471,
+    3921009573,
+    961987163,
+    1508970993,
+    2453635748,
+    2870763221,
+    3624381080,
+    310598401,
+    607225278,
+    1426881987,
+    1925078388,
+    2162078206,
+    2614888103,
+    3248222580,
+    3835390401,
+    4022224774,
+    264347078,
+    604807628,
+    770255983,
+    1249150122,
+    1555081692,
+    1996064986,
+    2554220882,
+    2821834349,
+    2952996808,
+    3210313671,
+    3336571891,
+    3584528711,
+    113926993,
+    338241895,
+    666307205,
+    773529912,
+    1294757372,
+    1396182291,
+    1695183700,
+    1986661051,
+    2177026350,
+    2456956037,
+    2730485921,
+    2820302411,
+    3259730800,
+    3345764771,
+    3516065817,
+    3600352804,
+    4094571909,
+    275423344,
+    430227734,
+    506948616,
+    659060556,
+    883997877,
+    958139571,
+    1322822218,
+    1537002063,
+    1747873779,
+    1955562222,
+    2024104815,
+    2227730452,
+    2361852424,
+    2428436474,
+    2756734187,
+    3204031479,
+    3329325298,
 ];
 
 /// Returns the 8 FIPS 180-4 SHA-256 initial hash state words `H0..H7`.
 local sha256_iv() -> [int] = [
-  1779033703,
-  3144134277,
-  1013904242,
-  2773480762,
-  1359893119,
-  2600822924,
-  528734635,
-  1541459225,
+    1779033703,
+    3144134277,
+    1013904242,
+    2773480762,
+    1359893119,
+    2600822924,
+    528734635,
+    1541459225,
 ];
 
 /// Performs a 32-bit unsigned right rotation of `x` by `n` bits.
 local rotr32(x: int, n: int[1..=31]) -> int {
-  u = bitAnd(x, MASK_U32);
-  bitAnd(bitOr(shr(u, n), shl(u, BITS_PER_WORD - n)), MASK_U32)
+    u = bitAnd(x, MASK_U32);
+    bitAnd(bitOr(shr(u, n), shl(u, BITS_PER_WORD - n)), MASK_U32)
 }
 
 /// Computes `x + y` modulo `2^32`.
@@ -139,166 +139,166 @@ local add32(x: int, y: int) -> int = bitAnd(x + y, MASK_U32);
 
 /// Formats a big-endian 32-bit unsigned word as 8 lowercase ASCII hex characters.
 local word_be_hex(w: int) -> Utf8String {
-  b0 = bitAnd(shr(w, SHIFT_24), MASK_U8);
-  b1 = bitAnd(shr(w, SHIFT_16), MASK_U8);
-  b2 = bitAnd(shr(w, BITS_PER_BYTE), MASK_U8);
-  b3 = bitAnd(w, MASK_U8);
-  byte_to_hex(b0) ++ byte_to_hex(b1) ++ (byte_to_hex(b2) ++ byte_to_hex(b3))
+    b0 = bitAnd(shr(w, SHIFT_24), MASK_U8);
+    b1 = bitAnd(shr(w, SHIFT_16), MASK_U8);
+    b2 = bitAnd(shr(w, BITS_PER_BYTE), MASK_U8);
+    b3 = bitAnd(w, MASK_U8);
+    byte_to_hex(b0) ++ byte_to_hex(b1) ++ (byte_to_hex(b2) ++ byte_to_hex(b3))
 }
 
 /// Expands one 64-byte block at byte offset `off` in `padded` into the 64-word schedule `W`.
 local at_u(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { ZERO };
 
 local expand_schedule(padded: [int], off: int) -> [int] {
-  w16 = loop {
-    initial j = ZERO;
-    initial .w = [];
-    while j < SHA256_BLOCK_WORDS;
-    base = off + j * 4;
-    b0 = bitAnd(at_u(padded, base), MASK_U8);
-    b1 = bitAnd(at_u(padded, base + ONE), MASK_U8);
-    b2 = bitAnd(at_u(padded, base + 2), MASK_U8);
-    b3 = bitAnd(at_u(padded, base + 3), MASK_U8);
-    word = bitOr(bitOr(shl(b0, SHIFT_24), shl(b1, SHIFT_16)), bitOr(shl(b2, BITS_PER_BYTE), b3));
-    w' = w.push(word);
-    j' = j + ONE;
-  }.w;
-  loop {
-    initial j = SHA256_BLOCK_WORDS;
-    initial .w = w16;
-    while j < SHA256_ROUNDS;
-    w15 = at_u(w, j - 15);
-    w2 = at_u(w, j - 2);
-    w16_v = at_u(w, j - SHA256_BLOCK_WORDS);
-    w7 = at_u(w, j - 7);
-    s0 = bitXor(bitXor(rotr32(w15, 7), rotr32(w15, 18)), shr(w15, 3));
-    s1 = bitXor(bitXor(rotr32(w2, 17), rotr32(w2, 19)), shr(w2, 10));
-    next = add32(add32(w16_v, s0), add32(w7, s1));
-    w' = w.push(next);
-    j' = j + ONE;
-  }.w
+    w16 = loop {
+        initial j = ZERO;
+        initial .w = [];
+        while j < SHA256_BLOCK_WORDS;
+        base = off + j * 4;
+        b0 = bitAnd(at_u(padded, base), MASK_U8);
+        b1 = bitAnd(at_u(padded, base + ONE), MASK_U8);
+        b2 = bitAnd(at_u(padded, base + 2), MASK_U8);
+        b3 = bitAnd(at_u(padded, base + 3), MASK_U8);
+        word = bitOr(bitOr(shl(b0, SHIFT_24), shl(b1, SHIFT_16)), bitOr(shl(b2, BITS_PER_BYTE), b3));
+        w' = w.push(word);
+        j' = j + ONE;
+    }.w;
+    loop {
+        initial j = SHA256_BLOCK_WORDS;
+        initial .w = w16;
+        while j < SHA256_ROUNDS;
+        w15 = at_u(w, j - 15);
+        w2 = at_u(w, j - 2);
+        w16_v = at_u(w, j - SHA256_BLOCK_WORDS);
+        w7 = at_u(w, j - 7);
+        s0 = bitXor(bitXor(rotr32(w15, 7), rotr32(w15, 18)), shr(w15, 3));
+        s1 = bitXor(bitXor(rotr32(w2, 17), rotr32(w2, 19)), shr(w2, 10));
+        next = add32(add32(w16_v, s0), add32(w7, s1));
+        w' = w.push(next);
+        j' = j + ONE;
+    }.w
 }
 
 /// Compresses one 64-word schedule `w` into the 8-word SHA-256 state `h`.
 local compress_block(h: [int], w: [int], k: [int]) -> [int] {
-  h0 = at_u(h, ZERO);
-  h1 = at_u(h, ONE);
-  h2 = at_u(h, 2);
-  h3 = at_u(h, 3);
-  h4 = at_u(h, 4);
-  h5 = at_u(h, 5);
-  h6 = at_u(h, 6);
-  h7 = at_u(h, 7);
-  r = loop {
-    initial i = ZERO;
-    initial .a = h0;
-    initial .b = h1;
-    initial .c = h2;
-    initial .d = h3;
-    initial .e = h4;
-    initial .f = h5;
-    initial .g = h6;
-    initial .hh = h7;
-    while i < SHA256_ROUNDS;
-    s1 = bitXor(bitXor(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25));
-    not_e = bitXor(e, MASK_U32);
-    ch = bitXor(bitAnd(e, f), bitAnd(not_e, g));
-    ki = at_u(k, i);
-    wi = at_u(w, i);
-    t1 = add32(add32(add32(hh, s1), add32(ch, ki)), wi);
-    s0 = bitXor(bitXor(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22));
-    maj = bitXor(bitXor(bitAnd(a, b), bitAnd(a, c)), bitAnd(b, c));
-    t2 = add32(s0, maj);
-    hh' = g;
-    g' = f;
-    f' = e;
-    e' = add32(d, t1);
-    d' = c;
-    c' = b;
-    b' = a;
-    a' = add32(t1, t2);
-    i' = i + ONE;
-  };
-  [
-    add32(h0, r.a),
-    add32(h1, r.b),
-    add32(h2, r.c),
-    add32(h3, r.d),
-    add32(h4, r.e),
-    add32(h5, r.f),
-    add32(h6, r.g),
-    add32(h7, r.hh),
-  ]
+    h0 = at_u(h, ZERO);
+    h1 = at_u(h, ONE);
+    h2 = at_u(h, 2);
+    h3 = at_u(h, 3);
+    h4 = at_u(h, 4);
+    h5 = at_u(h, 5);
+    h6 = at_u(h, 6);
+    h7 = at_u(h, 7);
+    r = loop {
+        initial i = ZERO;
+        initial .a = h0;
+        initial .b = h1;
+        initial .c = h2;
+        initial .d = h3;
+        initial .e = h4;
+        initial .f = h5;
+        initial .g = h6;
+        initial .hh = h7;
+        while i < SHA256_ROUNDS;
+        s1 = bitXor(bitXor(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25));
+        not_e = bitXor(e, MASK_U32);
+        ch = bitXor(bitAnd(e, f), bitAnd(not_e, g));
+        ki = at_u(k, i);
+        wi = at_u(w, i);
+        t1 = add32(add32(add32(hh, s1), add32(ch, ki)), wi);
+        s0 = bitXor(bitXor(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22));
+        maj = bitXor(bitXor(bitAnd(a, b), bitAnd(a, c)), bitAnd(b, c));
+        t2 = add32(s0, maj);
+        hh' = g;
+        g' = f;
+        f' = e;
+        e' = add32(d, t1);
+        d' = c;
+        c' = b;
+        b' = a;
+        a' = add32(t1, t2);
+        i' = i + ONE;
+    };
+    [
+        add32(h0, r.a),
+        add32(h1, r.b),
+        add32(h2, r.c),
+        add32(h3, r.d),
+        add32(h4, r.e),
+        add32(h5, r.f),
+        add32(h6, r.g),
+        add32(h7, r.hh),
+    ]
 }
 
 /// Pads raw byte array `msg` per FIPS 180-4 (`0x80`, zero bytes, 64-bit big-endian bit length).
 local pad_sha256_bytes(msg: [int]) -> [int] {
-  bit_len = msg.len * BITS_PER_BYTE;
-  p1 = msg.push(SHA256_PAD_BYTE);
-  rem = p1.len mod SHA256_BLOCK_BYTES;
-  pad_zeros = if rem <= SHA256_PAD_LIMIT { SHA256_PAD_LIMIT - rem } else {
-    SHA256_BLOCK_BYTES - rem + SHA256_PAD_LIMIT
-  };
-  p2 = loop {
-    initial i = ZERO;
-    initial .acc = p1;
-    while i < pad_zeros;
-    acc' = acc.push(ZERO);
-    i' = i + ONE;
-  }.acc;
-  loop {
-    initial i = ZERO;
-    initial .acc = p2;
-    while i < BITS_PER_BYTE;
-    shift = max((7 - i) * BITS_PER_BYTE, ZERO);
-    acc' = acc.push(bitAnd(shr(bit_len, shift), MASK_U8));
-    i' = i + ONE;
-  }.acc
+    bit_len = msg.len * BITS_PER_BYTE;
+    p1 = msg.push(SHA256_PAD_BYTE);
+    rem = p1.len mod SHA256_BLOCK_BYTES;
+    pad_zeros = if rem <= SHA256_PAD_LIMIT { SHA256_PAD_LIMIT - rem } else {
+        SHA256_BLOCK_BYTES - rem + SHA256_PAD_LIMIT
+    };
+    p2 = loop {
+        initial i = ZERO;
+        initial .acc = p1;
+        while i < pad_zeros;
+        acc' = acc.push(ZERO);
+        i' = i + ONE;
+    }.acc;
+    loop {
+        initial i = ZERO;
+        initial .acc = p2;
+        while i < BITS_PER_BYTE;
+        shift = max((7 - i) * BITS_PER_BYTE, ZERO);
+        acc' = acc.push(bitAnd(shr(bit_len, shift), MASK_U8));
+        i' = i + ONE;
+    }.acc
 }
 
 /// Computes the canonical 64-character lowercase hex SHA-256 digest of a byte list (`0..=255`).
 sha256_u8_hex(msg: [int]) -> Utf8String {
-  padded = pad_sha256_bytes(msg);
-  k = sha256_k();
-  h = loop {
-    initial off = ZERO;
-    initial .st = sha256_iv();
-    while off < padded.len;
-    w = expand_schedule(padded, off);
-    st' = compress_block(st, w, k);
-    off' = off + SHA256_BLOCK_BYTES;
-  }.st;
-  loop {
-    initial i = ZERO;
-    initial .out = "";
-    while i < BITS_PER_BYTE;
-    out' = out ++ word_be_hex(at_u(h, i));
-    i' = i + ONE;
-  }.out
+    padded = pad_sha256_bytes(msg);
+    k = sha256_k();
+    h = loop {
+        initial off = ZERO;
+        initial .st = sha256_iv();
+        while off < padded.len;
+        w = expand_schedule(padded, off);
+        st' = compress_block(st, w, k);
+        off' = off + SHA256_BLOCK_BYTES;
+    }.st;
+    loop {
+        initial i = ZERO;
+        initial .out = "";
+        while i < BITS_PER_BYTE;
+        out' = out ++ word_be_hex(at_u(h, i));
+        i' = i + ONE;
+    }.out
 }
 
 /// Computes the canonical 64-character lowercase hex SHA-256 digest of a UTF-8 string.
 sha256_str_hex(s: Utf8String) -> Utf8String {
-  n = s.byte_len;
-  arr = loop {
-    initial i = ZERO;
-    initial .out = [];
-    while i < n;
-    out' = out.push(if i >= 0 && i < s.byte_len { s.byte_at(i) } else { ZERO });
-    i' = i + ONE;
-  }.out;
-  sha256_u8_hex(arr)
+    n = s.byte_len;
+    arr = loop {
+        initial i = ZERO;
+        initial .out = [];
+        while i < n;
+        out' = out.push(if i >= 0 && i < s.byte_len { s.byte_at(i) } else { ZERO });
+        i' = i + ONE;
+    }.out;
+    sha256_u8_hex(arr)
 }
 
 /// Computes the unsigned 64-bit FNV-1a hash of a UTF-8 string.
 fnv1a64_str(s: Utf8String) -> int {
-  n = s.byte_len;
-  loop {
-    initial i = ZERO;
-    initial .h = FNV64_OFFSET_BASIS;
-    while i < n;
-    b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { ZERO };
-    h' = bitAnd(bitXor(h, b) * FNV64_PRIME, MASK_U64);
-    i' = i + ONE;
-  }.h
+    n = s.byte_len;
+    loop {
+        initial i = ZERO;
+        initial .h = FNV64_OFFSET_BASIS;
+        while i < n;
+        b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { ZERO };
+        h' = bitAnd(bitXor(h, b) * FNV64_PRIME, MASK_U64);
+        i' = i + ONE;
+    }.h
 }

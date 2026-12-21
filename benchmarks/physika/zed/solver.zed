@@ -25,13 +25,13 @@ local PGS_CONV_EPS = 1.0e-4;
 struct ContactSolveResult { world: WorldState, ca: ContactArena }
 
 local struct PgsSweepResult {
-  vx: [f64],
-  vy: [f64],
-  vz: [f64],
-  wy: [f64],
-  jn: [f64],
-  slp: [int],
-  max_imp: f64,
+    vx: [f64],
+    vy: [f64],
+    vz: [f64],
+    wy: [f64],
+    jn: [f64],
+    slp: [int],
+    max_imp: f64,
 }
 
 local fget(xs: [f64], i: int, d: f64) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { d };
@@ -50,260 +50,280 @@ local iset2(arr: [int], a: int, va: int, b: int, vb: int) -> [int] = iset1(iset1
 
 /// Rebuilds `WorldState` with updated contact positions, velocities, spin, and sleep timers.
 local with_contact_world(
-  w: WorldState,
-  px: [f64],
-  py: [f64],
-  pz: [f64],
-  vx: [f64],
-  vy: [f64],
-  vz: [f64],
-  wy: [f64],
-  sleep_t: [int],
+    w: WorldState,
+    px: [f64],
+    py: [f64],
+    pz: [f64],
+    vx: [f64],
+    vy: [f64],
+    vz: [f64],
+    wy: [f64],
+    sleep_t: [int],
 ) -> WorldState = WorldState(
-  n: w.n,
-  has_plate: w.has_plate,
-  plate_z: w.plate_z,
-  plate_hz: w.plate_hz,
-  plate_half_xy: w.plate_half_xy,
-  px:,
-  py:,
-  pz:,
-  prev_z: w.prev_z,
-  vx:,
-  vy:,
-  vz:,
-  qw: w.qw,
-  qx: w.qx,
-  qy: w.qy,
-  qz: w.qz,
-  wx: w.wx,
-  wy:,
-  wz: w.wz,
-  hx: w.hx,
-  hy: w.hy,
-  hz: w.hz,
-  inv_m: w.inv_m,
-  inv_i: w.inv_i,
-  shape: w.shape,
-  sleep_t:,
-  cluster_id: w.cluster_id,
-  recoveries: w.recoveries,
-  tunneled: w.tunneled,
+    n: w.n,
+    has_plate: w.has_plate,
+    plate_z: w.plate_z,
+    plate_hz: w.plate_hz,
+    plate_half_xy: w.plate_half_xy,
+    px:,
+    py:,
+    pz:,
+    prev_z: w.prev_z,
+    vx:,
+    vy:,
+    vz:,
+    qw: w.qw,
+    qx: w.qx,
+    qy: w.qy,
+    qz: w.qz,
+    wx: w.wx,
+    wy:,
+    wz: w.wz,
+    hx: w.hx,
+    hy: w.hy,
+    hz: w.hz,
+    inv_m: w.inv_m,
+    inv_i: w.inv_i,
+    shape: w.shape,
+    sleep_t:,
+    cluster_id: w.cluster_id,
+    recoveries: w.recoveries,
+    tunneled: w.tunneled,
 );
 
 /// Applies one Baumgarte position-correction pass over active contacts in place (`own` `w` with `rc == 1`).
 local apply_position_correction(
-  w: WorldState,
-  ca_cnt: int,
-  ca_ca: [int],
-  ca_cb: [int],
-  ca_nx: [f64],
-  ca_ny: [f64],
-  ca_nz: [f64],
-  ca_pen: [f64],
-  vx: [f64],
-  vy: [f64],
-  vz: [f64],
-  wy: [f64],
-  sleep_t: [int],
+    w: WorldState,
+    ca_cnt: int,
+    ca_ca: [int],
+    ca_cb: [int],
+    ca_nx: [f64],
+    ca_ny: [f64],
+    ca_nz: [f64],
+    ca_pen: [f64],
+    vx: [f64],
+    vy: [f64],
+    vz: [f64],
+    wy: [f64],
+    sleep_t: [int],
 ) -> WorldState {
-  if ca_cnt <= 0 { w } else {
-    pos = loop k {
-      initial .lpx = w.px;
-      initial .lpy = w.py;
-      initial .lpz = w.pz;
-      while k < ca_cnt;
-      pen = fget(ca_pen, k, 0.0);
-      if pen > SLOP {
-        a = iget(ca_ca, k);
-        b = iget(ca_cb, k);
-        corr = (pen - SLOP) * 0.2;
-        nx = fget(ca_nx, k, 0.0);
-        ny = fget(ca_ny, k, 0.0);
-        nz = fget(ca_nz, k, 1.0);
-        if nx != 0.0 && fabs(nx) > IMP_EPS {
-          lpx' = fset2(lpx, a, fget(lpx, a, 0.0) - corr * nx, b, fget(lpx, b, 0.0) + corr * nx);
+    if ca_cnt <= 0 { w } else {
+        pos = loop k {
+            initial .lpx = w.px;
+            initial .lpy = w.py;
+            initial .lpz = w.pz;
+            while k < ca_cnt;
+            pen = fget(ca_pen, k, 0.0);
+            if pen > SLOP {
+                a = iget(ca_ca, k);
+                b = iget(ca_cb, k);
+                corr = (pen - SLOP) * 0.2;
+                nx = fget(ca_nx, k, 0.0);
+                ny = fget(ca_ny, k, 0.0);
+                nz = fget(ca_nz, k, 1.0);
+                if nx != 0.0 && fabs(nx) > IMP_EPS {
+                    lpx' = fset2(lpx, a, fget(lpx, a, 0.0) - corr * nx, b, fget(lpx, b, 0.0) + corr * nx);
+                };
+                if ny != 0.0 && fabs(ny) > IMP_EPS {
+                    lpy' = fset2(lpy, a, fget(lpy, a, 0.0) - corr * ny, b, fget(lpy, b, 0.0) + corr * ny);
+                };
+                if nz != 0.0 && fabs(nz) > IMP_EPS {
+                    lpz' = fset2(lpz, a, fget(lpz, a, 0.0) - corr * nz, b, fget(lpz, b, 0.0) + corr * nz);
+                };
+            };
         };
-        if ny != 0.0 && fabs(ny) > IMP_EPS {
-          lpy' = fset2(lpy, a, fget(lpy, a, 0.0) - corr * ny, b, fget(lpy, b, 0.0) + corr * ny);
-        };
-        if nz != 0.0 && fabs(nz) > IMP_EPS {
-          lpz' = fset2(lpz, a, fget(lpz, a, 0.0) - corr * nz, b, fget(lpz, b, 0.0) + corr * nz);
-        };
-      };
-    };
-    with_contact_world(w, pos.lpx, pos.lpy, pos.lpz, vx, vy, vz, wy, sleep_t)
-  }
+        with_contact_world(w, pos.lpx, pos.lpy, pos.lpz, vx, vy, vz, wy, sleep_t)
+    }
 }
 
 /// Rebuilds `ContactArena` with updated normal impulses `jn` while preserving ownership (`rc == 1`).
 local with_contact_jn(ca: ContactArena, jn: [f64]) -> ContactArena = ContactArena(
-  cap: ca.cap,
-  count: ca.count,
-  ca: ca.ca,
-  cb: ca.cb,
-  nx: ca.nx,
-  ny: ca.ny,
-  nz: ca.nz,
-  pen: ca.pen,
-  jn:,
-  color: ca.color,
+    cap: ca.cap,
+    count: ca.count,
+    ca: ca.ca,
+    cb: ca.cb,
+    nx: ca.nx,
+    ny: ca.ny,
+    nz: ca.nz,
+    pen: ca.pen,
+    jn:,
+    color: ca.color,
 );
 
 /// Resets sleep timers for bodies [a] and [b] when either is asleep.
 local wake_pair(slp: [int], a: int, b: int) -> [int] = if iget(slp, a) > 0 || iget(slp, b) > 0 {
-  iset2(slp, a, 0, b, 0)
+    iset2(slp, a, 0, b, 0)
 } else { slp };
 
 /// Computes relative normal velocity along `(nx, ny, nz)` with axis-aligned 2-load fast paths.
 local contact_rel_vn(
-  lvx: [f64],
-  lvy: [f64],
-  lvz: [f64],
-  a: int,
-  b: int,
-  nx: f64,
-  ny: f64,
-  nz: f64,
+    lvx: [f64],
+    lvy: [f64],
+    lvz: [f64],
+    a: int,
+    b: int,
+    nx: f64,
+    ny: f64,
+    nz: f64,
 ) -> f64 = if nx == 0.0 && ny == 0.0 {
-  vza0 = fget(lvz, a, 0.0);
-  vzb0 = fget(lvz, b, 0.0);
-  if nz > 0.0 { vzb0 - vza0 } else { vza0 - vzb0 }
+    vza0 = fget(lvz, a, 0.0);
+    vzb0 = fget(lvz, b, 0.0);
+    if nz > 0.0 { vzb0 - vza0 } else { vza0 - vzb0 }
 } else if ny == 0.0 && nz == 0.0 {
-  vxa0 = fget(lvx, a, 0.0);
-  vxb0 = fget(lvx, b, 0.0);
-  if nx > 0.0 { vxb0 - vxa0 } else { vxa0 - vxb0 }
+    vxa0 = fget(lvx, a, 0.0);
+    vxb0 = fget(lvx, b, 0.0);
+    if nx > 0.0 { vxb0 - vxa0 } else { vxa0 - vxb0 }
 } else if nx == 0.0 && nz == 0.0 {
-  vya0 = fget(lvy, a, 0.0);
-  vyb0 = fget(lvy, b, 0.0);
-  if ny > 0.0 { vyb0 - vya0 } else { vya0 - vyb0 }
+    vya0 = fget(lvy, a, 0.0);
+    vyb0 = fget(lvy, b, 0.0);
+    if ny > 0.0 { vyb0 - vya0 } else { vya0 - vyb0 }
 } else {
-  (fget(lvx, b, 0.0) - fget(lvx, a, 0.0)) * nx
-    + (fget(lvy, b, 0.0) - fget(lvy, a, 0.0)) * ny
-    + (fget(lvz, b, 0.0) - fget(lvz, a, 0.0)) * nz
+    (fget(lvx, b, 0.0) - fget(lvx, a, 0.0)) * nx
+        + (fget(lvy, b, 0.0) - fget(lvy, a, 0.0)) * ny
+        + (fget(lvz, b, 0.0) - fget(lvz, a, 0.0)) * nz
 };
 
 /// Runs one PGS/TGS-Soft contact sweep over all active contacts in place (`rc == 1`).
 local solve_pgs_sweep(
-  ca_cnt: int,
-  ca_ca: [int],
-  ca_cb: [int],
-  ca_nx: [f64],
-  ca_ny: [f64],
-  ca_nz: [f64],
-  ca_pen: [f64],
-  vx: [f64],
-  vy: [f64],
-  vz: [f64],
-  wy: [f64],
-  jn: [f64],
-  slp: [int],
+    ca_cnt: int,
+    ca_ca: [int],
+    ca_cb: [int],
+    ca_nx: [f64],
+    ca_ny: [f64],
+    ca_nz: [f64],
+    ca_pen: [f64],
+    vx: [f64],
+    vy: [f64],
+    vz: [f64],
+    wy: [f64],
+    jn: [f64],
+    slp: [int],
 ) -> PgsSweepResult {
-  step = loop k {
-    initial .lvx = vx;
-    initial .lvy = vy;
-    initial .lvz = vz;
-    initial .lwy = wy;
-    initial .ljn = jn;
-    initial .lslp = slp;
-    initial .max_imp = 0.0;
-    while k < ca_cnt;
-    a = iget(ca_ca, k);
-    b = iget(ca_cb, k);
-    nx = fget(ca_nx, k, 0.0);
-    ny = fget(ca_ny, k, 0.0);
-    nz = fget(ca_nz, k, 1.0);
-    vn = contact_rel_vn(lvx, lvy, lvz, a, b, nx, ny, nz);
-    old_j = fget(ljn, k, 0.0);
-    pen_k = fget(ca_pen, k, 0.0);
-    bias = if pen_k > SLOP { BAUM_INV_DT * (pen_k - SLOP) } else { 0.0 };
-    cand_j = old_j + (-vn + bias) * HALF;
-    new_j = if cand_j > 0.0 { cand_j } else { 0.0 };
-    imp = new_j - old_j;
-    if fabs(imp) > IMP_EPS {
-      ljn' = fset1(ljn, k, new_j);
-      max_imp' = fmax(max_imp, fabs(imp));
-      vxa = fget(lvx, a, 0.0);
-      vya = fget(lvy, a, 0.0);
-      vza = fget(lvz, a, 0.0);
-      vxb = fget(lvx, b, 0.0);
-      vyb = fget(lvy, b, 0.0);
-      vzb = fget(lvz, b, 0.0);
-      f_lim = if imp > 0.0 { FRIC_MU * imp } else { 0.0 };
-      ix = if imp > 0.0 { imp * nx + fclamp(-(vxb - vxa - vn * nx) * HALF, -f_lim, f_lim) } else { imp * nx };
-      iy = if imp > 0.0 { imp * ny + fclamp(-(vyb - vya - vn * ny) * HALF, -f_lim, f_lim) } else { imp * ny };
-      iz = if imp > 0.0 { imp * nz + fclamp(-(vzb - vza - vn * nz) * HALF, -f_lim, f_lim) } else { imp * nz };
-      if ix != 0.0 && fabs(ix) > IMP_EPS {
-        lvx' = fset2(lvx, a, vxa - ix, b, vxb + ix);
-      };
-      if iy != 0.0 && fabs(iy) > IMP_EPS {
-        lvy' = fset2(lvy, a, vya - iy, b, vyb + iy);
-      };
-      if iz != 0.0 && fabs(iz) > IMP_EPS {
-        lvz' = fset2(lvz, a, vza - iz, b, vzb + iz);
-      };
-      if nx != 0.0 && fabs(nx) > HALF && imp > 0.0 {
-        lwy' = fset1(lwy, b, fget(lwy, b, 0.0) + imp * nx * 2.5);
-      };
-      lslp' = wake_pair(lslp, a, b);
+    step = loop k {
+        initial .lvx = vx;
+        initial .lvy = vy;
+        initial .lvz = vz;
+        initial .lwy = wy;
+        initial .ljn = jn;
+        initial .lslp = slp;
+        initial .max_imp = 0.0;
+        while k < ca_cnt;
+        a = iget(ca_ca, k);
+        b = iget(ca_cb, k);
+        nx = fget(ca_nx, k, 0.0);
+        ny = fget(ca_ny, k, 0.0);
+        nz = fget(ca_nz, k, 1.0);
+        vn = contact_rel_vn(lvx, lvy, lvz, a, b, nx, ny, nz);
+        old_j = fget(ljn, k, 0.0);
+        pen_k = fget(ca_pen, k, 0.0);
+        bias = if pen_k > SLOP { BAUM_INV_DT * (pen_k - SLOP) } else { 0.0 };
+        cand_j = old_j + (-vn + bias) * HALF;
+        new_j = if cand_j > 0.0 { cand_j } else { 0.0 };
+        imp = new_j - old_j;
+        if fabs(imp) > IMP_EPS {
+            ljn' = fset1(ljn, k, new_j);
+            max_imp' = fmax(max_imp, fabs(imp));
+            vxa = fget(lvx, a, 0.0);
+            vya = fget(lvy, a, 0.0);
+            vza = fget(lvz, a, 0.0);
+            vxb = fget(lvx, b, 0.0);
+            vyb = fget(lvy, b, 0.0);
+            vzb = fget(lvz, b, 0.0);
+            f_lim = if imp > 0.0 { FRIC_MU * imp } else { 0.0 };
+            ix = if imp > 0.0 { imp * nx + fclamp(-(vxb - vxa - vn * nx) * HALF, -f_lim, f_lim) } else {
+                imp * nx
+            };
+            iy = if imp > 0.0 { imp * ny + fclamp(-(vyb - vya - vn * ny) * HALF, -f_lim, f_lim) } else {
+                imp * ny
+            };
+            iz = if imp > 0.0 { imp * nz + fclamp(-(vzb - vza - vn * nz) * HALF, -f_lim, f_lim) } else {
+                imp * nz
+            };
+            if ix != 0.0 && fabs(ix) > IMP_EPS {
+                lvx' = fset2(lvx, a, vxa - ix, b, vxb + ix);
+            };
+            if iy != 0.0 && fabs(iy) > IMP_EPS {
+                lvy' = fset2(lvy, a, vya - iy, b, vyb + iy);
+            };
+            if iz != 0.0 && fabs(iz) > IMP_EPS {
+                lvz' = fset2(lvz, a, vza - iz, b, vzb + iz);
+            };
+            if nx != 0.0 && fabs(nx) > HALF && imp > 0.0 {
+                lwy' = fset1(lwy, b, fget(lwy, b, 0.0) + imp * nx * 2.5);
+            };
+            lslp' = wake_pair(lslp, a, b);
+        };
     };
-  };
-  PgsSweepResult(
-    vx: step.lvx,
-    vy: step.lvy,
-    vz: step.lvz,
-    wy: step.lwy,
-    jn: step.ljn,
-    slp: step.lslp,
-    max_imp: step.max_imp,
-  )
+    PgsSweepResult(
+        vx: step.lvx,
+        vy: step.lvy,
+        vz: step.lvz,
+        wy: step.lwy,
+        jn: step.ljn,
+        slp: step.lslp,
+        max_imp: step.max_imp,
+    )
 }
 
 /// Runs single-pass PGS/TGS-Soft contact resolution in place (`own` `w` and `ca` with `rc == 1`).
 solve_contacts(w: WorldState, ca: ContactArena, iters: int) -> ContactSolveResult {
-  ca_cnt = ca.count;
-  if ca_cnt == 0 { ContactSolveResult(world: w, ca:) } else {
-    ca_ca = ca.ca;
-    ca_cb = ca.cb;
-    ca_nx = ca.nx;
-    ca_ny = ca.ny;
-    ca_nz = ca.nz;
-    ca_pen = ca.pen;
-    fin = loop it {
-      initial .vx = w.vx;
-      initial .vy = w.vy;
-      initial .vz = w.vz;
-      initial .wy = w.wy;
-      initial .jn = ca.jn;
-      initial .slp = w.sleep_t;
-      initial .done = false;
-      while it < iters && !done;
-      step = solve_pgs_sweep(ca_cnt, ca_ca, ca_cb, ca_nx, ca_ny, ca_nz, ca_pen, vx, vy, vz, wy, jn, slp);
-      vx' = step.vx;
-      vy' = step.vy;
-      vz' = step.vz;
-      wy' = step.wy;
-      jn' = step.jn;
-      slp' = step.slp;
-      if it >= 1 && step.max_imp < PGS_CONV_EPS {
-        done' = true;
-      };
-    };
-    w_out = apply_position_correction(
-      w,
-      ca_cnt,
-      ca_ca,
-      ca_cb,
-      ca_nx,
-      ca_ny,
-      ca_nz,
-      ca_pen,
-      fin.vx,
-      fin.vy,
-      fin.vz,
-      fin.wy,
-      fin.slp,
-    );
-    ContactSolveResult(world: w_out, ca: with_contact_jn(ca, fin.jn))
-  }
+    ca_cnt = ca.count;
+    if ca_cnt == 0 { ContactSolveResult(world: w, ca:) } else {
+        ca_ca = ca.ca;
+        ca_cb = ca.cb;
+        ca_nx = ca.nx;
+        ca_ny = ca.ny;
+        ca_nz = ca.nz;
+        ca_pen = ca.pen;
+        fin = loop it {
+            initial .vx = w.vx;
+            initial .vy = w.vy;
+            initial .vz = w.vz;
+            initial .wy = w.wy;
+            initial .jn = ca.jn;
+            initial .slp = w.sleep_t;
+            initial .done = false;
+            while it < iters && !done;
+            step = solve_pgs_sweep(
+                ca_cnt,
+                ca_ca,
+                ca_cb,
+                ca_nx,
+                ca_ny,
+                ca_nz,
+                ca_pen,
+                vx,
+                vy,
+                vz,
+                wy,
+                jn,
+                slp,
+            );
+            vx' = step.vx;
+            vy' = step.vy;
+            vz' = step.vz;
+            wy' = step.wy;
+            jn' = step.jn;
+            slp' = step.slp;
+            if it >= 1 && step.max_imp < PGS_CONV_EPS {
+                done' = true;
+            };
+        };
+        w_out = apply_position_correction(
+            w,
+            ca_cnt,
+            ca_ca,
+            ca_cb,
+            ca_nx,
+            ca_ny,
+            ca_nz,
+            ca_pen,
+            fin.vx,
+            fin.vy,
+            fin.vz,
+            fin.wy,
+            fin.slp,
+        );
+        ContactSolveResult(world: w_out, ca: with_contact_jn(ca, fin.jn))
+    }
 }

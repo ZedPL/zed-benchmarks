@@ -11,33 +11,33 @@ struct ElfAudit { bytes: int, leaked_symbols: int, has_rpath: bool, has_dwarf: b
 
 /// Audits a stripped ELF binary for `< 1 MB` size, zero leaked compiler symbols, no RPATH, and no DWARF.
 audit_elf_binary(path: Utf8String) -> ElfAudit {
-  sz = file_size_bytes(path);
-  q = shell_quote(path);
-  nm_res = run_captured(
-    "nm -D --defined-only "
-      ++ q
-      ++ " 2>/dev/null | grep -iE 'cranelift|zed_check|zed_driver|rustc_driver' | wc -l",
-    "elf_nm",
-  );
-  leaks = if nm_res.exit_code == IDX_ZERO {
-    parse_int(nm_res.stdout) else #invalidInt -> @sentinel NOT_FOUND
-  } else { NOT_FOUND };
-  rp_res = run_captured("readelf -d " ++ q ++ " 2>/dev/null | grep -iE 'RPATH|RUNPATH' | wc -l", "elf_rp");
-  rp_cnt = if rp_res.exit_code == IDX_ZERO {
-    parse_int(rp_res.stdout) else #invalidInt -> @sentinel NOT_FOUND
-  } else { NOT_FOUND };
-  dw_res = run_captured("readelf -S " ++ q ++ " 2>/dev/null | grep -F '.debug_' | wc -l", "elf_dw");
-  dw_cnt = if dw_res.exit_code == IDX_ZERO {
-    parse_int(dw_res.stdout) else #invalidInt -> @sentinel NOT_FOUND
-  } else { NOT_FOUND };
-  has_rpath = rp_cnt != IDX_ZERO;
-  has_dwarf = dw_cnt != IDX_ZERO;
-  ok = sz > IDX_ZERO && sz < MAX_ELF_BYTES && leaks == IDX_ZERO && !has_rpath && !has_dwarf;
-  ElfAudit(bytes: sz, leaked_symbols: max(leaks, IDX_ZERO), has_rpath:, has_dwarf:, ok:)
+    sz = file_size_bytes(path);
+    q = shell_quote(path);
+    nm_res = run_captured(
+        "nm -D --defined-only "
+            ++ q
+            ++ " 2>/dev/null | grep -iE 'cranelift|zed_check|zed_driver|rustc_driver' | wc -l",
+        "elf_nm",
+    );
+    leaks = if nm_res.exit_code == IDX_ZERO {
+        parse_int(nm_res.stdout) else #invalidInt -> @sentinel NOT_FOUND
+    } else { NOT_FOUND };
+    rp_res = run_captured("readelf -d " ++ q ++ " 2>/dev/null | grep -iE 'RPATH|RUNPATH' | wc -l", "elf_rp");
+    rp_cnt = if rp_res.exit_code == IDX_ZERO {
+        parse_int(rp_res.stdout) else #invalidInt -> @sentinel NOT_FOUND
+    } else { NOT_FOUND };
+    dw_res = run_captured("readelf -S " ++ q ++ " 2>/dev/null | grep -F '.debug_' | wc -l", "elf_dw");
+    dw_cnt = if dw_res.exit_code == IDX_ZERO {
+        parse_int(dw_res.stdout) else #invalidInt -> @sentinel NOT_FOUND
+    } else { NOT_FOUND };
+    has_rpath = rp_cnt != IDX_ZERO;
+    has_dwarf = dw_cnt != IDX_ZERO;
+    ok = sz > IDX_ZERO && sz < MAX_ELF_BYTES && leaks == IDX_ZERO && !has_rpath && !has_dwarf;
+    ElfAudit(bytes: sz, leaked_symbols: max(leaks, IDX_ZERO), has_rpath:, has_dwarf:, ok:)
 }
 
 /// Checks whether a tool binary is available on `PATH`.
 has_tool(name: Utf8String) -> bool {
-  res = run_captured("command -v " ++ shell_quote(name), "which");
-  res.exit_code == IDX_ZERO && res.stdout.trim() != ""
+    res = run_captured("command -v " ++ shell_quote(name), "which");
+    res.exit_code == IDX_ZERO && res.stdout.trim() != ""
 }

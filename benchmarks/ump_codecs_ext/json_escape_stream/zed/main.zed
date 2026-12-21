@@ -60,28 +60,28 @@ local BYTE_MASK = 255;
 
 /// Pairwise balanced string concatenation in `O(N log K)`.
 local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
-  if chunks.len == 0 { "" } else {
-    cur = loop step {
-      initial acc = chunks;
-      while acc.len > 1;
-      n = acc.len;
-      next = loop i {
-        initial out: [Utf8String] = [];
-        while i * 2 < n;
-        idx = i * 2;
-        left = if idx < acc.len { acc[idx] } else { "" };
-        merged = if idx + 1 < n {
-          right = acc[idx + 1];
-          left ++ right
-        } else { left };
-        out' = out.push(merged);
-        out'
-      };
-      acc' = next;
-      acc'
-    };
-    if 0 < cur.len { cur[0] } else { "" }
-  }
+    if chunks.len == 0 { "" } else {
+        cur = loop step {
+            initial acc = chunks;
+            while acc.len > 1;
+            n = acc.len;
+            next = loop i {
+                initial out: [Utf8String] = [];
+                while i * 2 < n;
+                idx = i * 2;
+                left = if idx < acc.len { acc[idx] } else { "" };
+                merged = if idx + 1 < n {
+                    right = acc[idx + 1];
+                    left ++ right
+                } else { left };
+                out' = out.push(merged);
+                out'
+            };
+            acc' = next;
+            acc'
+        };
+        if 0 < cur.len { cur[0] } else { "" }
+    }
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -89,7 +89,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -97,94 +97,94 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Producer: builds [n] escaped NDJSON records separated by literal `\\n` escapes.
 local build_escaped_ndjson(n: int) -> Utf8String {
-  chunks = loop i {
-    initial out: [Utf8String] = [];
-    while i < n;
-    tag = i mod TAG_MOD;
-    score = (i * SCORE_MUL + SCORE_ADD) mod SCORE_MOD;
-    rec = "k" ++ fmt_int(tag) ++ "\\t\\\"score:" ++ fmt_int(score) ++ "\\\"\\\\ok\\n";
-    out' = out.push(rec);
-    out'
-  };
-  concat_str_balanced(chunks)
+    chunks = loop i {
+        initial out: [Utf8String] = [];
+        while i < n;
+        tag = i mod TAG_MOD;
+        score = (i * SCORE_MUL + SCORE_ADD) mod SCORE_MOD;
+        rec = "k" ++ fmt_int(tag) ++ "\\t\\\"score:" ++ fmt_int(score) ++ "\\\"\\\\ok\\n";
+        out' = out.push(rec);
+        out'
+    };
+    concat_str_balanced(chunks)
 }
 
 /// Decodes one JSON escape character byte after a backslash.
 local decode_escape_char(b: int[0..=255]) -> Utf8String = if b == ASCII_LOWER_N { "\n" } else if b
-  == ASCII_LOWER_T { "\t" } else if b == ASCII_DQUOTE { "\"" } else if b == ASCII_BSLASH { "\\" } else {
-  from_codepoint(b)
+    == ASCII_LOWER_T { "\t" } else if b == ASCII_DQUOTE { "\"" } else if b == ASCII_BSLASH { "\\" } else {
+    from_codepoint(b)
 };
 
 /// Stage 1: variable-length JSON string unescaper converting `\\n`, `\\t`, `\\\"`, `\\\\`.
 local unescape_json_strings(raw: Utf8String) -> Utf8String {
-  len = raw.byte_len;
-  st = loop step {
-    initial .pos = 0;
-    initial .seg = "";
-    initial .out: [Utf8String] = [];
-    while pos < len;
-    b0 = if pos >= 0 && pos < raw.byte_len { raw.byte_at(pos) } else { 0 };
-    b: int[0..=255] = bitAnd(b0, BYTE_MASK);
-    is_esc = b == ASCII_BSLASH && pos + 1 < len;
-    ch = if is_esc {
-      n0 = if pos + 1 >= 0 && pos + 1 < raw.byte_len { raw.byte_at(pos + 1) } else { 0 };
-      nxt: int[0..=255] = bitAnd(n0, BYTE_MASK);
-      decode_escape_char(nxt)
-    } else { from_codepoint(b) };
-    next_seg = seg ++ ch;
-    if ch == "\n" {
-      out' = out.push(next_seg);
-      seg' = "";
-    } else {
-      seg' = next_seg;
+    len = raw.byte_len;
+    st = loop step {
+        initial .pos = 0;
+        initial .seg = "";
+        initial .out: [Utf8String] = [];
+        while pos < len;
+        b0 = if pos >= 0 && pos < raw.byte_len { raw.byte_at(pos) } else { 0 };
+        b: int[0..=255] = bitAnd(b0, BYTE_MASK);
+        is_esc = b == ASCII_BSLASH && pos + 1 < len;
+        ch = if is_esc {
+            n0 = if pos + 1 >= 0 && pos + 1 < raw.byte_len { raw.byte_at(pos + 1) } else { 0 };
+            nxt: int[0..=255] = bitAnd(n0, BYTE_MASK);
+            decode_escape_char(nxt)
+        } else { from_codepoint(b) };
+        next_seg = seg ++ ch;
+        if ch == "\n" {
+            out' = out.push(next_seg);
+            seg' = "";
+        } else {
+            seg' = next_seg;
+        };
+        pos' = pos + if is_esc { 2 } else { 1 };
     };
-    pos' = pos + if is_esc { 2 } else { 1 };
-  };
-  chunks = if st.seg.byte_len > 0 { st.out.push(st.seg) } else { st.out };
-  concat_str_balanced(chunks)
+    chunks = if st.seg.byte_len > 0 { st.out.push(st.seg) } else { st.out };
+    concat_str_balanced(chunks)
 }
 
 /// Stage 2: splits unescaped NDJSON stream on newlines and keeps non-empty lines via `.where`.
 local split_ndjson_lines(s: Utf8String) -> [Utf8String] {
-  parts = s.split("\n");
-  loop i {
-    initial out: [Utf8String] = [];
-    while i < parts.len;
-    line = parts[i];
-    out' = if line.byte_len > 0 { out.push(line) } else { out };
-    out'
-  }
+    parts = s.split("\n");
+    loop i {
+        initial out: [Utf8String] = [];
+        while i < parts.len;
+        line = parts[i];
+        out' = if line.byte_len > 0 { out.push(line) } else { out };
+        out'
+    }
 }
 
 /// Extracts the decimal integer immediately following `':'` in one NDJSON line.
 local parse_line_score(line: Utf8String) -> int {
-  len = line.byte_len;
-  st = loop i {
-    initial .in_num = false;
-    initial .done = false;
-    initial .acc = 0;
-    while i < len && !done;
-    b = line.byte_at(i);
-    if !in_num {
-      if b == ASCII_COLON {
-        in_num' = true;
-      };
-    } else if b is int[48..=57] {
-      acc' = acc * DEC_BASE + (b - ASCII_ZERO);
-    } else {
-      done' = true;
+    len = line.byte_len;
+    st = loop i {
+        initial .in_num = false;
+        initial .done = false;
+        initial .acc = 0;
+        while i < len && !done;
+        b = line.byte_at(i);
+        if !in_num {
+            if b == ASCII_COLON {
+                in_num' = true;
+            };
+        } else if b is int[48..=57] {
+            acc' = acc * DEC_BASE + (b - ASCII_ZERO);
+        } else {
+            done' = true;
+        };
     };
-  };
-  st.acc
+    st.acc
 }
 
 /// Stage 3: parses integer score values from each NDJSON line into `[int]`.
 local parse_scores(lines: [Utf8String]) -> [int] = loop i {
-  initial out: [int] = [];
-  while i < lines.len;
-  line = lines[i];
-  out' = out.push(parse_line_score(line));
-  out'
+    initial out: [int] = [];
+    while i < lines.len;
+    line = lines[i];
+    out' = out.push(parse_line_score(line));
+    out'
 };
 
 /// Stage 4 (consumer): folds deterministic rolling checksum over [scores].
@@ -192,62 +192,62 @@ local fold_checksum(scores: [int]) -> int = scores.fold(0, (acc, s) -> (acc * CH
 
 /// Executes all 4 NDJSON escape stream stages for [n] records.
 local run_pipeline(n: int) -> (int, int, int) {
-  raw = build_escaped_ndjson(n);
-  unescaped = unescape_json_strings(raw);
-  lines = split_ndjson_lines(unescaped);
-  scores = parse_scores(lines);
-  chk = fold_checksum(scores);
-  (lines.len, scores.len, chk)
+    raw = build_escaped_ndjson(n);
+    unescaped = unescape_json_strings(raw);
+    lines = split_ndjson_lines(unescaped);
+    scores = parse_scores(lines);
+    chk = fold_checksum(scores);
+    (lines.len, scores.len, chk)
 }
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=262144] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=262144] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=262144] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`).
 bench_json_escape_stream(n: int) -> int {
-  (_, _, chk) = run_pipeline(n);
-  chk
+    (_, _, chk) = run_pipeline(n);
+    chk
 }
 
 /// Runs `json_escape_stream` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=262144]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (lines, scores, chk) = run_pipeline(n);
-  "n="
-    ++ fmt_int(n)
-    ++ " lines="
-    ++ fmt_int(lines)
-    ++ " scores="
-    ++ fmt_int(scores)
-    ++ " chk="
-    ++ fmt_int(chk)
-    ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (lines, scores, chk) = run_pipeline(n);
+    "n="
+        ++ fmt_int(n)
+        ++ " lines="
+        ++ fmt_int(lines)
+        ++ " scores="
+        ++ fmt_int(scores)
+        ++ " chk="
+        ++ fmt_int(chk)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

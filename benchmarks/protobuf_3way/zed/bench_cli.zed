@@ -16,41 +16,41 @@ local BUF_CAP: Pos = 8192;
 
 /// Formats a non-negative `f64` with 2 decimal places (`x100` integer formatting).
 local fmt_fixed2(v: f64) -> Utf8String {
-  scaled = int(v * 100.0 + 0.5) else #notFinite -> @sentinel 0;
-  whole = scaled / 100;
-  frac = scaled mod 100;
-  fstr = if frac < 10 { "0" ++ int_to_str(frac) } else { int_to_str(frac) };
-  int_to_str(whole) ++ "." ++ fstr
+    scaled = int(v * 100.0 + 0.5) else #notFinite -> @sentinel 0;
+    whole = scaled / 100;
+    frac = scaled mod 100;
+    fstr = if frac < 10 { "0" ++ int_to_str(frac) } else { int_to_str(frac) };
+    int_to_str(whole) ++ "." ++ fstr
 }
 
 /// Formats a non-negative `f64` with 1 decimal place (`x10` integer formatting).
 local fmt_fixed1(v: f64) -> Utf8String {
-  scaled = int(v * 10.0 + 0.5) else #notFinite -> @sentinel 0;
-  whole = scaled / 10;
-  frac = scaled mod 10;
-  int_to_str(whole) ++ "." ++ fstr(frac)
+    scaled = int(v * 10.0 + 0.5) else #notFinite -> @sentinel 0;
+    whole = scaled / 10;
+    frac = scaled mod 10;
+    int_to_str(whole) ++ "." ++ fstr(frac)
 }
 
 local fstr(d: int) -> Utf8String = int_to_str(d);
 
 /// Parses a positive decimal integer from `s`, returning `fallback` on error.
 local parse_pos_int(s: Utf8String, fallback: int) -> int {
-  n = s.byte_len;
-  if n <= 0 { fallback } else {
-    res = loop i {
-      initial acc = 0;
-      initial ok = true;
-      while i < n && ok;
-      b = s.byte_at(i);
-      if b >= 48 && b <= 57 {
-        acc' = acc * 10 + (b - 48);
-      } else {
-        ok' = false;
-      };
-      if ok' { acc' } else { -1 }
-    };
-    if res > 0 { res } else { fallback }
-  }
+    n = s.byte_len;
+    if n <= 0 { fallback } else {
+        res = loop i {
+            initial acc = 0;
+            initial ok = true;
+            while i < n && ok;
+            b = s.byte_at(i);
+            if b >= 48 && b <= 57 {
+                acc' = acc * 10 + (b - 48);
+            } else {
+                ok' = false;
+            };
+            if ok' { acc' } else { -1 }
+        };
+        if res > 0 { res } else { fallback }
+    }
 }
 
 /// Reads monotonic clock in nanoseconds (`0` on error).
@@ -64,355 +64,367 @@ local cur_live_objs() -> int = heap_live_objects() else #pmuUnavailable -> @sent
 
 /// Starts PMU counter if open.
 local pmu_go(pmu_fd: int) -> () = if pmu_fd > 0 {
-  pmu_start(pmu_fd) else #pmuUnavailable -> @sentinel (())
+    pmu_start(pmu_fd) else #pmuUnavailable -> @sentinel (())
 } else { () };
 
 /// Stops and reads PMU counter if open.
 local pmu_read(pmu_fd: int) -> int = if pmu_fd > 0 {
-  pmu_stop_read(pmu_fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
+    pmu_stop_read(pmu_fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
 } else { 0 };
 
 /// Formats one benchmark measurement row in the shared tab-separated format.
 local format_row(
-  workload: Utf8String,
-  op: Utf8String,
-  wlen: int,
-  chk: int,
-  iters: int,
-  elapsed_ns: int,
-  insns: int,
-  heap_delta: int,
+    workload: Utf8String,
+    op: Utf8String,
+    wlen: int,
+    chk: int,
+    iters: int,
+    elapsed_ns: int,
+    insns: int,
+    heap_delta: int,
 ) -> Utf8String {
-  ns_op = if elapsed_ns > 0 { f64(elapsed_ns) / f64(iters) } else { 0.01 };
-  mib_s = f64(wlen) * 1000000000.0 / (ns_op * 1048576.0);
-  ins_op = f64(insns) / f64(iters);
-  hb_op = f64(heap_delta) / f64(iters);
-  alloc_op = if heap_delta == 0 { 0.0 } else { 1.0 };
-  "ROW\tzed\t"
-    ++ workload
-    ++ "\t"
-    ++ op
-    ++ "\t"
-    ++ int_to_str(wlen)
-    ++ "\t"
-    ++ int_to_str(chk)
-    ++ "\t"
-    ++ fmt_fixed2(ns_op)
-    ++ "\t"
-    ++ fmt_fixed2(mib_s)
-    ++ "\t"
-    ++ fmt_fixed1(ins_op)
-    ++ "\t"
-    ++ fmt_fixed2(alloc_op)
-    ++ "\t"
-    ++ fmt_fixed2(hb_op)
-    ++ "\n"
+    ns_op = if elapsed_ns > 0 { f64(elapsed_ns) / f64(iters) } else { 0.01 };
+    mib_s = f64(wlen) * 1000000000.0 / (ns_op * 1048576.0);
+    ins_op = f64(insns) / f64(iters);
+    hb_op = f64(heap_delta) / f64(iters);
+    alloc_op = if heap_delta == 0 { 0.0 } else { 1.0 };
+    "ROW\tzed\t"
+        ++ workload
+        ++ "\t"
+        ++ op
+        ++ "\t"
+        ++ int_to_str(wlen)
+        ++ "\t"
+        ++ int_to_str(chk)
+        ++ "\t"
+        ++ fmt_fixed2(ns_op)
+        ++ "\t"
+        ++ fmt_fixed2(mib_s)
+        ++ "\t"
+        ++ fmt_fixed1(ins_op)
+        ++ "\t"
+        ++ fmt_fixed2(alloc_op)
+        ++ "\t"
+        ++ fmt_fixed2(hb_op)
+        ++ "\n"
 }
 
 /// Benchmarks Workload 1 (`telemetry_flat`).
 local bench_tel(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
-  wbuf = loop i {
-    initial b: ByteBuf = make_zero_buf(BUF_CAP);
-    while i < 64;
-    b' = enc_telemetry(b, inp);
-    b'
-  };
-  rp = rev_pos(wbuf);
-  wlen = BUF_CAP - rp;
-  exp_chk = dec_telemetry(wbuf, rp, BUF_CAP);
-  hb0 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t0 = now_ns();
-  sres = loop i {
-    initial b: ByteBuf = wbuf;
-    while i < iters;
-    b' = enc_telemetry(b, inp);
-    b'
-  };
-  t1 = now_ns();
-  ins_ser = pmu_read(pmu_fd);
-  hb1 = cur_heap_bytes();
-  r_ser = format_row(
-    "telemetry_flat",
-    "serialize",
-    wlen,
-    exp_chk,
-    iters,
-    t1 - t0,
-    ins_ser,
-    max(hb1 - hb0, 0),
-  );
-  sp = rev_pos(sres);
-  _ = loop i {
-    initial a: M31 = 0;
-    while i < 64;
-    a' = dec_telemetry(sres, sp, BUF_CAP);
-    a'
-  };
-  hb2 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t2 = now_ns();
-  chk = loop i {
-    initial a: M31 = 0;
-    while i < iters;
-    a' = dec_telemetry(sres, sp, BUF_CAP);
-    a'
-  };
-  t3 = now_ns();
-  ins_dec = pmu_read(pmu_fd);
-  hb3 = cur_heap_bytes();
-  r_ser ++ format_row("telemetry_flat", "deserialize", wlen, chk, iters, t3 - t2, ins_dec, max(hb3 - hb2, 0))
+    wbuf = loop i {
+        initial b: ByteBuf = make_zero_buf(BUF_CAP);
+        while i < 64;
+        b' = enc_telemetry(b, inp);
+        b'
+    };
+    rp = rev_pos(wbuf);
+    wlen = BUF_CAP - rp;
+    exp_chk = dec_telemetry(wbuf, rp, BUF_CAP);
+    hb0 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t0 = now_ns();
+    sres = loop i {
+        initial b: ByteBuf = wbuf;
+        while i < iters;
+        b' = enc_telemetry(b, inp);
+        b'
+    };
+    t1 = now_ns();
+    ins_ser = pmu_read(pmu_fd);
+    hb1 = cur_heap_bytes();
+    r_ser = format_row(
+        "telemetry_flat",
+        "serialize",
+        wlen,
+        exp_chk,
+        iters,
+        t1 - t0,
+        ins_ser,
+        max(hb1 - hb0, 0),
+    );
+    sp = rev_pos(sres);
+    _ = loop i {
+        initial a: M31 = 0;
+        while i < 64;
+        a' = dec_telemetry(sres, sp, BUF_CAP);
+        a'
+    };
+    hb2 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t2 = now_ns();
+    chk = loop i {
+        initial a: M31 = 0;
+        while i < iters;
+        a' = dec_telemetry(sres, sp, BUF_CAP);
+        a'
+    };
+    t3 = now_ns();
+    ins_dec = pmu_read(pmu_fd);
+    hb3 = cur_heap_bytes();
+    r_ser
+        ++ format_row("telemetry_flat", "deserialize", wlen, chk, iters, t3 - t2, ins_dec, max(hb3 - hb2, 0))
 }
 
 /// Benchmarks Workload 2 (`packed_varints`).
 local bench_packed(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
-  wbuf = loop i {
-    initial b: ByteBuf = make_zero_buf(BUF_CAP);
-    while i < 64;
-    b' = enc_packed(b, inp.deltas, inp.samples);
-    b'
-  };
-  rp = rev_pos(wbuf);
-  wlen = BUF_CAP - rp;
-  exp_chk = dec_packed(wbuf, rp, BUF_CAP);
-  hb0 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t0 = now_ns();
-  sres = loop i {
-    initial b: ByteBuf = wbuf;
-    while i < iters;
-    b' = enc_packed(b, inp.deltas, inp.samples);
-    b'
-  };
-  t1 = now_ns();
-  ins_ser = pmu_read(pmu_fd);
-  hb1 = cur_heap_bytes();
-  r_ser = format_row(
-    "packed_varints",
-    "serialize",
-    wlen,
-    exp_chk,
-    iters,
-    t1 - t0,
-    ins_ser,
-    max(hb1 - hb0, 0),
-  );
-  sp = rev_pos(sres);
-  _ = loop i {
-    initial a: M31 = 0;
-    while i < 64;
-    a' = dec_packed(sres, sp, BUF_CAP);
-    a'
-  };
-  hb2 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t2 = now_ns();
-  chk = loop i {
-    initial a: M31 = 0;
-    while i < iters;
-    a' = dec_packed(sres, sp, BUF_CAP);
-    a'
-  };
-  t3 = now_ns();
-  ins_dec = pmu_read(pmu_fd);
-  hb3 = cur_heap_bytes();
-  r_ser ++ format_row("packed_varints", "deserialize", wlen, chk, iters, t3 - t2, ins_dec, max(hb3 - hb2, 0))
+    wbuf = loop i {
+        initial b: ByteBuf = make_zero_buf(BUF_CAP);
+        while i < 64;
+        b' = enc_packed(b, inp.deltas, inp.samples);
+        b'
+    };
+    rp = rev_pos(wbuf);
+    wlen = BUF_CAP - rp;
+    exp_chk = dec_packed(wbuf, rp, BUF_CAP);
+    hb0 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t0 = now_ns();
+    sres = loop i {
+        initial b: ByteBuf = wbuf;
+        while i < iters;
+        b' = enc_packed(b, inp.deltas, inp.samples);
+        b'
+    };
+    t1 = now_ns();
+    ins_ser = pmu_read(pmu_fd);
+    hb1 = cur_heap_bytes();
+    r_ser = format_row(
+        "packed_varints",
+        "serialize",
+        wlen,
+        exp_chk,
+        iters,
+        t1 - t0,
+        ins_ser,
+        max(hb1 - hb0, 0),
+    );
+    sp = rev_pos(sres);
+    _ = loop i {
+        initial a: M31 = 0;
+        while i < 64;
+        a' = dec_packed(sres, sp, BUF_CAP);
+        a'
+    };
+    hb2 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t2 = now_ns();
+    chk = loop i {
+        initial a: M31 = 0;
+        while i < iters;
+        a' = dec_packed(sres, sp, BUF_CAP);
+        a'
+    };
+    t3 = now_ns();
+    ins_dec = pmu_read(pmu_fd);
+    hb3 = cur_heap_bytes();
+    r_ser
+        ++ format_row("packed_varints", "deserialize", wlen, chk, iters, t3 - t2, ins_dec, max(hb3 - hb2, 0))
 }
 
 /// Benchmarks Workload 3 (`deep_nested_tree`).
 local bench_tree(iters: int, pmu_fd: int) -> Utf8String {
-  wbuf = loop i {
-    initial b: ByteBuf = make_zero_buf(BUF_CAP);
-    while i < 64;
-    b' = enc_tree(b);
-    b'
-  };
-  rp = rev_pos(wbuf);
-  wlen = BUF_CAP - rp;
-  exp_chk = dec_tree(wbuf, rp, BUF_CAP);
-  hb0 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t0 = now_ns();
-  sres = loop i {
-    initial b: ByteBuf = wbuf;
-    while i < iters;
-    b' = enc_tree(b);
-    b'
-  };
-  t1 = now_ns();
-  ins_ser = pmu_read(pmu_fd);
-  hb1 = cur_heap_bytes();
-  r_ser = format_row(
-    "deep_nested_tree",
-    "serialize",
-    wlen,
-    exp_chk,
-    iters,
-    t1 - t0,
-    ins_ser,
-    max(hb1 - hb0, 0),
-  );
-  sp = rev_pos(sres);
-  _ = loop i {
-    initial a: M31 = 0;
-    while i < 64;
-    a' = dec_tree(sres, sp, BUF_CAP);
-    a'
-  };
-  hb2 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t2 = now_ns();
-  chk = loop i {
-    initial a: M31 = 0;
-    while i < iters;
-    a' = dec_tree(sres, sp, BUF_CAP);
-    a'
-  };
-  t3 = now_ns();
-  ins_dec = pmu_read(pmu_fd);
-  hb3 = cur_heap_bytes();
-  r_ser
-    ++ format_row("deep_nested_tree", "deserialize", wlen, chk, iters, t3 - t2, ins_dec, max(hb3 - hb2, 0))
+    wbuf = loop i {
+        initial b: ByteBuf = make_zero_buf(BUF_CAP);
+        while i < 64;
+        b' = enc_tree(b);
+        b'
+    };
+    rp = rev_pos(wbuf);
+    wlen = BUF_CAP - rp;
+    exp_chk = dec_tree(wbuf, rp, BUF_CAP);
+    hb0 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t0 = now_ns();
+    sres = loop i {
+        initial b: ByteBuf = wbuf;
+        while i < iters;
+        b' = enc_tree(b);
+        b'
+    };
+    t1 = now_ns();
+    ins_ser = pmu_read(pmu_fd);
+    hb1 = cur_heap_bytes();
+    r_ser = format_row(
+        "deep_nested_tree",
+        "serialize",
+        wlen,
+        exp_chk,
+        iters,
+        t1 - t0,
+        ins_ser,
+        max(hb1 - hb0, 0),
+    );
+    sp = rev_pos(sres);
+    _ = loop i {
+        initial a: M31 = 0;
+        while i < 64;
+        a' = dec_tree(sres, sp, BUF_CAP);
+        a'
+    };
+    hb2 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t2 = now_ns();
+    chk = loop i {
+        initial a: M31 = 0;
+        while i < iters;
+        a' = dec_tree(sres, sp, BUF_CAP);
+        a'
+    };
+    t3 = now_ns();
+    ins_dec = pmu_read(pmu_fd);
+    hb3 = cur_heap_bytes();
+    r_ser
+        ++ format_row(
+            "deep_nested_tree",
+            "deserialize",
+            wlen,
+            chk,
+            iters,
+            t3 - t2,
+            ins_dec,
+            max(hb3 - hb2, 0),
+        )
 }
 
 /// Benchmarks Workload 4 (`wide_selective_route`).
 local bench_wide(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
-  wbuf = loop i {
-    initial b: ByteBuf = make_zero_buf(BUF_CAP);
-    while i < 64;
-    b' = enc_wide(b, inp);
-    b'
-  };
-  rp = rev_pos(wbuf);
-  wlen = BUF_CAP - rp;
-  exp_chk = dec_wide_selective(wbuf, rp, BUF_CAP);
-  hb0 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t0 = now_ns();
-  sres = loop i {
-    initial b: ByteBuf = wbuf;
-    while i < iters;
-    b' = enc_wide(b, inp);
-    b'
-  };
-  t1 = now_ns();
-  ins_ser = pmu_read(pmu_fd);
-  hb1 = cur_heap_bytes();
-  r_ser = format_row(
-    "wide_selective_route",
-    "serialize",
-    wlen,
-    exp_chk,
-    iters,
-    t1 - t0,
-    ins_ser,
-    max(hb1 - hb0, 0),
-  );
-  sp = rev_pos(sres);
-  _ = loop i {
-    initial a: M31 = 0;
-    while i < 64;
-    a' = dec_wide_selective(sres, sp, BUF_CAP);
-    a'
-  };
-  hb2 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t2 = now_ns();
-  chk = loop i {
-    initial a: M31 = 0;
-    while i < iters;
-    a' = dec_wide_selective(sres, sp, BUF_CAP);
-    a'
-  };
-  t3 = now_ns();
-  ins_dec = pmu_read(pmu_fd);
-  hb3 = cur_heap_bytes();
-  r_ser
-    ++ format_row(
-      "wide_selective_route",
-      "deserialize",
-      wlen,
-      chk,
-      iters,
-      t3 - t2,
-      ins_dec,
-      max(hb3 - hb2, 0),
-    )
+    wbuf = loop i {
+        initial b: ByteBuf = make_zero_buf(BUF_CAP);
+        while i < 64;
+        b' = enc_wide(b, inp);
+        b'
+    };
+    rp = rev_pos(wbuf);
+    wlen = BUF_CAP - rp;
+    exp_chk = dec_wide_selective(wbuf, rp, BUF_CAP);
+    hb0 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t0 = now_ns();
+    sres = loop i {
+        initial b: ByteBuf = wbuf;
+        while i < iters;
+        b' = enc_wide(b, inp);
+        b'
+    };
+    t1 = now_ns();
+    ins_ser = pmu_read(pmu_fd);
+    hb1 = cur_heap_bytes();
+    r_ser = format_row(
+        "wide_selective_route",
+        "serialize",
+        wlen,
+        exp_chk,
+        iters,
+        t1 - t0,
+        ins_ser,
+        max(hb1 - hb0, 0),
+    );
+    sp = rev_pos(sres);
+    _ = loop i {
+        initial a: M31 = 0;
+        while i < 64;
+        a' = dec_wide_selective(sres, sp, BUF_CAP);
+        a'
+    };
+    hb2 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t2 = now_ns();
+    chk = loop i {
+        initial a: M31 = 0;
+        while i < iters;
+        a' = dec_wide_selective(sres, sp, BUF_CAP);
+        a'
+    };
+    t3 = now_ns();
+    ins_dec = pmu_read(pmu_fd);
+    hb3 = cur_heap_bytes();
+    r_ser
+        ++ format_row(
+            "wide_selective_route",
+            "deserialize",
+            wlen,
+            chk,
+            iters,
+            t3 - t2,
+            ins_dec,
+            max(hb3 - hb2, 0),
+        )
 }
 
 /// Benchmarks Workload 5 (`map_and_strings`).
 local bench_map(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
-  wbuf = loop i {
-    initial b: ByteBuf = make_zero_buf(BUF_CAP);
-    while i < 64;
-    b' = enc_map(b, inp);
-    b'
-  };
-  rp = rev_pos(wbuf);
-  wlen = BUF_CAP - rp;
-  exp_chk = dec_map(wbuf, rp, BUF_CAP);
-  hb0 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t0 = now_ns();
-  sres = loop i {
-    initial b: ByteBuf = wbuf;
-    while i < iters;
-    b' = enc_map(b, inp);
-    b'
-  };
-  t1 = now_ns();
-  ins_ser = pmu_read(pmu_fd);
-  hb1 = cur_heap_bytes();
-  r_ser = format_row(
-    "map_and_strings",
-    "serialize",
-    wlen,
-    exp_chk,
-    iters,
-    t1 - t0,
-    ins_ser,
-    max(hb1 - hb0, 0),
-  );
-  sp = rev_pos(sres);
-  _ = loop i {
-    initial a: M31 = 0;
-    while i < 64;
-    a' = dec_map(sres, sp, BUF_CAP);
-    a'
-  };
-  hb2 = cur_heap_bytes();
-  _ = pmu_go(pmu_fd);
-  t2 = now_ns();
-  chk = loop i {
-    initial a: M31 = 0;
-    while i < iters;
-    a' = dec_map(sres, sp, BUF_CAP);
-    a'
-  };
-  t3 = now_ns();
-  ins_dec = pmu_read(pmu_fd);
-  hb3 = cur_heap_bytes();
-  r_ser ++ format_row("map_and_strings", "deserialize", wlen, chk, iters, t3 - t2, ins_dec, max(hb3 - hb2, 0))
+    wbuf = loop i {
+        initial b: ByteBuf = make_zero_buf(BUF_CAP);
+        while i < 64;
+        b' = enc_map(b, inp);
+        b'
+    };
+    rp = rev_pos(wbuf);
+    wlen = BUF_CAP - rp;
+    exp_chk = dec_map(wbuf, rp, BUF_CAP);
+    hb0 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t0 = now_ns();
+    sres = loop i {
+        initial b: ByteBuf = wbuf;
+        while i < iters;
+        b' = enc_map(b, inp);
+        b'
+    };
+    t1 = now_ns();
+    ins_ser = pmu_read(pmu_fd);
+    hb1 = cur_heap_bytes();
+    r_ser = format_row(
+        "map_and_strings",
+        "serialize",
+        wlen,
+        exp_chk,
+        iters,
+        t1 - t0,
+        ins_ser,
+        max(hb1 - hb0, 0),
+    );
+    sp = rev_pos(sres);
+    _ = loop i {
+        initial a: M31 = 0;
+        while i < 64;
+        a' = dec_map(sres, sp, BUF_CAP);
+        a'
+    };
+    hb2 = cur_heap_bytes();
+    _ = pmu_go(pmu_fd);
+    t2 = now_ns();
+    chk = loop i {
+        initial a: M31 = 0;
+        while i < iters;
+        a' = dec_map(sres, sp, BUF_CAP);
+        a'
+    };
+    t3 = now_ns();
+    ins_dec = pmu_read(pmu_fd);
+    hb3 = cur_heap_bytes();
+    r_ser
+        ++ format_row("map_and_strings", "deserialize", wlen, chk, iters, t3 - t2, ins_dec, max(hb3 - hb2, 0))
 }
 
 /// Executes all 5 workloads inside a scoped frame so `BenchInputs` drops before `live_objects()`.
 local run_all_benches(iters: int, pmu_fd: int) -> Utf8String {
-  inp = build_bench_inputs();
-  r1 = bench_tel(iters, inp, pmu_fd);
-  r2 = bench_packed(max(iters / 4, 1), inp, pmu_fd);
-  r3 = bench_tree(max(iters / 4, 1), pmu_fd);
-  r4 = bench_wide(iters, inp, pmu_fd);
-  r5 = bench_map(max(iters / 2, 1), inp, pmu_fd);
-  r1 ++ r2 ++ r3 ++ r4 ++ r5
+    inp = build_bench_inputs();
+    r1 = bench_tel(iters, inp, pmu_fd);
+    r2 = bench_packed(max(iters / 4, 1), inp, pmu_fd);
+    r3 = bench_tree(max(iters / 4, 1), pmu_fd);
+    r4 = bench_wide(iters, inp, pmu_fd);
+    r5 = bench_map(max(iters / 2, 1), inp, pmu_fd);
+    r1 ++ r2 ++ r3 ++ r4 ++ r5
 }
 
 /// CLI entrypoint for Core-0 PMU benchmarking across all 5 workloads.
 main(m: MainArgs) -> int {
-  a1 = if m.args.len > 1 { m.args[1] } else { "" };
-  iters = parse_pos_int(a1, 20000);
-  pmu_fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
-  m.stdout <- run_all_benches(iters, pmu_fd);
-  _ = if pmu_fd > 0 { pmu_close(pmu_fd) else #pmuUnavailable -> @sentinel (()) } else { () };
-  m.stdout <- "LIVE_OBJECTS\t" ++ int_to_str(cur_live_objs()) ++ "\n";
-  0
+    a1 = if m.args.len > 1 { m.args[1] } else { "" };
+    iters = parse_pos_int(a1, 20000);
+    pmu_fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
+    m.stdout <- run_all_benches(iters, pmu_fd);
+    _ = if pmu_fd > 0 { pmu_close(pmu_fd) else #pmuUnavailable -> @sentinel (()) } else { () };
+    m.stdout <- "LIVE_OBJECTS\t" ++ int_to_str(cur_live_objs()) ++ "\n";
+    0
 }

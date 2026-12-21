@@ -11,357 +11,367 @@ import runner.report_scaling.{render_multicore_csv, render_scaling_report};
 import runner.sha256.{sha256_str_hex, sha256_u8_hex};
 import runner.stats.{compute_stats, exp_f64, geomean_f64, ln_f64, quantile_sorted, sort_f64};
 import runner.str_util.{
-  IDX_ZERO,
-  STEP_ONE,
-  fmt_fixed,
-  is_finite_f64,
-  parse_f64,
-  sanitize_tag,
-  str_byte_slice,
-  str_contains,
-  str_ends_with,
-  str_lines,
-  str_starts_with,
-  str_repeat,
+    IDX_ZERO,
+    STEP_ONE,
+    fmt_fixed,
+    is_finite_f64,
+    parse_f64,
+    sanitize_tag,
+    str_byte_slice,
+    str_contains,
+    str_ends_with,
+    str_lines,
+    str_starts_with,
+    str_repeat,
 };
 
 /// Writes little-endian `u16` `v` into `buf` at byte offset `off`.
 local set_u16_le(buf: [int], off: int, v: int) -> [int] = loop {
-  initial i = IDX_ZERO;
-  initial .out: [int] = [];
-  while i < buf.len;
-  b = if i == off { bitAnd(v, 255) } else if i == off + STEP_ONE { bitAnd(shr(v, 8), 255) } else {
-    if i >= 0 && i < buf.len { buf[i] } else { IDX_ZERO }
-  };
-  out' = out.push(b);
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .out: [int] = [];
+    while i < buf.len;
+    b = if i == off { bitAnd(v, 255) } else if i == off + STEP_ONE { bitAnd(shr(v, 8), 255) } else {
+        if i >= 0 && i < buf.len { buf[i] } else { IDX_ZERO }
+    };
+    out' = out.push(b);
+    i' = i + STEP_ONE;
 }.out;
 
 /// Writes little-endian `u32` `v` into `buf` at byte offset `off`.
 local set_u32_le(buf: [int], off: int, v: int) -> [int] {
-  b1 = set_u16_le(buf, off, bitAnd(v, 65535));
-  set_u16_le(b1, off + 2, bitAnd(shr(v, 16), 65535))
+    b1 = set_u16_le(buf, off, bitAnd(v, 65535));
+    set_u16_le(b1, off + 2, bitAnd(shr(v, 16), 65535))
 }
 
 /// Writes little-endian `u64` `v` into `buf` at byte offset `off`.
 local set_u64_le(buf: [int], off: int, v: int) -> [int] {
-  b1 = set_u32_le(buf, off, bitAnd(v, 4294967295));
-  set_u32_le(b1, off + 4, bitAnd(shr(v, 32), 4294967295))
+    b1 = set_u32_le(buf, off, bitAnd(v, 4294967295));
+    set_u32_le(b1, off + 4, bitAnd(shr(v, 32), 4294967295))
 }
 
 /// Creates a zero-filled byte buffer of length `n`.
 local zero_bytes(n: int) -> [int] = loop {
-  initial i = IDX_ZERO;
-  initial .out: [int] = [];
-  while i < n;
-  out' = out.push(IDX_ZERO);
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .out: [int] = [];
+    while i < n;
+    out' = out.push(IDX_ZERO);
+    i' = i + STEP_ONE;
 }.out;
 
 /// Writes an ASCII string plus trailing NUL into `buf` at `off`.
 local write_ascii(buf: [int], off: int, s: Utf8String) -> [int] = loop {
-  initial i = IDX_ZERO;
-  initial .out: [int] = [];
-  while i < buf.len;
-  b = if i >= off && i < off + s.byte_len {
-    s_off = i - off;
-    if s_off >= 0 && s_off < s.byte_len { s.byte_at(s_off) } else { IDX_ZERO }
-  } else { if i >= 0 && i < buf.len { buf[i] } else { IDX_ZERO } };
-  out' = out.push(b);
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .out: [int] = [];
+    while i < buf.len;
+    b = if i >= off && i < off + s.byte_len {
+        s_off = i - off;
+        if s_off >= 0 && s_off < s.byte_len { s.byte_at(s_off) } else { IDX_ZERO }
+    } else { if i >= 0 && i < buf.len { buf[i] } else { IDX_ZERO } };
+    out' = out.push(b);
+    i' = i + STEP_ONE;
 }.out;
 
 /// Builds a valid minimal ELF64 buffer with optional `DT_RPATH`, `.debug_info`, and `SHT_SYMTAB`.
 local build_test_elf64(with_rpath: bool, with_dwarf: bool, with_symtab: bool) -> [int] {
-  // Layout: [0..64) Ehdr, [64..176) 2 Phdrs, [176..240) PT_DYNAMIC (4*16), [240..272) .shstrtab, [272..464) 3
-  // Shdrs
-  b0 = zero_bytes(464);
-  b1 = write_ascii(b0, STEP_ONE, "ELF");
-  b2 = set_u16_le(b1, IDX_ZERO, 127 + shl(69, 8));
-  // EI_CLASS=2 (64), EI_DATA=1 (LSB)
-  b3 = set_u16_le(b2, 4, 2 + shl(1, 8));
-  b4 = set_u64_le(b3, 32, ELF64_EHDR_SIZE);
-  b5 = set_u64_le(b4, 40, 272);
-  b6 = set_u16_le(b5, 52, ELF64_EHDR_SIZE);
-  b7 = set_u16_le(b6, 54, ELF64_PHENT_MIN);
-  b8 = set_u16_le(b7, 56, 2);
-  b9 = set_u16_le(b8, 58, ELF64_SHENT_MIN);
-  b10 = set_u16_le(b9, 60, 3);
-  b11 = set_u16_le(b10, 62, STEP_ONE);
-  // Phdr 0: PT_INTERP (3), offset=240, filesz=8
-  b12 = set_u32_le(b11, 64, 3);
-  b13 = set_u64_le(b12, 72, 240);
-  b14 = set_u64_le(b13, 96, 8);
-  // Phdr 1: PT_DYNAMIC (2), offset=176, filesz=64
-  b15 = set_u32_le(b14, 120, 2);
-  b16 = set_u64_le(b15, 128, 176);
-  b17 = set_u64_le(b16, 152, 64);
-  // Dynamic entries: DT_NEEDED(1), DT_NEEDED(1), optional DT_RPATH(15), DT_NULL(0)
-  b18 = set_u64_le(b17, 176, STEP_ONE);
-  b19 = set_u64_le(b18, 192, STEP_ONE);
-  b20 = if with_rpath { set_u64_le(b19, 208, 15) } else { b19 };
-  // .shstrtab at 240..272: "\0.shstrtab\0.debug_info\0" (off 1=".shstrtab", off 11=".debug_info")
-  b21 = write_ascii(b20, 241, ".shstrtab");
-  b22 = write_ascii(b21, 251, ".debug_info");
-  // Shdr 1 (.shstrtab): name=1, type=3, off=240, sz=32
-  b23 = set_u32_le(b22, 336, STEP_ONE);
-  b24 = set_u32_le(b23, 340, 3);
-  b25 = set_u64_le(b24, 360, 240);
-  b26 = set_u64_le(b25, 368, 32);
-  // Shdr 2: optional .debug_info name=11 and/or SHT_SYMTAB(2)
-  b27 = set_u32_le(b26, 400, if with_dwarf { 11 } else { IDX_ZERO });
-  b28 = set_u32_le(b27, 404, if with_symtab { 2 } else { STEP_ONE });
-  b29 = set_u64_le(b28, 424, 240);
-  set_u64_le(b29, 432, 8)
+    // Layout: [0..64) Ehdr, [64..176) 2 Phdrs, [176..240) PT_DYNAMIC (4*16), [240..272) .shstrtab, [272..464)
+    // 3 Shdrs
+    b0 = zero_bytes(464);
+    b1 = write_ascii(b0, STEP_ONE, "ELF");
+    b2 = set_u16_le(b1, IDX_ZERO, 127 + shl(69, 8));
+    // EI_CLASS=2 (64), EI_DATA=1 (LSB)
+    b3 = set_u16_le(b2, 4, 2 + shl(1, 8));
+    b4 = set_u64_le(b3, 32, ELF64_EHDR_SIZE);
+    b5 = set_u64_le(b4, 40, 272);
+    b6 = set_u16_le(b5, 52, ELF64_EHDR_SIZE);
+    b7 = set_u16_le(b6, 54, ELF64_PHENT_MIN);
+    b8 = set_u16_le(b7, 56, 2);
+    b9 = set_u16_le(b8, 58, ELF64_SHENT_MIN);
+    b10 = set_u16_le(b9, 60, 3);
+    b11 = set_u16_le(b10, 62, STEP_ONE);
+    // Phdr 0: PT_INTERP (3), offset=240, filesz=8
+    b12 = set_u32_le(b11, 64, 3);
+    b13 = set_u64_le(b12, 72, 240);
+    b14 = set_u64_le(b13, 96, 8);
+    // Phdr 1: PT_DYNAMIC (2), offset=176, filesz=64
+    b15 = set_u32_le(b14, 120, 2);
+    b16 = set_u64_le(b15, 128, 176);
+    b17 = set_u64_le(b16, 152, 64);
+    // Dynamic entries: DT_NEEDED(1), DT_NEEDED(1), optional DT_RPATH(15), DT_NULL(0)
+    b18 = set_u64_le(b17, 176, STEP_ONE);
+    b19 = set_u64_le(b18, 192, STEP_ONE);
+    b20 = if with_rpath { set_u64_le(b19, 208, 15) } else { b19 };
+    // .shstrtab at 240..272: "\0.shstrtab\0.debug_info\0" (off 1=".shstrtab", off 11=".debug_info")
+    b21 = write_ascii(b20, 241, ".shstrtab");
+    b22 = write_ascii(b21, 251, ".debug_info");
+    // Shdr 1 (.shstrtab): name=1, type=3, off=240, sz=32
+    b23 = set_u32_le(b22, 336, STEP_ONE);
+    b24 = set_u32_le(b23, 340, 3);
+    b25 = set_u64_le(b24, 360, 240);
+    b26 = set_u64_le(b25, 368, 32);
+    // Shdr 2: optional .debug_info name=11 and/or SHT_SYMTAB(2)
+    b27 = set_u32_le(b26, 400, if with_dwarf { 11 } else { IDX_ZERO });
+    b28 = set_u32_le(b27, 404, if with_symtab { 2 } else { STEP_ONE });
+    b29 = set_u64_le(b28, 424, 240);
+    set_u64_le(b29, 432, 8)
 }
 
 /// Verifies official FIPS 180-4 SHA-256 vectors across block boundaries and byte masking.
 @test
 test_sha256_fips_vectors_and_boundaries() -> bool {
-  ok_empty = sha256_str_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-  ok_abc = sha256_str_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-  ok_nist2 = sha256_str_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
-    == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
-  // 55, 56, 64, 128-byte 'a' boundaries verified against FIPS 180-4 / sha256sum
-  ok_55 = sha256_str_hex(str_repeat("a", 55))
-    == "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318";
-  ok_56 = sha256_str_hex(str_repeat("a", 56))
-    == "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a";
-  ok_64 = sha256_str_hex(str_repeat("a", 64))
-    == "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb";
-  ok_128 = sha256_str_hex(str_repeat("a", 128))
-    == "6836cf13bac400e9105071cd6af47084dfacad4e5e302c94bfed24e013afb73e";
-  // Out-of-range int elements in sha256_u8_hex must be masked to 0..255
-  ok_mask = sha256_u8_hex([256 + 97, 512 + 98, 99]) == sha256_str_hex("abc");
-  ok_empty && ok_abc && ok_nist2 && ok_55 && ok_56 && ok_64 && ok_128 && ok_mask
+    ok_empty = sha256_str_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    ok_abc = sha256_str_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    ok_nist2 = sha256_str_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+        == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
+    // 55, 56, 64, 128-byte 'a' boundaries verified against FIPS 180-4 / sha256sum
+    ok_55 = sha256_str_hex(str_repeat("a", 55))
+        == "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318";
+    ok_56 = sha256_str_hex(str_repeat("a", 56))
+        == "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a";
+    ok_64 = sha256_str_hex(str_repeat("a", 64))
+        == "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb";
+    ok_128 = sha256_str_hex(str_repeat("a", 128))
+        == "6836cf13bac400e9105071cd6af47084dfacad4e5e302c94bfed24e013afb73e";
+    // Out-of-range int elements in sha256_u8_hex must be masked to 0..255
+    ok_mask = sha256_u8_hex([256 + 97, 512 + 98, 99]) == sha256_str_hex("abc");
+    ok_empty && ok_abc && ok_nist2 && ok_55 && ok_56 && ok_64 && ok_128 && ok_mask
 }
 
 /// Verifies RFC 8259 JSON parsing edge cases: control chars, strict numbers, surrogates, depth.
 @test
 test_json_rfc8259_strictness_and_surrogates() -> bool {
-  // Valid UTF-16 surrogate pair \uD83D\uDE00 -> U+1F600 (4 UTF-8 bytes)
-  surr_ok = match json_parse("{\"e\":\"\\uD83D\\uDE00\"}") {
-    #jsonError -> false,
-    v -> json_str_or(v, "e", "") == from_codepoint(128512),
-  };
-  // Negative controls: lone surrogates MUST fail closed
-  lone_hi = match json_parse("\"\\uD800\"") { #jsonError -> true, _ -> false };
-  lone_lo = match json_parse("\"\\uDC00\"") { #jsonError -> true, _ -> false };
-  bad_pair = match json_parse("\"\\uD800\\u0041\"") { #jsonError -> true, _ -> false };
-  // Negative controls: unescaped control bytes (LF, TAB) MUST fail closed
-  raw_lf = match json_parse("\"a\nb\"") { #jsonError -> true, _ -> false };
-  raw_tab = match json_parse("\"a\tb\"") { #jsonError -> true, _ -> false };
-  // Negative controls: invalid RFC 8259 numbers MUST fail closed
-  bad_n1 = match json_parse("+1") { #jsonError -> true, _ -> false };
-  bad_n2 = match json_parse("01") { #jsonError -> true, _ -> false };
-  bad_n3 = match json_parse(".5") { #jsonError -> true, _ -> false };
-  bad_n4 = match json_parse("1.") { #jsonError -> true, _ -> false };
-  bad_n5 = match json_parse("1e") { #jsonError -> true, _ -> false };
-  bad_n6 = match json_parse("1.2.3") { #jsonError -> true, _ -> false };
-  bad_n7 = match json_parse("---") { #jsonError -> true, _ -> false };
-  // Depth overflow (> 64) MUST fail closed
-  deep = str_repeat("[", 70) ++ str_repeat("]", 70);
-  deep_rej = match json_parse(deep) { #jsonError -> true, _ -> false };
-  // Non-finite floats in json_emit MUST serialize as null
-  nan_v = 0.0 / 0.0;
-  inf_v = 1.0 / 0.0;
-  emit_ok = json_stringify(j_f64(nan_v, 2)) == "null" && json_stringify(j_f64(inf_v, 2)) == "null";
-  surr_ok
-    && lone_hi
-    && lone_lo
-    && bad_pair
-    && raw_lf
-    && raw_tab
-    && bad_n1
-    && bad_n2
-    && bad_n3
-    && bad_n4
-    && bad_n5
-    && bad_n6
-    && bad_n7
-    && deep_rej
-    && emit_ok
+    // Valid UTF-16 surrogate pair \uD83D\uDE00 -> U+1F600 (4 UTF-8 bytes)
+    surr_ok = match json_parse("{\"e\":\"\\uD83D\\uDE00\"}") {
+        #jsonError -> false,
+        v -> json_str_or(v, "e", "") == from_codepoint(128512),
+    };
+    // Negative controls: lone surrogates MUST fail closed
+    lone_hi = match json_parse("\"\\uD800\"") { #jsonError -> true, _ -> false };
+    lone_lo = match json_parse("\"\\uDC00\"") { #jsonError -> true, _ -> false };
+    bad_pair = match json_parse("\"\\uD800\\u0041\"") { #jsonError -> true, _ -> false };
+    // Negative controls: unescaped control bytes (LF, TAB) MUST fail closed
+    raw_lf = match json_parse("\"a\nb\"") { #jsonError -> true, _ -> false };
+    raw_tab = match json_parse("\"a\tb\"") { #jsonError -> true, _ -> false };
+    // Negative controls: invalid RFC 8259 numbers MUST fail closed
+    bad_n1 = match json_parse("+1") { #jsonError -> true, _ -> false };
+    bad_n2 = match json_parse("01") { #jsonError -> true, _ -> false };
+    bad_n3 = match json_parse(".5") { #jsonError -> true, _ -> false };
+    bad_n4 = match json_parse("1.") { #jsonError -> true, _ -> false };
+    bad_n5 = match json_parse("1e") { #jsonError -> true, _ -> false };
+    bad_n6 = match json_parse("1.2.3") { #jsonError -> true, _ -> false };
+    bad_n7 = match json_parse("---") { #jsonError -> true, _ -> false };
+    // Depth overflow (> 64) MUST fail closed
+    deep = str_repeat("[", 70) ++ str_repeat("]", 70);
+    deep_rej = match json_parse(deep) { #jsonError -> true, _ -> false };
+    // Non-finite floats in json_emit MUST serialize as null
+    nan_v = 0.0 / 0.0;
+    inf_v = 1.0 / 0.0;
+    emit_ok = json_stringify(j_f64(nan_v, 2)) == "null" && json_stringify(j_f64(inf_v, 2)) == "null";
+    surr_ok
+        && lone_hi
+        && lone_lo
+        && bad_pair
+        && raw_lf
+        && raw_tab
+        && bad_n1
+        && bad_n2
+        && bad_n3
+        && bad_n4
+        && bad_n5
+        && bad_n6
+        && bad_n7
+        && deep_rej
+        && emit_ok
 }
 
 /// Verifies `str_util::parse_f64` exponent DoS bounds and `sanitize_tag` path-traversal defense.
 @test
 test_str_util_f64_dos_and_sanitize() -> bool {
-  e1 = match parse_f64("1e") { #invalidFloat -> true, _ -> false };
-  e2 = match parse_f64("1e+") { #invalidFloat -> true, _ -> false };
-  e3 = match parse_f64("1e999999999") { #invalidFloat -> true, _ -> false };
-  e4 = match parse_f64("1e-999999999") { #invalidFloat -> true, _ -> false };
-  e5 = match parse_f64(".") { #invalidFloat -> true, _ -> false };
-  v_ok = match parse_f64("-12.5e2") { #invalidFloat -> false, v -> fmt_fixed(v, 1) == "-1250.0" };
-  t_ok = sanitize_tag("../../etc/passwd;rm") == "______etc_passwd_rm" && sanitize_tag("") == "tmp";
-  e1 && e2 && e3 && e4 && e5 && v_ok && t_ok
+    e1 = match parse_f64("1e") { #invalidFloat -> true, _ -> false };
+    e2 = match parse_f64("1e+") { #invalidFloat -> true, _ -> false };
+    e3 = match parse_f64("1e999999999") { #invalidFloat -> true, _ -> false };
+    e4 = match parse_f64("1e-999999999") { #invalidFloat -> true, _ -> false };
+    e5 = match parse_f64(".") { #invalidFloat -> true, _ -> false };
+    v_ok = match parse_f64("-12.5e2") { #invalidFloat -> false, v -> fmt_fixed(v, 1) == "-1250.0" };
+    t_ok = sanitize_tag("../../etc/passwd;rm") == "______etc_passwd_rm" && sanitize_tag("") == "tmp";
+    e1 && e2 && e3 && e4 && e5 && v_ok && t_ok
 }
 
 /// Verifies `stats.zed` mergesort, `NaN`/`Inf` safety, empty/1-element, and quantile clamping.
 @test
 test_stats_mergesort_and_nan_inf_safety() -> bool {
-  nan_v = 0.0 / 0.0;
-  pos_inf = 1.0 / 0.0;
-  neg_inf = -1.0 / 0.0;
-  // Empty and 1-element
-  s0 = compute_stats([]);
-  s1 = compute_stats([42.5]);
-  // Reverse-sorted + duplicates + non-finite filtering
-  s_mix = compute_stats([nan_v, 5.0, pos_inf, 1.0, 3.0, neg_inf, 2.0, 4.0]);
-  // ln_f64 / exp_f64 / geomean_f64 must terminate and return finite values on NaN/+Inf/-Inf
-  ln_ok = ln_f64(pos_inf) == 0.0 && ln_f64(nan_v) == 0.0 && ln_f64(-5.0) == 0.0;
-  exp_ok = exp_f64(nan_v) == 0.0 && exp_f64(pos_inf) == 0.0 && is_finite_f64(exp_f64(1.0));
-  gm_ok = fmt_fixed(geomean_f64([nan_v, pos_inf, 2.0, 8.0]), 2) == "4.00";
-  // Quantile clamping on out-of-range and NaN q
-  sorted = sort_f64([30.0, 10.0, 20.0]);
-  q_ok = quantile_sorted(sorted, -1.0) == 10.0
-    && quantile_sorted(sorted, 5.0) == 30.0
-    && quantile_sorted(sorted, nan_v) == 0.0;
-  s0.count == IDX_ZERO
-    && s1.count == STEP_ONE
-    && s1.median_v == 42.5
-    && s_mix.count == 5
-    && s_mix.min_v == 1.0
-    && s_mix.max_v == 5.0
-    && s_mix.median_v == 3.0
-    && ln_ok
-    && exp_ok
-    && gm_ok
-    && q_ok
+    nan_v = 0.0 / 0.0;
+    pos_inf = 1.0 / 0.0;
+    neg_inf = -1.0 / 0.0;
+    // Empty and 1-element
+    s0 = compute_stats([]);
+    s1 = compute_stats([42.5]);
+    // Reverse-sorted + duplicates + non-finite filtering
+    s_mix = compute_stats([nan_v, 5.0, pos_inf, 1.0, 3.0, neg_inf, 2.0, 4.0]);
+    // ln_f64 / exp_f64 / geomean_f64 must terminate and return finite values on NaN/+Inf/-Inf
+    ln_ok = ln_f64(pos_inf) == 0.0 && ln_f64(nan_v) == 0.0 && ln_f64(-5.0) == 0.0;
+    exp_ok = exp_f64(nan_v) == 0.0 && exp_f64(pos_inf) == 0.0 && is_finite_f64(exp_f64(1.0));
+    gm_ok = fmt_fixed(geomean_f64([nan_v, pos_inf, 2.0, 8.0]), 2) == "4.00";
+    // Quantile clamping on out-of-range and NaN q
+    sorted = sort_f64([30.0, 10.0, 20.0]);
+    q_ok = quantile_sorted(sorted, -1.0) == 10.0
+        && quantile_sorted(sorted, 5.0) == 30.0
+        && quantile_sorted(sorted, nan_v) == 0.0;
+    s0.count == IDX_ZERO
+        && s1.count == STEP_ONE
+        && s1.median_v == 42.5
+        && s_mix.count == 5
+        && s_mix.min_v == 1.0
+        && s_mix.max_v == 5.0
+        && s_mix.median_v == 3.0
+        && ln_ok
+        && exp_ok
+        && gm_ok
+        && q_ok
 }
 
 /// Verifies `elf_parse.zed` valid ELF64 audits and malformed/truncated/overflow negative controls.
 @test
 test_elf64_valid_and_malformed_negative_controls() -> bool {
-  clean = audit_elf64_bytes(build_test_elf64(false, false, false));
-  clean_ok = clean.valid
-    && clean.has_interp
-    && !clean.has_rpath
-    && !clean.has_dwarf
-    && !clean.has_symtab
-    && clean.needed_count == 2;
-  dirty = audit_elf64_bytes(build_test_elf64(true, true, true));
-  dirty_ok = dirty.valid && dirty.has_rpath && dirty.has_dwarf && dirty.has_symtab;
-  // Negative control 1: truncated header
-  nc_trunc = !audit_elf64_bytes(zero_bytes(32)).valid;
-  // Negative control 2: bad magic
-  nc_magic = !audit_elf64_bytes(zero_bytes(64)).valid;
-  // Negative control 3: e_shoff overflow / out of bounds
-  bad_shoff = set_u64_le(build_test_elf64(false, false, false), 40, 999999);
-  nc_shoff = !audit_elf64_bytes(bad_shoff).valid;
-  // Negative control 4: e_shstrndx >= e_shnum
-  bad_shstr = set_u16_le(build_test_elf64(false, false, false), 62, 99);
-  nc_shstr = !audit_elf64_bytes(bad_shstr).valid;
-  // Negative control 5: e_phoff out of bounds
-  bad_phoff = set_u64_le(build_test_elf64(false, false, false), 32, 999999);
-  nc_phoff = !audit_elf64_bytes(bad_phoff).valid;
-  // Negative control 6: segment p_filesz overflow
-  bad_seg = set_u64_le(build_test_elf64(false, false, false), 96, 999999);
-  nc_seg = !audit_elf64_bytes(bad_seg).valid;
-  clean_ok && dirty_ok && nc_trunc && nc_magic && nc_shoff && nc_shstr && nc_phoff && nc_seg
+    clean = audit_elf64_bytes(build_test_elf64(false, false, false));
+    clean_ok = clean.valid
+        && clean.has_interp
+        && !clean.has_rpath
+        && !clean.has_dwarf
+        && !clean.has_symtab
+        && clean.needed_count == 2;
+    dirty = audit_elf64_bytes(build_test_elf64(true, true, true));
+    dirty_ok = dirty.valid && dirty.has_rpath && dirty.has_dwarf && dirty.has_symtab;
+    // Negative control 1: truncated header
+    nc_trunc = !audit_elf64_bytes(zero_bytes(32)).valid;
+    // Negative control 2: bad magic
+    nc_magic = !audit_elf64_bytes(zero_bytes(64)).valid;
+    // Negative control 3: e_shoff overflow / out of bounds
+    bad_shoff = set_u64_le(build_test_elf64(false, false, false), 40, 999999);
+    nc_shoff = !audit_elf64_bytes(bad_shoff).valid;
+    // Negative control 4: e_shstrndx >= e_shnum
+    bad_shstr = set_u16_le(build_test_elf64(false, false, false), 62, 99);
+    nc_shstr = !audit_elf64_bytes(bad_shstr).valid;
+    // Negative control 5: e_phoff out of bounds
+    bad_phoff = set_u64_le(build_test_elf64(false, false, false), 32, 999999);
+    nc_phoff = !audit_elf64_bytes(bad_phoff).valid;
+    // Negative control 6: segment p_filesz overflow
+    bad_seg = set_u64_le(build_test_elf64(false, false, false), 96, 999999);
+    nc_seg = !audit_elf64_bytes(bad_seg).valid;
+    clean_ok && dirty_ok && nc_trunc && nc_magic && nc_shoff && nc_shstr && nc_phoff && nc_seg
 }
 
 /// Verifies `parsers.zed` regressions (stalled-cycles, negative RSS, tab-delimited negative KV).
 @test
 test_parsers_regressions() -> bool {
-  pmu = parse_perf_csv(
-    "10000,,instructions\n<not counted>,,cache-misses\n99999,,stalled-cycles-frontend\n5000,,cycles\n",
-  );
-  pmu_ok = pmu.valid && pmu.instructions == 10000 && pmu.cycles == 5000 && fmt_fixed(pmu.ipc, 2) == "2.00";
-  rss_ok = parse_time_v_rss_kb("Maximum resident set size (kbytes): -50\n") == IDX_ZERO
-    && parse_time_v_rss_kb("Maximum resident set size (kbytes): 4096\n") == 4096;
-  kv_ok = fmt_fixed(parse_kv_f64("a=1.0\tdelta=-2.5\tb=3.0", "delta"), 1) == "-2.5";
-  pmu_ok && rss_ok && kv_ok
+    pmu = parse_perf_csv(
+        "10000,,instructions\n<not counted>,,cache-misses\n99999,,stalled-cycles-frontend\n5000,,cycles\n",
+    );
+    pmu_ok = pmu.valid && pmu.instructions == 10000 && pmu.cycles == 5000 && fmt_fixed(pmu.ipc, 2) == "2.00";
+    rss_ok = parse_time_v_rss_kb("Maximum resident set size (kbytes): -50\n") == IDX_ZERO
+        && parse_time_v_rss_kb("Maximum resident set size (kbytes): 4096\n") == 4096;
+    kv_ok = fmt_fixed(parse_kv_f64("a=1.0\tdelta=-2.5\tb=3.0", "delta"), 1) == "-2.5";
+    pmu_ok && rss_ok && kv_ok
 }
 
 /// Verifies `cli_parse.zed` `--` end-of-options terminator and default lookups.
 @test
 test_cli_parse_terminator() -> bool {
-  ca = cli_parse(["prog", "--dry-run", "--", "--not-a-flag", "pos2"], ["dry-run"], true);
-  cli_bool(ca, "dry-run")
-    && !cli_bool(ca, "not-a-flag")
-    && cli_pos(ca, IDX_ZERO, "") == "--not-a-flag"
-    && cli_pos(ca, STEP_ONE, "") == "pos2"
-    && cli_str(ca, "missing", "d") == "d"
+    ca = cli_parse(["prog", "--dry-run", "--", "--not-a-flag", "pos2"], ["dry-run"], true);
+    cli_bool(ca, "dry-run")
+        && !cli_bool(ca, "not-a-flag")
+        && cli_pos(ca, IDX_ZERO, "") == "--not-a-flag"
+        && cli_pos(ca, STEP_ONE, "") == "pos2"
+        && cli_str(ca, "missing", "d") == "d"
 }
 
 /// Verifies fail-closed `report_bench` when `sha256_ok` is omitted.
 @test
 test_report_bench_fail_closed() -> bool {
-  b_md = render_bench_report(
-    j_obj([jf("benchmarks", j_obj([jf("b1", j_obj([jf("languages", j_obj([jf("zed", j_obj([]))]))]))]))]),
-    "",
-  );
-  str_contains(b_md, "**FAIL**")
+    b_md = render_bench_report(
+        j_obj([jf("benchmarks", j_obj([jf("b1", j_obj([jf("languages", j_obj([jf("zed", j_obj([]))]))]))]))]),
+        "",
+    );
+    str_contains(b_md, "**FAIL**")
 }
 
 /// Verifies fail-closed `report_arena` and direct-language schema compatibility.
 @test
 test_report_arena_fail_closed() -> bool {
-  a_md = render_arena_report(
-    j_obj([jf("workloads", j_obj([jf("w1", j_obj([jf("zed", j_obj([jf("median_ms", j_int(5))]))]))]))]),
-    "",
-  );
-  str_contains(a_md, "**FAIL**") && str_contains(a_md, "5.00")
+    a_md = render_arena_report(
+        j_obj([jf("workloads", j_obj([jf("w1", j_obj([jf("zed", j_obj([jf("median_ms", j_int(5))]))]))]))]),
+        "",
+    );
+    str_contains(a_md, "**FAIL**") && str_contains(a_md, "5.00")
 }
 
 /// Verifies `report_scaling` `by_cores`, unsorted `core_counts`, and RFC 4180 CSV escaping.
 @test
 test_report_scaling_schema_and_csv() -> bool {
-  sc_root = j_obj(
-    [
-      jf("core_counts", j_arr([j_int(4), j_int(1)])),
-      jf(
-        "results",
-        j_obj(
-          [
+    sc_root = j_obj(
+        [
+            jf("core_counts", j_arr([j_int(4), j_int(1)])),
             jf(
-              "a,b",
-              j_obj(
-                [
-                  jf(
-                    "by_cores",
-                    j_obj(
-                      [
-                        jf("1", j_obj([jf("cores", j_int(1)), jf("median_ms", j_int(40))])),
-                        jf("4", j_obj([jf("cores", j_int(4)), jf("median_ms", j_int(10))])),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                "results",
+                j_obj(
+                    [
+                        jf(
+                            "a,b",
+                            j_obj(
+                                [
+                                    jf(
+                                        "by_cores",
+                                        j_obj(
+                                            [
+                                                jf(
+                                                    "1",
+                                                    j_obj(
+                                                        [jf("cores", j_int(1)), jf("median_ms", j_int(40))],
+                                                    ),
+                                                ),
+                                                jf(
+                                                    "4",
+                                                    j_obj(
+                                                        [jf("cores", j_int(4)), jf("median_ms", j_int(10))],
+                                                    ),
+                                                ),
+                                            ],
+                                        ),
+                                    ),
+                                ],
+                            ),
+                        ),
+                    ],
+                ),
             ),
-          ],
-        ),
-      ),
-    ],
-  );
-  sc_md = render_scaling_report(sc_root);
-  sc_csv = render_multicore_csv(sc_root);
-  str_contains(sc_md, "4.00x") && str_contains(sc_csv, "\"a,b\",")
+        ],
+    );
+    sc_md = render_scaling_report(sc_root);
+    sc_csv = render_multicore_csv(sc_root);
+    str_contains(sc_md, "4.00x") && str_contains(sc_csv, "\"a,b\",")
 }
 
 @test
 /// Verifies UTF-8 multi-byte safety across string matching, line splitting, and JSON round-trip.
 test_utf8_multibyte_str_and_json() -> bool {
-  em = "—";
-  row = "| a | " ++ em ++ " | **FAIL** |";
-  ls = str_lines("café\r\n€100\r\n");
-  doc = "{\"dash\":\"—\",\"city\":\"café\",\"ok\":true,\"n\":42.5}";
-  parsed = json_parse(doc) else #jsonError -> @sentinel j_obj([]);
-  re = json_stringify(parsed);
-  parsed2 = json_parse(re) else #jsonError -> @sentinel j_obj([]);
-  str_contains(row, "**FAIL**")
-    && str_starts_with(em ++ "abc", em)
-    && str_ends_with(em ++ "abc", "abc")
-    && str_byte_slice(em ++ "abc", 3, 6) == "abc"
-    && ls.len >= 2
-    && ls[0] == "café"
-    && ls[1] == "€100"
-    && sanitize_tag("café/a-1") == "caf___a-1"
-    && json_str_or(parsed, "dash", "") == "—"
-    && json_str_or(parsed, "city", "") == "café"
-    && json_bool_or(parsed, "ok", false)
-    && json_f64_or(parsed, "n", 0.0) > 42.4
-    && json_f64_or(parsed, "n", 0.0) < 42.6
-    && json_str_or(parsed2, "city", "") == "café"
+    em = "—";
+    row = "| a | " ++ em ++ " | **FAIL** |";
+    ls = str_lines("café\r\n€100\r\n");
+    doc = "{\"dash\":\"—\",\"city\":\"café\",\"ok\":true,\"n\":42.5}";
+    parsed = json_parse(doc) else #jsonError -> @sentinel j_obj([]);
+    re = json_stringify(parsed);
+    parsed2 = json_parse(re) else #jsonError -> @sentinel j_obj([]);
+    str_contains(row, "**FAIL**")
+        && str_starts_with(em ++ "abc", em)
+        && str_ends_with(em ++ "abc", "abc")
+        && str_byte_slice(em ++ "abc", 3, 6) == "abc"
+        && ls.len >= 2
+        && ls[0] == "café"
+        && ls[1] == "€100"
+        && sanitize_tag("café/a-1") == "caf___a-1"
+        && json_str_or(parsed, "dash", "") == "—"
+        && json_str_or(parsed, "city", "") == "café"
+        && json_bool_or(parsed, "ok", false)
+        && json_f64_or(parsed, "n", 0.0) > 42.4
+        && json_f64_or(parsed, "n", 0.0) < 42.6
+        && json_str_or(parsed2, "city", "") == "café"
 }

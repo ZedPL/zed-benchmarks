@@ -63,28 +63,28 @@ type StepCount = int[1..=10000000];
 
 /// Formats a non-negative integer [n] in base 10.
 local fmt_nonneg(n: int[0..]) -> Utf8String {
-  if n == ZERO_INT { "0" } else {
-    loop step {
-      initial .rem = n;
-      initial .acc = "";
-      while rem > ZERO_INT;
-      d = rem mod DEC_BASE;
-      ch = match d {
-        0 -> "0",
-        1 -> "1",
-        2 -> "2",
-        3 -> "3",
-        4 -> "4",
-        5 -> "5",
-        6 -> "6",
-        7 -> "7",
-        8 -> "8",
-        _ -> "9",
-      };
-      rem' = rem / DEC_BASE;
-      acc' = ch ++ acc;
-    }.acc
-  }
+    if n == ZERO_INT { "0" } else {
+        loop step {
+            initial .rem = n;
+            initial .acc = "";
+            while rem > ZERO_INT;
+            d = rem mod DEC_BASE;
+            ch = match d {
+                0 -> "0",
+                1 -> "1",
+                2 -> "2",
+                3 -> "3",
+                4 -> "4",
+                5 -> "5",
+                6 -> "6",
+                7 -> "7",
+                8 -> "8",
+                _ -> "9",
+            };
+            rem' = rem / DEC_BASE;
+            acc' = ch ++ acc;
+        }.acc
+    }
 }
 
 /// Formats a signed integer [n] in base 10.
@@ -92,27 +92,27 @@ local fmt_signed(n: int) -> Utf8String = if n < ZERO_INT { "-" ++ fmt_nonneg(-n)
 
 /// Parses a positive step count from CLI string [s], falling back to [fallback].
 local parse_steps(s: Utf8String, fallback: StepCount) -> StepCount {
-  len = s.byte_len;
-  if len == ZERO_INT { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=10000000] = ZERO_INT;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_STEPS then next else MAX_STEPS;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len == ZERO_INT { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=10000000] = ZERO_INT;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_STEPS then next else MAX_STEPS;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_STEPS then fallback else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_STEPS then fallback else v
+    }
 }
 
 /// Quantizes a dimensionless scalar [val] to micro-units (truncating toward zero).
@@ -120,52 +120,52 @@ local quantize_micro(val: f64) -> int = int(val * QUANT_SCALE) else #notFinite -
 
 /// Computes total mechanical energy (kinetic + potential) in Joules.
 local compute_energy(
-  x1: f64 with units("m"),
-  x2: f64 with units("m"),
-  v1: f64 with units("m/s"),
-  v2: f64 with units("m/s"),
+    x1: f64 with units("m"),
+    x2: f64 with units("m"),
+    v1: f64 with units("m/s"),
+    v2: f64 with units("m/s"),
 ) -> f64 with units("J") {
-  m1: f64 with units("kg") = MASS_1_VAL with units("kg");
-  m2: f64 with units("kg") = MASS_2_VAL with units("kg");
-  k1: f64 with units("N/m") = STIFF_1_VAL with units("N/m");
-  k2: f64 with units("N/m") = STIFF_2_VAL with units("N/m");
-  dx: f64 with units("m") = x2 - x1;
-  ke = HALF * m1 * v1 * v1 + HALF * m2 * v2 * v2;
-  pe = HALF * k1 * x1 * x1 + HALF * k2 * dx * dx;
-  ke + pe
+    m1: f64 with units("kg") = MASS_1_VAL with units("kg");
+    m2: f64 with units("kg") = MASS_2_VAL with units("kg");
+    k1: f64 with units("N/m") = STIFF_1_VAL with units("N/m");
+    k2: f64 with units("N/m") = STIFF_2_VAL with units("N/m");
+    dx: f64 with units("m") = x2 - x1;
+    ke = HALF * m1 * v1 * v1 + HALF * m2 * v2 * v2;
+    pe = HALF * k1 * x1 * x1 + HALF * k2 * dx * dx;
+    ke + pe
 }
 
 /// Computes net force on mass 1 in Newtons.
 local force_mass_1(
-  x1: f64 with units("m"),
-  x2: f64 with units("m"),
-  v1: f64 with units("m/s"),
+    x1: f64 with units("m"),
+    x2: f64 with units("m"),
+    v1: f64 with units("m/s"),
 ) -> f64 with units("N") {
-  k1: f64 with units("N/m") = STIFF_1_VAL with units("N/m");
-  k2: f64 with units("N/m") = STIFF_2_VAL with units("N/m");
-  c1: f64 with units("N s m^-1") = DAMP_1_VAL with units("N s m^-1");
-  dx: f64 with units("m") = x2 - x1;
-  -(k1 * x1) + k2 * dx - c1 * v1
+    k1: f64 with units("N/m") = STIFF_1_VAL with units("N/m");
+    k2: f64 with units("N/m") = STIFF_2_VAL with units("N/m");
+    c1: f64 with units("N s m^-1") = DAMP_1_VAL with units("N s m^-1");
+    dx: f64 with units("m") = x2 - x1;
+    -(k1 * x1) + k2 * dx - c1 * v1
 }
 
 /// Computes net force on mass 2 in Newtons.
 local force_mass_2(
-  x1: f64 with units("m"),
-  x2: f64 with units("m"),
-  v2: f64 with units("m/s"),
+    x1: f64 with units("m"),
+    x2: f64 with units("m"),
+    v2: f64 with units("m/s"),
 ) -> f64 with units("N") {
-  k2: f64 with units("N/m") = STIFF_2_VAL with units("N/m");
-  c2: f64 with units("N s m^-1") = DAMP_2_VAL with units("N s m^-1");
-  dx: f64 with units("m") = x2 - x1;
-  -(k2 * dx) - c2 * v2
+    k2: f64 with units("N/m") = STIFF_2_VAL with units("N/m");
+    c2: f64 with units("N s m^-1") = DAMP_2_VAL with units("N s m^-1");
+    dx: f64 with units("m") = x2 - x1;
+    -(k2 * dx) - c2 * v2
 }
 
 /// Returns the dimensionless periodic velocity impulse magnitude at [step_idx].
 local impulse_mag(step_idx: int) -> f64 {
-  block = step_idx / IMPULSE_PERIOD;
-  if step_idx mod IMPULSE_PERIOD != ZERO_INT { ZERO_F64 } else if block mod PARITY_MOD == ZERO_INT {
-    IMPULSE_VAL
-  } else { -IMPULSE_VAL }
+    block = step_idx / IMPULSE_PERIOD;
+    if step_idx mod IMPULSE_PERIOD != ZERO_INT { ZERO_F64 } else if block mod PARITY_MOD == ZERO_INT {
+        IMPULSE_VAL
+    } else { -IMPULSE_VAL }
 }
 
 /// Returns the periodic velocity impulse delta for mass 1 at [step_idx] in `m/s`.
@@ -173,132 +173,132 @@ local impulse_for_step(step_idx: int) -> f64 with units("m/s") = impulse_mag(ste
 
 /// Advances mass 1 velocity by one symplectic Euler step in `m/s`.
 local next_v1(
-  x1: f64 with units("m"),
-  x2: f64 with units("m"),
-  v1: f64 with units("m/s"),
-  dt: f64 with units("s"),
-  imp: f64 with units("m/s"),
+    x1: f64 with units("m"),
+    x2: f64 with units("m"),
+    v1: f64 with units("m/s"),
+    dt: f64 with units("s"),
+    imp: f64 with units("m/s"),
 ) -> f64 with units("m/s") {
-  m1: f64 with units("kg") = MASS_1_VAL with units("kg");
-  a1: f64 with units("m s^-2") = force_mass_1(x1, x2, v1) / m1;
-  v1 + a1 * dt + imp
+    m1: f64 with units("kg") = MASS_1_VAL with units("kg");
+    a1: f64 with units("m s^-2") = force_mass_1(x1, x2, v1) / m1;
+    v1 + a1 * dt + imp
 }
 
 /// Advances mass 2 velocity by one symplectic Euler step in `m/s`.
 local next_v2(
-  x1: f64 with units("m"),
-  x2: f64 with units("m"),
-  v2: f64 with units("m/s"),
-  dt: f64 with units("s"),
-  imp: f64 with units("m/s"),
+    x1: f64 with units("m"),
+    x2: f64 with units("m"),
+    v2: f64 with units("m/s"),
+    dt: f64 with units("s"),
+    imp: f64 with units("m/s"),
 ) -> f64 with units("m/s") {
-  m2: f64 with units("kg") = MASS_2_VAL with units("kg");
-  a2: f64 with units("m s^-2") = force_mass_2(x1, x2, v2) / m2;
-  v2 + a2 * dt - imp
+    m2: f64 with units("kg") = MASS_2_VAL with units("kg");
+    a2: f64 with units("m s^-2") = force_mass_2(x1, x2, v2) / m2;
+    v2 + a2 * dt - imp
 }
 
 /// Advances displacement by one symplectic Euler step in `m`.
 local next_pos(
-  x: f64 with units("m"),
-  v_next: f64 with units("m/s"),
-  dt: f64 with units("s"),
+    x: f64 with units("m"),
+    v_next: f64 with units("m/s"),
+    dt: f64 with units("s"),
 ) -> f64 with units("m") = x + v_next * dt;
 
 /// Folds quantized state and energy into a 56-bit rolling checksum.
 local fold_checksum(acc: int, qx1: int, qx2: int, qe: int) -> int {
-  mixed = bitXor(bitXor(bitXor(acc * CHK_MIX_X1, qx1 * CHK_MIX_X2), qe * CHK_MIX_E), qx2 * CHK_STEP_MUL);
-  bitAnd(mixed, CHK_MASK)
+    mixed = bitXor(bitXor(bitXor(acc * CHK_MIX_X1, qx1 * CHK_MIX_X2), qe * CHK_MIX_E), qx2 * CHK_STEP_MUL);
+    bitAnd(mixed, CHK_MASK)
 }
 
 /// Formats the final simulation summary line.
 local format_summary(
-  n_steps: StepCount,
-  chk: int,
-  peak_e: int,
-  min_e: int,
-  x1: f64 with units("m"),
-  x2: f64 with units("m"),
-  last_e: int,
+    n_steps: StepCount,
+    chk: int,
+    peak_e: int,
+    min_e: int,
+    x1: f64 with units("m"),
+    x2: f64 with units("m"),
+    last_e: int,
 ) -> Utf8String {
-  qx1_f = quantize_micro(x1 without units("m"));
-  qx2_f = quantize_micro(x2 without units("m"));
-  "steps="
-    ++ fmt_nonneg(n_steps)
-    ++ " chk="
-    ++ fmt_signed(chk)
-    ++ " peak_uj="
-    ++ fmt_signed(peak_e)
-    ++ " min_uj="
-    ++ fmt_signed(min_e)
-    ++ " x1_um="
-    ++ fmt_signed(qx1_f)
-    ++ " x2_um="
-    ++ fmt_signed(qx2_f)
-    ++ " e_uj="
-    ++ fmt_signed(last_e)
-    ++ "\n"
+    qx1_f = quantize_micro(x1 without units("m"));
+    qx2_f = quantize_micro(x2 without units("m"));
+    "steps="
+        ++ fmt_nonneg(n_steps)
+        ++ " chk="
+        ++ fmt_signed(chk)
+        ++ " peak_uj="
+        ++ fmt_signed(peak_e)
+        ++ " min_uj="
+        ++ fmt_signed(min_e)
+        ++ " x1_um="
+        ++ fmt_signed(qx1_f)
+        ++ " x2_um="
+        ++ fmt_signed(qx2_f)
+        ++ " e_uj="
+        ++ fmt_signed(last_e)
+        ++ "\n"
 }
 
 /// Runs [n_steps] symplectic Euler steps and returns the formatted summary line.
 run_simulation(n_steps: StepCount) -> Utf8String {
-  dt: f64 with units("s") = DT_S_VAL with units("s");
-  x1_0: f64 with units("m") = X1_INIT_VAL with units("m");
-  x2_0: f64 with units("m") = X2_INIT_VAL with units("m");
-  v1_0: f64 with units("m/s") = V1_INIT_VAL with units("m/s");
-  v2_0: f64 with units("m/s") = V2_INIT_VAL with units("m/s");
-  init_e_j = compute_energy(x1_0, x2_0, v1_0, v2_0);
-  init_e = quantize_micro(init_e_j without units("J"));
+    dt: f64 with units("s") = DT_S_VAL with units("s");
+    x1_0: f64 with units("m") = X1_INIT_VAL with units("m");
+    x2_0: f64 with units("m") = X2_INIT_VAL with units("m");
+    v1_0: f64 with units("m/s") = V1_INIT_VAL with units("m/s");
+    v2_0: f64 with units("m/s") = V2_INIT_VAL with units("m/s");
+    init_e_j = compute_energy(x1_0, x2_0, v1_0, v2_0);
+    init_e = quantize_micro(init_e_j without units("J"));
 
-  res = loop i {
-    initial .x1: f64 = X1_INIT_VAL;
-    initial .x2: f64 = X2_INIT_VAL;
-    initial .v1: f64 = V1_INIT_VAL;
-    initial .v2: f64 = V2_INIT_VAL;
-    initial .chk = ZERO_INT;
-    initial .peak_e = init_e;
-    initial .min_e = init_e;
-    initial .last_e = init_e;
-    while i < n_steps;
+    res = loop i {
+        initial .x1: f64 = X1_INIT_VAL;
+        initial .x2: f64 = X2_INIT_VAL;
+        initial .v1: f64 = V1_INIT_VAL;
+        initial .v2: f64 = V2_INIT_VAL;
+        initial .chk = ZERO_INT;
+        initial .peak_e = init_e;
+        initial .min_e = init_e;
+        initial .last_e = init_e;
+        while i < n_steps;
 
-    ux1 = x1 with units("m");
-    ux2 = x2 with units("m");
-    uv1 = v1 with units("m/s");
-    uv2 = v2 with units("m/s");
-    imp = impulse_for_step(i);
-    nv1 = next_v1(ux1, ux2, uv1, dt, imp);
-    nv2 = next_v2(ux1, ux2, uv2, dt, imp);
-    nx1 = next_pos(ux1, nv1, dt);
-    nx2 = next_pos(ux2, nv2, dt);
+        ux1 = x1 with units("m");
+        ux2 = x2 with units("m");
+        uv1 = v1 with units("m/s");
+        uv2 = v2 with units("m/s");
+        imp = impulse_for_step(i);
+        nv1 = next_v1(ux1, ux2, uv1, dt, imp);
+        nv2 = next_v2(ux1, ux2, uv2, dt, imp);
+        nx1 = next_pos(ux1, nv1, dt);
+        nx2 = next_pos(ux2, nv2, dt);
 
-    qx1 = quantize_micro(nx1 without units("m"));
-    qx2 = quantize_micro(nx2 without units("m"));
-    e_j = compute_energy(nx1, nx2, nv1, nv2);
-    qe = quantize_micro(e_j without units("J"));
+        qx1 = quantize_micro(nx1 without units("m"));
+        qx2 = quantize_micro(nx2 without units("m"));
+        e_j = compute_energy(nx1, nx2, nv1, nv2);
+        qe = quantize_micro(e_j without units("J"));
 
-    x1' = nx1 without units("m");
-    x2' = nx2 without units("m");
-    v1' = nv1 without units("m/s");
-    v2' = nv2 without units("m/s");
-    chk' = fold_checksum(chk, qx1, qx2, qe);
-    peak_e' = if qe > peak_e then qe else peak_e;
-    min_e' = if qe < min_e then qe else min_e;
-    last_e' = qe;
-  };
+        x1' = nx1 without units("m");
+        x2' = nx2 without units("m");
+        v1' = nv1 without units("m/s");
+        v2' = nv2 without units("m/s");
+        chk' = fold_checksum(chk, qx1, qx2, qe);
+        peak_e' = if qe > peak_e then qe else peak_e;
+        min_e' = if qe < min_e then qe else min_e;
+        last_e' = qe;
+    };
 
-  format_summary(
-    n_steps,
-    res.chk,
-    res.peak_e,
-    res.min_e,
-    res.x1 with units("m"),
-    res.x2 with units("m"),
-    res.last_e,
-  )
+    format_summary(
+        n_steps,
+        res.chk,
+        res.peak_e,
+        res.min_e,
+        res.x1 with units("m"),
+        res.x2 with units("m"),
+        res.last_e,
+    )
 }
 
 /// CLI entry point reading `N` (`m.args[1]`, default `2048`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = if ARGV_STEPS < m.args.len { m.args[ARGV_STEPS] } else { "2048" };
-  n = parse_steps(raw, DEFAULT_STEPS);
-  m.stdout <- run_simulation(n);
+    raw = if ARGV_STEPS < m.args.len { m.args[ARGV_STEPS] } else { "2048" };
+    n = parse_steps(raw, DEFAULT_STEPS);
+    m.stdout <- run_simulation(n);
 }

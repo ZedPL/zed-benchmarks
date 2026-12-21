@@ -16,81 +16,81 @@ local BUF_CAP: Pos = 8192;
 
 /// Returns the canonical workload name for `wid` (`1..=5`).
 local workload_name(wid: int) -> Utf8String = if wid == 1 { "telemetry_flat" } else if wid == 2 {
-  "packed_varints"
+    "packed_varints"
 } else if wid == 3 { "deep_nested_tree" } else if wid == 4 { "wide_selective_route" } else {
-  "map_and_strings"
+    "map_and_strings"
 };
 
 /// Returns the expected cross-implementation checksum for `wid` (`1..=5`).
 local expected_chk(wid: int) -> int = if wid == 1 { 1858438902 } else if wid == 2 { 2029532451 } else if wid
-  == 3 { 2118477131 } else if wid == 4 { 1724868095 } else { 553560104 };
+    == 3 { 2118477131 } else if wid == 4 { 1724868095 } else { 553560104 };
 
 /// Encodes workload `wid` (`1..=5`) into `buf` (start cursor stored at `buf[0]`).
 local enc_one(wid: int, buf: ByteBuf, inp: BenchInputs) -> ByteBuf = if wid == 1 {
-  enc_telemetry(buf, inp)
+    enc_telemetry(buf, inp)
 } else if wid == 2 { enc_packed(buf, inp.deltas, inp.samples) } else if wid == 3 { enc_tree(buf) } else if wid
-  == 4 { enc_wide(buf, inp) } else { enc_map(buf, inp) };
+    == 4 { enc_wide(buf, inp) } else { enc_map(buf, inp) };
 
 /// Decodes workload `wid` (`1..=5`) from `buf[start..end]`.
 local dec_one(wid: int, buf: ByteBuf, start: Pos, end: Pos) -> int = if wid == 1 {
-  dec_telemetry(buf, start, end)
+    dec_telemetry(buf, start, end)
 } else if wid == 2 { dec_packed(buf, start, end) } else if wid == 3 { dec_tree(buf, start, end) } else if wid
-  == 4 { dec_wide_selective(buf, start, end) } else { dec_map(buf, start, end) };
+    == 4 { dec_wide_selective(buf, start, end) } else { dec_map(buf, start, end) };
 
 /// Runs either `--dump-wire` (`mode == 0`) or `--verify-wire` (`mode == 1`) with one `dec_one` call.
 local run_interop(mode: int, dir: Utf8String, inp: BenchInputs) -> Utf8String = loop step {
-  initial wid = 1;
-  initial out = "";
-  while wid <= 5;
-  name = workload_name(wid);
-  path = dir ++ "/" ++ name ++ ".bin";
-  rbuf = if mode == 0 { enc_one(wid, make_zero_buf(BUF_CAP), inp) } else { read_wire_bytes(path) };
-  rpos = if mode == 0 { rev_pos(rbuf) } else { 0 };
-  rend = min(rbuf.len, 1048575);
-  chk = if rend > rpos { dec_one(wid, rbuf, rpos, rend) } else { -1 };
-  line = if mode == 0 {
-    ok = write_wire_slice(path, rbuf, rpos, BUF_CAP);
-    st = if ok == 1 { "OK" } else { "ERR" };
-    "DUMP\tzed\t"
-      ++ name
-      ++ "\t"
-      ++ int_to_str(BUF_CAP - rpos)
-      ++ "\t"
-      ++ int_to_str(chk)
-      ++ "\t"
-      ++ st
-      ++ "\n"
-  } else {
-    exp = expected_chk(wid);
-    st = if chk == exp { "PASS" } else { "FAIL" };
-    "VERIFY\tzed\t"
-      ++ name
-      ++ "\t"
-      ++ int_to_str(rbuf.len)
-      ++ "\t"
-      ++ int_to_str(chk)
-      ++ "\t"
-      ++ int_to_str(exp)
-      ++ "\t"
-      ++ st
-      ++ "\n"
-  };
-  out' = out ++ line;
-  wid' = wid + 1;
-  out'
+    initial wid = 1;
+    initial out = "";
+    while wid <= 5;
+    name = workload_name(wid);
+    path = dir ++ "/" ++ name ++ ".bin";
+    rbuf = if mode == 0 { enc_one(wid, make_zero_buf(BUF_CAP), inp) } else { read_wire_bytes(path) };
+    rpos = if mode == 0 { rev_pos(rbuf) } else { 0 };
+    rend = min(rbuf.len, 1048575);
+    chk = if rend > rpos { dec_one(wid, rbuf, rpos, rend) } else { -1 };
+    line = if mode == 0 {
+        ok = write_wire_slice(path, rbuf, rpos, BUF_CAP);
+        st = if ok == 1 { "OK" } else { "ERR" };
+        "DUMP\tzed\t"
+            ++ name
+            ++ "\t"
+            ++ int_to_str(BUF_CAP - rpos)
+            ++ "\t"
+            ++ int_to_str(chk)
+            ++ "\t"
+            ++ st
+            ++ "\n"
+    } else {
+        exp = expected_chk(wid);
+        st = if chk == exp { "PASS" } else { "FAIL" };
+        "VERIFY\tzed\t"
+            ++ name
+            ++ "\t"
+            ++ int_to_str(rbuf.len)
+            ++ "\t"
+            ++ int_to_str(chk)
+            ++ "\t"
+            ++ int_to_str(exp)
+            ++ "\t"
+            ++ st
+            ++ "\n"
+    };
+    out' = out ++ line;
+    wid' = wid + 1;
+    out'
 };
 
 /// CLI entrypoint for `--dump-wire <dir>` and `--verify-wire <dir>`.
 main(m: MainArgs) -> int {
-  inp = build_bench_inputs();
-  a1 = if m.args.len > 1 { m.args[1] } else { "" };
-  a2 = if m.args.len > 2 { m.args[2] } else { "" };
-  mode = if a1 == "--dump-wire" { 0 } else if a1 == "--verify-wire" { 1 } else { -1 };
-  if mode >= 0 && a2.byte_len > 0 {
-    m.stdout <- run_interop(mode, a2, inp);
-    0
-  } else {
-    m.stdout <- "usage: interop_zed --dump-wire <dir> | --verify-wire <dir>\n";
-    1
-  }
+    inp = build_bench_inputs();
+    a1 = if m.args.len > 1 { m.args[1] } else { "" };
+    a2 = if m.args.len > 2 { m.args[2] } else { "" };
+    mode = if a1 == "--dump-wire" { 0 } else if a1 == "--verify-wire" { 1 } else { -1 };
+    if mode >= 0 && a2.byte_len > 0 {
+        m.stdout <- run_interop(mode, a2, inp);
+        0
+    } else {
+        m.stdout <- "usage: interop_zed --dump-wire <dir> | --verify-wire <dir>\n";
+        1
+    }
 }

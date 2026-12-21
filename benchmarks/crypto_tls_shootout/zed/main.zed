@@ -9,13 +9,13 @@ import w2_blake3.{run_w2_blake3};
 import w3_x25519.{run_w3_x25519};
 
 main(m: MainArgs) {
-  mode = if 1 < m.args.len { m.args[1] } else { "all" };
-  arg2 = if 2 < m.args.len { m.args[2] } else { "" };
-  out = if mode == "--test" { run_w1_chacha_poly(8) ++ run_w2_blake3(16) ++ run_w3_x25519(1) } else if mode
-    == "w1" { run_w1_chacha_poly(parse_uint(arg2, 2048)) } else if mode == "w2" {
-    run_w2_blake3(parse_uint(arg2, 4096))
-  } else if mode == "w3" { run_w3_x25519(parse_uint(arg2, 64)) } else {
-    run_w1_chacha_poly(2048) ++ run_w2_blake3(4096) ++ run_w3_x25519(64)
-  };
-  m.stdout <- out;
+    mode = if 1 < m.args.len { m.args[1] } else { "all" };
+    arg2 = if 2 < m.args.len { m.args[2] } else { "" };
+    out = if mode == "--test" { run_w1_chacha_poly(8) ++ run_w2_blake3(16) ++ run_w3_x25519(1) } else if mode
+        == "w1" { run_w1_chacha_poly(parse_uint(arg2, 2048)) } else if mode == "w2" {
+        run_w2_blake3(parse_uint(arg2, 4096))
+    } else if mode == "w3" { run_w3_x25519(parse_uint(arg2, 64)) } else {
+        run_w1_chacha_poly(2048) ++ run_w2_blake3(4096) ++ run_w3_x25519(64)
+    };
+    m.stdout <- out;
 }

@@ -117,69 +117,69 @@ local get_elem(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[id
 
 /// Generates [n] deterministic signed input integers in `[-500..=500]`.
 local build_inputs(n: int) -> [int] {
-  res = loop i {
-    initial .xs: [int] = [];
-    initial .rng = INPUT_SEED;
-    while i < n;
-    s1 = next_rng(rng);
-    xs' = xs.push(s1 mod INPUT_SPAN - INPUT_BIAS);
-    rng' = s1;
-  };
-  res.xs
+    res = loop i {
+        initial .xs: [int] = [];
+        initial .rng = INPUT_SEED;
+        while i < n;
+        s1 = next_rng(rng);
+        xs' = xs.push(s1 mod INPUT_SPAN - INPUT_BIAS);
+        rng' = s1;
+    };
+    res.xs
 }
 
 /// Defunctionalized composition of two affine transforms `(x -> wrap_val(a2 * wrap_val(a1 * x + b1) + b2))`.
 local apply_composed_affine(x: int, a1: int, b1: int, a2: int, b2: int) -> int = wrap_val(
-  a2 * wrap_val(a1 * x + b1) + b2,
+    a2 * wrap_val(a1 * x + b1) + b2,
 );
 
 /// Executes one fused, zero-allocation round of compose + filter + dual fold over [inputs].
 local run_round(
-  inputs: [int],
-  n: int,
-  a1: int,
-  b1: int,
-  a2: int,
-  b2: int,
-  thresh: int,
-  salt: int,
-  init_chk: int,
+    inputs: [int],
+    n: int,
+    a1: int,
+    b1: int,
+    a2: int,
+    b2: int,
+    thresh: int,
+    salt: int,
+    init_chk: int,
 ) -> (int, int, int) {
-  res = loop i {
-    initial .klen = 0;
-    initial .r_sum = 0;
-    initial .chk = init_chk;
-    while i < n;
-    y = apply_composed_affine(get_elem(inputs, i), a1, b1, a2, b2);
-    if y mod FILTER_MOD >= thresh {
-      klen' = klen + 1;
-      r_sum' = wrap_val(r_sum + y);
-      chk' = fnv1a_step(chk, y + salt);
+    res = loop i {
+        initial .klen = 0;
+        initial .r_sum = 0;
+        initial .chk = init_chk;
+        while i < n;
+        y = apply_composed_affine(get_elem(inputs, i), a1, b1, a2, b2);
+        if y mod FILTER_MOD >= thresh {
+            klen' = klen + 1;
+            r_sum' = wrap_val(r_sum + y);
+            chk' = fnv1a_step(chk, y + salt);
+        };
     };
-  };
-  (res.klen, res.r_sum, res.chk)
+    (res.klen, res.r_sum, res.chk)
 }
 
 /// Executes all `PIPELINE_ROUNDS` fused transform, filter, and fold stages over [n] elements.
 local run_pipeline(n: int) -> (int, int, int) {
-  inputs = build_inputs(n);
-  res = loop r {
-    initial .kept_tot = 0;
-    initial .sum_tot = 0;
-    initial .chk = FNV1A_OFFSET_32;
-    while r < PIPELINE_ROUNDS;
-    a1 = AFFINE1_MUL_BASE + r * AFFINE1_MUL_STEP;
-    b1 = AFFINE1_ADD_BASE + r * AFFINE1_ADD_STEP;
-    a2 = AFFINE2_MUL_BASE + r * AFFINE2_MUL_STEP;
-    b2 = AFFINE2_ADD_BASE + r * AFFINE2_ADD_STEP;
-    thresh = FILTER_THRESH_BASE + r;
-    salt = FOLD_SALT_BASE + r * FOLD_SALT_STEP;
-    (klen, r_sum, next_chk) = run_round(inputs, n, a1, b1, a2, b2, thresh, salt, chk);
-    kept_tot' = kept_tot + klen;
-    sum_tot' = wrap_val(sum_tot + r_sum);
-    chk' = next_chk;
-  };
-  (res.kept_tot, res.sum_tot, res.chk)
+    inputs = build_inputs(n);
+    res = loop r {
+        initial .kept_tot = 0;
+        initial .sum_tot = 0;
+        initial .chk = FNV1A_OFFSET_32;
+        while r < PIPELINE_ROUNDS;
+        a1 = AFFINE1_MUL_BASE + r * AFFINE1_MUL_STEP;
+        b1 = AFFINE1_ADD_BASE + r * AFFINE1_ADD_STEP;
+        a2 = AFFINE2_MUL_BASE + r * AFFINE2_MUL_STEP;
+        b2 = AFFINE2_ADD_BASE + r * AFFINE2_ADD_STEP;
+        thresh = FILTER_THRESH_BASE + r;
+        salt = FOLD_SALT_BASE + r * FOLD_SALT_STEP;
+        (klen, r_sum, next_chk) = run_round(inputs, n, a1, b1, a2, b2, thresh, salt, chk);
+        kept_tot' = kept_tot + klen;
+        sum_tot' = wrap_val(sum_tot + r_sum);
+        chk' = next_chk;
+    };
+    (res.kept_tot, res.sum_tot, res.chk)
 }
 
 /// Maps a decimal digit `0..=9` to its single ASCII character.
@@ -187,71 +187,71 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
+    if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
 );
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_RADIX then dec_digit(v) else fmt_uint(v div DEC_RADIX)
-  ++ dec_digit(v mod DEC_RADIX);
+    ++ dec_digit(v mod DEC_RADIX);
 
 /// Formats a signed integer in base-10 ASCII.
 local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
 
 /// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
 local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+    == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=2000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=2000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_RADIX + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N then next else MAX_N;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=2000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N then next else MAX_N;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw then parsed.acc else fallback
-  }
+        if parsed.saw then parsed.acc else fallback
+    }
 }
 
 /// Benchmark entry point for `zedc bench --require-pmu` (`1x -> 8x` hardware-PMU scaling).
 bench_closure_pipeline(n: int) -> int {
-  (_, _, chk) = run_pipeline(n);
-  chk
+    (_, _, chk) = run_pipeline(n);
+    chk
 }
 
 /// Runs `closure_hof_pipeline` over [n] elements and formats the canonical single-line summary.
 run_bench(n: int[0..=2000000]) -> Utf8String {
-  (kept_tot, sum_tot, chk) = run_pipeline(n);
-  chk_u: int[0..] = if chk >= 0 then chk else 0;
-  "elems="
-    ++ fmt_int(n)
-    ++ " rounds="
-    ++ fmt_int(PIPELINE_ROUNDS)
-    ++ " kept="
-    ++ fmt_int(kept_tot)
-    ++ " sum="
-    ++ fmt_int(sum_tot)
-    ++ " chk="
-    ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
-    ++ "\n"
+    (kept_tot, sum_tot, chk) = run_pipeline(n);
+    chk_u: int[0..] = if chk >= 0 then chk else 0;
+    "elems="
+        ++ fmt_int(n)
+        ++ " rounds="
+        ++ fmt_int(PIPELINE_ROUNDS)
+        ++ " kept="
+        ++ fmt_int(kept_tot)
+        ++ " sum="
+        ++ fmt_int(sum_tot)
+        ++ " chk="
+        ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    out = run_bench(n);
+    m.stdout <- out;
 }

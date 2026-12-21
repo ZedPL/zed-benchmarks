@@ -92,81 +92,83 @@ is_finite_f64(x: f64) -> bool = x == x && x - x == 0.0;
 
 /// Joins an array of strings with separator `sep` using a balanced linear fold (`O(total_bytes)`).
 str_join(parts: [Utf8String], sep: Utf8String) -> Utf8String = if parts.len == IDX_ZERO { "" } else {
-  join_range(parts, sep, IDX_ZERO, parts.len)
+    join_range(parts, sep, IDX_ZERO, parts.len)
 };
 
 /// Recursively joins `parts[lo..hi]` in balanced tree order to keep rope depth `O(log n)`.
 local str_byte_or(s: Utf8String, i: int, d: int) -> int = if i >= 0 && i < s.byte_len { s.byte_at(i) } else {
-  d
+    d
 };
 
 local str_byte_u8(s: Utf8String, i: int) -> int[0..=255] = if i >= 0 && i < s.byte_len { s.byte_at(i) } else {
-  0
+    0
 };
 
 local join_range(parts: [Utf8String], sep: Utf8String, lo: int, hi: int) -> Utf8String = if hi - lo
-  <= STEP_ONE { if lo >= 0 && lo < parts.len { parts[lo] } else { "" } } else {
-  mid = lo + (hi - lo) div DIV_TWO;
-  join_range(parts, sep, lo, mid) ++ sep ++ join_range(parts, sep, mid, hi)
+    <= STEP_ONE { if lo >= 0 && lo < parts.len { parts[lo] } else { "" } } else {
+    mid = lo + (hi - lo) div DIV_TWO;
+    join_range(parts, sep, lo, mid) ++ sep ++ join_range(parts, sep, mid, hi)
 };
 
 /// Returns `true` iff the exact bytes of `needle` match `haystack` starting at byte offset `off`.
 str_matches_at(haystack: Utf8String, off: int, needle: Utf8String) -> bool {
-  nlen = needle.byte_len;
-  if off < IDX_ZERO || off + nlen > haystack.byte_len { false } else {
-    loop {
-      initial j = IDX_ZERO;
-      initial .ok = true;
-      while j < nlen && ok;
-      hb = str_byte_or(haystack, off + j, NOT_FOUND);
-      nb = str_byte_or(needle, j, NOT_FOUND);
-      ok' = hb == nb;
-      j' = j + STEP_ONE;
-    }.ok
-  }
+    nlen = needle.byte_len;
+    if off < IDX_ZERO || off + nlen > haystack.byte_len { false } else {
+        loop {
+            initial j = IDX_ZERO;
+            initial .ok = true;
+            while j < nlen && ok;
+            hb = str_byte_or(haystack, off + j, NOT_FOUND);
+            nb = str_byte_or(needle, j, NOT_FOUND);
+            ok' = hb == nb;
+            j' = j + STEP_ONE;
+        }.ok
+    }
 }
 
 /// Converts integer codepoint `cp` to a 1-scalar UTF-8 string iff it is a valid Unicode scalar.
 local emit_cp(cp: int) -> Utf8String = if cp >= IDX_ZERO {
-  if cp <= 55295 { from_codepoint(cp) } else if cp >= 57344 {
-    if cp <= 1114111 { from_codepoint(cp) } else { "" }
-  } else { "" }
+    if cp <= 55295 { from_codepoint(cp) } else if cp >= 57344 {
+        if cp <= 1114111 { from_codepoint(cp) } else { "" }
+    } else { "" }
 } else { "" };
 
 /// Extracts UTF-8 byte range `[b_start, b_end)` safely even when `s` contains multi-byte UTF-8.
 str_byte_slice(s: Utf8String, b_start: int, b_end: int) -> Utf8String {
-  lo = max(b_start, IDX_ZERO);
-  hi = min(b_end, s.byte_len);
-  if lo >= hi { "" } else if s.byte_len == s.len { s.slice(lo, hi) } else {
-    parts = loop {
-      initial i = lo;
-      initial .out: [Utf8String] = [];
-      while i < hi;
-      b0 = str_byte_u8(s, i);
-      if b0 < 128 {
-        out' = out.push(from_codepoint(b0));
-        i' = i + STEP_ONE;
-      } else if b0 >= 192 && b0 < 224 && i + STEP_ONE < hi {
-        b1 = str_byte_or(s, i + STEP_ONE, 128);
-        out' = out.push(emit_cp((b0 - 192) * 64 + (b1 - 128)));
-        i' = i + 2;
-      } else if b0 >= 224 && b0 < 240 && i + 2 < hi {
-        b1 = str_byte_or(s, i + STEP_ONE, 128);
-        b2 = str_byte_or(s, i + 2, 128);
-        out' = out.push(emit_cp((b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128)));
-        i' = i + 3;
-      } else if b0 >= 240 && i + 3 < hi {
-        b1 = str_byte_or(s, i + STEP_ONE, 128);
-        b2 = str_byte_or(s, i + 2, 128);
-        b3 = str_byte_or(s, i + 3, 128);
-        out' = out.push(emit_cp((b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128)));
-        i' = i + 4;
-      } else {
-        i' = i + STEP_ONE;
-      }
-    }.out;
-    str_join(parts, "")
-  }
+    lo = max(b_start, IDX_ZERO);
+    hi = min(b_end, s.byte_len);
+    if lo >= hi { "" } else if s.byte_len == s.len { s.slice(lo, hi) } else {
+        parts = loop {
+            initial i = lo;
+            initial .out: [Utf8String] = [];
+            while i < hi;
+            b0 = str_byte_u8(s, i);
+            if b0 < 128 {
+                out' = out.push(from_codepoint(b0));
+                i' = i + STEP_ONE;
+            } else if b0 >= 192 && b0 < 224 && i + STEP_ONE < hi {
+                b1 = str_byte_or(s, i + STEP_ONE, 128);
+                out' = out.push(emit_cp((b0 - 192) * 64 + (b1 - 128)));
+                i' = i + 2;
+            } else if b0 >= 224 && b0 < 240 && i + 2 < hi {
+                b1 = str_byte_or(s, i + STEP_ONE, 128);
+                b2 = str_byte_or(s, i + 2, 128);
+                out' = out.push(emit_cp((b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128)));
+                i' = i + 3;
+            } else if b0 >= 240 && i + 3 < hi {
+                b1 = str_byte_or(s, i + STEP_ONE, 128);
+                b2 = str_byte_or(s, i + 2, 128);
+                b3 = str_byte_or(s, i + 3, 128);
+                out' = out.push(
+                    emit_cp((b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128)),
+                );
+                i' = i + 4;
+            } else {
+                i' = i + STEP_ONE;
+            }
+        }.out;
+        str_join(parts, "")
+    }
 }
 
 /// Returns `true` iff `s` begins with exact byte prefix `prefix`.
@@ -174,66 +176,66 @@ str_starts_with(s: Utf8String, prefix: Utf8String) -> bool = str_matches_at(s, I
 
 /// Returns `true` iff `s` ends with exact byte suffix `suffix`.
 str_ends_with(s: Utf8String, suffix: Utf8String) -> bool = str_matches_at(
-  s,
-  s.byte_len - suffix.byte_len,
-  suffix,
+    s,
+    s.byte_len - suffix.byte_len,
+    suffix,
 );
 
 /// Returns the first byte index of `needle` in `haystack` at or after `from`, or `-1` if absent.
 str_find_from(haystack: Utf8String, needle: Utf8String, from: int) -> int {
-  hlen = haystack.byte_len;
-  nlen = needle.byte_len;
-  start = max(from, IDX_ZERO);
-  if nlen == IDX_ZERO { min(start, hlen) } else if start + nlen > hlen { NOT_FOUND } else {
-    limit = hlen - nlen;
-    first = str_byte_or(needle, IDX_ZERO, IDX_ZERO);
-    loop {
-      initial i = start;
-      initial .found = NOT_FOUND;
-      while i <= limit && found < IDX_ZERO;
-      b = str_byte_or(haystack, i, NOT_FOUND);
-      found' = if b == first && str_matches_at(haystack, i, needle) { i } else { found };
-      i' = i + STEP_ONE;
-    }.found
-  }
+    hlen = haystack.byte_len;
+    nlen = needle.byte_len;
+    start = max(from, IDX_ZERO);
+    if nlen == IDX_ZERO { min(start, hlen) } else if start + nlen > hlen { NOT_FOUND } else {
+        limit = hlen - nlen;
+        first = str_byte_or(needle, IDX_ZERO, IDX_ZERO);
+        loop {
+            initial i = start;
+            initial .found = NOT_FOUND;
+            while i <= limit && found < IDX_ZERO;
+            b = str_byte_or(haystack, i, NOT_FOUND);
+            found' = if b == first && str_matches_at(haystack, i, needle) { i } else { found };
+            i' = i + STEP_ONE;
+        }.found
+    }
 }
 
 /// Returns `true` iff `haystack` contains substring `needle`.
 str_contains(haystack: Utf8String, needle: Utf8String) -> bool = str_find_from(haystack, needle, IDX_ZERO)
-  >= IDX_ZERO;
+    >= IDX_ZERO;
 
 /// Replaces all non-overlapping occurrences of `old_sub` in `s` with `new_sub`.
 str_replace(s: Utf8String, old_sub: Utf8String, new_sub: Utf8String) -> Utf8String = if old_sub.byte_len
-  == IDX_ZERO { s } else { str_join(s.split(old_sub), new_sub) };
+    == IDX_ZERO { s } else { str_join(s.split(old_sub), new_sub) };
 
 /// Splits `s` on `'\n'` and strips trailing `'\r'` from each line.
 str_lines(s: Utf8String) -> [Utf8String] {
-  raw = s.split("\n");
-  loop {
-    initial i = IDX_ZERO;
-    initial .out = [];
-    while i < raw.len;
-    line = if i >= 0 && i < raw.len { raw[i] } else { "" };
-    n = line.byte_len;
-    last_b = if n > IDX_ZERO { str_byte_or(line, n - STEP_ONE, IDX_ZERO) } else { IDX_ZERO };
-    cleaned = if n > IDX_ZERO && last_b == BYTE_CR { line.slice(IDX_ZERO, line.len - STEP_ONE) } else {
-      line
-    };
-    out' = out.push(cleaned);
-    i' = i + STEP_ONE;
-  }.out
+    raw = s.split("\n");
+    loop {
+        initial i = IDX_ZERO;
+        initial .out = [];
+        while i < raw.len;
+        line = if i >= 0 && i < raw.len { raw[i] } else { "" };
+        n = line.byte_len;
+        last_b = if n > IDX_ZERO { str_byte_or(line, n - STEP_ONE, IDX_ZERO) } else { IDX_ZERO };
+        cleaned = if n > IDX_ZERO && last_b == BYTE_CR { line.slice(IDX_ZERO, line.len - STEP_ONE) } else {
+            line
+        };
+        out' = out.push(cleaned);
+        i' = i + STEP_ONE;
+    }.out
 }
 
 /// Repeats `unit` exactly `count` times (clamped at `0`) in `O(count)` time.
 str_repeat(unit: Utf8String, count: int) -> Utf8String = if count <= IDX_ZERO { "" } else {
-  parts = loop {
-    initial i = IDX_ZERO;
-    initial .acc = [];
-    while i < count;
-    acc' = acc.push(unit);
-    i' = i + STEP_ONE;
-  }.acc;
-  str_join(parts, "")
+    parts = loop {
+        initial i = IDX_ZERO;
+        initial .acc = [];
+        while i < count;
+        acc' = acc.push(unit);
+        i' = i + STEP_ONE;
+    }.acc;
+    str_join(parts, "")
 };
 
 /// Returns `true` iff `b` is an ASCII decimal digit (`'0'..='9'`).
@@ -241,126 +243,126 @@ is_ascii_digit(b: int) -> bool = b >= BYTE_ZERO && b <= BYTE_NINE;
 
 /// Parses a signed base-10 integer from trimmed string `s`, returning `#invalidInt` on failure.
 parse_int(s: Utf8String) -> int | #invalidInt {
-  t = s.trim();
-  n = t.byte_len;
-  if n == IDX_ZERO { #invalidInt } else {
-    b0 = str_byte_or(t, IDX_ZERO, IDX_ZERO);
-    neg = b0 == BYTE_MINUS;
-    start = if neg || b0 == BYTE_PLUS { STEP_ONE } else { IDX_ZERO };
-    if start >= n { #invalidInt } else {
-      res = loop {
-        initial i = start;
-        initial .acc = IDX_ZERO;
-        initial .ok = true;
-        while i < n && ok;
-        b = str_byte_or(t, i, IDX_ZERO);
-        ok' = is_ascii_digit(b);
-        acc' = if ok' { acc * RADIX_DEC + (b - BYTE_ZERO) } else { acc };
-        i' = i + STEP_ONE;
-      };
-      if !res.ok { #invalidInt } else if neg { -res.acc } else { res.acc }
+    t = s.trim();
+    n = t.byte_len;
+    if n == IDX_ZERO { #invalidInt } else {
+        b0 = str_byte_or(t, IDX_ZERO, IDX_ZERO);
+        neg = b0 == BYTE_MINUS;
+        start = if neg || b0 == BYTE_PLUS { STEP_ONE } else { IDX_ZERO };
+        if start >= n { #invalidInt } else {
+            res = loop {
+                initial i = start;
+                initial .acc = IDX_ZERO;
+                initial .ok = true;
+                while i < n && ok;
+                b = str_byte_or(t, i, IDX_ZERO);
+                ok' = is_ascii_digit(b);
+                acc' = if ok' { acc * RADIX_DEC + (b - BYTE_ZERO) } else { acc };
+                i' = i + STEP_ONE;
+            };
+            if !res.ok { #invalidInt } else if neg { -res.acc } else { res.acc }
+        }
     }
-  }
 }
 
 /// Parses a decimal floating-point number (with optional exponent), returning `#invalidFloat` on error.
 parse_f64(s: Utf8String) -> f64 | #invalidFloat {
-  t = s.trim();
-  n = t.byte_len;
-  if n == IDX_ZERO { #invalidFloat } else {
-    b0 = str_byte_or(t, IDX_ZERO, IDX_ZERO);
-    neg = b0 == BYTE_MINUS;
-    st = if neg || b0 == BYTE_PLUS { STEP_ONE } else { IDX_ZERO };
-    r = loop {
-      initial .i = st;
-      initial .mant = 0.0;
-      initial .digs = IDX_ZERO;
-      initial .frac = IDX_ZERO;
-      initial .dot = false;
-      initial .ok = true;
-      while i < n && ok;
-      b = str_byte_or(t, i, IDX_ZERO);
-      if is_ascii_digit(b) {
-        mant' = mant * 10.0 + f64(b - BYTE_ZERO);
-        digs' = digs + STEP_ONE;
-        frac' = if dot { frac + STEP_ONE } else { frac };
-        i' = i + STEP_ONE;
-      } else if b == BYTE_DOT && !dot {
-        dot' = true;
-        i' = i + STEP_ONE;
-      } else if b == BYTE_LOWER_E || b == BYTE_UPPER_E {
-        break;
-      } else {
-        ok' = false;
-      }
-    };
-    if !r.ok || r.digs == IDX_ZERO { #invalidFloat } else {
-      exp_res = if r.i < n { parse_int(str_byte_slice(t, r.i + STEP_ONE, n)) } else { IDX_ZERO };
-      match exp_res {
-        #invalidInt -> #invalidFloat,
-        exp_v -> {
-          k = exp_v - r.frac;
-          m = if k >= IDX_ZERO { k } else { -k };
-          if m > MAX_EXP_ABS { #invalidFloat } else {
-            fac = if k >= IDX_ZERO { 10.0 } else { 0.1 };
-            sc = loop {
-              initial j = IDX_ZERO;
-              initial .v = r.mant;
-              while j < m;
-              v' = v * fac;
-              j' = j + STEP_ONE;
-            }.v;
-            out_v = if neg { -sc } else { sc };
-            if is_finite_f64(out_v) { out_v } else { #invalidFloat }
-          }
-        },
-      }
+    t = s.trim();
+    n = t.byte_len;
+    if n == IDX_ZERO { #invalidFloat } else {
+        b0 = str_byte_or(t, IDX_ZERO, IDX_ZERO);
+        neg = b0 == BYTE_MINUS;
+        st = if neg || b0 == BYTE_PLUS { STEP_ONE } else { IDX_ZERO };
+        r = loop {
+            initial .i = st;
+            initial .mant = 0.0;
+            initial .digs = IDX_ZERO;
+            initial .frac = IDX_ZERO;
+            initial .dot = false;
+            initial .ok = true;
+            while i < n && ok;
+            b = str_byte_or(t, i, IDX_ZERO);
+            if is_ascii_digit(b) {
+                mant' = mant * 10.0 + f64(b - BYTE_ZERO);
+                digs' = digs + STEP_ONE;
+                frac' = if dot { frac + STEP_ONE } else { frac };
+                i' = i + STEP_ONE;
+            } else if b == BYTE_DOT && !dot {
+                dot' = true;
+                i' = i + STEP_ONE;
+            } else if b == BYTE_LOWER_E || b == BYTE_UPPER_E {
+                break;
+            } else {
+                ok' = false;
+            }
+        };
+        if !r.ok || r.digs == IDX_ZERO { #invalidFloat } else {
+            exp_res = if r.i < n { parse_int(str_byte_slice(t, r.i + STEP_ONE, n)) } else { IDX_ZERO };
+            match exp_res {
+                #invalidInt -> #invalidFloat,
+                exp_v -> {
+                    k = exp_v - r.frac;
+                    m = if k >= IDX_ZERO { k } else { -k };
+                    if m > MAX_EXP_ABS { #invalidFloat } else {
+                        fac = if k >= IDX_ZERO { 10.0 } else { 0.1 };
+                        sc = loop {
+                            initial j = IDX_ZERO;
+                            initial .v = r.mant;
+                            while j < m;
+                            v' = v * fac;
+                            j' = j + STEP_ONE;
+                        }.v;
+                        out_v = if neg { -sc } else { sc };
+                        if is_finite_f64(out_v) { out_v } else { #invalidFloat }
+                    }
+                },
+            }
+        }
     }
-  }
 }
 
 /// Formats a floating-point value `v` with exact `decimals` fractional digits (`0..=6`).
 fmt_fixed(v: f64, decimals: int) -> Utf8String {
-  d = min(max(decimals, IDX_ZERO), MAX_FIXED_DEC);
-  fv = if is_finite_f64(v) { v } else { 0.0 };
-  neg = fv < 0.0;
-  mag = if neg { -fv } else { fv };
-  scale_i = loop {
-    initial i = IDX_ZERO;
-    initial .acc = STEP_ONE;
-    while i < d;
-    acc' = acc * RADIX_DEC;
-    i' = i + STEP_ONE;
-  }.acc;
-  scaled = int(mag * f64(scale_i) + ROUND_HALF) else #notFinite -> @sentinel IDX_ZERO;
-  whole = scaled div scale_i;
-  frac = scaled mod scale_i;
-  sign_str = if neg && scaled > IDX_ZERO { "-" } else { "" };
-  if d == IDX_ZERO { sign_str ++ show(whole) } else {
-    frac_raw = show(frac);
-    pad = str_repeat("0", d - frac_raw.byte_len);
-    sign_str ++ show(whole) ++ "." ++ pad ++ frac_raw
-  }
+    d = min(max(decimals, IDX_ZERO), MAX_FIXED_DEC);
+    fv = if is_finite_f64(v) { v } else { 0.0 };
+    neg = fv < 0.0;
+    mag = if neg { -fv } else { fv };
+    scale_i = loop {
+        initial i = IDX_ZERO;
+        initial .acc = STEP_ONE;
+        while i < d;
+        acc' = acc * RADIX_DEC;
+        i' = i + STEP_ONE;
+    }.acc;
+    scaled = int(mag * f64(scale_i) + ROUND_HALF) else #notFinite -> @sentinel IDX_ZERO;
+    whole = scaled div scale_i;
+    frac = scaled mod scale_i;
+    sign_str = if neg && scaled > IDX_ZERO { "-" } else { "" };
+    if d == IDX_ZERO { sign_str ++ show(whole) } else {
+        frac_raw = show(frac);
+        pad = str_repeat("0", d - frac_raw.byte_len);
+        sign_str ++ show(whole) ++ "." ++ pad ++ frac_raw
+    }
 }
 
 /// Formats an integer with ASCII comma thousands separators (e.g., `1234567 -> "1,234,567"`).
 fmt_int_commas(v: int) -> Utf8String {
-  neg = v < IDX_ZERO;
-  s = show(abs(v));
-  n = s.byte_len;
-  parts = loop {
-    initial i = IDX_ZERO;
-    initial .out = [];
-    while i < n;
-    rem = n - i;
-    ch = s.slice(i, i + STEP_ONE);
-    out' = if i > IDX_ZERO && rem mod COMMA_GROUP == IDX_ZERO { out.push(",").push(ch) } else {
-      out.push(ch)
-    };
-    i' = i + STEP_ONE;
-  }.out;
-  body = str_join(parts, "");
-  if neg { "-" ++ body } else { body }
+    neg = v < IDX_ZERO;
+    s = show(abs(v));
+    n = s.byte_len;
+    parts = loop {
+        initial i = IDX_ZERO;
+        initial .out = [];
+        while i < n;
+        rem = n - i;
+        ch = s.slice(i, i + STEP_ONE);
+        out' = if i > IDX_ZERO && rem mod COMMA_GROUP == IDX_ZERO { out.push(",").push(ch) } else {
+            out.push(ch)
+        };
+        i' = i + STEP_ONE;
+    }.out;
+    body = str_join(parts, "");
+    if neg { "-" ++ body } else { body }
 }
 
 /// Quotes `s` safely for POSIX `/bin/sh` using single-quote escaping (`'` -> `'\''`).
@@ -374,20 +376,20 @@ pad_right(s: Utf8String, width: int) -> Utf8String = s ++ str_repeat(" ", width 
 
 /// Sanitizes a temporary-file tag to `[A-Za-z0-9_-]`, preventing path traversal.
 sanitize_tag(s: Utf8String) -> Utf8String {
-  n = s.byte_len;
-  parts = loop {
-    initial i = IDX_ZERO;
-    initial .out: [Utf8String] = [];
-    while i < n;
-    b = str_byte_u8(s, i);
-    ok = is_ascii_digit(b)
-      || b >= BYTE_UPPER_A && b <= BYTE_UPPER_Z
-      || b >= BYTE_LOWER_A && b <= BYTE_LOWER_Z
-      || b == BYTE_MINUS
-      || b == BYTE_UNDERSCORE;
-    out' = out.push(if ok { from_codepoint(b) } else { "_" });
-    i' = i + STEP_ONE;
-  }.out;
-  joined = str_join(parts, "");
-  if joined == "" { "tmp" } else { joined }
+    n = s.byte_len;
+    parts = loop {
+        initial i = IDX_ZERO;
+        initial .out: [Utf8String] = [];
+        while i < n;
+        b = str_byte_u8(s, i);
+        ok = is_ascii_digit(b)
+            || b >= BYTE_UPPER_A && b <= BYTE_UPPER_Z
+            || b >= BYTE_LOWER_A && b <= BYTE_LOWER_Z
+            || b == BYTE_MINUS
+            || b == BYTE_UNDERSCORE;
+        out' = out.push(if ok { from_codepoint(b) } else { "_" });
+        i' = i + STEP_ONE;
+    }.out;
+    joined = str_join(parts, "");
+    if joined == "" { "tmp" } else { joined }
 }

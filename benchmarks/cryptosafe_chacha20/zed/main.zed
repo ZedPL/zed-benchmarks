@@ -84,185 +84,185 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_A_OFF + n },
+    if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_A_OFF + n },
 );
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a non-negative integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem == 0 { acc } else {
-  fmt_hex(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_MASK)) ++ acc)
+    fmt_hex(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_MASK)) ++ acc)
 };
 
 /// Parses a leading non-negative CLI size (`0..=5_000_000`) from [s], returning [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=5000000]) -> int[0..=5000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=5000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=5000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// Folds one 32-bit word into the 56-bit rolling digest in constant time.
 @cryptosafe
 local fold_word(chk: int[0..=72057594037927935], w: int) -> int[0..=72057594037927935] = bitAnd(
-  chk * CHK_MUL + bitAnd(w, MASK32),
-  MASK56,
+    chk * CHK_MUL + bitAnd(w, MASK32),
+    MASK56,
 );
 
 /// Constant-time 32-bit left rotation by [shl_n] (`shr_n == 32 - shl_n`).
 @cryptosafe
 local rotl32(v: int, shl_n: int[0..=31], shr_n: int[0..=31]) -> int = bitAnd(
-  bitOr(shl(v, shl_n), shr(v, shr_n)),
-  MASK32,
+    bitOr(shl(v, shl_n), shr(v, shr_n)),
+    MASK32,
 );
 
 /// Constant-time ChaCha20 quarter-round over four 32-bit words `(a, b, c, d)`.
 @cryptosafe
 local chacha_qr(a: int, b: int, c: int, d: int) -> (int, int, int, int) {
-  a1 = bitAnd(a + b, MASK32);
-  d1 = rotl32(bitXor(d, a1), ROT16, SHR16);
-  c1 = bitAnd(c + d1, MASK32);
-  b1 = rotl32(bitXor(b, c1), ROT12, SHR20);
-  a2 = bitAnd(a1 + b1, MASK32);
-  d2 = rotl32(bitXor(d1, a2), ROT8, SHR24);
-  c2 = bitAnd(c1 + d2, MASK32);
-  b2 = rotl32(bitXor(b1, c2), ROT7, SHR25);
-  (a2, b2, c2, d2)
+    a1 = bitAnd(a + b, MASK32);
+    d1 = rotl32(bitXor(d, a1), ROT16, SHR16);
+    c1 = bitAnd(c + d1, MASK32);
+    b1 = rotl32(bitXor(b, c1), ROT12, SHR20);
+    a2 = bitAnd(a1 + b1, MASK32);
+    d2 = rotl32(bitXor(d1, a2), ROT8, SHR24);
+    c2 = bitAnd(c1 + d2, MASK32);
+    b2 = rotl32(bitXor(b1, c2), ROT7, SHR25);
+    (a2, b2, c2, d2)
 }
 
 /// Folds the 16 ChaCha20 output words of one block into the 56-bit running checksum.
 @cryptosafe
 local fold_block(
-  chk: int[0..=72057594037927935],
-  ctr: int,
-  w0: int,
-  w1: int,
-  x2: int,
-  x3: int,
-  x4: int,
-  x5: int,
-  x6: int,
-  x7: int,
-  x8: int,
-  x9: int,
-  x10: int,
-  x11: int,
-  x12: int,
-  x13: int,
-  x14: int,
-  x15: int,
+    chk: int[0..=72057594037927935],
+    ctr: int,
+    w0: int,
+    w1: int,
+    x2: int,
+    x3: int,
+    x4: int,
+    x5: int,
+    x6: int,
+    x7: int,
+    x8: int,
+    x9: int,
+    x10: int,
+    x11: int,
+    x12: int,
+    x13: int,
+    x14: int,
+    x15: int,
 ) -> int[0..=72057594037927935] {
-  k0 = fold_word(chk, w0);
-  k1 = fold_word(k0, w1);
-  k2 = fold_word(k1, x2 + C2);
-  k3 = fold_word(k2, x3 + C3);
-  k4 = fold_word(k3, x4 + K0);
-  k5 = fold_word(k4, x5 + K1);
-  k6 = fold_word(k5, x6 + K2);
-  k7 = fold_word(k6, x7 + K3);
-  k8 = fold_word(k7, x8 + K4);
-  k9 = fold_word(k8, x9 + K5);
-  k10 = fold_word(k9, x10 + K6);
-  k11 = fold_word(k10, x11 + K7);
-  k12 = fold_word(k11, x12 + ctr);
-  k13 = fold_word(k12, x13 + N0);
-  k14 = fold_word(k13, x14 + N1);
-  fold_word(k14, x15 + N2)
+    k0 = fold_word(chk, w0);
+    k1 = fold_word(k0, w1);
+    k2 = fold_word(k1, x2 + C2);
+    k3 = fold_word(k2, x3 + C3);
+    k4 = fold_word(k3, x4 + K0);
+    k5 = fold_word(k4, x5 + K1);
+    k6 = fold_word(k5, x6 + K2);
+    k7 = fold_word(k6, x7 + K3);
+    k8 = fold_word(k7, x8 + K4);
+    k9 = fold_word(k8, x9 + K5);
+    k10 = fold_word(k9, x10 + K6);
+    k11 = fold_word(k10, x11 + K7);
+    k12 = fold_word(k11, x12 + ctr);
+    k13 = fold_word(k12, x13 + N0);
+    k14 = fold_word(k13, x14 + N1);
+    fold_word(k14, x15 + N2)
 }
 
 /// Executes all 20 RFC 8439 ChaCha20 rounds for block counter [ctr] and folds the 16 output words.
 @cryptosafe
 local chacha_20rounds(chk: int[0..=72057594037927935], ctr: int) -> (
-  int[0..=72057594037927935],
-  int[0..=4294967295],
-  int[0..=4294967295],
+    int[0..=72057594037927935],
+    int[0..=4294967295],
+    int[0..=4294967295],
 ) {
-  st = loop r {
-    initial .x0 = C0;
-    initial .x1 = C1;
-    initial .x2 = C2;
-    initial .x3 = C3;
-    initial .x4 = K0;
-    initial .x5 = K1;
-    initial .x6 = K2;
-    initial .x7 = K3;
-    initial .x8 = K4;
-    initial .x9 = K5;
-    initial .x10 = K6;
-    initial .x11 = K7;
-    initial .x12 = ctr;
-    initial .x13 = N0;
-    initial .x14 = N1;
-    initial .x15 = N2;
-    while r < DOUBLE_ROUNDS;
-    (a0, b0, c0, d0) = chacha_qr(x0, x4, x8, x12);
-    (a1, b1, c1, d1) = chacha_qr(x1, x5, x9, x13);
-    (a2, b2, c2, d2) = chacha_qr(x2, x6, x10, x14);
-    (a3, b3, c3, d3) = chacha_qr(x3, x7, x11, x15);
-    (x0', x5', x10', x15') = chacha_qr(a0, b1, c2, d3);
-    (x1', x6', x11', x12') = chacha_qr(a1, b2, c3, d0);
-    (x2', x7', x8', x13') = chacha_qr(a2, b3, c0, d1);
-    (x3', x4', x9', x14') = chacha_qr(a3, b0, c1, d2);
-  };
-  bw0 = bitAnd(st.x0 + C0, MASK32);
-  bw1 = bitAnd(st.x1 + C1, MASK32);
-  nxt_chk = fold_block(
-    chk,
-    ctr,
-    bw0,
-    bw1,
-    st.x2,
-    st.x3,
-    st.x4,
-    st.x5,
-    st.x6,
-    st.x7,
-    st.x8,
-    st.x9,
-    st.x10,
-    st.x11,
-    st.x12,
-    st.x13,
-    st.x14,
-    st.x15,
-  );
-  (nxt_chk, bw0, bw1)
+    st = loop r {
+        initial .x0 = C0;
+        initial .x1 = C1;
+        initial .x2 = C2;
+        initial .x3 = C3;
+        initial .x4 = K0;
+        initial .x5 = K1;
+        initial .x6 = K2;
+        initial .x7 = K3;
+        initial .x8 = K4;
+        initial .x9 = K5;
+        initial .x10 = K6;
+        initial .x11 = K7;
+        initial .x12 = ctr;
+        initial .x13 = N0;
+        initial .x14 = N1;
+        initial .x15 = N2;
+        while r < DOUBLE_ROUNDS;
+        (a0, b0, c0, d0) = chacha_qr(x0, x4, x8, x12);
+        (a1, b1, c1, d1) = chacha_qr(x1, x5, x9, x13);
+        (a2, b2, c2, d2) = chacha_qr(x2, x6, x10, x14);
+        (a3, b3, c3, d3) = chacha_qr(x3, x7, x11, x15);
+        (x0', x5', x10', x15') = chacha_qr(a0, b1, c2, d3);
+        (x1', x6', x11', x12') = chacha_qr(a1, b2, c3, d0);
+        (x2', x7', x8', x13') = chacha_qr(a2, b3, c0, d1);
+        (x3', x4', x9', x14') = chacha_qr(a3, b0, c1, d2);
+    };
+    bw0 = bitAnd(st.x0 + C0, MASK32);
+    bw1 = bitAnd(st.x1 + C1, MASK32);
+    nxt_chk = fold_block(
+        chk,
+        ctr,
+        bw0,
+        bw1,
+        st.x2,
+        st.x3,
+        st.x4,
+        st.x5,
+        st.x6,
+        st.x7,
+        st.x8,
+        st.x9,
+        st.x10,
+        st.x11,
+        st.x12,
+        st.x13,
+        st.x14,
+        st.x15,
+    );
+    (nxt_chk, bw0, bw1)
 }
 
 /// Constant-time RFC 8439 §2.3 20-round ChaCha20 block stream over [n] blocks carrying flat scalar
 /// accumulators in registers (avoids loop-carried `BlockFold` struct allocation under `@cryptosafe`).
 @cryptosafe
 local run_blocks(n: int) -> BlockFold {
-  res = loop blk {
-    initial .chk: int[0..=72057594037927935] = 0;
-    initial .w0: int[0..=4294967295] = 0;
-    initial .w1: int[0..=4294967295] = 0;
-    while blk < n;
-    (nxt_chk, bw0, bw1) = chacha_20rounds(chk, bitAnd(blk + 1, MASK32));
-    chk' = nxt_chk;
-    w0' = bw0;
-    w1' = bw1;
-  };
-  BlockFold(chk: res.chk, w0: res.w0, w1: res.w1)
+    res = loop blk {
+        initial .chk: int[0..=72057594037927935] = 0;
+        initial .w0: int[0..=4294967295] = 0;
+        initial .w1: int[0..=4294967295] = 0;
+        while blk < n;
+        (nxt_chk, bw0, bw1) = chacha_20rounds(chk, bitAnd(blk + 1, MASK32));
+        chk' = nxt_chk;
+        w0' = bw0;
+        w1' = bw1;
+    };
+    BlockFold(chk: res.chk, w0: res.w0, w1: res.w1)
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) mixing [n] ChaCha20 blocks.
@@ -270,23 +270,23 @@ bench_cryptosafe_chacha20(n: int) -> int = run_blocks(n).chk;
 
 /// Runs `cryptosafe_chacha20` for [raw_n] (`1..=5_000_000`) and formats canonical stdout.
 run_bench(raw_n: int[0..=5000000]) -> Utf8String {
-  n: int[1..=5000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
-  res = run_blocks(n);
-  "blocks="
-    ++ fmt_nonneg(n)
-    ++ " w0="
-    ++ fmt_hex(res.w0, HEX_W32, "")
-    ++ " w1="
-    ++ fmt_hex(res.w1, HEX_W32, "")
-    ++ " chk="
-    ++ fmt_hex(res.chk, HEX_W56, "")
-    ++ "\n"
+    n: int[1..=5000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
+    res = run_blocks(n);
+    "blocks="
+        ++ fmt_nonneg(n)
+        ++ " w0="
+        ++ fmt_hex(res.w0, HEX_W32, "")
+        ++ " w1="
+        ++ fmt_hex(res.w1, HEX_W32, "")
+        ++ " chk="
+        ++ fmt_hex(res.chk, HEX_W56, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `200000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "200000" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "200000" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    out = run_bench(n);
+    m.stdout <- out;
 }

@@ -41,86 +41,86 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats any non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Parses a leading non-negative integer from [s], clamped to `1..=MAX_N`.
 local parse_clamped(s: Utf8String, fallback: int[1..=5000000]) -> int[1..=5000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=5000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next > MAX_N { MAX_N } else { next };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=5000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next > MAX_N { MAX_N } else { next };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw { fallback } else if v < 1 { 1 } else { v }
-  }
+        v = parsed.acc;
+        if !parsed.saw { fallback } else if v < 1 { 1 } else { v }
+    }
 }
 
 /// Computes the deterministic Collatz + Horner modular work value for item [idx].
 local item_work(idx: int) -> int {
-  start = COLLATZ_OFFSET + idx mod COLLATZ_SPAN;
-  fin = loop step {
-    initial v = start;
-    initial .peak = start;
-    initial .steps = 0;
-    while v > 1 && step < COLLATZ_MAX_STEPS;
-    nv = if v mod EVEN_DIV == 0 { v div EVEN_DIV } else { COLLATZ_MUL * v + 1 };
-    v' = nv;
-    peak' = if nv > peak { nv } else { peak };
-    steps' = steps + 1;
-  };
-  h1 = (fin.steps * HORNER_A + fin.peak mod PEAK_MOD) mod POLY_MOD;
-  (h1 * HORNER_B + idx mod IDX_MOD * HORNER_C) mod POLY_MOD
+    start = COLLATZ_OFFSET + idx mod COLLATZ_SPAN;
+    fin = loop step {
+        initial v = start;
+        initial .peak = start;
+        initial .steps = 0;
+        while v > 1 && step < COLLATZ_MAX_STEPS;
+        nv = if v mod EVEN_DIV == 0 { v div EVEN_DIV } else { COLLATZ_MUL * v + 1 };
+        v' = nv;
+        peak' = if nv > peak { nv } else { peak };
+        steps' = steps + 1;
+    };
+    h1 = (fin.steps * HORNER_A + fin.peak mod PEAK_MOD) mod POLY_MOD;
+    (h1 * HORNER_B + idx mod IDX_MOD * HORNER_C) mod POLY_MOD
 }
 
 /// Builds `[0, 1, ..., n - 1]` for comprehension map-reduce.
 local make_indices(n: int[0..]) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < n;
-  out' = out.push(i);
+    initial .out: [int] = [];
+    while i < n;
+    out' = out.push(i);
 }.out;
 
 /// Maps [item_work] over `0..n` and reduces via associative parallel `>< (+)` and `>< (max)`.
 local reduce_items(n: int[1..=5000000]) -> (int, int) {
-  mapped = for idx in make_indices(n) { item_work(idx) };
-  total = mapped >< (+) else #empty -> @sentinel 0;
-  max_item = mapped >< max else #empty -> @sentinel 0;
-  (total, max_item)
+    mapped = for idx in make_indices(n) { item_work(idx) };
+    total = mapped >< (+) else #empty -> @sentinel 0;
+    max_item = mapped >< max else #empty -> @sentinel 0;
+    (total, max_item)
 }
 
 /// Executes `par_fold` for [n] items and formats canonical stdout.
 run_bench(n: int[1..=5000000]) -> Utf8String {
-  (total, max_item) = reduce_items(n);
-  safe_tot: int[0..] = if total < 0 { 0 } else { total };
-  safe_max: int[0..] = if max_item < 0 { 0 } else { max_item };
-  parts: [Utf8String] = [
-    "items=",
-    fmt_nonneg(n),
-    " total=",
-    fmt_nonneg(safe_tot),
-    " max_item=",
-    fmt_nonneg(safe_max),
-    "\n",
-  ];
-  parts.concat("")
+    (total, max_item) = reduce_items(n);
+    safe_tot: int[0..] = if total < 0 { 0 } else { total };
+    safe_max: int[0..] = if max_item < 0 { 0 } else { max_item };
+    parts: [Utf8String] = [
+        "items=",
+        fmt_nonneg(n),
+        " total=",
+        fmt_nonneg(safe_tot),
+        " max_item=",
+        fmt_nonneg(safe_max),
+        "\n",
+    ];
+    parts.concat("")
 }
 
 /// CLI entry point: `par_fold [--test | N]`.
 main(m: MainArgs) {
-  arg1 = if 1 < m.args.len { m.args[1] } else { "250000" };
-  n: int[1..=5000000] = if arg1 == "--test" { TEST_N } else { parse_clamped(arg1, DEFAULT_N) };
-  m.stdout <- run_bench(n);
+    arg1 = if 1 < m.args.len { m.args[1] } else { "250000" };
+    n: int[1..=5000000] = if arg1 == "--test" { TEST_N } else { parse_clamped(arg1, DEFAULT_N) };
+    m.stdout <- run_bench(n);
 }

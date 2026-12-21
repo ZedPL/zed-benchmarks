@@ -74,219 +74,219 @@ MAX_SHNAME_LEN = 256;
 
 /// Result of a pure in-memory ELF64 structural & hygiene audit.
 struct Elf64Audit {
-  valid: bool,
-  has_interp: bool,
-  has_rpath: bool,
-  has_dwarf: bool,
-  has_symtab: bool,
-  needed_count: int,
-  phdr_count: int,
-  shdr_count: int,
-  err: Utf8String,
+    valid: bool,
+    has_interp: bool,
+    has_rpath: bool,
+    has_dwarf: bool,
+    has_symtab: bool,
+    needed_count: int,
+    phdr_count: int,
+    shdr_count: int,
+    err: Utf8String,
 }
 
 /// Constructs a failed `Elf64Audit` with diagnostic reason `msg`.
 local elf_err(msg: Utf8String) -> Elf64Audit = Elf64Audit(
-  valid: false,
-  has_interp: false,
-  has_rpath: false,
-  has_dwarf: false,
-  has_symtab: false,
-  needed_count: IDX_ZERO,
-  phdr_count: IDX_ZERO,
-  shdr_count: IDX_ZERO,
-  err: msg,
+    valid: false,
+    has_interp: false,
+    has_rpath: false,
+    has_dwarf: false,
+    has_symtab: false,
+    needed_count: IDX_ZERO,
+    phdr_count: IDX_ZERO,
+    shdr_count: IDX_ZERO,
+    err: msg,
 );
 
 /// Reads one unsigned byte from `buf` at `off`, returning `0` if out of bounds.
 local u8_at(buf: [int], off: int) -> int = bitAnd(
-  if off >= 0 && off < buf.len { buf[off] } else { IDX_ZERO },
-  MASK_U8,
+    if off >= 0 && off < buf.len { buf[off] } else { IDX_ZERO },
+    MASK_U8,
 );
 
 /// Reads a little-endian 16-bit unsigned integer from `buf` at `off`.
 local read_u16_le(buf: [int], off: int) -> int = bitOr(
-  u8_at(buf, off),
-  shl(u8_at(buf, off + STEP_ONE), SHIFT_8),
+    u8_at(buf, off),
+    shl(u8_at(buf, off + STEP_ONE), SHIFT_8),
 );
 
 /// Reads a little-endian 32-bit unsigned integer from `buf` at `off`.
 local read_u32_le(buf: [int], off: int) -> int = bitOr(
-  bitOr(u8_at(buf, off), shl(u8_at(buf, off + STEP_ONE), SHIFT_8)),
-  bitOr(shl(u8_at(buf, off + 2), SHIFT_16), shl(u8_at(buf, off + 3), SHIFT_24)),
+    bitOr(u8_at(buf, off), shl(u8_at(buf, off + STEP_ONE), SHIFT_8)),
+    bitOr(shl(u8_at(buf, off + 2), SHIFT_16), shl(u8_at(buf, off + 3), SHIFT_24)),
 );
 
 /// Reads a little-endian 64-bit unsigned integer from `buf` at `off`.
 local read_u64_le(buf: [int], off: int) -> int {
-  lo = read_u32_le(buf, off);
-  hi = read_u32_le(buf, off + 4);
-  lo + shl(hi, SHIFT_32)
+    lo = read_u32_le(buf, off);
+    hi = read_u32_le(buf, off + 4);
+    lo + shl(hi, SHIFT_32)
 }
 
 /// Returns `true` iff `[off, off + len]` lies within `[0, total]` without overflow or wraparound.
 local range_in_bounds(off: int, len: int, total: int) -> bool = off >= IDX_ZERO
-  && len >= IDX_ZERO
-  && off <= total
-  && len <= total - off;
+    && len >= IDX_ZERO
+    && off <= total
+    && len <= total - off;
 
 /// Reads a NUL-terminated ASCII string from `buf` starting at `off` within `[tab_off, tab_end)`.
 local read_cstr_bounded(buf: [int], off: int, tab_end: int) -> Utf8String {
-  lim = min(tab_end, off + MAX_SHNAME_LEN);
-  loop {
-    initial .i = off;
-    initial .out = "";
-    while i < lim;
-    b = u8_at(buf, i);
-    if b == IDX_ZERO {
-      break;
-    } else {
-      out' = out ++ from_codepoint(if b >= IDX_ZERO && b < 128 { b } else { 63 });
-      i' = i + STEP_ONE;
-    }
-  }.out
+    lim = min(tab_end, off + MAX_SHNAME_LEN);
+    loop {
+        initial .i = off;
+        initial .out = "";
+        while i < lim;
+        b = u8_at(buf, i);
+        if b == IDX_ZERO {
+            break;
+        } else {
+            out' = out ++ from_codepoint(if b >= IDX_ZERO && b < 128 { b } else { 63 });
+            i' = i + STEP_ONE;
+        }
+    }.out
 }
 
 /// Scans `PT_DYNAMIC` entries in `[dyn_off, dyn_off + dyn_sz)` for `DT_NEEDED`, `DT_RPATH`, `DT_RUNPATH`.
 local scan_dynamic(buf: [int], dyn_off: int, dyn_sz: int) -> (bool, int) {
-  n_ent = dyn_sz div ELF64_DYN_SIZE;
-  r = loop {
-    initial i = IDX_ZERO;
-    initial .has_rpath = false;
-    initial .needed = IDX_ZERO;
-    initial .done = false;
-    while i < n_ent && !done;
-    eoff = dyn_off + i * ELF64_DYN_SIZE;
-    tag = read_u64_le(buf, eoff);
-    if tag == DT_NULL {
-      done' = true;
-    } else if tag == DT_NEEDED {
-      needed' = needed + STEP_ONE;
-    } else if tag == DT_RPATH || tag == DT_RUNPATH {
-      has_rpath' = true;
+    n_ent = dyn_sz div ELF64_DYN_SIZE;
+    r = loop {
+        initial i = IDX_ZERO;
+        initial .has_rpath = false;
+        initial .needed = IDX_ZERO;
+        initial .done = false;
+        while i < n_ent && !done;
+        eoff = dyn_off + i * ELF64_DYN_SIZE;
+        tag = read_u64_le(buf, eoff);
+        if tag == DT_NULL {
+            done' = true;
+        } else if tag == DT_NEEDED {
+            needed' = needed + STEP_ONE;
+        } else if tag == DT_RPATH || tag == DT_RUNPATH {
+            has_rpath' = true;
+        };
+        i' = i + STEP_ONE;
     };
-    i' = i + STEP_ONE;
-  };
-  (r.has_rpath, r.needed)
+    (r.has_rpath, r.needed)
 }
 
 /// Scans all ELF64 program headers, verifying segment bounds and inspecting `PT_INTERP`/`PT_DYNAMIC`.
 local scan_phdrs(buf: [int], phoff: int, phent: int, phnum: int) -> (bool, bool, bool, int, Utf8String) {
-  total = buf.len;
-  r = loop {
-    initial i = IDX_ZERO;
-    initial .ok = true;
-    initial .has_interp = false;
-    initial .has_rpath = false;
-    initial .needed = IDX_ZERO;
-    initial .err = "";
-    while i < phnum && ok;
-    poff = phoff + i * phent;
-    p_type = read_u32_le(buf, poff);
-    p_offset = read_u64_le(buf, poff + 8);
-    p_filesz = read_u64_le(buf, poff + 32);
-    if !range_in_bounds(p_offset, p_filesz, total) {
-      ok' = false;
-      err' = "phdr segment out of bounds";
-    } else if p_type == PT_INTERP {
-      has_interp' = true;
-    } else if p_type == PT_DYNAMIC {
-      d = scan_dynamic(buf, p_offset, p_filesz);
-      has_rpath' = has_rpath || d[IDX_ZERO];
-      needed' = needed + d[STEP_ONE];
+    total = buf.len;
+    r = loop {
+        initial i = IDX_ZERO;
+        initial .ok = true;
+        initial .has_interp = false;
+        initial .has_rpath = false;
+        initial .needed = IDX_ZERO;
+        initial .err = "";
+        while i < phnum && ok;
+        poff = phoff + i * phent;
+        p_type = read_u32_le(buf, poff);
+        p_offset = read_u64_le(buf, poff + 8);
+        p_filesz = read_u64_le(buf, poff + 32);
+        if !range_in_bounds(p_offset, p_filesz, total) {
+            ok' = false;
+            err' = "phdr segment out of bounds";
+        } else if p_type == PT_INTERP {
+            has_interp' = true;
+        } else if p_type == PT_DYNAMIC {
+            d = scan_dynamic(buf, p_offset, p_filesz);
+            has_rpath' = has_rpath || d[IDX_ZERO];
+            needed' = needed + d[STEP_ONE];
+        };
+        i' = i + STEP_ONE;
     };
-    i' = i + STEP_ONE;
-  };
-  (r.ok, r.has_interp, r.has_rpath, r.needed, r.err)
+    (r.ok, r.has_interp, r.has_rpath, r.needed, r.err)
 }
 
 /// Scans all ELF64 section headers, checking bounds, `.symtab`, and `.debug_*` DWARF sections.
 local scan_shdrs(buf: [int], shoff: int, shent: int, shnum: int, shstrndx: int) -> (
-  bool,
-  bool,
-  bool,
-  Utf8String,
+    bool,
+    bool,
+    bool,
+    Utf8String,
 ) {
-  total = buf.len;
-  str_hdr = if shnum > IDX_ZERO && shstrndx > IDX_ZERO { shoff + shstrndx * shent } else { -1 };
-  str_off = if str_hdr >= IDX_ZERO { read_u64_le(buf, str_hdr + 24) } else { IDX_ZERO };
-  str_sz = if str_hdr >= IDX_ZERO { read_u64_le(buf, str_hdr + 32) } else { IDX_ZERO };
-  if str_hdr >= IDX_ZERO && !range_in_bounds(str_off, str_sz, total) {
-    (false, false, false, "shstrtab out of bounds")
-  } else {
-    str_end = str_off + str_sz;
-    r = loop {
-      initial i = IDX_ZERO;
-      initial .ok = true;
-      initial .has_dwarf = false;
-      initial .has_symtab = false;
-      initial .err = "";
-      while i < shnum && ok;
-      soff = shoff + i * shent;
-      sh_name = read_u32_le(buf, soff);
-      sh_type = read_u32_le(buf, soff + 4);
-      sh_offset = read_u64_le(buf, soff + 24);
-      sh_size = read_u64_le(buf, soff + 32);
-      if sh_type != 8 && !range_in_bounds(sh_offset, sh_size, total) {
-        ok' = false;
-        err' = "section out of bounds";
-      } else {
-        if sh_type == SHT_SYMTAB {
-          has_symtab' = true;
+    total = buf.len;
+    str_hdr = if shnum > IDX_ZERO && shstrndx > IDX_ZERO { shoff + shstrndx * shent } else { -1 };
+    str_off = if str_hdr >= IDX_ZERO { read_u64_le(buf, str_hdr + 24) } else { IDX_ZERO };
+    str_sz = if str_hdr >= IDX_ZERO { read_u64_le(buf, str_hdr + 32) } else { IDX_ZERO };
+    if str_hdr >= IDX_ZERO && !range_in_bounds(str_off, str_sz, total) {
+        (false, false, false, "shstrtab out of bounds")
+    } else {
+        str_end = str_off + str_sz;
+        r = loop {
+            initial i = IDX_ZERO;
+            initial .ok = true;
+            initial .has_dwarf = false;
+            initial .has_symtab = false;
+            initial .err = "";
+            while i < shnum && ok;
+            soff = shoff + i * shent;
+            sh_name = read_u32_le(buf, soff);
+            sh_type = read_u32_le(buf, soff + 4);
+            sh_offset = read_u64_le(buf, soff + 24);
+            sh_size = read_u64_le(buf, soff + 32);
+            if sh_type != 8 && !range_in_bounds(sh_offset, sh_size, total) {
+                ok' = false;
+                err' = "section out of bounds";
+            } else {
+                if sh_type == SHT_SYMTAB {
+                    has_symtab' = true;
+                };
+                if str_hdr >= IDX_ZERO && sh_name < str_sz {
+                    nm = read_cstr_bounded(buf, str_off + sh_name, str_end);
+                    if str_starts_with(nm, ".debug_") {
+                        has_dwarf' = true;
+                    }
+                }
+            };
+            i' = i + STEP_ONE;
         };
-        if str_hdr >= IDX_ZERO && sh_name < str_sz {
-          nm = read_cstr_bounded(buf, str_off + sh_name, str_end);
-          if str_starts_with(nm, ".debug_") {
-            has_dwarf' = true;
-          }
-        }
-      };
-      i' = i + STEP_ONE;
-    };
-    (r.ok, r.has_dwarf, r.has_symtab, r.err)
-  }
+        (r.ok, r.has_dwarf, r.has_symtab, r.err)
+    }
 }
 
 /// Validates and audits an ELF64 little-endian binary byte slice in linear `O(n)` time (fail-closed).
 audit_elf64_bytes(buf: [int]) -> Elf64Audit {
-  total = buf.len;
-  if total < ELF64_EHDR_SIZE { elf_err("truncated ELF64 header") } else if u8_at(buf, IDX_ZERO) != ELF_MAG0
-    || u8_at(buf, STEP_ONE) != ELF_MAG1
-    || u8_at(buf, 2) != ELF_MAG2
-    || u8_at(buf, 3) != ELF_MAG3 { elf_err("invalid ELF magic") } else if u8_at(buf, 4) != ELF_CLASS_64
-    || u8_at(buf, 5) != ELF_DATA_LSB { elf_err("unsupported ELF class or endianness") } else {
-    e_phoff = read_u64_le(buf, 32);
-    e_shoff = read_u64_le(buf, 40);
-    e_ehsize = read_u16_le(buf, 52);
-    e_phent = read_u16_le(buf, 54);
-    e_phnum = read_u16_le(buf, 56);
-    e_shent = read_u16_le(buf, 58);
-    e_shnum = read_u16_le(buf, 60);
-    e_shstrndx = read_u16_le(buf, 62);
-    if e_ehsize < ELF64_EHDR_SIZE { elf_err("invalid e_ehsize") } else if e_phnum > MAX_ELF_PHDRS
-      || e_shnum > MAX_ELF_SHDRS { elf_err("excessive header count") } else if e_phnum > IDX_ZERO
-      && (e_phent < ELF64_PHENT_MIN || !range_in_bounds(e_phoff, e_phnum * e_phent, total)) {
-      elf_err("program header table out of bounds")
-    } else if e_shnum > IDX_ZERO
-      && (e_shent < ELF64_SHENT_MIN || !range_in_bounds(e_shoff, e_shnum * e_shent, total)) {
-      elf_err("section header table out of bounds")
-    } else if e_shnum > IDX_ZERO && e_shstrndx >= e_shnum { elf_err("e_shstrndx out of bounds") } else {
-      ph = scan_phdrs(buf, e_phoff, e_phent, e_phnum);
-      if !ph[IDX_ZERO] { elf_err(ph[4]) } else {
-        sh = scan_shdrs(buf, e_shoff, e_shent, e_shnum, e_shstrndx);
-        if !sh[IDX_ZERO] { elf_err(sh[3]) } else {
-          Elf64Audit(
-            valid: true,
-            has_interp: ph[STEP_ONE],
-            has_rpath: ph[2],
-            has_dwarf: sh[STEP_ONE],
-            has_symtab: sh[2],
-            needed_count: ph[3],
-            phdr_count: e_phnum,
-            shdr_count: e_shnum,
-            err: "",
-          )
+    total = buf.len;
+    if total < ELF64_EHDR_SIZE { elf_err("truncated ELF64 header") } else if u8_at(buf, IDX_ZERO) != ELF_MAG0
+        || u8_at(buf, STEP_ONE) != ELF_MAG1
+        || u8_at(buf, 2) != ELF_MAG2
+        || u8_at(buf, 3) != ELF_MAG3 { elf_err("invalid ELF magic") } else if u8_at(buf, 4) != ELF_CLASS_64
+        || u8_at(buf, 5) != ELF_DATA_LSB { elf_err("unsupported ELF class or endianness") } else {
+        e_phoff = read_u64_le(buf, 32);
+        e_shoff = read_u64_le(buf, 40);
+        e_ehsize = read_u16_le(buf, 52);
+        e_phent = read_u16_le(buf, 54);
+        e_phnum = read_u16_le(buf, 56);
+        e_shent = read_u16_le(buf, 58);
+        e_shnum = read_u16_le(buf, 60);
+        e_shstrndx = read_u16_le(buf, 62);
+        if e_ehsize < ELF64_EHDR_SIZE { elf_err("invalid e_ehsize") } else if e_phnum > MAX_ELF_PHDRS
+            || e_shnum > MAX_ELF_SHDRS { elf_err("excessive header count") } else if e_phnum > IDX_ZERO
+            && (e_phent < ELF64_PHENT_MIN || !range_in_bounds(e_phoff, e_phnum * e_phent, total)) {
+            elf_err("program header table out of bounds")
+        } else if e_shnum > IDX_ZERO
+            && (e_shent < ELF64_SHENT_MIN || !range_in_bounds(e_shoff, e_shnum * e_shent, total)) {
+            elf_err("section header table out of bounds")
+        } else if e_shnum > IDX_ZERO && e_shstrndx >= e_shnum { elf_err("e_shstrndx out of bounds") } else {
+            ph = scan_phdrs(buf, e_phoff, e_phent, e_phnum);
+            if !ph[IDX_ZERO] { elf_err(ph[4]) } else {
+                sh = scan_shdrs(buf, e_shoff, e_shent, e_shnum, e_shstrndx);
+                if !sh[IDX_ZERO] { elf_err(sh[3]) } else {
+                    Elf64Audit(
+                        valid: true,
+                        has_interp: ph[STEP_ONE],
+                        has_rpath: ph[2],
+                        has_dwarf: sh[STEP_ONE],
+                        has_symtab: sh[2],
+                        needed_count: ph[3],
+                        phdr_count: e_phnum,
+                        shdr_count: e_shnum,
+                        err: "",
+                    )
+                }
+            }
         }
-      }
     }
-  }
 }

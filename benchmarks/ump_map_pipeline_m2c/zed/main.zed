@@ -48,40 +48,40 @@ local ASCII_ZERO = 48;
 
 /// Stage 1: builds a `Map(int, int)` of [n] pairwise-distinct `(5 * i + 3, v)` metric entries.
 local build_metric_map(n: int) -> Map(int, int) = loop i {
-  initial m: Map(int, int) = {};
-  while i < n;
-  k = i * KEY_STRIDE + KEY_OFFSET;
-  v = (i * VAL_MUL + VAL_ADD) mod VAL_MOD + 1;
-  m' = m.set(k, v);
-  m'
+    initial m: Map(int, int) = {};
+    while i < n;
+    k = i * KEY_STRIDE + KEY_OFFSET;
+    v = (i * VAL_MUL + VAL_ADD) mod VAL_MOD + 1;
+    m' = m.set(k, v);
+    m'
 };
 
 /// Stage 2: filters entries with `.where` and scales surviving values into a derived map.
 local filter_and_scale_map(m: Map(int, int)) -> Map(int, int) {
-  kept = m.where(v -> v >= KEEP_THRESH);
-  kept.map(v -> v * SCALE_MUL + SCALE_ADD)
+    kept = m.where(v -> v >= KEEP_THRESH);
+    kept.map(v -> v * SCALE_MUL + SCALE_ADD)
 }
 
 /// Stage 3: computes an order-independent `(count, sum_v, xor_kv)` fold over [m].
 local fold_metric_map(m: Map(int, int)) -> (int, int, int) {
-  ks = m.keys;
-  res = loop i {
-    initial .sum_v = 0;
-    initial .xor_kv = 0;
-    while i < ks.len;
-    k = ks[i];
-    v = m.get(k) else #notFound -> @sentinel 0;
-    sum_v' = sum_v + v;
-    xor_kv' = bitXor(xor_kv, k * XOR_KEY_MUL + v);
-  };
-  (ks.len, res.sum_v, res.xor_kv)
+    ks = m.keys;
+    res = loop i {
+        initial .sum_v = 0;
+        initial .xor_kv = 0;
+        while i < ks.len;
+        k = ks[i];
+        v = m.get(k) else #notFound -> @sentinel 0;
+        sum_v' = sum_v + v;
+        xor_kv' = bitXor(xor_kv, k * XOR_KEY_MUL + v);
+    };
+    (ks.len, res.sum_v, res.xor_kv)
 }
 
 /// Executes the Law M2c map-to-map pipeline for [n] input entries.
 local run_pipeline(n: int) -> (int, int, int) {
-  raw = build_metric_map(n);
-  derived = filter_and_scale_map(raw);
-  fold_metric_map(derived)
+    raw = build_metric_map(n);
+    derived = filter_and_scale_map(raw);
+    fold_metric_map(derived)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -89,7 +89,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -97,52 +97,52 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) exercising Law M2c map-to-map pipeline.
 bench_ump_map_pipeline_m2c(n: int) -> int {
-  (_, sum_v, xor_kv) = run_pipeline(n);
-  bitXor(sum_v, xor_kv)
+    (_, sum_v, xor_kv) = run_pipeline(n);
+    bitXor(sum_v, xor_kv)
 }
 
 /// Runs `ump_map_pipeline_m2c` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (cnt, sum_v, xor_kv) = run_pipeline(n);
-  "n="
-    ++ fmt_int(n)
-    ++ " count="
-    ++ fmt_int(cnt)
-    ++ " sum="
-    ++ fmt_int(sum_v)
-    ++ " xor="
-    ++ fmt_int(xor_kv)
-    ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (cnt, sum_v, xor_kv) = run_pipeline(n);
+    "n="
+        ++ fmt_int(n)
+        ++ " count="
+        ++ fmt_int(cnt)
+        ++ " sum="
+        ++ fmt_int(sum_v)
+        ++ " xor="
+        ++ fmt_int(xor_kv)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

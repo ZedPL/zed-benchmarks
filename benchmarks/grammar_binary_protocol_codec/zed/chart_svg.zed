@@ -30,28 +30,28 @@ local COL_CARD = "#F8FAFC";
 
 /// Formats a single decimal digit `0..9`.
 local digit_str(d: int) -> Utf8String = match d {
-  0 -> "0",
-  1 -> "1",
-  2 -> "2",
-  3 -> "3",
-  4 -> "4",
-  5 -> "5",
-  6 -> "6",
-  7 -> "7",
-  8 -> "8",
-  _ -> "9",
+    0 -> "0",
+    1 -> "1",
+    2 -> "2",
+    3 -> "3",
+    4 -> "4",
+    5 -> "5",
+    6 -> "6",
+    7 -> "7",
+    8 -> "8",
+    _ -> "9",
 };
 
 /// Formats a non-negative integer into decimal ASCII.
 local fmt_nonneg(n: int) -> Utf8String = if n == 0 { "0" } else {
-  loop {
-    initial rem = n;
-    initial out = "";
-    while rem > 0;
-    out' = digit_str(rem mod 10) ++ out;
-    rem' = rem div 10;
-    out'
-  }
+    loop {
+        initial rem = n;
+        initial out = "";
+        while rem > 0;
+        out' = digit_str(rem mod 10) ++ out;
+        rem' = rem div 10;
+        out'
+    }
 };
 
 /// Formats any signed integer into decimal ASCII.
@@ -59,204 +59,213 @@ local fmt_i(n: int) -> Utf8String = if n < 0 { "-" ++ fmt_nonneg(-n) } else { fm
 
 /// Emits an SVG `<rect>` element.
 local svg_rect(x: int, y: int, w: int, h: int, fill: Utf8String, rx: int, stroke: Utf8String) -> Utf8String {
-  st = if stroke == "" { "" } else { " stroke=\"" ++ stroke ++ "\"" };
-  "<rect x=\""
-    ++ fmt_i(x)
-    ++ "\" y=\""
-    ++ fmt_i(y)
-    ++ "\" width=\""
-    ++ fmt_i(w)
-    ++ "\" height=\""
-    ++ fmt_i(h)
-    ++ "\" fill=\""
-    ++ fill
-    ++ "\" rx=\""
-    ++ fmt_i(rx)
-    ++ "\""
-    ++ st
-    ++ "/>\n"
+    st = if stroke == "" { "" } else { " stroke=\"" ++ stroke ++ "\"" };
+    "<rect x=\""
+        ++ fmt_i(x)
+        ++ "\" y=\""
+        ++ fmt_i(y)
+        ++ "\" width=\""
+        ++ fmt_i(w)
+        ++ "\" height=\""
+        ++ fmt_i(h)
+        ++ "\" fill=\""
+        ++ fill
+        ++ "\" rx=\""
+        ++ fmt_i(rx)
+        ++ "\""
+        ++ st
+        ++ "/>\n"
 }
 
 /// Emits an SVG `<line>` element.
 local svg_line(x1: int, y1: int, x2: int, y2: int, stroke: Utf8String, dash: Utf8String) -> Utf8String {
-  da = if dash == "" { "" } else { " stroke-dasharray=\"" ++ dash ++ "\"" };
-  "<line x1=\""
-    ++ fmt_i(x1)
-    ++ "\" y1=\""
-    ++ fmt_i(y1)
-    ++ "\" x2=\""
-    ++ fmt_i(x2)
-    ++ "\" y2=\""
-    ++ fmt_i(y2)
-    ++ "\" stroke=\""
-    ++ stroke
-    ++ "\" stroke-width=\"1.5\""
-    ++ da
-    ++ "/>\n"
+    da = if dash == "" { "" } else { " stroke-dasharray=\"" ++ dash ++ "\"" };
+    "<line x1=\""
+        ++ fmt_i(x1)
+        ++ "\" y1=\""
+        ++ fmt_i(y1)
+        ++ "\" x2=\""
+        ++ fmt_i(x2)
+        ++ "\" y2=\""
+        ++ fmt_i(y2)
+        ++ "\" stroke=\""
+        ++ stroke
+        ++ "\" stroke-width=\"1.5\""
+        ++ da
+        ++ "/>\n"
 }
 
 /// Emits an SVG `<text>` element.
 local svg_text(
-  x: int,
-  y: int,
-  size: int,
-  weight: Utf8String,
-  fill: Utf8String,
-  font: Utf8String,
-  anchor: Utf8String,
-  body: Utf8String,
+    x: int,
+    y: int,
+    size: int,
+    weight: Utf8String,
+    fill: Utf8String,
+    font: Utf8String,
+    anchor: Utf8String,
+    body: Utf8String,
 ) -> Utf8String {
-  anc = if anchor == "" { "" } else { " text-anchor=\"" ++ anchor ++ "\"" };
-  "<text x=\""
-    ++ fmt_i(x)
-    ++ "\" y=\""
-    ++ fmt_i(y)
-    ++ "\""
-    ++ anc
-    ++ " font-family=\""
-    ++ font
-    ++ "\" font-size=\""
-    ++ fmt_i(size)
-    ++ "\" font-weight=\""
-    ++ weight
-    ++ "\" fill=\""
-    ++ fill
-    ++ "\">"
-    ++ body
-    ++ "</text>\n"
+    anc = if anchor == "" { "" } else { " text-anchor=\"" ++ anchor ++ "\"" };
+    "<text x=\""
+        ++ fmt_i(x)
+        ++ "\" y=\""
+        ++ fmt_i(y)
+        ++ "\""
+        ++ anc
+        ++ " font-family=\""
+        ++ font
+        ++ "\" font-size=\""
+        ++ fmt_i(size)
+        ++ "\" font-weight=\""
+        ++ weight
+        ++ "\" fill=\""
+        ++ fill
+        ++ "\">"
+        ++ body
+        ++ "</text>\n"
 }
 
 /// Emits a uniform legend pill with colored swatch and label.
 local legend_pill(x: int, y: int, w: int, color: Utf8String, label: Utf8String) -> Utf8String = svg_rect(
-  x,
-  y,
-  w,
-  26,
-  COL_CARD,
-  6,
-  COL_BORDER,
+    x,
+    y,
+    w,
+    26,
+    COL_CARD,
+    6,
+    COL_BORDER,
 )
-  ++ svg_rect(x + 10, y + 7, 12, 12, color, 3, "")
-  ++ svg_text(x + 28, y + 18, 12, "600", COL_TEXT, FONT_SANS, "", label);
+    ++ svg_rect(x + 10, y + 7, 12, 12, color, 3, "")
+    ++ svg_text(x + 28, y + 18, 12, "600", COL_TEXT, FONT_SANS, "", label);
 
 /// Renders a horizontal bar row inside a panel.
 local bar_row(
-  x: int,
-  y: int,
-  bar_w: int,
-  color: Utf8String,
-  label: Utf8String,
-  val_str: Utf8String,
+    x: int,
+    y: int,
+    bar_w: int,
+    color: Utf8String,
+    label: Utf8String,
+    val_str: Utf8String,
 ) -> Utf8String = svg_text(x, y + 15, 13, "600", COL_TEXT, FONT_SANS, "", label)
-  ++ svg_rect(x + 132, y + 2, 200, 18, "#E2E8F0", 4, "")
-  ++ svg_rect(x + 132, y + 2, bar_w, 18, color, 4, "")
-  ++ svg_text(x + 340, y + 15, 12, "600", COL_MUTED, FONT_MONO, "", val_str);
+    ++ svg_rect(x + 132, y + 2, 200, 18, "#E2E8F0", 4, "")
+    ++ svg_rect(x + 132, y + 2, bar_w, 18, color, 4, "")
+    ++ svg_text(x + 340, y + 15, 12, "600", COL_MUTED, FONT_MONO, "", val_str);
 
 /// Renders the full `grammar_binary_protocol_codec` benchmark SVG.
 local render_svg() -> Utf8String {
-  hdr = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""
-    ++ fmt_i(CANVAS_W)
-    ++ "\" height=\""
-    ++ fmt_i(CANVAS_H)
-    ++ "\" viewBox=\"0 0 "
-    ++ fmt_i(CANVAS_W)
-    ++ " "
-    ++ fmt_i(CANVAS_H)
-    ++ "\">\n"
-    ++ svg_rect(0, 0, CANVAS_W, CANVAS_H, COL_BG, 0, "")
-    ++ svg_text(
-      32,
-      40,
-      20,
-      "700",
-      COL_TEXT,
-      FONT_SANS,
-      "",
-      "grammar_binary_protocol_codec — Core-0 PMU &amp; C11 -O3 Parity (N=65,536)",
-    )
-    ++ svg_text(
-      32,
-      62,
-      13,
-      "400",
-      COL_MUTED,
-      FONT_SANS,
-      "",
-      "14-Byte struct ... grammar SmallBytes Roundtrip | Hash = 747,687,975 | 0 B Heap Growth",
-    )
-    ++ legend_pill(32, 76, 192, COL_GREEN, "C11 (-O3 -flto -std=c11)")
-    ++ legend_pill(236, 76, 145, COL_BLUE, "Zed AOT (zedc)")
-    ++ legend_pill(393, 76, 165, COL_AMBER, "1x -> 8x Scaling Gate")
-    ++ legend_pill(570, 76, 185, COL_VERM, "Fail-Closed Neg Controls");
+    hdr = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""
+        ++ fmt_i(CANVAS_W)
+        ++ "\" height=\""
+        ++ fmt_i(CANVAS_H)
+        ++ "\" viewBox=\"0 0 "
+        ++ fmt_i(CANVAS_W)
+        ++ " "
+        ++ fmt_i(CANVAS_H)
+        ++ "\">\n"
+        ++ svg_rect(0, 0, CANVAS_W, CANVAS_H, COL_BG, 0, "")
+        ++ svg_text(
+            32,
+            40,
+            20,
+            "700",
+            COL_TEXT,
+            FONT_SANS,
+            "",
+            "grammar_binary_protocol_codec — Core-0 PMU &amp; C11 -O3 Parity (N=65,536)",
+        )
+        ++ svg_text(
+            32,
+            62,
+            13,
+            "400",
+            COL_MUTED,
+            FONT_SANS,
+            "",
+            "14-Byte struct ... grammar SmallBytes Roundtrip | Hash = 747,687,975 | 0 B Heap Growth",
+        )
+        ++ legend_pill(32, 76, 192, COL_GREEN, "C11 (-O3 -flto -std=c11)")
+        ++ legend_pill(236, 76, 145, COL_BLUE, "Zed AOT (zedc)")
+        ++ legend_pill(393, 76, 165, COL_AMBER, "1x -> 8x Scaling Gate")
+        ++ legend_pill(570, 76, 185, COL_VERM, "Fail-Closed Neg Controls");
 
-  panel_a = svg_rect(32, 118, 438, 224, COL_CARD, 10, COL_BORDER)
-    ++ svg_text(50, 146, 15, "700", COL_TEXT, FONT_SANS, "", "Core-0 PMU Head-to-Head (N = 65,536)")
-    ++ svg_text(
-      50,
-      166,
-      12,
-      "400",
-      COL_MUTED,
-      FONT_SANS,
-      "",
-      "Register-packed <=14B SmallBytes | Flat 456 KB RSS across 8x",
-    )
-    ++ bar_row(50, 186, 4, COL_GREEN, "C11 Insns", "2.48M")
-    ++ bar_row(50, 220, 200, COL_BLUE, "Zed Insns", "338.12M")
-    ++ bar_row(50, 258, 4, COL_GREEN, "C11 Cycles", "1.21M")
-    ++ bar_row(50, 292, 200, COL_BLUE, "Zed Cycles", "79.33M");
+    panel_a = svg_rect(32, 118, 438, 224, COL_CARD, 10, COL_BORDER)
+        ++ svg_text(50, 146, 15, "700", COL_TEXT, FONT_SANS, "", "Core-0 PMU Head-to-Head (N = 65,536)")
+        ++ svg_text(
+            50,
+            166,
+            12,
+            "400",
+            COL_MUTED,
+            FONT_SANS,
+            "",
+            "Register-packed <=14B SmallBytes | Flat 456 KB RSS across 8x",
+        )
+        ++ bar_row(50, 186, 4, COL_GREEN, "C11 Insns", "2.48M")
+        ++ bar_row(50, 220, 200, COL_BLUE, "Zed Insns", "338.12M")
+        ++ bar_row(50, 258, 4, COL_GREEN, "C11 Cycles", "1.21M")
+        ++ bar_row(50, 292, 200, COL_BLUE, "Zed Cycles", "79.33M");
 
-  hdr ++ panel_a
+    hdr ++ panel_a
 }
 
 /// Renders scaling and summary panels.
 local render_tail() -> Utf8String {
-  panel_b = svg_rect(490, 118, 438, 224, COL_CARD, 10, COL_BORDER)
-    ++ svg_text(508, 146, 15, "700", COL_TEXT, FONT_SANS, "", "1x -> 8x Scaling &amp; Fail-Closed Controls")
-    ++ svg_text(
-      508,
-      166,
-      12,
-      "400",
-      COL_MUTED,
-      FONT_SANS,
-      "",
-      "Preferred <= 9.0x | Hard cap < 10.5x (dashed line)",
-    )
-    ++ bar_row(508, 186, 36, COL_AMBER, "Zed 8K->64K", "7.96x PASS")
-    ++ bar_row(508, 226, 200, COL_VERM, "Neg: quad", "44.21x REJECT")
-    ++ bar_row(508, 266, 103, COL_VERM, "Neg: alloc", "22.69x REJECT")
-    ++ svg_line(687, 182, 687, 310, COL_MUTED, "4,4")
-    ++ svg_text(687, 326, 12, "600", COL_MUTED, FONT_MONO, "middle", "10.5x cap");
+    panel_b = svg_rect(490, 118, 438, 224, COL_CARD, 10, COL_BORDER)
+        ++ svg_text(
+            508,
+            146,
+            15,
+            "700",
+            COL_TEXT,
+            FONT_SANS,
+            "",
+            "1x -> 8x Scaling &amp; Fail-Closed Controls",
+        )
+        ++ svg_text(
+            508,
+            166,
+            12,
+            "400",
+            COL_MUTED,
+            FONT_SANS,
+            "",
+            "Preferred <= 9.0x | Hard cap < 10.5x (dashed line)",
+        )
+        ++ bar_row(508, 186, 36, COL_AMBER, "Zed 8K->64K", "7.96x PASS")
+        ++ bar_row(508, 226, 200, COL_VERM, "Neg: quad", "44.21x REJECT")
+        ++ bar_row(508, 266, 103, COL_VERM, "Neg: alloc", "22.69x REJECT")
+        ++ svg_line(687, 182, 687, 310, COL_MUTED, "4,4")
+        ++ svg_text(687, 326, 12, "600", COL_MUTED, FONT_MONO, "middle", "10.5x cap");
 
-  panel_c = svg_rect(32, 362, 896, 168, COL_CARD, 10, COL_BORDER)
-    ++ svg_text(
-      50,
-      390,
-      15,
-      "700",
-      COL_TEXT,
-      FONT_SANS,
-      "",
-      "Binary Footprint, Memory &amp; 4-Way Parity Verification",
-    )
-    ++ svg_rect(50, 408, 270, 102, COL_BG, 8, COL_BORDER)
-    ++ svg_text(66, 432, 13, "700", COL_BLUE, FONT_SANS, "", "Stripped Zed ELF")
-    ++ svg_text(66, 464, 22, "700", COL_TEXT, FONT_MONO, "", "335.0 KB")
-    ++ svg_text(66, 492, 12, "400", COL_MUTED, FONT_SANS, "", "343,088 B (< 1 MB, 0 debug/RPATH)")
-    ++ svg_rect(344, 408, 270, 102, COL_BG, 8, COL_BORDER)
-    ++ svg_text(360, 432, 13, "700", COL_GREEN, FONT_SANS, "", "Core-0 IPC &amp; Peak RSS")
-    ++ svg_text(360, 464, 22, "700", COL_TEXT, FONT_MONO, "", "4.26 IPC")
-    ++ svg_text(360, 492, 12, "400", COL_MUTED, FONT_SANS, "", "Flat 456 KB RSS (0 B heap growth)")
-    ++ svg_rect(638, 408, 270, 102, COL_BG, 8, COL_BORDER)
-    ++ svg_text(654, 432, 13, "700", COL_AMBER, FONT_SANS, "", "4-Way + C11 Parity")
-    ++ svg_text(654, 464, 22, "700", COL_TEXT, FONT_MONO, "", "EXACT 1:1")
-    ++ svg_text(654, 492, 12, "400", COL_MUTED, FONT_SANS, "", "ZED_RT_ASSERT_UNIQUE=1 PASS");
+    panel_c = svg_rect(32, 362, 896, 168, COL_CARD, 10, COL_BORDER)
+        ++ svg_text(
+            50,
+            390,
+            15,
+            "700",
+            COL_TEXT,
+            FONT_SANS,
+            "",
+            "Binary Footprint, Memory &amp; 4-Way Parity Verification",
+        )
+        ++ svg_rect(50, 408, 270, 102, COL_BG, 8, COL_BORDER)
+        ++ svg_text(66, 432, 13, "700", COL_BLUE, FONT_SANS, "", "Stripped Zed ELF")
+        ++ svg_text(66, 464, 22, "700", COL_TEXT, FONT_MONO, "", "335.0 KB")
+        ++ svg_text(66, 492, 12, "400", COL_MUTED, FONT_SANS, "", "343,088 B (< 1 MB, 0 debug/RPATH)")
+        ++ svg_rect(344, 408, 270, 102, COL_BG, 8, COL_BORDER)
+        ++ svg_text(360, 432, 13, "700", COL_GREEN, FONT_SANS, "", "Core-0 IPC &amp; Peak RSS")
+        ++ svg_text(360, 464, 22, "700", COL_TEXT, FONT_MONO, "", "4.26 IPC")
+        ++ svg_text(360, 492, 12, "400", COL_MUTED, FONT_SANS, "", "Flat 456 KB RSS (0 B heap growth)")
+        ++ svg_rect(638, 408, 270, 102, COL_BG, 8, COL_BORDER)
+        ++ svg_text(654, 432, 13, "700", COL_AMBER, FONT_SANS, "", "4-Way + C11 Parity")
+        ++ svg_text(654, 464, 22, "700", COL_TEXT, FONT_MONO, "", "EXACT 1:1")
+        ++ svg_text(654, 492, 12, "400", COL_MUTED, FONT_SANS, "", "ZED_RT_ASSERT_UNIQUE=1 PASS");
 
-  panel_b ++ panel_c ++ "</svg>\n"
+    panel_b ++ panel_c ++ "</svg>\n"
 }
 
 /// Emits the SVG document to stdout.
 main(m: MainArgs) {
-  m.stdout <- render_svg() ++ render_tail();
+    m.stdout <- render_svg() ++ render_tail();
 }

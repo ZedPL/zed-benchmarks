@@ -38,293 +38,294 @@ local ASCII_HEX_A_OFF = 87;
 /// Constant-time BLAKE3 `G` quarter-round mixing function.
 @cryptosafe
 local b3_g(a: int, b: int, c: int, d: int, mx: int, my: int) -> (int, int, int, int) {
-  a1 = bitAnd(a + b + mx, MASK32);
-  d1 = rotr32(bitXor(d, a1), 16, 16);
-  c1 = bitAnd(c + d1, MASK32);
-  b1 = rotr32(bitXor(b, c1), 12, 20);
-  a2 = bitAnd(a1 + b1 + my, MASK32);
-  d2 = rotr32(bitXor(d1, a2), 8, 24);
-  c2 = bitAnd(c1 + d2, MASK32);
-  b2 = rotr32(bitXor(b1, c2), 7, 25);
-  (a2, b2, c2, d2)
+    a1 = bitAnd(a + b + mx, MASK32);
+    d1 = rotr32(bitXor(d, a1), 16, 16);
+    c1 = bitAnd(c + d1, MASK32);
+    b1 = rotr32(bitXor(b, c1), 12, 20);
+    a2 = bitAnd(a1 + b1 + my, MASK32);
+    d2 = rotr32(bitXor(d1, a2), 8, 24);
+    c2 = bitAnd(c1 + d2, MASK32);
+    b2 = rotr32(bitXor(b1, c2), 7, 25);
+    (a2, b2, c2, d2)
 }
 
 /// Constant-time 7-round BLAKE3 compression with register-resident state and inline message permutation.
 @cryptosafe
 local b3_compress(cv: Hash8, lo: Hash8, hi: Hash8, t_lo: int, t_hi: int, blen: int, flags: int) -> Hash8 {
-  st = loop r {
-    initial .v0 = cv.h0;
-    initial .v1 = cv.h1;
-    initial .v2 = cv.h2;
-    initial .v3 = cv.h3;
-    initial .v4 = cv.h4;
-    initial .v5 = cv.h5;
-    initial .v6 = cv.h6;
-    initial .v7 = cv.h7;
-    initial .v8 = IV_WORDS.h0;
-    initial .v9 = IV_WORDS.h1;
-    initial .v10 = IV_WORDS.h2;
-    initial .v11 = IV_WORDS.h3;
-    initial .v12 = t_lo;
-    initial .v13 = t_hi;
-    initial .v14 = blen;
-    initial .v15 = flags;
-    initial .m0 = lo.h0;
-    initial .m1 = lo.h1;
-    initial .m2 = lo.h2;
-    initial .m3 = lo.h3;
-    initial .m4 = lo.h4;
-    initial .m5 = lo.h5;
-    initial .m6 = lo.h6;
-    initial .m7 = lo.h7;
-    initial .m8 = hi.h0;
-    initial .m9 = hi.h1;
-    initial .m10 = hi.h2;
-    initial .m11 = hi.h3;
-    initial .m12 = hi.h4;
-    initial .m13 = hi.h5;
-    initial .m14 = hi.h6;
-    initial .m15 = hi.h7;
-    while r < 7;
-    (a0, b0, c0, d0) = b3_g(v0, v4, v8, v12, m0, m1);
-    (a1, b1, c1, d1) = b3_g(v1, v5, v9, v13, m2, m3);
-    (a2, b2, c2, d2) = b3_g(v2, v6, v10, v14, m4, m5);
-    (a3, b3, c3, d3) = b3_g(v3, v7, v11, v15, m6, m7);
-    (v0', v5', v10', v15') = b3_g(a0, b1, c2, d3, m8, m9);
-    (v1', v6', v11', v12') = b3_g(a1, b2, c3, d0, m10, m11);
-    (v2', v7', v8', v13') = b3_g(a2, b3, c0, d1, m12, m13);
-    (v3', v4', v9', v14') = b3_g(a3, b0, c1, d2, m14, m15);
-    m0' = m2;
-    m1' = m6;
-    m2' = m3;
-    m3' = m10;
-    m4' = m7;
-    m5' = m0;
-    m6' = m4;
-    m7' = m13;
-    m8' = m1;
-    m9' = m11;
-    m10' = m12;
-    m11' = m5;
-    m12' = m9;
-    m13' = m14;
-    m14' = m15;
-    m15' = m8;
-  };
-  Hash8(
-    h0: bitXor(st.v0, st.v8),
-    h1: bitXor(st.v1, st.v9),
-    h2: bitXor(st.v2, st.v10),
-    h3: bitXor(st.v3, st.v11),
-    h4: bitXor(st.v4, st.v12),
-    h5: bitXor(st.v5, st.v13),
-    h6: bitXor(st.v6, st.v14),
-    h7: bitXor(st.v7, st.v15),
-  )
+    st = loop r {
+        initial .v0 = cv.h0;
+        initial .v1 = cv.h1;
+        initial .v2 = cv.h2;
+        initial .v3 = cv.h3;
+        initial .v4 = cv.h4;
+        initial .v5 = cv.h5;
+        initial .v6 = cv.h6;
+        initial .v7 = cv.h7;
+        initial .v8 = IV_WORDS.h0;
+        initial .v9 = IV_WORDS.h1;
+        initial .v10 = IV_WORDS.h2;
+        initial .v11 = IV_WORDS.h3;
+        initial .v12 = t_lo;
+        initial .v13 = t_hi;
+        initial .v14 = blen;
+        initial .v15 = flags;
+        initial .m0 = lo.h0;
+        initial .m1 = lo.h1;
+        initial .m2 = lo.h2;
+        initial .m3 = lo.h3;
+        initial .m4 = lo.h4;
+        initial .m5 = lo.h5;
+        initial .m6 = lo.h6;
+        initial .m7 = lo.h7;
+        initial .m8 = hi.h0;
+        initial .m9 = hi.h1;
+        initial .m10 = hi.h2;
+        initial .m11 = hi.h3;
+        initial .m12 = hi.h4;
+        initial .m13 = hi.h5;
+        initial .m14 = hi.h6;
+        initial .m15 = hi.h7;
+        while r < 7;
+        (a0, b0, c0, d0) = b3_g(v0, v4, v8, v12, m0, m1);
+        (a1, b1, c1, d1) = b3_g(v1, v5, v9, v13, m2, m3);
+        (a2, b2, c2, d2) = b3_g(v2, v6, v10, v14, m4, m5);
+        (a3, b3, c3, d3) = b3_g(v3, v7, v11, v15, m6, m7);
+        (v0', v5', v10', v15') = b3_g(a0, b1, c2, d3, m8, m9);
+        (v1', v6', v11', v12') = b3_g(a1, b2, c3, d0, m10, m11);
+        (v2', v7', v8', v13') = b3_g(a2, b3, c0, d1, m12, m13);
+        (v3', v4', v9', v14') = b3_g(a3, b0, c1, d2, m14, m15);
+        m0' = m2;
+        m1' = m6;
+        m2' = m3;
+        m3' = m10;
+        m4' = m7;
+        m5' = m0;
+        m6' = m4;
+        m7' = m13;
+        m8' = m1;
+        m9' = m11;
+        m10' = m12;
+        m11' = m5;
+        m12' = m9;
+        m13' = m14;
+        m14' = m15;
+        m15' = m8;
+    };
+    Hash8(
+        h0: bitXor(st.v0, st.v8),
+        h1: bitXor(st.v1, st.v9),
+        h2: bitXor(st.v2, st.v10),
+        h3: bitXor(st.v3, st.v11),
+        h4: bitXor(st.v4, st.v12),
+        h5: bitXor(st.v5, st.v13),
+        h6: bitXor(st.v6, st.v14),
+        h7: bitXor(st.v7, st.v15),
+    )
 }
 
 /// Loads 8 little-endian 32-bit words from [buf] starting at [off], zero-padding past [end].
 @cryptosafe
 local load_hash8_le(buf: [int], off: int, end: int) -> Hash8 = Hash8(
-  h0: load_le32_pad(buf, off, end),
-  h1: load_le32_pad(buf, off + 4, end),
-  h2: load_le32_pad(buf, off + 8, end),
-  h3: load_le32_pad(buf, off + 12, end),
-  h4: load_le32_pad(buf, off + 16, end),
-  h5: load_le32_pad(buf, off + 20, end),
-  h6: load_le32_pad(buf, off + 24, end),
-  h7: load_le32_pad(buf, off + 28, end),
+    h0: load_le32_pad(buf, off, end),
+    h1: load_le32_pad(buf, off + 4, end),
+    h2: load_le32_pad(buf, off + 8, end),
+    h3: load_le32_pad(buf, off + 12, end),
+    h4: load_le32_pad(buf, off + 16, end),
+    h5: load_le32_pad(buf, off + 20, end),
+    h6: load_le32_pad(buf, off + 24, end),
+    h7: load_le32_pad(buf, off + 28, end),
 );
 
 /// Compresses one BLAKE3 chunk (`<= 1024` bytes) in [buf] at `[start..end)` with zero block allocation.
 @cryptosafe
 local b3_chunk_cv(buf: [int], start: int, end: int, ctr: int, root_flag: int) -> Hash8 {
-  clen = end - start;
-  n_blks = if clen <= BLOCK_LEN { 1 } else { (clen + BLOCK_LEN - 1) div BLOCK_LEN };
-  loop b {
-    initial .cv = IV_WORDS;
-    while b < n_blks;
-    boff = start + b * BLOCK_LEN;
-    rem = end - boff;
-    take = if rem > BLOCK_LEN { BLOCK_LEN } else { rem };
-    f0 = if b == 0 { B3_CHUNK_START } else { 0 };
-    flags = if b + 1 == n_blks { bitOr(f0, bitOr(B3_CHUNK_END, root_flag)) } else { f0 };
-    lo = load_hash8_le(buf, boff, end);
-    hi = load_hash8_le(buf, boff + 32, end);
-    cv' = b3_compress(cv, lo, hi, bitAnd(ctr, MASK32), shr(ctr, 32), take, flags);
-  }.cv
+    clen = end - start;
+    n_blks = if clen <= BLOCK_LEN { 1 } else { (clen + BLOCK_LEN - 1) div BLOCK_LEN };
+    loop b {
+        initial .cv = IV_WORDS;
+        while b < n_blks;
+        boff = start + b * BLOCK_LEN;
+        rem = end - boff;
+        take = if rem > BLOCK_LEN { BLOCK_LEN } else { rem };
+        f0 = if b == 0 { B3_CHUNK_START } else { 0 };
+        flags = if b + 1 == n_blks { bitOr(f0, bitOr(B3_CHUNK_END, root_flag)) } else { f0 };
+        lo = load_hash8_le(buf, boff, end);
+        hi = load_hash8_le(buf, boff + 32, end);
+        cv' = b3_compress(cv, lo, hi, bitAnd(ctr, MASK32), shr(ctr, 32), take, flags);
+    }.cv
 }
 
 /// Computes the BLAKE3 parent chaining value from [left] and [right] child CVs.
 @cryptosafe
 local b3_parent_cv(left: Hash8, right: Hash8, root_flag: int) -> Hash8 = b3_compress(
-  IV_WORDS,
-  left,
-  right,
-  0,
-  0,
-  BLOCK_LEN,
-  bitOr(B3_PARENT, root_flag),
+    IV_WORDS,
+    left,
+    right,
+    0,
+    0,
+    BLOCK_LEN,
+    bitOr(B3_PARENT, root_flag),
 );
 
 /// Streams all bytes of [buf] through BLAKE3 (1024-byte chunks + Merkle CV stack).
 local b3_hash(buf: [int]) -> Hash8 {
-  n = buf.len;
-  if n <= CHUNK_LEN { b3_chunk_cv(buf, 0, n, 0, B3_ROOT) } else {
-    n_chunks = (n + CHUNK_LEN - 1) div CHUNK_LEN;
-    res = loop c {
-      initial .stk: [Hash8] = [];
-      initial .sp = 0;
-      initial .out = ZERO_HASH;
-      while c < n_chunks;
-      start = c * CHUNK_LEN;
-      end = if start + CHUNK_LEN < n { start + CHUNK_LEN } else { n };
-      cv0 = b3_chunk_cv(buf, start, end, c, 0);
-      if c + 1 < n_chunks {
-        m = loop {
-          initial .cur = cv0;
-          initial .csp = sp;
-          initial .tot = c + 1;
-          while bitAnd(tot, 1) == 0;
-          li = csp - 1;
-          left = if li >= 0 && li < stk.len { stk[li] } else { ZERO_HASH };
-          cur' = b3_parent_cv(left, cur, 0);
-          csp' = csp - 1;
-          tot' = shr(tot, 1);
+    n = buf.len;
+    if n <= CHUNK_LEN { b3_chunk_cv(buf, 0, n, 0, B3_ROOT) } else {
+        n_chunks = (n + CHUNK_LEN - 1) div CHUNK_LEN;
+        res = loop c {
+            initial .stk: [Hash8] = [];
+            initial .sp = 0;
+            initial .out = ZERO_HASH;
+            while c < n_chunks;
+            start = c * CHUNK_LEN;
+            end = if start + CHUNK_LEN < n { start + CHUNK_LEN } else { n };
+            cv0 = b3_chunk_cv(buf, start, end, c, 0);
+            if c + 1 < n_chunks {
+                m = loop {
+                    initial .cur = cv0;
+                    initial .csp = sp;
+                    initial .tot = c + 1;
+                    while bitAnd(tot, 1) == 0;
+                    li = csp - 1;
+                    left = if li >= 0 && li < stk.len { stk[li] } else { ZERO_HASH };
+                    cur' = b3_parent_cv(left, cur, 0);
+                    csp' = csp - 1;
+                    tot' = shr(tot, 1);
+                };
+                stk' = if m.csp >= 0 && m.csp < stk.len { stk.set(m.csp, m.cur) } else { stk.push(m.cur) };
+                sp' = m.csp + 1;
+            } else {
+                fin = loop {
+                    initial .cur = cv0;
+                    initial .csp = sp;
+                    while csp > 1;
+                    li = csp - 1;
+                    left = if li >= 0 && li < stk.len { stk[li] } else { ZERO_HASH };
+                    cur' = b3_parent_cv(left, cur, 0);
+                    csp' = csp - 1;
+                };
+                rli = fin.csp - 1;
+                root_l = if rli >= 0 && rli < stk.len { stk[rli] } else { ZERO_HASH };
+                out' = b3_parent_cv(root_l, fin.cur, B3_ROOT);
+                sp' = 0;
+            };
         };
-        stk' = if m.csp >= 0 && m.csp < stk.len { stk.set(m.csp, m.cur) } else { stk.push(m.cur) };
-        sp' = m.csp + 1;
-      } else {
-        fin = loop {
-          initial .cur = cv0;
-          initial .csp = sp;
-          while csp > 1;
-          li = csp - 1;
-          left = if li >= 0 && li < stk.len { stk[li] } else { ZERO_HASH };
-          cur' = b3_parent_cv(left, cur, 0);
-          csp' = csp - 1;
-        };
-        rli = fin.csp - 1;
-        root_l = if rli >= 0 && rli < stk.len { stk[rli] } else { ZERO_HASH };
-        out' = b3_parent_cv(root_l, fin.cur, B3_ROOT);
-        sp' = 0;
-      };
-    };
-    res.out
-  }
+        res.out
+    }
 }
 
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_A_OFF + n },
+    if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_A_OFF + n },
 );
 
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 local fmt_hex(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem == 0 { acc } else {
-  fmt_hex(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_MASK)) ++ acc)
+    fmt_hex(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_MASK)) ++ acc)
 };
 
 local fmt_hex_u32(w: int) -> Utf8String = fmt_hex(bitAnd(w, MASK32), 8, "");
 
 local fmt_b3_word(w: int) -> Utf8String = fmt_hex(bitAnd(w, 255), 2, "")
-  ++ fmt_hex(bitAnd(shr(w, 8), 255), 2, "")
-  ++ fmt_hex(bitAnd(shr(w, 16), 255), 2, "")
-  ++ fmt_hex(bitAnd(shr(w, 24), 255), 2, "");
+    ++ fmt_hex(bitAnd(shr(w, 8), 255), 2, "")
+    ++ fmt_hex(bitAnd(shr(w, 16), 255), 2, "")
+    ++ fmt_hex(bitAnd(shr(w, 24), 255), 2, "");
 
 local fmt_sha256_hex(h: Hash8) -> Utf8String = fmt_hex_u32(h.h0)
-  ++ fmt_hex_u32(h.h1)
-  ++ fmt_hex_u32(h.h2)
-  ++ fmt_hex_u32(h.h3)
-  ++ fmt_hex_u32(h.h4)
-  ++ fmt_hex_u32(h.h5)
-  ++ fmt_hex_u32(h.h6)
-  ++ fmt_hex_u32(h.h7);
+    ++ fmt_hex_u32(h.h1)
+    ++ fmt_hex_u32(h.h2)
+    ++ fmt_hex_u32(h.h3)
+    ++ fmt_hex_u32(h.h4)
+    ++ fmt_hex_u32(h.h5)
+    ++ fmt_hex_u32(h.h6)
+    ++ fmt_hex_u32(h.h7);
 
 local fmt_b3_hex(h: Hash8) -> Utf8String = fmt_b3_word(h.h0)
-  ++ fmt_b3_word(h.h1)
-  ++ fmt_b3_word(h.h2)
-  ++ fmt_b3_word(h.h3)
-  ++ fmt_b3_word(h.h4)
-  ++ fmt_b3_word(h.h5)
-  ++ fmt_b3_word(h.h6)
-  ++ fmt_b3_word(h.h7);
+    ++ fmt_b3_word(h.h1)
+    ++ fmt_b3_word(h.h2)
+    ++ fmt_b3_word(h.h3)
+    ++ fmt_b3_word(h.h4)
+    ++ fmt_b3_word(h.h5)
+    ++ fmt_b3_word(h.h6)
+    ++ fmt_b3_word(h.h7);
 
 local str_bytes(s: Utf8String) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < s.byte_len;
-  b = s.byte_at(i);
-  out' = out.push(b);
+    initial .out: [int] = [];
+    while i < s.byte_len;
+    b = s.byte_at(i);
+    out' = out.push(b);
 }.out;
 
 local make_seq_bytes(n: int) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < n;
-  out' = out.push(i mod 251);
+    initial .out: [int] = [];
+    while i < n;
+    out' = out.push(i mod 251);
 }.out;
 
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1048576] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1048576] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// Verifies official NIST FIPS 180-4 SHA-256 and BLAKE3 specification test vectors.
 local verify_vectors() -> bool {
-  s0 = fmt_sha256_hex(sha256_hash([])) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-  s1 = fmt_sha256_hex(sha256_hash(str_bytes("abc")))
-    == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-  v448 = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-  s2 = fmt_sha256_hex(sha256_hash(str_bytes(v448)))
-    == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
-  b0 = fmt_b3_hex(b3_hash([])) == "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
-  b1 = fmt_b3_hex(b3_hash(make_seq_bytes(64)))
-    == "4eed7141ea4a5cd4b788606bd23f46e212af9cacebacdc7d1f4c6dc7f2511b98";
-  b2 = fmt_b3_hex(b3_hash(make_seq_bytes(1025)))
-    == "d00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444";
-  s0 && s1 && s2 && b0 && b1 && b2
+    s0 = fmt_sha256_hex(sha256_hash([]))
+        == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    s1 = fmt_sha256_hex(sha256_hash(str_bytes("abc")))
+        == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    v448 = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    s2 = fmt_sha256_hex(sha256_hash(str_bytes(v448)))
+        == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
+    b0 = fmt_b3_hex(b3_hash([])) == "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
+    b1 = fmt_b3_hex(b3_hash(make_seq_bytes(64)))
+        == "4eed7141ea4a5cd4b788606bd23f46e212af9cacebacdc7d1f4c6dc7f2511b98";
+    b2 = fmt_b3_hex(b3_hash(make_seq_bytes(1025)))
+        == "d00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444";
+    s0 && s1 && s2 && b0 && b1 && b2
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) streaming [n] bytes through SHA-256 and BLAKE3.
 bench_crypto_sha256_blake3(n: int) -> int {
-  buf = make_seq_bytes(n);
-  sha = sha256_hash(buf);
-  b3 = b3_hash(buf);
-  bitXor(sha.h0, b3.h0)
+    buf = make_seq_bytes(n);
+    sha = sha256_hash(buf);
+    b3 = b3_hash(buf);
+    bitXor(sha.h0, b3.h0)
 }
 
 /// Runs `crypto_sha256_blake3` for [n] (`0..=1_048_576`) and formats canonical stdout.
 run_bench(n: int[0..=1048576]) -> Utf8String {
-  vec_s = if verify_vectors() { "ok" } else { "fail" };
-  buf = make_seq_bytes(n);
-  sha_hex = fmt_sha256_hex(sha256_hash(buf));
-  b3_hex = fmt_b3_hex(b3_hash(buf));
-  "bytes=" ++ fmt_nonneg(n) ++ " vectors=" ++ vec_s ++ " sha256=" ++ sha_hex ++ " blake3=" ++ b3_hex ++ "\n"
+    vec_s = if verify_vectors() { "ok" } else { "fail" };
+    buf = make_seq_bytes(n);
+    sha_hex = fmt_sha256_hex(sha256_hash(buf));
+    b3_hex = fmt_b3_hex(b3_hash(buf));
+    "bytes=" ++ fmt_nonneg(n) ++ " vectors=" ++ vec_s ++ " sha256=" ++ sha_hex ++ " blake3=" ++ b3_hex ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `1048576`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "1048576" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "1048576" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

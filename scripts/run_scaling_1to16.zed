@@ -2,15 +2,15 @@
 
 import runner.cli_parse.{CliArgs, cli_bool, cli_csv, cli_int, cli_parse, cli_str};
 import runner.host_io.{
-  ensure_dir,
-  path_exists,
-  read_text_or,
-  resolve_zedc,
-  run_captured,
-  run_perf_stat,
-  sha256_captured,
-  shell_line,
-  write_text,
+    ensure_dir,
+    path_exists,
+    read_text_or,
+    resolve_zedc,
+    run_captured,
+    run_perf_stat,
+    sha256_captured,
+    shell_line,
+    write_text,
 };
 import runner.json_emit.{json_escape};
 import runner.json_parse.{JsonField, j_null, json_int_or, json_obj_or, json_parse};
@@ -41,292 +41,298 @@ IDX_THREE = 3;
 
 /// Compact sweep configuration for 1-to-16 core scaling runs.
 struct ScaleCfg {
-  mode: Utf8String,
-  base_core: int,
-  max_cpu: int,
-  warmup: int,
-  samples: int,
-  no_build: bool,
-  skip_pmu: bool,
-  req_pmu: bool,
-  zedc_bin: Utf8String,
+    mode: Utf8String,
+    base_core: int,
+    max_cpu: int,
+    warmup: int,
+    samples: int,
+    no_build: bool,
+    skip_pmu: bool,
+    req_pmu: bool,
+    zedc_bin: Utf8String,
 }
 
 /// Runs `--render-only` mode on an existing `results/scaling_1to16.json`.
 local run_render_only(src: Utf8String, report_path: Utf8String) -> (int, Utf8String) {
-  raw = read_text_or(src, "");
-  if raw == "" { (EXIT_ERR, "error: cannot read " ++ src ++ "\n") } else {
-    match json_parse(raw) {
-      #jsonError -> (EXIT_ERR, "error: invalid JSON in " ++ src ++ "\n"),
-      root -> {
-        md = render_scaling_report(root);
-        if report_path != "" {
-          if write_text(report_path, md) {
-            (IDX_ZERO, "Rendered " ++ report_path ++ " from " ++ src ++ "\n")
-          } else { (EXIT_ERR, "error: cannot write " ++ report_path ++ "\n") }
-        } else { (IDX_ZERO, md) }
-      },
+    raw = read_text_or(src, "");
+    if raw == "" { (EXIT_ERR, "error: cannot read " ++ src ++ "\n") } else {
+        match json_parse(raw) {
+            #jsonError -> (EXIT_ERR, "error: invalid JSON in " ++ src ++ "\n"),
+            root -> {
+                md = render_scaling_report(root);
+                if report_path != "" {
+                    if write_text(report_path, md) {
+                        (IDX_ZERO, "Rendered " ++ report_path ++ " from " ++ src ++ "\n")
+                    } else { (EXIT_ERR, "error: cannot write " ++ report_path ++ "\n") }
+                } else { (IDX_ZERO, md) }
+            },
+        }
     }
-  }
 }
 
 /// Parses `--cores` CSV (or `--all-cores`) into an array of positive core counts.
 local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
-  loop {
-    initial k = STEP_ONE;
-    initial .out: [int] = [];
-    while k <= MAX_CORES;
-    out' = out.push(k);
-    k' = k + STEP_ONE;
-  }.out
-} else {
-  raw = cli_csv(a, "cores");
-  if raw.len == IDX_ZERO { [1, 2, 4, 8, 12, 16] } else {
     loop {
-      initial i = IDX_ZERO;
-      initial .out: [int] = [];
-      while i < raw.len;
-      tok = if i >= 0 && i < raw.len { raw[i] } else { "0" };
-      v = parse_int(tok) else #invalidInt -> @sentinel IDX_ZERO;
-      out' = if v > IDX_ZERO { out.push(v) } else { out };
-      i' = i + STEP_ONE;
+        initial k = STEP_ONE;
+        initial .out: [int] = [];
+        while k <= MAX_CORES;
+        out' = out.push(k);
+        k' = k + STEP_ONE;
     }.out
-  }
+} else {
+    raw = cli_csv(a, "cores");
+    if raw.len == IDX_ZERO { [1, 2, 4, 8, 12, 16] } else {
+        loop {
+            initial i = IDX_ZERO;
+            initial .out: [int] = [];
+            while i < raw.len;
+            tok = if i >= 0 && i < raw.len { raw[i] } else { "0" };
+            v = parse_int(tok) else #invalidInt -> @sentinel IDX_ZERO;
+            out' = if v > IDX_ZERO { out.push(v) } else { out };
+            i' = i + STEP_ONE;
+        }.out
+    }
 };
 
 /// Checks whether `needle` is in `hay`.
 local has_str(hay: [Utf8String], needle: Utf8String) -> bool = loop {
-  initial i = IDX_ZERO;
-  initial .ok = false;
-  while i < hay.len && !ok;
-  cur = if i >= 0 && i < hay.len { hay[i] } else { "" };
-  ok' = cur == needle;
-  i' = i + STEP_ONE;
+    initial i = IDX_ZERO;
+    initial .ok = false;
+    while i < hay.len && !ok;
+    cur = if i >= 0 && i < hay.len { hay[i] } else { "" };
+    ok' = cur == needle;
+    i' = i + STEP_ONE;
 }.ok;
 
 /// Measures one `(bench, k)` scaling point and returns `(json_kv, ok, med_ms, sha)`.
 local measure_point(
-  cfg: ScaleCfg,
-  bench: Utf8String,
-  bin: Utf8String,
-  n_val: int,
-  k: int,
-  base_k: int,
-  base_ms: f64,
-  base_sha: Utf8String,
+    cfg: ScaleCfg,
+    bench: Utf8String,
+    bin: Utf8String,
+    n_val: int,
+    k: int,
+    base_k: int,
+    base_ms: f64,
+    base_sha: Utf8String,
 ) -> (Utf8String, bool, f64, Utf8String) {
-  lo = min(max(cfg.base_core, IDX_ZERO), max(cfg.max_cpu - STEP_ONE, IDX_ZERO));
-  hi = min(lo + k - STEP_ONE, max(cfg.max_cpu - STEP_ONE, IDX_ZERO));
-  mask = if lo == hi { show(lo) } else { show(lo) ++ "-" ++ show(hi) };
-  base_cmd = "ZED_THREADS=" ++ show(k) ++ " " ++ shell_quote(bin) ++ " " ++ show(n_val);
-  cmd = "taskset -c " ++ mask ++ " " ++ base_cmd;
-  loop {
-    initial w = IDX_ZERO;
-    while w < cfg.warmup;
-    _ = run_captured(cmd, "sw_" ++ bench);
-    w' = w + STEP_ONE;
-  };
-  m = loop {
-    initial s = IDX_ZERO;
-    initial .ts: [f64] = [];
-    initial .sha = "";
-    initial .ok = true;
-    while s < cfg.samples;
-    r = run_captured(cmd, "sr_" ++ bench);
-    h = sha256_captured("sr_" ++ bench);
-    det_ok = sha == "" || h == sha;
-    ts' = ts.push(r.wall_ms);
-    sha' = h;
-    ok' = ok && r.exit_code == IDX_ZERO && det_ok;
-    s' = s + STEP_ONE;
-  };
-  st = compute_stats(m.ts);
-  pmu_ins = if cfg.skip_pmu { IDX_ZERO } else { run_perf_stat(base_cmd, mask, "sp_" ++ bench).instructions };
-  b_ms = if base_ms > 0.0 { base_ms } else { st.median_v };
-  spd = if st.median_v > 0.0 { b_ms / st.median_v } else { 1.0 };
-  eff = spd * f64(base_k) / f64(k) * PCT_SCALE;
-  par_ok = base_sha == "" || m.sha == base_sha;
-  pmu_ok = !cfg.req_pmu || pmu_ins > IDX_ZERO;
-  kv = json_escape(show(k))
-    ++ ":{\"cores\":"
-    ++ show(k)
-    ++ ",\"median_ms\":"
-    ++ fmt_fixed(st.median_v, DEC_MS)
-    ++ ",\"speedup\":"
-    ++ fmt_fixed(spd, DEC_MS)
-    ++ ",\"efficiency_pct\":"
-    ++ fmt_fixed(eff, DEC_MS)
-    ++ ",\"instructions\":"
-    ++ show(pmu_ins)
-    ++ ",\"parity_ok\":"
-    ++ if par_ok { "true" } else { "false" }
-    ++ "}";
-  (kv, m.ok && par_ok && pmu_ok, st.median_v, m.sha)
+    lo = min(max(cfg.base_core, IDX_ZERO), max(cfg.max_cpu - STEP_ONE, IDX_ZERO));
+    hi = min(lo + k - STEP_ONE, max(cfg.max_cpu - STEP_ONE, IDX_ZERO));
+    mask = if lo == hi { show(lo) } else { show(lo) ++ "-" ++ show(hi) };
+    base_cmd = "ZED_THREADS=" ++ show(k) ++ " " ++ shell_quote(bin) ++ " " ++ show(n_val);
+    cmd = "taskset -c " ++ mask ++ " " ++ base_cmd;
+    loop {
+        initial w = IDX_ZERO;
+        while w < cfg.warmup;
+        _ = run_captured(cmd, "sw_" ++ bench);
+        w' = w + STEP_ONE;
+    };
+    m = loop {
+        initial s = IDX_ZERO;
+        initial .ts: [f64] = [];
+        initial .sha = "";
+        initial .ok = true;
+        while s < cfg.samples;
+        r = run_captured(cmd, "sr_" ++ bench);
+        h = sha256_captured("sr_" ++ bench);
+        det_ok = sha == "" || h == sha;
+        ts' = ts.push(r.wall_ms);
+        sha' = h;
+        ok' = ok && r.exit_code == IDX_ZERO && det_ok;
+        s' = s + STEP_ONE;
+    };
+    st = compute_stats(m.ts);
+    pmu_ins = if cfg.skip_pmu { IDX_ZERO } else {
+        run_perf_stat(base_cmd, mask, "sp_" ++ bench).instructions
+    };
+    b_ms = if base_ms > 0.0 { base_ms } else { st.median_v };
+    spd = if st.median_v > 0.0 { b_ms / st.median_v } else { 1.0 };
+    eff = spd * f64(base_k) / f64(k) * PCT_SCALE;
+    par_ok = base_sha == "" || m.sha == base_sha;
+    pmu_ok = !cfg.req_pmu || pmu_ins > IDX_ZERO;
+    kv = json_escape(show(k))
+        ++ ":{\"cores\":"
+        ++ show(k)
+        ++ ",\"median_ms\":"
+        ++ fmt_fixed(st.median_v, DEC_MS)
+        ++ ",\"speedup\":"
+        ++ fmt_fixed(spd, DEC_MS)
+        ++ ",\"efficiency_pct\":"
+        ++ fmt_fixed(eff, DEC_MS)
+        ++ ",\"instructions\":"
+        ++ show(pmu_ins)
+        ++ ",\"parity_ok\":"
+        ++ if par_ok { "true" } else { "false" }
+        ++ "}";
+    (kv, m.ok && par_ok && pmu_ok, st.median_v, m.sha)
 }
 
 /// Builds and sweeps one benchmark across all `cores`, returning `(json_kv, ok, log)`.
 local sweep_one_bench(cfg: ScaleCfg, cores: [int], sel: [Utf8String], bf: JsonField) -> (
-  Utf8String,
-  bool,
-  Utf8String,
+    Utf8String,
+    bool,
+    Utf8String,
 ) {
-  keep = sel.len == IDX_ZERO || has_str(sel, bf.key);
-  src = "benchmarks/" ++ bf.key ++ "/zed/main.zed";
-  has_src = if keep { path_exists(src) } else { false };
-  if !has_src { ("", true, "") } else {
-    _ = ensure_dir("build/" ++ bf.key);
-    bin = "build/" ++ bf.key ++ "/zed";
-    has_bin = if cfg.no_build { path_exists(bin) } else { false };
-    built = if has_bin { true } else {
-      run_captured(
-        shell_quote(cfg.zedc_bin)
-          ++ " build --dot-assign --strip --no-dwarf --opt speed -o "
-          ++ shell_quote(bin)
-          ++ " "
-          ++ shell_quote(src),
-        "sb_" ++ bf.key,
-      ).exit_code
-        == IDX_ZERO
-    };
-    if !built { ("", false, "BUILD_FAIL " ++ bf.key ++ "\n") } else {
-      n_val = json_int_or(bf.val, if cfg.mode == "smoke" { "smoke_n" } else { "bench_n" }, STEP_ONE);
-      sw = loop {
-        initial ci = IDX_ZERO;
-        initial .pkvs: [Utf8String] = [];
-        initial .bk = STEP_ONE;
-        initial .bms = 0.0;
-        initial .bsha = "";
-        initial .bok = true;
-        while ci < cores.len;
-        ck = if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE };
-        cur_bk = if ci == IDX_ZERO { ck } else { bk };
-        pt = measure_point(cfg, bf.key, bin, n_val, ck, cur_bk, bms, bsha);
-        pkvs' = pkvs.push(pt[IDX_ZERO]);
-        bok' = bok && pt[STEP_ONE];
-        bk' = cur_bk;
-        bms' = if ci == IDX_ZERO { pt[IDX_TWO] } else { bms };
-        bsha' = if ci == IDX_ZERO { pt[IDX_THREE] } else { bsha };
-        ci' = ci + STEP_ONE;
-      };
-      kv = json_escape(bf.key)
-        ++ ":{\"n\":"
-        ++ show(n_val)
-        ++ ",\"by_cores\":{"
-        ++ str_join(sw.pkvs, ",")
-        ++ "}}";
-      (kv, sw.bok, bf.key ++ if sw.bok { " PASS\n" } else { " FAIL\n" })
+    keep = sel.len == IDX_ZERO || has_str(sel, bf.key);
+    src = "benchmarks/" ++ bf.key ++ "/zed/main.zed";
+    has_src = if keep { path_exists(src) } else { false };
+    if !has_src { ("", true, "") } else {
+        _ = ensure_dir("build/" ++ bf.key);
+        bin = "build/" ++ bf.key ++ "/zed";
+        has_bin = if cfg.no_build { path_exists(bin) } else { false };
+        built = if has_bin { true } else {
+            run_captured(
+                shell_quote(cfg.zedc_bin)
+                    ++ " build --dot-assign --strip --no-dwarf --opt speed -o "
+                    ++ shell_quote(bin)
+                    ++ " "
+                    ++ shell_quote(src),
+                "sb_" ++ bf.key,
+            ).exit_code
+                == IDX_ZERO
+        };
+        if !built { ("", false, "BUILD_FAIL " ++ bf.key ++ "\n") } else {
+            n_val = json_int_or(bf.val, if cfg.mode == "smoke" { "smoke_n" } else { "bench_n" }, STEP_ONE);
+            sw = loop {
+                initial ci = IDX_ZERO;
+                initial .pkvs: [Utf8String] = [];
+                initial .bk = STEP_ONE;
+                initial .bms = 0.0;
+                initial .bsha = "";
+                initial .bok = true;
+                while ci < cores.len;
+                ck = if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE };
+                cur_bk = if ci == IDX_ZERO { ck } else { bk };
+                pt = measure_point(cfg, bf.key, bin, n_val, ck, cur_bk, bms, bsha);
+                pkvs' = pkvs.push(pt[IDX_ZERO]);
+                bok' = bok && pt[STEP_ONE];
+                bk' = cur_bk;
+                bms' = if ci == IDX_ZERO { pt[IDX_TWO] } else { bms };
+                bsha' = if ci == IDX_ZERO { pt[IDX_THREE] } else { bsha };
+                ci' = ci + STEP_ONE;
+            };
+            kv = json_escape(bf.key)
+                ++ ":{\"n\":"
+                ++ show(n_val)
+                ++ ",\"by_cores\":{"
+                ++ str_join(sw.pkvs, ",")
+                ++ "}}";
+            (kv, sw.bok, bf.key ++ if sw.bok { " PASS\n" } else { " FAIL\n" })
+        }
     }
-  }
 }
 
 /// Runs the 1-to-16 core scaling sweep and writes `results/scaling_1to16.json` + optional report.
 local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String) {
-  quick = cli_bool(a, "quick");
-  mode = if quick { "smoke" } else { cli_str(a, "mode", "bench") };
-  cores = parse_core_list(a);
-  if cli_bool(a, "dry-run") {
-    (IDX_ZERO, "DRY_RUN scaling_1to16 mode=" ++ mode ++ " cores=" ++ show(cores.len) ++ "\n")
-  } else {
-    match json_parse(read_text_or("manifest.json", "")) {
-      #jsonError -> (EXIT_ERR, "error: cannot parse manifest.json\n"),
-      manifest -> {
-        cfg = ScaleCfg(
-          mode:,
-          base_core: max(cli_int(a, "base-core", IDX_ZERO), IDX_ZERO),
-          max_cpu: max(
-            parse_int(shell_line("nproc", "sc_n", "1")) else #invalidInt -> @sentinel STEP_ONE,
-            STEP_ONE,
-          ),
-          warmup: max(cli_int(a, "warmup", IDX_ZERO), IDX_ZERO),
-          samples: if quick { STEP_ONE } else { max(cli_int(a, "samples", DEFAULT_SAMPLES), STEP_ONE) },
-          no_build: cli_bool(a, "no-build"),
-          skip_pmu: cli_bool(a, "skip-pmu"),
-          req_pmu: cli_bool(a, "require-pmu"),
-          zedc_bin: resolve_zedc(cli_str(a, "zedc", "")),
-        );
-        sel = cli_csv(a, "benches");
-        benches = json_obj_or(manifest, "benchmarks").obj_v;
-        ran = loop {
-          initial bi = IDX_ZERO;
-          initial .kvs: [Utf8String] = [];
-          initial .log = "";
-          initial .ok = true;
-          while bi < benches.len;
-          bf = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
-          one = sweep_one_bench(cfg, cores, sel, bf);
-          kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
-          ok' = ok && one[STEP_ONE];
-          log' = log ++ one[IDX_TWO];
-          bi' = bi + STEP_ONE;
-        };
-        out_path = cli_str(a, "out", "results/scaling_1to16.json");
-        c_strs = loop {
-          initial i = IDX_ZERO;
-          initial .out: [Utf8String] = [];
-          while i < cores.len;
-          c_item = if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE };
-          out' = out.push(show(c_item));
-          i' = i + STEP_ONE;
-        }.out;
-        ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "sc_ts", "unknown");
-        body = "{\"schema_version\":1,\"kind\":\"scaling_1to16\",\"timestamp_utc\":"
-          ++ json_escape(ts)
-          ++ ",\"mode\":"
-          ++ json_escape(mode)
-          ++ ",\"lang\":"
-          ++ json_escape(cli_str(a, "lang", "zed"))
-          ++ ",\"core_counts\":["
-          ++ str_join(c_strs, ",")
-          ++ "],\"all_parity_ok\":"
-          ++ if ran.ok { "true" } else { "false" }
-          ++ ",\"results\":{"
-          ++ str_join(ran.kvs, ",")
-          ++ "}}\n";
-        _ = ensure_dir("results");
-        wrote_ok = write_text(out_path, body);
-        rep_rc = if wrote_ok && report_path != "" { run_render_only(out_path, report_path)[IDX_ZERO] } else {
-          IDX_ZERO
-        };
-        if !wrote_ok { (EXIT_ERR, ran.log ++ "error: cannot write " ++ out_path ++ "\n") } else {
-          (
-            if ran.ok && rep_rc == IDX_ZERO { IDX_ZERO } else { EXIT_ERR },
-            ran.log ++ "Wrote " ++ out_path ++ "\n",
-          )
+    quick = cli_bool(a, "quick");
+    mode = if quick { "smoke" } else { cli_str(a, "mode", "bench") };
+    cores = parse_core_list(a);
+    if cli_bool(a, "dry-run") {
+        (IDX_ZERO, "DRY_RUN scaling_1to16 mode=" ++ mode ++ " cores=" ++ show(cores.len) ++ "\n")
+    } else {
+        match json_parse(read_text_or("manifest.json", "")) {
+            #jsonError -> (EXIT_ERR, "error: cannot parse manifest.json\n"),
+            manifest -> {
+                cfg = ScaleCfg(
+                    mode:,
+                    base_core: max(cli_int(a, "base-core", IDX_ZERO), IDX_ZERO),
+                    max_cpu: max(
+                        parse_int(shell_line("nproc", "sc_n", "1")) else #invalidInt -> @sentinel STEP_ONE,
+                        STEP_ONE,
+                    ),
+                    warmup: max(cli_int(a, "warmup", IDX_ZERO), IDX_ZERO),
+                    samples: if quick { STEP_ONE } else {
+                        max(cli_int(a, "samples", DEFAULT_SAMPLES), STEP_ONE)
+                    },
+                    no_build: cli_bool(a, "no-build"),
+                    skip_pmu: cli_bool(a, "skip-pmu"),
+                    req_pmu: cli_bool(a, "require-pmu"),
+                    zedc_bin: resolve_zedc(cli_str(a, "zedc", "")),
+                );
+                sel = cli_csv(a, "benches");
+                benches = json_obj_or(manifest, "benchmarks").obj_v;
+                ran = loop {
+                    initial bi = IDX_ZERO;
+                    initial .kvs: [Utf8String] = [];
+                    initial .log = "";
+                    initial .ok = true;
+                    while bi < benches.len;
+                    bf = if bi >= 0 && bi < benches.len { benches[bi] } else {
+                        JsonField(key: "", val: j_null())
+                    };
+                    one = sweep_one_bench(cfg, cores, sel, bf);
+                    kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
+                    ok' = ok && one[STEP_ONE];
+                    log' = log ++ one[IDX_TWO];
+                    bi' = bi + STEP_ONE;
+                };
+                out_path = cli_str(a, "out", "results/scaling_1to16.json");
+                c_strs = loop {
+                    initial i = IDX_ZERO;
+                    initial .out: [Utf8String] = [];
+                    while i < cores.len;
+                    c_item = if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE };
+                    out' = out.push(show(c_item));
+                    i' = i + STEP_ONE;
+                }.out;
+                ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "sc_ts", "unknown");
+                body = "{\"schema_version\":1,\"kind\":\"scaling_1to16\",\"timestamp_utc\":"
+                    ++ json_escape(ts)
+                    ++ ",\"mode\":"
+                    ++ json_escape(mode)
+                    ++ ",\"lang\":"
+                    ++ json_escape(cli_str(a, "lang", "zed"))
+                    ++ ",\"core_counts\":["
+                    ++ str_join(c_strs, ",")
+                    ++ "],\"all_parity_ok\":"
+                    ++ if ran.ok { "true" } else { "false" }
+                    ++ ",\"results\":{"
+                    ++ str_join(ran.kvs, ",")
+                    ++ "}}\n";
+                _ = ensure_dir("results");
+                wrote_ok = write_text(out_path, body);
+                rep_rc = if wrote_ok && report_path != "" {
+                    run_render_only(out_path, report_path)[IDX_ZERO]
+                } else { IDX_ZERO };
+                if !wrote_ok { (EXIT_ERR, ran.log ++ "error: cannot write " ++ out_path ++ "\n") } else {
+                    (
+                        if ran.ok && rep_rc == IDX_ZERO { IDX_ZERO } else { EXIT_ERR },
+                        ran.log ++ "Wrote " ++ out_path ++ "\n",
+                    )
+                }
+            },
         }
-      },
     }
-  }
 }
 
 /// Entry point for the pure-Zed 1-to-16 core scalability curve runner.
 main(m: MainArgs) -> int {
-  a = cli_parse(
-    m.args,
-    [
-      "quick",
-      "all-cores",
-      "skip-pmu",
-      "require-pmu",
-      "allow-smt",
-      "no-build",
-      "no-charts",
-      "dry-run",
-      "help",
-    ],
-    true,
-  );
-  render_only = cli_str(a, "render-only", "");
-  report_path = cli_str(a, "report", "");
-  res = if cli_bool(a, "help") {
-    (
-      IDX_ZERO,
-      "Usage: run_scaling_1to16 [--quick] [--mode smoke|bench] [--cores 1,2,4] [--all-cores] "
-        ++ "[--benches a,b] [--samples N] [--warmup N] [--base-core 0] [--skip-pmu] [--require-pmu] "
-        ++ "[--no-build] [--dry-run] [--out F] [--report F] [--render-only F]\n",
-    )
-  } else if render_only != "" { run_render_only(render_only, report_path) } else {
-    run_scaling_suite(a, report_path)
-  };
-  m.stdout <- res[STEP_ONE];
-  res[IDX_ZERO]
+    a = cli_parse(
+        m.args,
+        [
+            "quick",
+            "all-cores",
+            "skip-pmu",
+            "require-pmu",
+            "allow-smt",
+            "no-build",
+            "no-charts",
+            "dry-run",
+            "help",
+        ],
+        true,
+    );
+    render_only = cli_str(a, "render-only", "");
+    report_path = cli_str(a, "report", "");
+    res = if cli_bool(a, "help") {
+        (
+            IDX_ZERO,
+            "Usage: run_scaling_1to16 [--quick] [--mode smoke|bench] [--cores 1,2,4] [--all-cores] "
+                ++ "[--benches a,b] [--samples N] [--warmup N] [--base-core 0] [--skip-pmu] [--require-pmu] "
+                ++ "[--no-build] [--dry-run] [--out F] [--report F] [--render-only F]\n",
+        )
+    } else if render_only != "" { run_render_only(render_only, report_path) } else {
+        run_scaling_suite(a, report_path)
+    };
+    m.stdout <- res[STEP_ONE];
+    res[IDX_ZERO]
 }

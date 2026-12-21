@@ -44,92 +44,92 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats any non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
-  v div DEC_BASE,
+    v div DEC_BASE,
 )
-  ++ dec_digit(v mod DEC_BASE);
+    ++ dec_digit(v mod DEC_BASE);
 
 /// Parses a leading CLI dimension (`4..=16_384`) from [s], returning [fallback] if empty.
 local parse_dim(s: Utf8String, fallback: Dim) -> Dim {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=16384] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_DIM then next else MAX_DIM;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=16384] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_DIM then next else MAX_DIM;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_DIM then MIN_DIM else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_DIM then MIN_DIM else v
+    }
 }
 
 /// Draws [len] symbols from the 31-bit LCG stream starting at [seed].
 local gen_seq(len: Dim, seed: U31) = loop i {
-  initial .syms: [Sym] = [];
-  initial .state: U31 = seed;
-  while i < len;
-  s = bitAnd(state * LCG_MULT + LCG_INC, LCG_MASK);
-  state' = s;
-  syms' = syms.push(bitAnd(shr(s, SYM_SHIFT), SYM_MASK));
+    initial .syms: [Sym] = [];
+    initial .state: U31 = seed;
+    while i < len;
+    s = bitAnd(state * LCG_MULT + LCG_INC, LCG_MASK);
+    state' = s;
+    syms' = syms.push(bitAnd(shr(s, SYM_SHIFT), SYM_MASK));
 };
 
 /// Recursive 2D Levenshtein edit distance `D(i, j)` lowered to tiled 2D wavefront DP by `rec_dp`.
 local lev_rec(a: [Sym], b: [Sym], i: int[0..], j: int[0..]) -> int {
-  if i == 0 { j } else if j == 0 { i } else {
-    im1 = i - 1;
-    jm1 = j - 1;
-    ai = if im1 >= 0 && im1 < a.len { a[im1] } else { 0 };
-    bj = if jm1 >= 0 && jm1 < b.len { b[jm1] } else { 0 };
-    sub_cost = if ai == bj then 0 else 1;
-    d_up = lev_rec(a, b, i - 1, j) + 1;
-    d_left = lev_rec(a, b, i, j - 1) + 1;
-    d_diag = lev_rec(a, b, i - 1, j - 1) + sub_cost;
-    min(min(d_up, d_left), d_diag)
-  }
+    if i == 0 { j } else if j == 0 { i } else {
+        im1 = i - 1;
+        jm1 = j - 1;
+        ai = if im1 >= 0 && im1 < a.len { a[im1] } else { 0 };
+        bj = if jm1 >= 0 && jm1 < b.len { b[jm1] } else { 0 };
+        sub_cost = if ai == bj then 0 else 1;
+        d_up = lev_rec(a, b, i - 1, j) + 1;
+        d_left = lev_rec(a, b, i, j - 1) + 1;
+        d_diag = lev_rec(a, b, i - 1, j - 1) + sub_cost;
+        min(min(d_up, d_left), d_diag)
+    }
 }
 
 /// Executes `wavefront_2d` for [rows] x [cols] across two deterministic pairs and formats stdout.
 run_bench(rows: Dim, cols: Dim) -> Utf8String {
-  s1a = gen_seq(rows, LCG_SEED);
-  s1b = gen_seq(cols, s1a.state);
-  s2a = gen_seq(rows, s1b.state);
-  s2b = gen_seq(cols, s2a.state);
-  d1 = min(max(lev_rec(s1a.syms, s1b.syms, rows, cols), 0), MAX_DIM);
-  d2 = min(max(lev_rec(s2a.syms, s2b.syms, rows, cols), 0), MAX_DIM);
-  parts: [Utf8String] = [
-    "m=",
-    fmt_nonneg(rows),
-    " n=",
-    fmt_nonneg(cols),
-    " dist1=",
-    fmt_nonneg(d1),
-    " dist2=",
-    fmt_nonneg(d2),
-    " sum=",
-    fmt_nonneg(d1 + d2),
-    "\n",
-  ];
-  parts.concat("")
+    s1a = gen_seq(rows, LCG_SEED);
+    s1b = gen_seq(cols, s1a.state);
+    s2a = gen_seq(rows, s1b.state);
+    s2b = gen_seq(cols, s2a.state);
+    d1 = min(max(lev_rec(s1a.syms, s1b.syms, rows, cols), 0), MAX_DIM);
+    d2 = min(max(lev_rec(s2a.syms, s2b.syms, rows, cols), 0), MAX_DIM);
+    parts: [Utf8String] = [
+        "m=",
+        fmt_nonneg(rows),
+        " n=",
+        fmt_nonneg(cols),
+        " dist1=",
+        fmt_nonneg(d1),
+        " dist2=",
+        fmt_nonneg(d2),
+        " sum=",
+        fmt_nonneg(d1 + d2),
+        "\n",
+    ];
+    parts.concat("")
 }
 
 /// CLI entry point: `wavefront_2d [--test | ROWS [COLS]]`.
 main(m: MainArgs) {
-  arg1 = if m.args.len > 1 { m.args[1] } else { "1024" };
-  arg2 = if m.args.len > 2 { m.args[2] } else { "" };
-  (rows, cols) = if arg1 == "--test" { (TEST_DIM, TEST_DIM) } else {
-    r = parse_dim(arg1, DEFAULT_DIM);
-    c = parse_dim(arg2, r);
-    (r, c)
-  };
-  m.stdout <- run_bench(rows, cols);
+    arg1 = if m.args.len > 1 { m.args[1] } else { "1024" };
+    arg2 = if m.args.len > 2 { m.args[2] } else { "" };
+    (rows, cols) = if arg1 == "--test" { (TEST_DIM, TEST_DIM) } else {
+        r = parse_dim(arg1, DEFAULT_DIM);
+        c = parse_dim(arg2, r);
+        (r, c)
+    };
+    m.stdout <- run_bench(rows, cols);
 }

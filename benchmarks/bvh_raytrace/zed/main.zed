@@ -6,21 +6,21 @@
 //! iterative traversal stack (zero heap allocation during ray traversal, zero `RC=2` fallback captures).
 
 import bvh_build.{
-  Bvh,
-  I31_MASK,
-  INF_T,
-  Mesh,
-  NUM_TRIS,
-  STACK_CAP,
-  build_bvh,
-  build_mesh,
-  fill_i,
-  fmax2,
-  fmin2,
-  get_f,
-  get_i,
-  lcg_next,
-  set_i,
+    Bvh,
+    I31_MASK,
+    INF_T,
+    Mesh,
+    NUM_TRIS,
+    STACK_CAP,
+    build_bvh,
+    build_mesh,
+    fill_i,
+    fmax2,
+    fmin2,
+    get_f,
+    get_i,
+    lcg_next,
+    set_i,
 };
 
 local DEFAULT_N = 65536;
@@ -46,271 +46,271 @@ local DEC_BASE = 10;
 local ASCII_ZERO = 48;
 
 local safe_inv(d: f64) -> f64 = if d >= 0.0 && d < EPS_DET { 1.0 / EPS_DET } else if d < 0.0
-  && d > 0.0 - EPS_DET { 0.0 - 1.0 / EPS_DET } else { 1.0 / d };
+    && d > 0.0 - EPS_DET { 0.0 - 1.0 / EPS_DET } else { 1.0 / d };
 
 /// Branchless Kay-Kajiya ray-AABB slab test returning entry `tmin` or `INF_T` on miss.
 local aabb_slab_tmin(
-  bvh: Bvh,
-  nid: int,
-  ox: f64,
-  oy: f64,
-  oz: f64,
-  ix: f64,
-  iy: f64,
-  iz: f64,
-  best_t: f64,
+    bvh: Bvh,
+    nid: int,
+    ox: f64,
+    oy: f64,
+    oz: f64,
+    ix: f64,
+    iy: f64,
+    iz: f64,
+    best_t: f64,
 ) -> f64 {
-  tx0 = (get_f(bvh.bmin_x, nid) - ox) * ix;
-  tx1 = (get_f(bvh.bmax_x, nid) - ox) * ix;
-  tm0 = fmax2(0.0, fmin2(tx0, tx1));
-  tM0 = fmin2(best_t, fmax2(tx0, tx1));
-  ty0 = (get_f(bvh.bmin_y, nid) - oy) * iy;
-  ty1 = (get_f(bvh.bmax_y, nid) - oy) * iy;
-  tm1 = fmax2(tm0, fmin2(ty0, ty1));
-  tM1 = fmin2(tM0, fmax2(ty0, ty1));
-  tz0 = (get_f(bvh.bmin_z, nid) - oz) * iz;
-  tz1 = (get_f(bvh.bmax_z, nid) - oz) * iz;
-  tm2 = fmax2(tm1, fmin2(tz0, tz1));
-  tM2 = fmin2(tM1, fmax2(tz0, tz1));
-  if tM2 >= tm2 then tm2 else INF_T
+    tx0 = (get_f(bvh.bmin_x, nid) - ox) * ix;
+    tx1 = (get_f(bvh.bmax_x, nid) - ox) * ix;
+    tm0 = fmax2(0.0, fmin2(tx0, tx1));
+    tM0 = fmin2(best_t, fmax2(tx0, tx1));
+    ty0 = (get_f(bvh.bmin_y, nid) - oy) * iy;
+    ty1 = (get_f(bvh.bmax_y, nid) - oy) * iy;
+    tm1 = fmax2(tm0, fmin2(ty0, ty1));
+    tM1 = fmin2(tM0, fmax2(ty0, ty1));
+    tz0 = (get_f(bvh.bmin_z, nid) - oz) * iz;
+    tz1 = (get_f(bvh.bmax_z, nid) - oz) * iz;
+    tm2 = fmax2(tm1, fmin2(tz0, tz1));
+    tM2 = fmin2(tM1, fmax2(tz0, tz1));
+    if tM2 >= tm2 then tm2 else INF_T
 }
 
 /// Moller-Trumbore ray-triangle intersection returning updated closest hit distance `<= best_t`.
 local moller_trumbore(
-  m: Mesh,
-  ti: int,
-  ox: f64,
-  oy: f64,
-  oz: f64,
-  dx: f64,
-  dy: f64,
-  dz: f64,
-  best_t: f64,
+    m: Mesh,
+    ti: int,
+    ox: f64,
+    oy: f64,
+    oz: f64,
+    dx: f64,
+    dy: f64,
+    dz: f64,
+    best_t: f64,
 ) -> f64 {
-  e1x = get_f(m.e1x, ti);
-  e1y = get_f(m.e1y, ti);
-  e1z = get_f(m.e1z, ti);
-  e2x = get_f(m.e2x, ti);
-  e2y = get_f(m.e2y, ti);
-  e2z = get_f(m.e2z, ti);
-  px = dy * e2z - dz * e2y;
-  py = dz * e2x - dx * e2z;
-  pz = dx * e2y - dy * e2x;
-  det = e1x * px + e1y * py + e1z * pz;
-  if det > 0.0 - EPS_DET && det < EPS_DET { best_t } else {
-    inv_det = 1.0 / det;
-    tx = ox - get_f(m.v0x, ti);
-    ty = oy - get_f(m.v0y, ti);
-    tz = oz - get_f(m.v0z, ti);
-    u = (tx * px + ty * py + tz * pz) * inv_det;
-    if u < 0.0 || u > 1.0 { best_t } else {
-      qx = ty * e1z - tz * e1y;
-      qy = tz * e1x - tx * e1z;
-      qz = tx * e1y - ty * e1x;
-      v = (dx * qx + dy * qy + dz * qz) * inv_det;
-      if v < 0.0 || u + v > 1.0 { best_t } else {
-        t = (e2x * qx + e2y * qy + e2z * qz) * inv_det;
-        if t > EPS_T && t < best_t then t else best_t
-      }
+    e1x = get_f(m.e1x, ti);
+    e1y = get_f(m.e1y, ti);
+    e1z = get_f(m.e1z, ti);
+    e2x = get_f(m.e2x, ti);
+    e2y = get_f(m.e2y, ti);
+    e2z = get_f(m.e2z, ti);
+    px = dy * e2z - dz * e2y;
+    py = dz * e2x - dx * e2z;
+    pz = dx * e2y - dy * e2x;
+    det = e1x * px + e1y * py + e1z * pz;
+    if det > 0.0 - EPS_DET && det < EPS_DET { best_t } else {
+        inv_det = 1.0 / det;
+        tx = ox - get_f(m.v0x, ti);
+        ty = oy - get_f(m.v0y, ti);
+        tz = oz - get_f(m.v0z, ti);
+        u = (tx * px + ty * py + tz * pz) * inv_det;
+        if u < 0.0 || u > 1.0 { best_t } else {
+            qx = ty * e1z - tz * e1y;
+            qy = tz * e1x - tx * e1z;
+            qz = tx * e1y - ty * e1x;
+            v = (dx * qx + dy * qy + dz * qz) * inv_det;
+            if v < 0.0 || u + v > 1.0 { best_t } else {
+                t = (e2x * qx + e2y * qy + e2z * qz) * inv_det;
+                if t > EPS_T && t < best_t then t else best_t
+            }
+        }
     }
-  }
 }
 
 /// Zero-allocation iterative stack-based BVH ray traversal reusing caller's `RC=1` [stk].
 local trace_ray(m: Mesh, bvh: Bvh, stk: [int], ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64) -> (
-  [int],
-  f64,
+    [int],
+    f64,
 ) {
-  ix = safe_inv(dx);
-  iy = safe_inv(dy);
-  iz = safe_inv(dz);
-  if aabb_slab_tmin(bvh, 0, ox, oy, oz, ix, iy, iz, INF_T) >= INF_T { (stk, INF_T) } else {
-    tr = loop {
-      initial .s = set_i(stk, 0, 0);
-      initial .sp = 1;
-      initial .best_t = INF_T;
-      while sp > 0;
-      sp1 = sp - 1;
-      nid = get_i(s, sp1);
-      cnt = get_i(bvh.tri_cnt, nid);
-      if cnt > 0 {
-        first = get_i(bvh.first_tri, nid);
-        best_t' = loop i {
-          initial .bt = best_t;
-          while i < cnt;
-          bt' = moller_trumbore(m, get_i(bvh.tri_idx, first + i), ox, oy, oz, dx, dy, dz, bt);
-        }.bt;
-        sp' = sp1;
-      } else {
-        lc = get_i(bvh.left_ch, nid);
-        rc = get_i(bvh.right_ch, nid);
-        tl = aabb_slab_tmin(bvh, lc, ox, oy, oz, ix, iy, iz, best_t);
-        tr0 = aabb_slab_tmin(bvh, rc, ox, oy, oz, ix, iy, iz, best_t);
-        if tl < INF_T && tr0 < INF_T {
-          if tl < tr0 {
-            s' = set_i(set_i(s, sp1, rc), sp1 + 1, lc);
-          } else {
-            s' = set_i(set_i(s, sp1, lc), sp1 + 1, rc);
-          };
-          sp' = sp1 + 2;
-        } else if tl < INF_T {
-          s' = set_i(s, sp1, lc);
-          sp' = sp1 + 1;
-        } else if tr0 < INF_T {
-          s' = set_i(s, sp1, rc);
-          sp' = sp1 + 1;
-        } else {
-          sp' = sp1;
+    ix = safe_inv(dx);
+    iy = safe_inv(dy);
+    iz = safe_inv(dz);
+    if aabb_slab_tmin(bvh, 0, ox, oy, oz, ix, iy, iz, INF_T) >= INF_T { (stk, INF_T) } else {
+        tr = loop {
+            initial .s = set_i(stk, 0, 0);
+            initial .sp = 1;
+            initial .best_t = INF_T;
+            while sp > 0;
+            sp1 = sp - 1;
+            nid = get_i(s, sp1);
+            cnt = get_i(bvh.tri_cnt, nid);
+            if cnt > 0 {
+                first = get_i(bvh.first_tri, nid);
+                best_t' = loop i {
+                    initial .bt = best_t;
+                    while i < cnt;
+                    bt' = moller_trumbore(m, get_i(bvh.tri_idx, first + i), ox, oy, oz, dx, dy, dz, bt);
+                }.bt;
+                sp' = sp1;
+            } else {
+                lc = get_i(bvh.left_ch, nid);
+                rc = get_i(bvh.right_ch, nid);
+                tl = aabb_slab_tmin(bvh, lc, ox, oy, oz, ix, iy, iz, best_t);
+                tr0 = aabb_slab_tmin(bvh, rc, ox, oy, oz, ix, iy, iz, best_t);
+                if tl < INF_T && tr0 < INF_T {
+                    if tl < tr0 {
+                        s' = set_i(set_i(s, sp1, rc), sp1 + 1, lc);
+                    } else {
+                        s' = set_i(set_i(s, sp1, lc), sp1 + 1, rc);
+                    };
+                    sp' = sp1 + 2;
+                } else if tl < INF_T {
+                    s' = set_i(s, sp1, lc);
+                    sp' = sp1 + 1;
+                } else if tr0 < INF_T {
+                    s' = set_i(s, sp1, rc);
+                    sp' = sp1 + 1;
+                } else {
+                    sp' = sp1;
+                };
+            };
         };
-      };
-    };
-    (tr.s, tr.best_t)
-  }
+        (tr.s, tr.best_t)
+    }
 }
 
 local trunc_i(x: f64) -> int {
-  neg = x < 0.0;
-  mag = if neg then 0.0 - x else x;
-  top = loop step {
-    initial .p = 1.0;
-    initial .k = 0;
-    initial .b = 1;
-    while step < 53 && p * 2.0 <= mag;
-    p' = p * 2.0;
-    k' = k + 1;
-    b' = b * 2;
-  };
-  res = loop step {
-    initial rem = mag;
-    initial p = top.p;
-    initial .acc = 0;
-    initial bit = top.b;
-    while step <= top.k;
-    take = rem >= p;
-    rem' = if take then rem - p else rem;
-    acc' = if take then acc + bit else acc;
-    p' = p * 0.5;
-    bit' = bit div 2;
-  }.acc;
-  if neg then 0 - res else res
+    neg = x < 0.0;
+    mag = if neg then 0.0 - x else x;
+    top = loop step {
+        initial .p = 1.0;
+        initial .k = 0;
+        initial .b = 1;
+        while step < 53 && p * 2.0 <= mag;
+        p' = p * 2.0;
+        k' = k + 1;
+        b' = b * 2;
+    };
+    res = loop step {
+        initial rem = mag;
+        initial p = top.p;
+        initial .acc = 0;
+        initial bit = top.b;
+        while step <= top.k;
+        take = rem >= p;
+        rem' = if take then rem - p else rem;
+        acc' = if take then acc + bit else acc;
+        p' = p * 0.5;
+        bit' = bit div 2;
+    }.acc;
+    if neg then 0 - res else res
 }
 
 local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
 
 local dec_digit(d: int) -> Utf8String = from_codepoint(
-  ASCII_ZERO + (if d < 0 then 0 else if d > 9 then 9 else d),
+    ASCII_ZERO + (if d < 0 then 0 else if d > 9 then 9 else d),
 );
 
 local hex_digit(d: int) -> Utf8String {
-  c = if d < 0 then 0 else if d > 15 then 15 else d;
-  from_codepoint(if c < DEC_BASE then ASCII_ZERO + c else 87 + c)
+    c = if d < 0 then 0 else if d > 15 then 15 else d;
+    from_codepoint(if c < DEC_BASE then ASCII_ZERO + c else 87 + c)
 }
 
 local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < DEC_BASE {
-  dec_digit(n)
+    dec_digit(n)
 } else { int_dec(n div DEC_BASE) ++ dec_digit(n mod DEC_BASE) };
 
 local fmt_f6(x: f64) -> Utf8String {
-  neg = x < 0.0;
-  q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
-  ip = q div FMT_SCALE;
-  fp = q mod FMT_SCALE;
-  pad = loop k {
-    initial .rem = fp;
-    initial .s = "";
-    while k < 6;
-    s' = dec_digit(rem mod DEC_BASE) ++ s;
-    rem' = rem div DEC_BASE;
-  }.s;
-  (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
+    neg = x < 0.0;
+    q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
+    ip = q div FMT_SCALE;
+    fp = q mod FMT_SCALE;
+    pad = loop k {
+        initial .rem = fp;
+        initial .s = "";
+        while k < 6;
+        s' = dec_digit(rem mod DEC_BASE) ++ s;
+        rem' = rem div DEC_BASE;
+    }.s;
+    (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
 }
 
 local fmt_hex64(h: int) -> Utf8String = loop i {
-  initial .s = "";
-  while i < 16;
-  s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
+    initial .s = "";
+    while i < 16;
+    s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
 }.s;
 
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N then next else MAX_N;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N then next else MAX_N;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw then parsed.acc else fallback
-  }
+        if parsed.saw then parsed.acc else fallback
+    }
 }
 
 /// Traces [n] deterministic camera rays against the SAH BVH with zero per-ray heap allocation.
 local run_raytrace(n: int) -> (int, int, f64, int) {
-  mesh = build_mesh();
-  bvh = build_bvh(mesh);
-  res = loop r {
-    initial .stk = fill_i(STACK_CAP, 0);
-    initial .hits = 0;
-    initial .dsum = 0.0;
-    initial .chk = FNV_OFFSET;
-    initial .rng = 1337;
-    while r < n;
-    r1 = lcg_next(rng);
-    tx = f64(r1) / 2147483648.0 * 18.0 - 9.0;
-    r2 = lcg_next(r1);
-    ty = f64(r2) / 2147483648.0 * 18.0 - 9.0;
-    rng' = r2;
-    inv_len = 1.0 / sqrt(tx * tx + ty * ty + 324.0);
-    (stk1, t) = trace_ray(mesh, bvh, stk, 0.0, 0.0, -18.0, tx * inv_len, ty * inv_len, 18.0 * inv_len);
-    stk' = stk1;
-    q = if t < INF_T then round_i(t * FMT_SCALE_F) else 0;
-    if t < INF_T {
-      hits' = hits + 1;
-      dsum' = dsum + t;
+    mesh = build_mesh();
+    bvh = build_bvh(mesh);
+    res = loop r {
+        initial .stk = fill_i(STACK_CAP, 0);
+        initial .hits = 0;
+        initial .dsum = 0.0;
+        initial .chk = FNV_OFFSET;
+        initial .rng = 1337;
+        while r < n;
+        r1 = lcg_next(rng);
+        tx = f64(r1) / 2147483648.0 * 18.0 - 9.0;
+        r2 = lcg_next(r1);
+        ty = f64(r2) / 2147483648.0 * 18.0 - 9.0;
+        rng' = r2;
+        inv_len = 1.0 / sqrt(tx * tx + ty * ty + 324.0);
+        (stk1, t) = trace_ray(mesh, bvh, stk, 0.0, 0.0, -18.0, tx * inv_len, ty * inv_len, 18.0 * inv_len);
+        stk' = stk1;
+        q = if t < INF_T then round_i(t * FMT_SCALE_F) else 0;
+        if t < INF_T {
+            hits' = hits + 1;
+            dsum' = dsum + t;
+        };
+        chk' = bitXor(chk, bitAnd(q, I31_MASK)) * FNV_PRIME;
     };
-    chk' = bitXor(chk, bitAnd(q, I31_MASK)) * FNV_PRIME;
-  };
-  (bvh.num_nodes, res.hits, res.dsum, res.chk)
+    (bvh.num_nodes, res.hits, res.dsum, res.chk)
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) tracing [n] rays through the SAH BVH.
 bench_bvh_raytrace(n: int) -> int {
-  (_, hits, _, chk) = run_raytrace(n);
-  bitXor(hits, chk)
+    (_, hits, _, chk) = run_raytrace(n);
+    bitXor(hits, chk)
 }
 
 /// Runs `bvh_raytrace` for [raw_n] (`16..=1_000_000`) and formats canonical stdout.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {
-  n = if raw_n < MIN_N then MIN_N else raw_n;
-  (nodes, hits, dsum, chk) = run_raytrace(n);
-  "rays="
-    ++ int_dec(n)
-    ++ " tris="
-    ++ int_dec(NUM_TRIS)
-    ++ " nodes="
-    ++ int_dec(nodes)
-    ++ " hits="
-    ++ int_dec(hits)
-    ++ " dist_sum="
-    ++ fmt_f6(dsum)
-    ++ " chk="
-    ++ fmt_hex64(chk)
-    ++ "\n"
+    n = if raw_n < MIN_N then MIN_N else raw_n;
+    (nodes, hits, dsum, chk) = run_raytrace(n);
+    "rays="
+        ++ int_dec(n)
+        ++ " tris="
+        ++ int_dec(NUM_TRIS)
+        ++ " nodes="
+        ++ int_dec(nodes)
+        ++ " hits="
+        ++ int_dec(hits)
+        ++ " dist_sum="
+        ++ fmt_f6(dsum)
+        ++ " chk="
+        ++ fmt_hex64(chk)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` rays from `m.args[1]` (default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "65536" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "65536" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

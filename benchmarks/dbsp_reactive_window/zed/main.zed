@@ -28,7 +28,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats any non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats any signed integer [v] in canonical base-10 ASCII.
@@ -36,161 +36,161 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(0 - v) } else
 
 /// Parses a leading non-negative integer (`0..=10000000`) from [s], returning [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[1..=10000000]) -> int[0..=10000000] {
-  res = loop idx {
-    initial .acc: int[0..=10000000] = 0;
-    initial .saw: bool = false;
-    initial done: bool = false;
-    while !done && idx < s.len();
-    b = s.byte_at(idx);
-    if b is int[48..=57] {
-      next_acc = acc * 10 + (b - 48);
-      acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
-      saw' = true;
-    } else {
-      done' = true;
+    res = loop idx {
+        initial .acc: int[0..=10000000] = 0;
+        initial .saw: bool = false;
+        initial done: bool = false;
+        while !done && idx < s.len();
+        b = s.byte_at(idx);
+        if b is int[48..=57] {
+            next_acc = acc * 10 + (b - 48);
+            acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
+            saw' = true;
+        } else {
+            done' = true;
+        };
     };
-  };
-  if res.saw { res.acc } else { fallback }
+    if res.saw { res.acc } else { fallback }
 }
 
 /// Builds a zero-initialized `[int]` array of length [len].
 local make_zeros(len: int[0..]) -> [int] {
-  fin = loop i {
-    initial .arr: [int] = [];
-    while i < len;
-    arr' = arr.push(0);
-  };
-  fin.arr
+    fin = loop i {
+        initial .arr: [int] = [];
+        while i < len;
+        arr' = arr.push(0);
+    };
+    fin.arr
 }
 
 /// Builds a zero-initialized `[KeyIdx]` ring-key array of length [len].
 local make_key_zeros(len: int[0..]) -> [KeyIdx] {
-  fin = loop i {
-    initial .arr: [KeyIdx] = [];
-    while i < len;
-    arr' = arr.push(0);
-  };
-  fin.arr
+    fin = loop i {
+        initial .arr: [KeyIdx] = [];
+        while i < len;
+        arr' = arr.push(0);
+    };
+    fin.arr
 }
 
 /// Computes the keyed snapshot checksum across all `K = 16` buckets.
 local compute_snapshot(grp_sum: [int], grp_cnt: [int]) -> int {
-  fin = loop k {
-    initial .snap = 0;
-    while k < NUM_KEYS;
-    gs = if k < grp_sum.len { grp_sum[k] } else { 0 };
-    gc = if k < grp_cnt.len { grp_cnt[k] } else { 0 };
-    snap' = snap + (k + 1) * (gs * 17 + gc);
-  };
-  fin.snap
+    fin = loop k {
+        initial .snap = 0;
+        while k < NUM_KEYS;
+        gs = if k < grp_sum.len { grp_sum[k] } else { 0 };
+        gc = if k < grp_cnt.len { grp_cnt[k] } else { 0 };
+        snap' = snap + (k + 1) * (gs * 17 + gc);
+    };
+    fin.snap
 }
 
 /// Runs the reactive incremental sliding-window aggregation over [n] deterministic stream events.
 local run_stream(n: int[0..]) -> WindowDigest {
-  warm_n: int[0..] = if n < WINDOW_W { n } else { WINDOW_W };
-  warm = loop i {
-    initial .seed = 123456789;
-    initial .ring_key: [KeyIdx] = make_key_zeros(WINDOW_W);
-    initial .ring_delta: [int] = make_zeros(WINDOW_W);
-    initial .grp_sum: [int] = make_zeros(NUM_KEYS);
-    initial .grp_cnt: [int] = make_zeros(NUM_KEYS);
-    initial .win_sum = 0;
-    initial .acc_win = 0;
-    initial .acc_grp = 0;
-    while i < warm_n;
-    nseed = (seed * 1664525 + 1013904223) mod 1073741824;
-    key_in: KeyIdx = nseed div 65536 mod NUM_KEYS;
-    delta_in = nseed div 256 mod 201 - 100;
-    slot: int[0..=63] = i mod WINDOW_W;
+    warm_n: int[0..] = if n < WINDOW_W { n } else { WINDOW_W };
+    warm = loop i {
+        initial .seed = 123456789;
+        initial .ring_key: [KeyIdx] = make_key_zeros(WINDOW_W);
+        initial .ring_delta: [int] = make_zeros(WINDOW_W);
+        initial .grp_sum: [int] = make_zeros(NUM_KEYS);
+        initial .grp_cnt: [int] = make_zeros(NUM_KEYS);
+        initial .win_sum = 0;
+        initial .acc_win = 0;
+        initial .acc_grp = 0;
+        while i < warm_n;
+        nseed = (seed * 1664525 + 1013904223) mod 1073741824;
+        key_in: KeyIdx = nseed div 65536 mod NUM_KEYS;
+        delta_in = nseed div 256 mod 201 - 100;
+        slot: int[0..=63] = i mod WINDOW_W;
 
-    cur_gs = if key_in < grp_sum.len { grp_sum[key_in] } else { 0 };
-    cur_gc = if key_in < grp_cnt.len { grp_cnt[key_in] } else { 0 };
-    new_gs = cur_gs + delta_in;
-    new_gc = cur_gc + 1;
-    nwin_sum = win_sum + delta_in;
+        cur_gs = if key_in < grp_sum.len { grp_sum[key_in] } else { 0 };
+        cur_gc = if key_in < grp_cnt.len { grp_cnt[key_in] } else { 0 };
+        new_gs = cur_gs + delta_in;
+        new_gc = cur_gc + 1;
+        nwin_sum = win_sum + delta_in;
 
-    ring_key' = if slot < ring_key.len { ring_key.set(slot, key_in) } else { ring_key };
-    ring_delta' = if slot < ring_delta.len { ring_delta.set(slot, delta_in) } else { ring_delta };
-    grp_sum' = if key_in < grp_sum.len { grp_sum.set(key_in, new_gs) } else { grp_sum };
-    grp_cnt' = if key_in < grp_cnt.len { grp_cnt.set(key_in, new_gc) } else { grp_cnt };
-    win_sum' = nwin_sum;
-    acc_win' = acc_win + nwin_sum;
-    acc_grp' = acc_grp + new_gs * new_gc;
-    seed' = nseed;
-  };
-  rem_n: int[0..] = if n > WINDOW_W { n - WINDOW_W } else { 0 };
-  fin = loop j {
-    initial seed: int = warm.seed;
-    initial ring_key: [KeyIdx] = warm.ring_key;
-    initial ring_delta: [int] = warm.ring_delta;
-    initial .grp_sum: [int] = warm.grp_sum;
-    initial .grp_cnt: [int] = warm.grp_cnt;
-    initial .win_sum: int = warm.win_sum;
-    initial .acc_win: int = warm.acc_win;
-    initial .acc_grp: int = warm.acc_grp;
-    while j < rem_n;
-    nseed = (seed * 1664525 + 1013904223) mod 1073741824;
-    key_in: KeyIdx = nseed div 65536 mod NUM_KEYS;
-    delta_in = nseed div 256 mod 201 - 100;
-    slot: int[0..=63] = j mod WINDOW_W;
+        ring_key' = if slot < ring_key.len { ring_key.set(slot, key_in) } else { ring_key };
+        ring_delta' = if slot < ring_delta.len { ring_delta.set(slot, delta_in) } else { ring_delta };
+        grp_sum' = if key_in < grp_sum.len { grp_sum.set(key_in, new_gs) } else { grp_sum };
+        grp_cnt' = if key_in < grp_cnt.len { grp_cnt.set(key_in, new_gc) } else { grp_cnt };
+        win_sum' = nwin_sum;
+        acc_win' = acc_win + nwin_sum;
+        acc_grp' = acc_grp + new_gs * new_gc;
+        seed' = nseed;
+    };
+    rem_n: int[0..] = if n > WINDOW_W { n - WINDOW_W } else { 0 };
+    fin = loop j {
+        initial seed: int = warm.seed;
+        initial ring_key: [KeyIdx] = warm.ring_key;
+        initial ring_delta: [int] = warm.ring_delta;
+        initial .grp_sum: [int] = warm.grp_sum;
+        initial .grp_cnt: [int] = warm.grp_cnt;
+        initial .win_sum: int = warm.win_sum;
+        initial .acc_win: int = warm.acc_win;
+        initial .acc_grp: int = warm.acc_grp;
+        while j < rem_n;
+        nseed = (seed * 1664525 + 1013904223) mod 1073741824;
+        key_in: KeyIdx = nseed div 65536 mod NUM_KEYS;
+        delta_in = nseed div 256 mod 201 - 100;
+        slot: int[0..=63] = j mod WINDOW_W;
 
-    old_k: KeyIdx = if slot < ring_key.len { ring_key[slot] } else { 0 };
-    old_d = if slot < ring_delta.len { ring_delta[slot] } else { 0 };
-    ring_key' = if slot < ring_key.len { ring_key.set(slot, key_in) } else { ring_key };
-    ring_delta' = if slot < ring_delta.len { ring_delta.set(slot, delta_in) } else { ring_delta };
+        old_k: KeyIdx = if slot < ring_key.len { ring_key[slot] } else { 0 };
+        old_d = if slot < ring_delta.len { ring_delta[slot] } else { 0 };
+        ring_key' = if slot < ring_key.len { ring_key.set(slot, key_in) } else { ring_key };
+        ring_delta' = if slot < ring_delta.len { ring_delta.set(slot, delta_in) } else { ring_delta };
 
-    prev_s = if old_k < grp_sum.len { grp_sum[old_k] } else { 0 };
-    gs1: [int] = if old_k < grp_sum.len { grp_sum.set(old_k, prev_s - old_d) } else { grp_sum };
-    prev_c = if old_k < grp_cnt.len { grp_cnt[old_k] } else { 0 };
-    gc1: [int] = if old_k < grp_cnt.len { grp_cnt.set(old_k, prev_c - 1) } else { grp_cnt };
+        prev_s = if old_k < grp_sum.len { grp_sum[old_k] } else { 0 };
+        gs1: [int] = if old_k < grp_sum.len { grp_sum.set(old_k, prev_s - old_d) } else { grp_sum };
+        prev_c = if old_k < grp_cnt.len { grp_cnt[old_k] } else { 0 };
+        gc1: [int] = if old_k < grp_cnt.len { grp_cnt.set(old_k, prev_c - 1) } else { grp_cnt };
 
-    cur_gs = if key_in < gs1.len { gs1[key_in] } else { 0 };
-    cur_gc = if key_in < gc1.len { gc1[key_in] } else { 0 };
-    new_gs = cur_gs + delta_in;
-    new_gc = cur_gc + 1;
-    nwin_sum = win_sum - old_d + delta_in;
+        cur_gs = if key_in < gs1.len { gs1[key_in] } else { 0 };
+        cur_gc = if key_in < gc1.len { gc1[key_in] } else { 0 };
+        new_gs = cur_gs + delta_in;
+        new_gc = cur_gc + 1;
+        nwin_sum = win_sum - old_d + delta_in;
 
-    grp_sum' = if key_in < gs1.len { gs1.set(key_in, new_gs) } else { gs1 };
-    grp_cnt' = if key_in < gc1.len { gc1.set(key_in, new_gc) } else { gc1 };
-    win_sum' = nwin_sum;
-    acc_win' = acc_win + nwin_sum;
-    acc_grp' = acc_grp + new_gs * new_gc;
-    seed' = nseed;
-  };
-  snap = compute_snapshot(fin.grp_sum, fin.grp_cnt);
-  WindowDigest(win_cnt: warm_n, win_sum: fin.win_sum, acc_win: fin.acc_win, acc_grp: fin.acc_grp, snap:)
+        grp_sum' = if key_in < gs1.len { gs1.set(key_in, new_gs) } else { gs1 };
+        grp_cnt' = if key_in < gc1.len { gc1.set(key_in, new_gc) } else { gc1 };
+        win_sum' = nwin_sum;
+        acc_win' = acc_win + nwin_sum;
+        acc_grp' = acc_grp + new_gs * new_gc;
+        seed' = nseed;
+    };
+    snap = compute_snapshot(fin.grp_sum, fin.grp_cnt);
+    WindowDigest(win_cnt: warm_n, win_sum: fin.win_sum, acc_win: fin.acc_win, acc_grp: fin.acc_grp, snap:)
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) over [n] stream updates.
 bench_dbsp_reactive_window(n: int) -> int {
-  m: int[0..] = if n < 0 { 0 } else { n };
-  res = run_stream(m);
-  res.acc_win + res.acc_grp + res.snap
+    m: int[0..] = if n < 0 { 0 } else { n };
+    res = run_stream(m);
+    res.acc_win + res.acc_grp + res.snap
 }
 
 /// Runs `dbsp_reactive_window` for [raw_n] (`1..=10_000_000`) and formats canonical stdout.
 run_bench(raw_n: int[0..=10000000]) -> Utf8String {
-  n: int[1..=10000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
-  res = run_stream(n);
-  "events="
-    ++ fmt_nonneg(n)
-    ++ " win_cnt="
-    ++ fmt_int(res.win_cnt)
-    ++ " win_sum="
-    ++ fmt_int(res.win_sum)
-    ++ " acc_win="
-    ++ fmt_int(res.acc_win)
-    ++ " acc_grp="
-    ++ fmt_int(res.acc_grp)
-    ++ " snap="
-    ++ fmt_int(res.snap)
-    ++ "\n"
+    n: int[1..=10000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
+    res = run_stream(n);
+    "events="
+        ++ fmt_nonneg(n)
+        ++ " win_cnt="
+        ++ fmt_int(res.win_cnt)
+        ++ " win_sum="
+        ++ fmt_int(res.win_sum)
+        ++ " acc_win="
+        ++ fmt_int(res.acc_win)
+        ++ " acc_grp="
+        ++ fmt_int(res.acc_grp)
+        ++ " snap="
+        ++ fmt_int(res.snap)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `200000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "1000000" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "1000000" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    out = run_bench(n);
+    m.stdout <- out;
 }

@@ -5,150 +5,157 @@
 //! Green, C11 -O3 Hand-Fused), `#E69F00` (Orange, C11 -O3 Naive).
 
 local K = {
-  .width = 920;
-  .height = 420;
-  .bar_max_w = 340;
-  .zed_staged_ins = 4306725;
-  .zed_fused_ins = 852358;
-  .c11_naive_ins = 23769;
-  .c11_fused_ins = 20318;
-  .zed_staged_heap = 130824;
-  .zed_fused_heap = 99136;
-  .c11_naive_heap = 14294;
-  .c11_fused_heap = 2006;
+    .width = 920;
+    .height = 420;
+    .bar_max_w = 340;
+    .zed_staged_ins = 4306725;
+    .zed_fused_ins = 852358;
+    .c11_naive_ins = 23769;
+    .c11_fused_ins = 20318;
+    .zed_staged_heap = 130824;
+    .zed_fused_heap = 99136;
+    .c11_naive_heap = 14294;
+    .c11_fused_heap = 2006;
 };
 
 /// Converts an integer [n] to decimal ASCII text.
 local istr(n: int) -> Utf8String = if n == 0 { "0" } else {
-  neg = n < 0;
-  mag = if neg then -n else n;
-  ds = loop {
-    initial cur = mag;
-    initial .out = "";
-    while cur > 0;
-    out' = from_codepoint(48 + cur mod 10) ++ out;
-    cur' = cur / 10;
-  }.out;
-  if neg then "-" ++ ds else ds
+    neg = n < 0;
+    mag = if neg then -n else n;
+    ds = loop {
+        initial cur = mag;
+        initial .out = "";
+        while cur > 0;
+        out' = from_codepoint(48 + cur mod 10) ++ out;
+        cur' = cur / 10;
+    }.out;
+    if neg then "-" ++ ds else ds
 };
 
 /// Scales [val] linearly against [max_val] into `[4, K.bar_max_w]` pixels.
 local bar_w(val: int, max_val: int) -> int = if max_val <= 0 { 4 } else {
-  w = val * K.bar_max_w / max_val;
-  if w < 4 then 4 else w
+    w = val * K.bar_max_w / max_val;
+    if w < 4 then 4 else w
 };
 
 /// Emits one labeled horizontal SVG bar row at vertical offset [y].
 local svg_bar(
-  y: int,
-  x0: int,
-  w: int,
-  color: Utf8String,
-  label: Utf8String,
-  val_str: Utf8String,
+    y: int,
+    x0: int,
+    w: int,
+    color: Utf8String,
+    label: Utf8String,
+    val_str: Utf8String,
 ) -> Utf8String = "<text x=\""
-  ++ istr(x0 - 8)
-  ++ "\" y=\""
-  ++ istr(y + 18)
-  ++ "\" text-anchor=\"end\" font-family=\"monospace\" font-size=\"12\" fill=\"#1f2937\">"
-  ++ label
-  ++ "</text><rect x=\""
-  ++ istr(x0)
-  ++ "\" y=\""
-  ++ istr(y)
-  ++ "\" width=\""
-  ++ istr(w)
-  ++ "\" height=\"24\" rx=\"4\" fill=\""
-  ++ color
-  ++ "\"/><text x=\""
-  ++ istr(x0 + w + 8)
-  ++ "\" y=\""
-  ++ istr(y + 17)
-  ++ "\" font-family=\"monospace\" font-size=\"12\" fill=\"#111827\">"
-  ++ val_str
-  ++ "</text>";
+    ++ istr(x0 - 8)
+    ++ "\" y=\""
+    ++ istr(y + 18)
+    ++ "\" text-anchor=\"end\" font-family=\"monospace\" font-size=\"12\" fill=\"#1f2937\">"
+    ++ label
+    ++ "</text><rect x=\""
+    ++ istr(x0)
+    ++ "\" y=\""
+    ++ istr(y)
+    ++ "\" width=\""
+    ++ istr(w)
+    ++ "\" height=\"24\" rx=\"4\" fill=\""
+    ++ color
+    ++ "\"/><text x=\""
+    ++ istr(x0 + w + 8)
+    ++ "\" y=\""
+    ++ istr(y + 17)
+    ++ "\" font-family=\"monospace\" font-size=\"12\" fill=\"#111827\">"
+    ++ val_str
+    ++ "</text>";
 
 /// Renders the complete Okabe-Ito SVG comparison chart for `n = 256` Core-0 PMU measurements.
 render_shootout_svg() -> Utf8String {
-  hdr = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""
-    ++ istr(K.width)
-    ++ "\" height=\""
-    ++ istr(K.height)
-    ++ "\" viewBox=\"0 0 "
-    ++ istr(K.width)
-    ++ " "
-    ++ istr(K.height)
-    ++ "\"><rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>";
-  title = "<text x=\"24\" y=\"34\" font-family=\"sans-serif\" "
-    ++ "font-size=\"18\" font-weight=\"bold\" fill=\"#111827\">"
-    ++ "LZ4 + Varint/Protobuf UMP Deforestation Shootout (Core-0 PMU, n=256)</text>"
-    ++ "<text x=\"24\" y=\"54\" font-family=\"monospace\" font-size=\"12\" fill=\"#4b5563\">"
-    ++ "4-way parity = 96139306 | Zed ELF = 305,600 B (&lt; 1 MB) | "
-    ++ "Okabe-Ito palette</text>";
-  sec1 = "<text x=\"24\" y=\"88\" font-family=\"sans-serif\" "
-    ++ "font-size=\"14\" font-weight=\"bold\" fill=\"#111827\">"
-    ++ "1. Retired Hardware Instructions (Zed UMP Fused = 5.05x fewer vs Staged)</text>"
-    ++ svg_bar(
-      100,
-      195,
-      bar_w(K.zed_staged_ins, K.zed_staged_ins),
-      "#56B4E9",
-      "Zed Staged",
-      "4,306,725 insns (7.15x)",
-    )
-    ++ svg_bar(
-      134,
-      195,
-      bar_w(K.zed_fused_ins, K.zed_staged_ins),
-      "#0072B2",
-      "Zed UMP Fused",
-      "852,358 insns (4.60x, 5.05x faster)",
-    )
-    ++ svg_bar(
-      168,
-      195,
-      bar_w(K.c11_naive_ins, K.zed_staged_ins),
-      "#E69F00",
-      "C11 -O3 Naive",
-      "23,769 insns (5,183 cyc)",
-    )
-    ++ svg_bar(
-      202,
-      195,
-      bar_w(K.c11_fused_ins, K.zed_staged_ins),
-      "#009E73",
-      "C11 -O3 Fused",
-      "20,318 insns (4,970 cyc)",
-    );
-  sec2 = "<text x=\"24\" y=\"260\" font-family=\"sans-serif\" "
-    ++ "font-size=\"14\" font-weight=\"bold\" fill=\"#111827\">"
-    ++ "2. Heap Bytes Allocated (lower is better; UMP/Fusion eliminates intermediate Record[] buffers)</text>"
-    ++ svg_bar(272, 195, bar_w(K.zed_staged_heap, K.zed_staged_heap), "#56B4E9", "Zed Staged", "130,824 B")
-    ++ svg_bar(
-      306,
-      195,
-      bar_w(K.zed_fused_heap, K.zed_staged_heap),
-      "#0072B2",
-      "Zed UMP Fused",
-      "99,136 B (-24.2% heap)",
-    )
-    ++ svg_bar(
-      340,
-      195,
-      bar_w(K.c11_naive_heap, K.zed_staged_heap),
-      "#E69F00",
-      "C11 -O3 Naive",
-      "14,294 B (decompressed + 2x Record[])",
-    )
-    ++ svg_bar(
-      374,
-      195,
-      bar_w(K.c11_fused_heap, K.zed_staged_heap),
-      "#009E73",
-      "C11 -O3 Fused",
-      "2,006 B (7.13x less heap vs Naive)",
-    );
-  hdr ++ title ++ sec1 ++ sec2 ++ "</svg>"
+    hdr = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""
+        ++ istr(K.width)
+        ++ "\" height=\""
+        ++ istr(K.height)
+        ++ "\" viewBox=\"0 0 "
+        ++ istr(K.width)
+        ++ " "
+        ++ istr(K.height)
+        ++ "\"><rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>";
+    title = "<text x=\"24\" y=\"34\" font-family=\"sans-serif\" "
+        ++ "font-size=\"18\" font-weight=\"bold\" fill=\"#111827\">"
+        ++ "LZ4 + Varint/Protobuf UMP Deforestation Shootout (Core-0 PMU, n=256)</text>"
+        ++ "<text x=\"24\" y=\"54\" font-family=\"monospace\" font-size=\"12\" fill=\"#4b5563\">"
+        ++ "4-way parity = 96139306 | Zed ELF = 305,600 B (&lt; 1 MB) | "
+        ++ "Okabe-Ito palette</text>";
+    sec1 = "<text x=\"24\" y=\"88\" font-family=\"sans-serif\" "
+        ++ "font-size=\"14\" font-weight=\"bold\" fill=\"#111827\">"
+        ++ "1. Retired Hardware Instructions (Zed UMP Fused = 5.05x fewer vs Staged)</text>"
+        ++ svg_bar(
+            100,
+            195,
+            bar_w(K.zed_staged_ins, K.zed_staged_ins),
+            "#56B4E9",
+            "Zed Staged",
+            "4,306,725 insns (7.15x)",
+        )
+        ++ svg_bar(
+            134,
+            195,
+            bar_w(K.zed_fused_ins, K.zed_staged_ins),
+            "#0072B2",
+            "Zed UMP Fused",
+            "852,358 insns (4.60x, 5.05x faster)",
+        )
+        ++ svg_bar(
+            168,
+            195,
+            bar_w(K.c11_naive_ins, K.zed_staged_ins),
+            "#E69F00",
+            "C11 -O3 Naive",
+            "23,769 insns (5,183 cyc)",
+        )
+        ++ svg_bar(
+            202,
+            195,
+            bar_w(K.c11_fused_ins, K.zed_staged_ins),
+            "#009E73",
+            "C11 -O3 Fused",
+            "20,318 insns (4,970 cyc)",
+        );
+    sec2 = "<text x=\"24\" y=\"260\" font-family=\"sans-serif\" "
+        ++ "font-size=\"14\" font-weight=\"bold\" fill=\"#111827\">"
+        ++ "2. Heap Bytes Allocated (lower is better; UMP/Fusion eliminates intermediate Record[] buffers)</text>"
+        ++ svg_bar(
+            272,
+            195,
+            bar_w(K.zed_staged_heap, K.zed_staged_heap),
+            "#56B4E9",
+            "Zed Staged",
+            "130,824 B",
+        )
+        ++ svg_bar(
+            306,
+            195,
+            bar_w(K.zed_fused_heap, K.zed_staged_heap),
+            "#0072B2",
+            "Zed UMP Fused",
+            "99,136 B (-24.2% heap)",
+        )
+        ++ svg_bar(
+            340,
+            195,
+            bar_w(K.c11_naive_heap, K.zed_staged_heap),
+            "#E69F00",
+            "C11 -O3 Naive",
+            "14,294 B (decompressed + 2x Record[])",
+        )
+        ++ svg_bar(
+            374,
+            195,
+            bar_w(K.c11_fused_heap, K.zed_staged_heap),
+            "#009E73",
+            "C11 -O3 Fused",
+            "2,006 B (7.13x less heap vs Naive)",
+        );
+    hdr ++ title ++ sec1 ++ sec2 ++ "</svg>"
 }
 
 /// Emits the complete Okabe-Ito SVG document to stdout.

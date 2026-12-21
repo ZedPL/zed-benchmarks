@@ -3,21 +3,21 @@
 //! (`zed/lib/net/router.zed`, `PortCaps = []`).
 
 import net.http_types.{
-  ByteSpan,
-  HttpHeader,
-  HttpResponse,
-  http_append_bytes,
-  http_append_hex,
-  http_append_int,
-  http_append_str,
-  http_bytes_eq,
-  http_crc32,
-  http_hex_digit,
-  http_kmp_find,
-  http_lower_byte,
-  http_percent_decode,
-  http_span_eq_str,
-  http_str_bytes,
+    ByteSpan,
+    HttpHeader,
+    HttpResponse,
+    http_append_bytes,
+    http_append_hex,
+    http_append_int,
+    http_append_str,
+    http_bytes_eq,
+    http_crc32,
+    http_hex_digit,
+    http_kmp_find,
+    http_lower_byte,
+    http_percent_decode,
+    http_span_eq_str,
+    http_str_bytes,
 };
 
 /// ASCII byte boundaries used to confine static file paths (`' '`, `'\\'`, `':'`, `DEL`, `'.'`).
@@ -25,13 +25,13 @@ local PATH_CONFINE_BYTE = { #space -> 32, #backslash -> 92, #colon -> 58, #del -
 
 /// Single node in the flat-arena deterministic radix/trie router.
 struct RouteNode {
-  seg: [int] = [],
-  param_name: [int] = [],
-  handlers: [int] = [-1, -1, -1, -1, -1, -1, -1, -1],
-  first_child: int = -1,
-  next_sibling: int = -1,
-  param_child: int = -1,
-  wild_child: int = -1,
+    seg: [int] = [],
+    param_name: [int] = [],
+    handlers: [int] = [-1, -1, -1, -1, -1, -1, -1, -1],
+    first_child: int = -1,
+    next_sibling: int = -1,
+    param_child: int = -1,
+    wild_child: int = -1,
 }
 
 /// Deterministic flat-arena radix/trie HTTP router supporting static, `:param`, and `*wildcard` routes.
@@ -50,358 +50,373 @@ struct StaticEntry { path: [int] = [], content_type: [int] = [], body: [int] = [
 local rt_byte(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
 
 local rt_node(nodes: [RouteNode], i: int) -> RouteNode = if i >= 0 && i < nodes.len { nodes[i] } else {
-  RouteNode()
+    RouteNode()
 };
 
 router_method_id(buf: [int], sp: ByteSpan) -> int {
-  b0 = rt_byte(buf, sp.off, 0);
-  b1 = rt_byte(buf, sp.off + 1, 0);
-  b2 = rt_byte(buf, sp.off + 2, 0);
-  if sp.len == 3 {
-    if b0 == 71 && b1 == 69 && b2 == 84 { 0 } else if b0 == 80 && b1 == 85 && b2 == 84 { 2 } else { -1 }
-  } else if sp.len == 4 {
-    b3 = rt_byte(buf, sp.off + 3, 0);
-    if b0 == 80 && b1 == 79 && b2 == 83 && b3 == 84 { 1 } else if b0 == 72
-      && b1 == 69
-      && b2 == 65
-      && b3 == 68 { 4 } else { -1 }
-  } else if sp.len == 5 && http_span_eq_str(buf, sp, "PATCH", false) { 6 } else if sp.len == 6
-    && http_span_eq_str(buf, sp, "DELETE", false) { 3 } else if sp.len == 7
-    && http_span_eq_str(buf, sp, "OPTIONS", false) { 5 } else { -1 }
+    b0 = rt_byte(buf, sp.off, 0);
+    b1 = rt_byte(buf, sp.off + 1, 0);
+    b2 = rt_byte(buf, sp.off + 2, 0);
+    if sp.len == 3 {
+        if b0 == 71 && b1 == 69 && b2 == 84 { 0 } else if b0 == 80 && b1 == 85 && b2 == 84 { 2 } else { -1 }
+    } else if sp.len == 4 {
+        b3 = rt_byte(buf, sp.off + 3, 0);
+        if b0 == 80 && b1 == 79 && b2 == 83 && b3 == 84 { 1 } else if b0 == 72
+            && b1 == 69
+            && b2 == 65
+            && b3 == 68 { 4 } else { -1 }
+    } else if sp.len == 5 && http_span_eq_str(buf, sp, "PATCH", false) { 6 } else if sp.len == 6
+        && http_span_eq_str(buf, sp, "DELETE", false) { 3 } else if sp.len == 7
+        && http_span_eq_str(buf, sp, "OPTIONS", false) { 5 } else { -1 }
 }
 
 /// Splits URL path [path] on `/` into non-empty path segments.
 local rt_split_path(path: [int]) -> [[int]] = loop {
-  initial pos = 0;
-  initial .segs: [[int]] = [];
-  while pos < path.len;
-  s = loop {
-    initial .p = pos;
-    while p < path.len && rt_byte(path, p, 0) == 47;
-    p' = p + 1;
-  }.p;
-  e = loop {
-    initial .p = s;
-    while p < path.len && rt_byte(path, p, 0) != 47;
-    p' = p + 1;
-  }.p;
-  segs' = if e > s then segs.push(path.slice(s, e)) else segs;
-  pos' = e;
+    initial pos = 0;
+    initial .segs: [[int]] = [];
+    while pos < path.len;
+    s = loop {
+        initial .p = pos;
+        while p < path.len && rt_byte(path, p, 0) == 47;
+        p' = p + 1;
+    }.p;
+    e = loop {
+        initial .p = s;
+        while p < path.len && rt_byte(path, p, 0) != 47;
+        p' = p + 1;
+    }.p;
+    segs' = if e > s then segs.push(path.slice(s, e)) else segs;
+    pos' = e;
 }.segs;
 
 /// Finds static child of node [nid] whose edge equals [seg], or `-1` if absent.
 local rt_find_child(nodes: [RouteNode], nid: int, seg: [int]) -> int {
-  first = rt_node(nodes, nid).first_child;
-  loop {
-    initial cur = first;
-    initial .found = -1;
-    while cur >= 0 && found == -1;
-    nd = rt_node(nodes, cur);
-    if http_bytes_eq(nd.seg, seg, false) {
-      found' = cur;
-    } else {
-      cur' = nd.next_sibling;
-    };
-  }.found
+    first = rt_node(nodes, nid).first_child;
+    loop {
+        initial cur = first;
+        initial .found = -1;
+        while cur >= 0 && found == -1;
+        nd = rt_node(nodes, cur);
+        if http_bytes_eq(nd.seg, seg, false) {
+            found' = cur;
+        } else {
+            cur' = nd.next_sibling;
+        };
+    }.found
 }
 
 /// Updates node at index [idx] in [ns] with unique `RC=1` Perceus reuse.
 local rt_set_node(ns: [RouteNode], idx: int, val: RouteNode) -> [RouteNode] = if idx >= 0 && idx < ns.len {
-  ns.set(idx, val)
+    ns.set(idx, val)
 } else { ns };
 
 /// Inserts a route [pattern] for [method] (`0..=6`, or `7` for any method) pointing to [handler_id].
 router_add(r: Router, method: int[0..=7], pattern: Utf8String, handler_id: int) -> Router {
-  segs = rt_split_path(http_str_bytes(pattern));
-  walk = loop i {
-    initial .nodes: [RouteNode] = r.nodes;
-    initial .cur = 0;
-    while i < segs.len;
-    seg: [int] = segs[i];
-    b0 = rt_byte(seg, 0, 0);
-    parent = rt_node(nodes, cur);
-    if b0 == 42 {
-      if parent.wild_child >= 0 {
-        cur' = parent.wild_child;
-      } else {
-        nid = nodes.len;
-        nodes' = rt_set_node(
-          nodes.push(RouteNode(param_name: seg.slice(1, seg.len))),
-          cur,
-          parent with { wild_child = nid },
-        );
-        cur' = nid;
-      };
-    } else if b0 == 58 {
-      if parent.param_child >= 0 {
-        cur' = parent.param_child;
-      } else {
-        nid = nodes.len;
-        nodes' = rt_set_node(
-          nodes.push(RouteNode(param_name: seg.slice(1, seg.len))),
-          cur,
-          parent with { param_child = nid },
-        );
-        cur' = nid;
-      };
-    } else {
-      hit = rt_find_child(nodes, cur, seg);
-      if hit >= 0 {
-        cur' = hit;
-      } else {
-        nid = nodes.len;
-        nodes' = rt_set_node(
-          nodes.push(RouteNode(seg:, next_sibling: parent.first_child)),
-          cur,
-          parent with { first_child = nid },
-        );
-        cur' = nid;
-      };
+    segs = rt_split_path(http_str_bytes(pattern));
+    walk = loop i {
+        initial .nodes: [RouteNode] = r.nodes;
+        initial .cur = 0;
+        while i < segs.len;
+        seg: [int] = segs[i];
+        b0 = rt_byte(seg, 0, 0);
+        parent = rt_node(nodes, cur);
+        if b0 == 42 {
+            if parent.wild_child >= 0 {
+                cur' = parent.wild_child;
+            } else {
+                nid = nodes.len;
+                nodes' = rt_set_node(
+                    nodes.push(RouteNode(param_name: seg.slice(1, seg.len))),
+                    cur,
+                    parent with { wild_child = nid },
+                );
+                cur' = nid;
+            };
+        } else if b0 == 58 {
+            if parent.param_child >= 0 {
+                cur' = parent.param_child;
+            } else {
+                nid = nodes.len;
+                nodes' = rt_set_node(
+                    nodes.push(RouteNode(param_name: seg.slice(1, seg.len))),
+                    cur,
+                    parent with { param_child = nid },
+                );
+                cur' = nid;
+            };
+        } else {
+            hit = rt_find_child(nodes, cur, seg);
+            if hit >= 0 {
+                cur' = hit;
+            } else {
+                nid = nodes.len;
+                nodes' = rt_set_node(
+                    nodes.push(RouteNode(seg:, next_sibling: parent.first_child)),
+                    cur,
+                    parent with { first_child = nid },
+                );
+                cur' = nid;
+            };
+        };
     };
-  };
-  leaf = rt_node(walk.nodes, walk.cur);
-  nh: [int] = if method < leaf.handlers.len { leaf.handlers.set(method, handler_id) } else { leaf.handlers };
-  Router(nodes: rt_set_node(walk.nodes, walk.cur, leaf with { handlers = nh }))
+    leaf = rt_node(walk.nodes, walk.cur);
+    nh: [int] = if method < leaf.handlers.len { leaf.handlers.set(method, handler_id) } else {
+        leaf.handlers
+    };
+    Router(nodes: rt_set_node(walk.nodes, walk.cur, leaf with { handlers = nh }))
 }
 
 /// Resolves handler at [leaf] for [method], returning `#methodNotAllowed` if only another method matches.
 local rt_leaf_match(leaf: RouteNode, method: int[0..=7], params: [RouteParam], wild: [int]) -> RouteMatch
-  | #notFound
-  | #methodNotAllowed {
-  h_exact = rt_byte(leaf.handlers, method, -1);
-  h_any = rt_byte(leaf.handlers, 7, -1);
-  hid = if h_exact >= 0 then h_exact else h_any;
-  if hid >= 0 { RouteMatch(handler_id: hid, params:, wildcard: wild) } else {
-    has_other = loop k {
-      initial .any = false;
-      while k < leaf.handlers.len && !any;
-      any' = leaf.handlers[k] >= 0;
-    }.any;
-    if has_other then #methodNotAllowed else #notFound
-  }
+    | #notFound
+    | #methodNotAllowed {
+    h_exact = rt_byte(leaf.handlers, method, -1);
+    h_any = rt_byte(leaf.handlers, 7, -1);
+    hid = if h_exact >= 0 then h_exact else h_any;
+    if hid >= 0 { RouteMatch(handler_id: hid, params:, wildcard: wild) } else {
+        has_other = loop k {
+            initial .any = false;
+            while k < leaf.handlers.len && !any;
+            any' = leaf.handlers[k] >= 0;
+        }.any;
+        if has_other then #methodNotAllowed else #notFound
+    }
 }
 
 /// Finds static child of node [nid] whose edge equals slice `[s, e)` of [path], or `-1`.
 local rt_find_child_span(nodes: [RouteNode], nid: int, path: [int], s: int, e: int) -> int {
-  first = rt_node(nodes, nid).first_child;
-  slen = e - s;
-  loop {
-    initial cur = first;
-    initial .found = -1;
-    while cur >= 0 && found == -1;
-    nd = rt_node(nodes, cur);
-    eq = nd.seg.len == slen
-      && loop k {
-        initial .ok = true;
-        while k < slen && ok;
-        ok' = nd.seg[k] == rt_byte(path, s + k, -2);
-      }.ok;
-    if eq {
-      found' = cur;
-    } else {
-      cur' = nd.next_sibling;
-    };
-  }.found
+    first = rt_node(nodes, nid).first_child;
+    slen = e - s;
+    loop {
+        initial cur = first;
+        initial .found = -1;
+        while cur >= 0 && found == -1;
+        nd = rt_node(nodes, cur);
+        eq = nd.seg.len == slen
+            && loop k {
+                initial .ok = true;
+                while k < slen && ok;
+                ok' = nd.seg[k] == rt_byte(path, s + k, -2);
+            }.ok;
+        if eq {
+            found' = cur;
+        } else {
+            cur' = nd.next_sibling;
+        };
+    }.found
 }
 
 /// Recursively matches path slice `[pos, end)` in [path] without allocating intermediate segment arrays.
 local rt_match_span_from(
-  nodes: [RouteNode],
-  cur: int,
-  path: [int],
-  pos: int,
-  end: int,
-  params: [RouteParam],
-  method: int[0..=7],
+    nodes: [RouteNode],
+    cur: int,
+    path: [int],
+    pos: int,
+    end: int,
+    params: [RouteParam],
+    method: int[0..=7],
 ) -> RouteMatch | #notFound | #methodNotAllowed {
-  nd = rt_node(nodes, cur);
-  s = loop {
-    initial .p = pos;
-    while p < end && rt_byte(path, p, 0) == 47;
-    p' = p + 1;
-  }.p;
-  if s >= end { rt_leaf_match(nd, method, params, []) } else {
-    e = loop {
-      initial .p = s;
-      while p < end && rt_byte(path, p, 0) != 47;
-      p' = p + 1;
+    nd = rt_node(nodes, cur);
+    s = loop {
+        initial .p = pos;
+        while p < end && rt_byte(path, p, 0) == 47;
+        p' = p + 1;
     }.p;
-    hit = rt_find_child_span(nodes, cur, path, s, e);
-    res_static = if hit >= 0 then rt_match_span_from(nodes, hit, path, e, end, params, method) else #notFound;
-    match res_static {
-      (#notFound | #methodNotAllowed) -> {
-        res_param = if nd.param_child >= 0 {
-          pc = rt_node(nodes, nd.param_child);
-          rt_match_span_from(
+    if s >= end { rt_leaf_match(nd, method, params, []) } else {
+        e = loop {
+            initial .p = s;
+            while p < end && rt_byte(path, p, 0) != 47;
+            p' = p + 1;
+        }.p;
+        hit = rt_find_child_span(nodes, cur, path, s, e);
+        res_static = if hit >= 0 then rt_match_span_from(
             nodes,
-            nd.param_child,
+            hit,
             path,
             e,
             end,
-            params.push(RouteParam(name: pc.param_name, value: path.slice(s, e))),
+            params,
             method,
-          )
-        } else { #notFound };
-        match res_param {
-          (#notFound | #methodNotAllowed) -> {
-            res_wild = if nd.wild_child >= 0 {
-              wn = rt_node(nodes, nd.wild_child);
-              rt_leaf_match(wn, method, params, path.slice(s, end))
-            } else { #notFound };
-            match res_wild {
-              (#notFound | #methodNotAllowed) -> if res_static is #methodNotAllowed
-                || res_param is #methodNotAllowed
-                || res_wild is #methodNotAllowed then #methodNotAllowed else #notFound,
-              m -> @sentinel m,
-            }
-          },
-          m -> @sentinel m,
+        ) else #notFound;
+        match res_static {
+            (#notFound | #methodNotAllowed) -> {
+                res_param = if nd.param_child >= 0 {
+                    pc = rt_node(nodes, nd.param_child);
+                    rt_match_span_from(
+                        nodes,
+                        nd.param_child,
+                        path,
+                        e,
+                        end,
+                        params.push(RouteParam(name: pc.param_name, value: path.slice(s, e))),
+                        method,
+                    )
+                } else { #notFound };
+                match res_param {
+                    (#notFound | #methodNotAllowed) -> {
+                        res_wild = if nd.wild_child >= 0 {
+                            wn = rt_node(nodes, nd.wild_child);
+                            rt_leaf_match(wn, method, params, path.slice(s, end))
+                        } else { #notFound };
+                        match res_wild {
+                            (#notFound | #methodNotAllowed) -> if res_static is #methodNotAllowed
+                                || res_param is #methodNotAllowed
+                                || res_wild is #methodNotAllowed then #methodNotAllowed else #notFound,
+                            m -> @sentinel m,
+                        }
+                    },
+                    m -> @sentinel m,
+                }
+            },
+            m -> m,
         }
-      },
-      m -> m,
     }
-  }
 }
 
 /// Matches [method] and URL [path] in router [r], capturing `:param` and `*wildcard` segments.
 router_match(r: Router, method: int[0..=7], path: [int]) -> RouteMatch
-  | #notFound
-  | #methodNotAllowed = rt_match_span_from(r.nodes, 0, path, 0, path.len, [], method);
+    | #notFound
+    | #methodNotAllowed = rt_match_span_from(r.nodes, 0, path, 0, path.len, [], method);
 
 /// Normalizes and confines static relative path [raw_rel], rejecting traversal (`..`, `\`, NUL, `:`).
 static_confine_path(raw_rel: [int]) -> [int] | #forbidden {
-  match http_percent_decode(raw_rel, 0, raw_rel.len, false) {
-    #badRequest -> #forbidden,
-    dec -> {
-      bad_char = loop i {
-        initial .bad = false;
-        while i < dec.len && !bad;
-        b = dec[i];
-        bad' = b < PATH_CONFINE_BYTE[#space]
-          || b == PATH_CONFINE_BYTE[#backslash]
-          || b == PATH_CONFINE_BYTE[#colon]
-          || b == PATH_CONFINE_BYTE[#del];
-      }.bad;
-      if bad_char { #forbidden } else {
-        segs = rt_split_path(dec);
-        lp = loop i {
-          initial .out: [int] = [];
-          initial .bad = false;
-          while i < segs.len && !bad;
-          seg: [int] = segs[i];
-          is_dot = seg.len == 1 && seg[0] == PATH_CONFINE_BYTE[#dot];
-          is_dotdot = seg.len == 2 && seg[0] == PATH_CONFINE_BYTE[#dot] && seg[1] == PATH_CONFINE_BYTE[#dot];
-          if is_dotdot {
-            bad' = true;
-          } else if !is_dot {
-            out' = http_append_bytes(out.push(47), seg);
-          };
-        };
-        if lp.bad then #forbidden else if lp.out.len == 0 then [47] else lp.out
-      }
-    },
-  }
+    match http_percent_decode(raw_rel, 0, raw_rel.len, false) {
+        #badRequest -> #forbidden,
+        dec -> {
+            bad_char = loop i {
+                initial .bad = false;
+                while i < dec.len && !bad;
+                b = dec[i];
+                bad' = b < PATH_CONFINE_BYTE[#space]
+                    || b == PATH_CONFINE_BYTE[#backslash]
+                    || b == PATH_CONFINE_BYTE[#colon]
+                    || b == PATH_CONFINE_BYTE[#del];
+            }.bad;
+            if bad_char { #forbidden } else {
+                segs = rt_split_path(dec);
+                lp = loop i {
+                    initial .out: [int] = [];
+                    initial .bad = false;
+                    while i < segs.len && !bad;
+                    seg: [int] = segs[i];
+                    is_dot = seg.len == 1 && seg[0] == PATH_CONFINE_BYTE[#dot];
+                    is_dotdot = seg.len == 2
+                        && seg[0] == PATH_CONFINE_BYTE[#dot]
+                        && seg[1] == PATH_CONFINE_BYTE[#dot];
+                    if is_dotdot {
+                        bad' = true;
+                    } else if !is_dot {
+                        out' = http_append_bytes(out.push(47), seg);
+                    };
+                };
+                if lp.bad then #forbidden else if lp.out.len == 0 then [47] else lp.out
+            }
+        },
+    }
 }
 
 /// Computes a strong RFC 9110 `ETag` (`"<crc32hex>-<lenhex>"`) for [body].
 static_etag(body: [int]) -> [int] {
-  p0 = http_append_hex([34], http_crc32(body), 8).push(45);
-  http_append_hex(p0, body.len, 1).push(34)
+    p0 = http_append_hex([34], http_crc32(body), 8).push(45);
+    http_append_hex(p0, body.len, 1).push(34)
 }
 
 /// Returns `true` iff [path] ends with ASCII suffix [suf].
 local rt_ends_with(path: [int], suf: Utf8String) -> bool = path.len >= suf.byte_len
-  && http_span_eq_str(path, ByteSpan(off: path.len - suf.byte_len, len: suf.byte_len), suf, true);
+    && http_span_eq_str(path, ByteSpan(off: path.len - suf.byte_len, len: suf.byte_len), suf, true);
 
 /// Maps a static file [path] extension to a canonical MIME `Content-Type` byte vector.
 static_mime_type(path: [int]) -> [int] = http_str_bytes(
-  if rt_ends_with(path, ".html") { "text/html; charset=utf-8" } else if rt_ends_with(path, ".json") {
-    "application/json"
-  } else if rt_ends_with(path, ".js") { "application/javascript; charset=utf-8" } else if rt_ends_with(
-    path,
-    ".css",
-  ) { "text/css; charset=utf-8" } else if rt_ends_with(path, ".txt") {
-    "text/plain; charset=utf-8"
-  } else if rt_ends_with(path, ".wasm") { "application/wasm" } else { "application/octet-stream" },
+    if rt_ends_with(path, ".html") { "text/html; charset=utf-8" } else if rt_ends_with(path, ".json") {
+        "application/json"
+    } else if rt_ends_with(path, ".js") { "application/javascript; charset=utf-8" } else if rt_ends_with(
+        path,
+        ".css",
+    ) { "text/css; charset=utf-8" } else if rt_ends_with(path, ".txt") {
+        "text/plain; charset=utf-8"
+    } else if rt_ends_with(path, ".wasm") { "application/wasm" } else { "application/octet-stream" },
 );
 
 /// Serves a static file from confined [files] with `ETag` and `If-None-Match` (`304 Not Modified`).
 static_serve(files: [StaticEntry], rel_path: [int], if_none_match: [int]) -> HttpResponse
-  | #forbidden
-  | #notFound {
-  match static_confine_path(rel_path) {
-    #forbidden -> #forbidden,
-    clean -> {
-      idx = loop i {
-        initial .hit = -1;
-        while i < files.len && hit == -1;
-        f = files[i];
-        hit' = if http_bytes_eq(f.path, clean, false) then i else -1;
-      }.hit;
-      if idx < 0 { #notFound } else {
-        ent = if idx >= 0 && idx < files.len { files[idx] } else { StaticEntry() };
-        tag = if ent.etag.len > 0 then ent.etag else static_etag(ent.body);
-        ct = if ent.content_type.len > 0 then ent.content_type else static_mime_type(ent.path);
-        hdrs = [
-          HttpHeader(name: http_str_bytes("content-type"), value: ct),
-          HttpHeader(name: http_str_bytes("etag"), value: tag),
-          HttpHeader(name: http_str_bytes("cache-control"), value: http_str_bytes("public, max-age=3600")),
-        ];
-        if if_none_match.len > 0 && http_bytes_eq(if_none_match, tag, false) {
-          HttpResponse(status: 304, keep_alive: true, headers: hdrs, body: [])
-        } else { HttpResponse(status: 200, keep_alive: true, headers: hdrs, body: ent.body) }
-      }
-    },
-  }
+    | #forbidden
+    | #notFound {
+    match static_confine_path(rel_path) {
+        #forbidden -> #forbidden,
+        clean -> {
+            idx = loop i {
+                initial .hit = -1;
+                while i < files.len && hit == -1;
+                f = files[i];
+                hit' = if http_bytes_eq(f.path, clean, false) then i else -1;
+            }.hit;
+            if idx < 0 { #notFound } else {
+                ent = if idx >= 0 && idx < files.len { files[idx] } else { StaticEntry() };
+                tag = if ent.etag.len > 0 then ent.etag else static_etag(ent.body);
+                ct = if ent.content_type.len > 0 then ent.content_type else static_mime_type(ent.path);
+                hdrs = [
+                    HttpHeader(name: http_str_bytes("content-type"), value: ct),
+                    HttpHeader(name: http_str_bytes("etag"), value: tag),
+                    HttpHeader(
+                        name: http_str_bytes("cache-control"),
+                        value: http_str_bytes("public, max-age=3600"),
+                    ),
+                ];
+                if if_none_match.len > 0 && http_bytes_eq(if_none_match, tag, false) {
+                    HttpResponse(status: 304, keep_alive: true, headers: hdrs, body: [])
+                } else { HttpResponse(status: 200, keep_alive: true, headers: hdrs, body: ent.body) }
+            }
+        },
+    }
 }
 
 /// Escapes octet string [s] for safe inclusion inside an RFC 8259 JSON string literal.
 json_escape_bytes(s: [int]) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < s.len;
-  b = bitAnd(s[i], 0xFF);
-  out' = if b == 34 { out.push(92).push(34) } else if b == 92 { out.push(92).push(92) } else if b == 10 {
-    out.push(92).push(110)
-  } else if b == 13 { out.push(92).push(114) } else if b == 9 { out.push(92).push(116) } else if b < 32 {
-    hi: int[0..=15] = bitAnd(shr(b, 4), 15);
-    lo: int[0..=15] = bitAnd(b, 15);
-    http_append_str(out, "\\u00").push(http_hex_digit(hi)).push(http_hex_digit(lo))
-  } else { out.push(b) };
+    initial .out: [int] = [];
+    while i < s.len;
+    b = bitAnd(s[i], 0xFF);
+    out' = if b == 34 { out.push(92).push(34) } else if b == 92 { out.push(92).push(92) } else if b == 10 {
+        out.push(92).push(110)
+    } else if b == 13 { out.push(92).push(114) } else if b == 9 { out.push(92).push(116) } else if b < 32 {
+        hi: int[0..=15] = bitAnd(shr(b, 4), 15);
+        lo: int[0..=15] = bitAnd(b, 15);
+        http_append_str(out, "\\u00").push(http_hex_digit(hi)).push(http_hex_digit(lo))
+    } else { out.push(b) };
 }.out;
 
 /// Appends one JSON `"key":raw_val` entry onto [dst] using pre-encoded byte slices.
 local json_append_kv_raw(dst: [int], key: [int], raw_val: [int], first: bool) -> [int] {
-  p0 = if first then dst else dst.push(44);
-  p1 = http_append_bytes(p0.push(34), key).push(34).push(58);
-  http_append_bytes(p1, raw_val)
+    p0 = if first then dst else dst.push(44);
+    p1 = http_append_bytes(p0.push(34), key).push(34).push(58);
+    http_append_bytes(p1, raw_val)
 }
 
 /// Appends `"key":"escaped_val"` to JSON object buffer [dst] (prefixing `,` unless [first]).
 json_append_kv_str(dst: [int], key: Utf8String, val: [int], first: bool) -> [int] = json_append_kv_raw(
-  dst,
-  http_str_bytes(key),
-  http_append_bytes([34], json_escape_bytes(val)).push(34),
-  first,
+    dst,
+    http_str_bytes(key),
+    http_append_bytes([34], json_escape_bytes(val)).push(34),
+    first,
 );
 
 /// Appends `"key":val` integer field to JSON object buffer [dst] (prefixing `,` unless [first]).
 json_append_kv_int(dst: [int], key: Utf8String, val: int, first: bool) -> [int] = json_append_kv_raw(
-  dst,
-  http_str_bytes(key),
-  http_append_int([], val),
-  first,
+    dst,
+    http_str_bytes(key),
+    http_append_int([], val),
+    first,
 );
 
 /// Encodes `{"message":"<msg>"}` for the HttpArena `/json` endpoint.
 json_encode_message(msg: Utf8String) -> [int] = json_append_kv_str(
-  [123],
-  "message",
-  http_str_bytes(msg),
-  true,
+    [123],
+    "message",
+    http_str_bytes(msg),
+    true,
 ).push(125);
 
 /// Encodes `{"id":<id>,"randomNumber":<random_number>}` for the HttpArena `/db` endpoint.
 json_encode_db_row(id: int, random_number: int) -> [int] {
-  p0 = json_append_kv_int([123], "id", id, true);
-  json_append_kv_int(p0, "randomNumber", random_number, false).push(125)
+    p0 = json_append_kv_int([123], "id", id, true);
+    json_append_kv_int(p0, "randomNumber", random_number, false).push(125)
 }

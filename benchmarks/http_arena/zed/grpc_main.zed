@@ -2,26 +2,26 @@
 //! (`benchmarks/http_arena/zed/grpc_main.zed`).
 
 import arena_common.{
-  FnvAcc,
-  TimedOut,
-  fmt_parity_line,
-  fmt_timing_line,
-  fnv_fold_bytes,
-  parse_cli,
-  per_req_ns,
-  summarize_latencies,
+    FnvAcc,
+    TimedOut,
+    fmt_parity_line,
+    fmt_timing_line,
+    fnv_fold_bytes,
+    parse_cli,
+    per_req_ns,
+    summarize_latencies,
 };
 import net.grpc.{grpc_encode_frame, grpc_pb_varint_field};
 import net.hpack.{hpack_context_new, hpack_encode};
 import net.http2.{
-  H2Conn,
-  H2Frame,
-  H2_DATA,
-  H2_FLAG_END_HEADERS,
-  H2_FLAG_END_STREAM,
-  H2_HEADERS,
-  h2_conn_new,
-  h2_encode_frame,
+    H2Conn,
+    H2Frame,
+    H2_DATA,
+    H2_FLAG_END_HEADERS,
+    H2_FLAG_END_STREAM,
+    H2_HEADERS,
+    h2_conn_new,
+    h2_encode_frame,
 };
 import net.http_arena.{arena_handle_grpc};
 import net.http_types.{HttpHeader, http_append_bytes, http_str_bytes};
@@ -31,135 +31,139 @@ local struct GrpcFixture { conn: H2Conn, wire: [int] }
 
 /// Encodes one gRPC HTTP/2 stream (`HEADERS` + `DATA`).
 local mk_grpc_stream(hdr_wire: [int], sid: int, gbody: [int]) -> [int] {
-  fh: [int] = h2_encode_frame(
-    H2Frame(frame_type: H2_HEADERS, flags: H2_FLAG_END_HEADERS, stream_id: sid, payload: hdr_wire),
-    16384,
-  )
-    else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
-  fd: [int] = h2_encode_frame(
-    H2Frame(frame_type: H2_DATA, flags: H2_FLAG_END_STREAM, stream_id: sid, payload: gbody),
-    16384,
-  )
-    else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
-  http_append_bytes(fh, fd)
+    fh: [int] = h2_encode_frame(
+        H2Frame(frame_type: H2_HEADERS, flags: H2_FLAG_END_HEADERS, stream_id: sid, payload: hdr_wire),
+        16384,
+    )
+        else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
+    fd: [int] = h2_encode_frame(
+        H2Frame(frame_type: H2_DATA, flags: H2_FLAG_END_STREAM, stream_id: sid, payload: gbody),
+        16384,
+    )
+        else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
+    http_append_bytes(fh, fd)
 }
 
 /// Builds the 3-stream gRPC wire buffer (`Baseline`, `StreamSum`, `ServerStream`).
 local mk_grpc_wire() -> [int] {
-  ct = HttpHeader(name: http_str_bytes("content-type"), value: http_str_bytes("application/grpc"));
-  pm = HttpHeader(name: http_str_bytes(":method"), value: http_str_bytes("POST"));
-  e1 = hpack_encode(
-    hpack_context_new(4096),
-    [pm, HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes("/ArenaService/Baseline")), ct],
-    true,
-  );
-  e2 = hpack_encode(
-    e1.ctx,
-    [pm, HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes("/ArenaService/StreamSum")), ct],
-    true,
-  );
-  e3 = hpack_encode(
-    e2.ctx,
-    [pm, HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes("/ArenaService/ServerStream")), ct],
-    true,
-  );
-  pb1a: [int] = grpc_pb_varint_field(2, 17)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
-  pb1b: [int] = grpc_pb_varint_field(3, 25)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
-  gb1: [int] = grpc_encode_frame(false, http_append_bytes(pb1a, pb1b), 65536)
-    else #grpcResourceExhausted -> @sentinel [];
-  s10: [int] = grpc_pb_varint_field(1, 10)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
-  s20: [int] = grpc_pb_varint_field(1, 20)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
-  s12: [int] = grpc_pb_varint_field(1, 12)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
-  f10: [int] = grpc_encode_frame(false, s10, 65536) else #grpcResourceExhausted -> @sentinel [];
-  f20: [int] = grpc_encode_frame(false, s20, 65536) else #grpcResourceExhausted -> @sentinel [];
-  f12: [int] = grpc_encode_frame(false, s12, 65536) else #grpcResourceExhausted -> @sentinel [];
-  gb2 = http_append_bytes(http_append_bytes(f10, f20), f12);
-  ss4: [int] = grpc_pb_varint_field(1, 4)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
-  gb3: [int] = grpc_encode_frame(false, ss4, 65536) else #grpcResourceExhausted -> @sentinel [];
-  w1 = mk_grpc_stream(e1.wire, 1, gb1);
-  w2 = mk_grpc_stream(e2.wire, 3, gb2);
-  w3 = mk_grpc_stream(e3.wire, 5, gb3);
-  http_append_bytes(http_append_bytes(w1, w2), w3)
+    ct = HttpHeader(name: http_str_bytes("content-type"), value: http_str_bytes("application/grpc"));
+    pm = HttpHeader(name: http_str_bytes(":method"), value: http_str_bytes("POST"));
+    e1 = hpack_encode(
+        hpack_context_new(4096),
+        [pm, HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes("/ArenaService/Baseline")), ct],
+        true,
+    );
+    e2 = hpack_encode(
+        e1.ctx,
+        [pm, HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes("/ArenaService/StreamSum")), ct],
+        true,
+    );
+    e3 = hpack_encode(
+        e2.ctx,
+        [
+            pm,
+            HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes("/ArenaService/ServerStream")),
+            ct,
+        ],
+        true,
+    );
+    pb1a: [int] = grpc_pb_varint_field(2, 17)
+        else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
+    pb1b: [int] = grpc_pb_varint_field(3, 25)
+        else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
+    gb1: [int] = grpc_encode_frame(false, http_append_bytes(pb1a, pb1b), 65536)
+        else #grpcResourceExhausted -> @sentinel [];
+    s10: [int] = grpc_pb_varint_field(1, 10)
+        else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
+    s20: [int] = grpc_pb_varint_field(1, 20)
+        else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
+    s12: [int] = grpc_pb_varint_field(1, 12)
+        else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
+    f10: [int] = grpc_encode_frame(false, s10, 65536) else #grpcResourceExhausted -> @sentinel [];
+    f20: [int] = grpc_encode_frame(false, s20, 65536) else #grpcResourceExhausted -> @sentinel [];
+    f12: [int] = grpc_encode_frame(false, s12, 65536) else #grpcResourceExhausted -> @sentinel [];
+    gb2 = http_append_bytes(http_append_bytes(f10, f20), f12);
+    ss4: [int] = grpc_pb_varint_field(1, 4)
+        else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
+    gb3: [int] = grpc_encode_frame(false, ss4, 65536) else #grpcResourceExhausted -> @sentinel [];
+    w1 = mk_grpc_stream(e1.wire, 1, gb1);
+    w2 = mk_grpc_stream(e2.wire, 3, gb2);
+    w3 = mk_grpc_stream(e3.wire, 5, gb3);
+    http_append_bytes(http_append_bytes(w1, w2), w3)
 }
 
 /// Runs [steps] iterations of the 3-stream gRPC over HTTP/2 benchmark.
 local run_grpc_batch(fx: GrpcFixture, acc: FnvAcc, steps: int) -> FnvAcc = loop i {
-  initial .a = acc;
-  while i < steps;
-  out = arena_handle_grpc(fx.conn, fx.wire, 65536);
-  a' = fnv_fold_bytes(a, out.wire, out.handled);
+    initial .a = acc;
+    while i < steps;
+    out = arena_handle_grpc(fx.conn, fx.wire, 65536);
+    a' = fnv_fold_bytes(a, out.wire, out.handled);
 }.a;
 
 /// Reads monotonic clock nanoseconds, returning [fallback] on clock failure.
 local clock_now_or(fallback: int) -> int = now()
-  else (#intOverflow | #ioError | #permissionDenied | #timeout) -> @sentinel fallback;
+    else (#intOverflow | #ioError | #permissionDenied | #timeout) -> @sentinel fallback;
 
 /// Runs 10 monotonic-timed gRPC batches using linear `Clock` threading.
 local run_grpc_timed(fx: GrpcFixture, iters: int) -> TimedOut {
-  if iters <= 0 { TimedOut() } else {
-    base = iters div 10;
-    rem = iters mod 10;
-    s0 = base + (if 0 < rem then 1 else 0);
-    s1 = base + (if 1 < rem then 1 else 0);
-    s2 = base + (if 2 < rem then 1 else 0);
-    s3 = base + (if 3 < rem then 1 else 0);
-    s4 = base + (if 4 < rem then 1 else 0);
-    s5 = base + (if 5 < rem then 1 else 0);
-    s6 = base + (if 6 < rem then 1 else 0);
-    s7 = base + (if 7 < rem then 1 else 0);
-    s8 = base + (if 8 < rem then 1 else 0);
-    s9 = base + (if 9 < rem then 1 else 0);
-    t0 = clock_now_or(0);
-    a1 = run_grpc_batch(fx, FnvAcc(), s0);
-    t1 = clock_now_or(t0);
-    a2 = run_grpc_batch(fx, a1, s1);
-    t2 = clock_now_or(t1);
-    a3 = run_grpc_batch(fx, a2, s2);
-    t3 = clock_now_or(t2);
-    a4 = run_grpc_batch(fx, a3, s3);
-    t4 = clock_now_or(t3);
-    a5 = run_grpc_batch(fx, a4, s4);
-    t5 = clock_now_or(t4);
-    a6 = run_grpc_batch(fx, a5, s5);
-    t6 = clock_now_or(t5);
-    a7 = run_grpc_batch(fx, a6, s6);
-    t7 = clock_now_or(t6);
-    a8 = run_grpc_batch(fx, a7, s7);
-    t8 = clock_now_or(t7);
-    a9 = run_grpc_batch(fx, a8, s8);
-    t9 = clock_now_or(t8);
-    a10 = run_grpc_batch(fx, a9, s9);
-    t10 = clock_now_or(t9);
-    raw = [
-      per_req_ns(t1 - t0, s0, 3),
-      per_req_ns(t2 - t1, s1, 3),
-      per_req_ns(t3 - t2, s2, 3),
-      per_req_ns(t4 - t3, s3, 3),
-      per_req_ns(t5 - t4, s4, 3),
-      per_req_ns(t6 - t5, s5, 3),
-      per_req_ns(t7 - t6, s6, 3),
-      per_req_ns(t8 - t7, s7, 3),
-      per_req_ns(t9 - t8, s8, 3),
-      per_req_ns(t10 - t9, s9, 3),
-    ];
-    summarize_latencies(a10, t10 - t0, raw)
-  }
+    if iters <= 0 { TimedOut() } else {
+        base = iters div 10;
+        rem = iters mod 10;
+        s0 = base + (if 0 < rem then 1 else 0);
+        s1 = base + (if 1 < rem then 1 else 0);
+        s2 = base + (if 2 < rem then 1 else 0);
+        s3 = base + (if 3 < rem then 1 else 0);
+        s4 = base + (if 4 < rem then 1 else 0);
+        s5 = base + (if 5 < rem then 1 else 0);
+        s6 = base + (if 6 < rem then 1 else 0);
+        s7 = base + (if 7 < rem then 1 else 0);
+        s8 = base + (if 8 < rem then 1 else 0);
+        s9 = base + (if 9 < rem then 1 else 0);
+        t0 = clock_now_or(0);
+        a1 = run_grpc_batch(fx, FnvAcc(), s0);
+        t1 = clock_now_or(t0);
+        a2 = run_grpc_batch(fx, a1, s1);
+        t2 = clock_now_or(t1);
+        a3 = run_grpc_batch(fx, a2, s2);
+        t3 = clock_now_or(t2);
+        a4 = run_grpc_batch(fx, a3, s3);
+        t4 = clock_now_or(t3);
+        a5 = run_grpc_batch(fx, a4, s4);
+        t5 = clock_now_or(t4);
+        a6 = run_grpc_batch(fx, a5, s5);
+        t6 = clock_now_or(t5);
+        a7 = run_grpc_batch(fx, a6, s6);
+        t7 = clock_now_or(t6);
+        a8 = run_grpc_batch(fx, a7, s7);
+        t8 = clock_now_or(t7);
+        a9 = run_grpc_batch(fx, a8, s8);
+        t9 = clock_now_or(t8);
+        a10 = run_grpc_batch(fx, a9, s9);
+        t10 = clock_now_or(t9);
+        raw = [
+            per_req_ns(t1 - t0, s0, 3),
+            per_req_ns(t2 - t1, s1, 3),
+            per_req_ns(t3 - t2, s2, 3),
+            per_req_ns(t4 - t3, s3, 3),
+            per_req_ns(t5 - t4, s4, 3),
+            per_req_ns(t6 - t5, s5, 3),
+            per_req_ns(t7 - t6, s6, 3),
+            per_req_ns(t8 - t7, s7, 3),
+            per_req_ns(t9 - t8, s8, 3),
+            per_req_ns(t10 - t9, s9, 3),
+        ];
+        summarize_latencies(a10, t10 - t0, raw)
+    }
 }
 
 /// CLI entry point for gRPC unary & streaming over HTTP/2 + Protobuf benchmarks (`grpc_h2`).
 main(m: MainArgs) {
-  opts = parse_cli(m.args, "grpc_h2");
-  fx = GrpcFixture(conn: h2_conn_new(), wire: mk_grpc_wire());
-  acc = if opts.timing {
-    to = run_grpc_timed(fx, opts.iters);
-    m.stderr <- fmt_timing_line(to);
-    to.acc
-  } else { run_grpc_batch(fx, FnvAcc(), opts.iters) };
-  m.stdout <- fmt_parity_line("grpc_h2", opts.iters, acc);
+    opts = parse_cli(m.args, "grpc_h2");
+    fx = GrpcFixture(conn: h2_conn_new(), wire: mk_grpc_wire());
+    acc = if opts.timing {
+        to = run_grpc_timed(fx, opts.iters);
+        m.stderr <- fmt_timing_line(to);
+        to.acc
+    } else { run_grpc_batch(fx, FnvAcc(), opts.iters) };
+    m.stdout <- fmt_parity_line("grpc_h2", opts.iters, acc);
 }

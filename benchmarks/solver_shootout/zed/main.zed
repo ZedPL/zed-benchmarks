@@ -20,28 +20,28 @@ local DEF_W4 = 1024;
 
 /// Runs all 4 solvers at small deterministic sizes for bit-identical parity testing against C11.
 local run_tests() -> Utf8String = [
-  run_w1_cdcl_sat(64),
-  run_w2_nqueens(2),
-  run_w3_dlx_sudoku(4),
-  run_w4_simplex_lp(32),
+    run_w1_cdcl_sat(64),
+    run_w2_nqueens(2),
+    run_w3_dlx_sudoku(4),
+    run_w4_simplex_lp(32),
 ].concat("");
 
 /// Runs all 4 solvers at full benchmark scale.
 local run_all() -> Utf8String = [
-  run_w1_cdcl_sat(DEF_W1),
-  run_w2_nqueens(DEF_W2),
-  run_w3_dlx_sudoku(DEF_W3),
-  run_w4_simplex_lp(DEF_W4),
+    run_w1_cdcl_sat(DEF_W1),
+    run_w2_nqueens(DEF_W2),
+    run_w3_dlx_sudoku(DEF_W3),
+    run_w4_simplex_lp(DEF_W4),
 ].concat("");
 
 /// CLI entry point: `solver_zed [--test | all | w1..w4 [N]]`.
 main(m: MainArgs) {
-  mode = if m.args.len > 1 { m.args[1] } else { "all" };
-  arg2 = if m.args.len > 2 { m.args[2] } else { "" };
-  out = if mode == "--test" { run_tests() } else if mode == "w1" {
-    run_w1_cdcl_sat(parse_uint(arg2, DEF_W1))
-  } else if mode == "w2" { run_w2_nqueens(parse_uint(arg2, DEF_W2)) } else if mode == "w3" {
-    run_w3_dlx_sudoku(parse_uint(arg2, DEF_W3))
-  } else if mode == "w4" { run_w4_simplex_lp(parse_uint(arg2, DEF_W4)) } else { run_all() };
-  m.stdout <- out;
+    mode = if m.args.len > 1 { m.args[1] } else { "all" };
+    arg2 = if m.args.len > 2 { m.args[2] } else { "" };
+    out = if mode == "--test" { run_tests() } else if mode == "w1" {
+        run_w1_cdcl_sat(parse_uint(arg2, DEF_W1))
+    } else if mode == "w2" { run_w2_nqueens(parse_uint(arg2, DEF_W2)) } else if mode == "w3" {
+        run_w3_dlx_sudoku(parse_uint(arg2, DEF_W3))
+    } else if mode == "w4" { run_w4_simplex_lp(parse_uint(arg2, DEF_W4)) } else { run_all() };
+    m.stdout <- out;
 }

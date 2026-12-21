@@ -25,39 +25,39 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Parses a leading non-negative CLI size (`0..=20_000_000`) from [s], returning [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=20000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=20000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// Generates the deterministic input array `xs[i] = (i mod 97) + 1` of length [n].
 make_xs(n: int) -> [int] = loop i {
-  initial out: [int] = [];
-  while i < n;
-  out' = out.push(i mod INPUT_MOD + 1);
-  out'
+    initial out: [int] = [];
+    while i < n;
+    out' = out.push(i mod INPUT_MOD + 1);
+    out'
 };
 
 /// Stage 1: scales every element `x -> x * 3 + 1`.
@@ -68,10 +68,10 @@ keep_even(ys: [int]) -> [int] = for y in ys where y mod EVEN_MOD == 0 { y };
 
 /// Stage 3: folds the sum of all elements in [zs].
 sum_all(zs: [int]) -> int = loop i {
-  initial acc = 0;
-  while i < zs.len;
-  acc' = acc + zs[i];
-  acc'
+    initial acc = 0;
+    while i < zs.len;
+    acc' = acc + zs[i];
+    acc'
 };
 
 /// Composes the 3 modular stages without manual loop fusion.
@@ -82,16 +82,16 @@ bench_fusion_pipeline_3stage(n: int) -> int = pipeline_3stage(make_xs(n));
 
 /// Runs `fusion_pipeline_3stage` for [raw_n] (clamped to `8..=20_000_000`) and formats stdout.
 run_bench(raw_n: int[0..=20000000]) -> Utf8String {
-  n: int[8..=20000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
-  total = pipeline_3stage(make_xs(n));
-  safe_total = max(total, 0);
-  "n=" ++ fmt_nonneg(n) ++ " sum=" ++ fmt_nonneg(safe_total) ++ "\n"
+    n: int[8..=20000000] = if raw_n < MIN_N { MIN_N } else { raw_n };
+    total = pipeline_3stage(make_xs(n));
+    safe_total = max(total, 0);
+    "n=" ++ fmt_nonneg(n) ++ " sum=" ++ fmt_nonneg(safe_total) ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `2000000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if 1 < m.args.len { m.args[1] } else { "2000000" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if 1 < m.args.len { m.args[1] } else { "2000000" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    out = run_bench(n);
+    m.stdout <- out;
 }

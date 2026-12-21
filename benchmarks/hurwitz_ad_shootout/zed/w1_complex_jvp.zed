@@ -36,63 +36,63 @@ local T0_I = 0.24253562503633297;
 
 /// Complex energy objective differentiated by built-in forward-mode `jvp`.
 local complex_step_energy(xr: f64, xi: f64, wr: f64, wi: f64) -> f64 {
-  z = complex(xr, xi);
-  w = complex(wr, wi);
-  p = alg_mul(z, w);
-  n2 = re(alg_mul(p, conj(p)));
-  d = n2 - 1.0;
-  0.5 * d * d + 0.125 * re(p) - 0.0625 * im(p)
+    z = complex(xr, xi);
+    w = complex(wr, wi);
+    p = alg_mul(z, w);
+    n2 = re(alg_mul(p, conj(p)));
+    d = n2 - 1.0;
+    0.5 * d * d + 0.125 * re(p) - 0.0625 * im(p)
 }
 
 /// Runs [n] steps of the native `complex` oscillator + built-in `jvp` sensitivity kernel.
 run_w1_complex_jvp(n: int[1..=10000000]) -> Utf8String {
-  w0 = complex(WR, WI);
-  fin = loop i {
-    initial .zr = Z0_R;
-    initial .zi = Z0_I;
-    initial .tr = T0_R;
-    initial .ti = T0_I;
-    initial .acc_e = 0.0;
-    initial .acc_t = 0.0;
-    while i < n;
-    (primal, tang) = jvp(complex_step_energy, zr, zi, WR, WI, tr, ti, 0.0, 0.0);
-    rot = alg_mul(complex(zr, zi), w0);
-    r2 = re(alg_mul(rot, conj(rot)));
-    sc = DAMP + ALPHA * r2;
-    nzr = re(rot) * sc + CR;
-    nzi = im(rot) * sc + CI;
-    trot = alg_mul(complex(tr, ti), w0);
-    tr1 = re(trot);
-    ti1 = im(trot);
-    inv_t = 1.0 / sqrt(tr1 * tr1 + ti1 * ti1);
-    zr' = nzr;
-    zi' = nzi;
-    tr' = tr1 * inv_t;
-    ti' = ti1 * inv_t;
-    acc_e' = acc_e + primal;
-    acc_t' = acc_t + tang;
-  };
-  qe = quantize_f64(fin.acc_e);
-  qt = quantize_f64(fin.acc_t);
-  qzr = quantize_f64(fin.zr);
-  qzi = quantize_f64(fin.zi);
-  c1 = mix_chk(0, qe);
-  c2 = mix_chk(c1, qt);
-  c3 = mix_chk(c2, qzr);
-  c4 = mix_chk(c3, qzi);
-  [
-    "w1 n=",
-    fmt_nonneg(n),
-    " e_u6=",
-    fmt_signed(qe),
-    " t_u6=",
-    fmt_signed(qt),
-    " zr_u6=",
-    fmt_signed(qzr),
-    " zi_u6=",
-    fmt_signed(qzi),
-    " chk=",
-    fmt_hex14(c4),
-    "\n",
-  ].concat("")
+    w0 = complex(WR, WI);
+    fin = loop i {
+        initial .zr = Z0_R;
+        initial .zi = Z0_I;
+        initial .tr = T0_R;
+        initial .ti = T0_I;
+        initial .acc_e = 0.0;
+        initial .acc_t = 0.0;
+        while i < n;
+        (primal, tang) = jvp(complex_step_energy, zr, zi, WR, WI, tr, ti, 0.0, 0.0);
+        rot = alg_mul(complex(zr, zi), w0);
+        r2 = re(alg_mul(rot, conj(rot)));
+        sc = DAMP + ALPHA * r2;
+        nzr = re(rot) * sc + CR;
+        nzi = im(rot) * sc + CI;
+        trot = alg_mul(complex(tr, ti), w0);
+        tr1 = re(trot);
+        ti1 = im(trot);
+        inv_t = 1.0 / sqrt(tr1 * tr1 + ti1 * ti1);
+        zr' = nzr;
+        zi' = nzi;
+        tr' = tr1 * inv_t;
+        ti' = ti1 * inv_t;
+        acc_e' = acc_e + primal;
+        acc_t' = acc_t + tang;
+    };
+    qe = quantize_f64(fin.acc_e);
+    qt = quantize_f64(fin.acc_t);
+    qzr = quantize_f64(fin.zr);
+    qzi = quantize_f64(fin.zi);
+    c1 = mix_chk(0, qe);
+    c2 = mix_chk(c1, qt);
+    c3 = mix_chk(c2, qzr);
+    c4 = mix_chk(c3, qzi);
+    [
+        "w1 n=",
+        fmt_nonneg(n),
+        " e_u6=",
+        fmt_signed(qe),
+        " t_u6=",
+        fmt_signed(qt),
+        " zr_u6=",
+        fmt_signed(qzr),
+        " zi_u6=",
+        fmt_signed(qzi),
+        " chk=",
+        fmt_hex14(c4),
+        "\n",
+    ].concat("")
 }

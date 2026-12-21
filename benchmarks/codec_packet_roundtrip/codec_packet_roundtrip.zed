@@ -119,12 +119,12 @@ local DECIMAL_BASE: Byte = 10;
 
 /// Parsed and validated binary packet header and payload.
 local type Packet = {
-  version: Byte,
-  msg_type: MsgType,
-  payload_len: PayloadLen,
-  seq_id: U16,
-  timestamp_ms: U31,
-  payload: [Byte],
+    version: Byte,
+    msg_type: MsgType,
+    payload_len: PayloadLen,
+    seq_id: U16,
+    timestamp_ms: U31,
+    payload: [Byte],
 };
 
 /// Result of parsing and validating one raw wire frame.
@@ -141,9 +141,9 @@ local xor_byte(a: Byte, b: Byte) -> Byte = bitAnd(bitXor(a, b), BYTE_MASK);
 
 /// Updates CRC-8/SMBUS over [bit]..8 remaining bit iterations.
 local crc8_bits(c: Byte, bit: BitIdx) -> Byte = if bit >= CRC8_BITS { c } else {
-  shifted = bitAnd(c * 2, BYTE_MASK);
-  next_c = if bitAnd(c, CRC8_HIGH_BIT) != 0 { xor_byte(shifted, CRC8_POLY) } else { shifted };
-  crc8_bits(next_c, bit + 1)
+    shifted = bitAnd(c * 2, BYTE_MASK);
+    next_c = if bitAnd(c, CRC8_HIGH_BIT) != 0 { xor_byte(shifted, CRC8_POLY) } else { shifted };
+    crc8_bits(next_c, bit + 1)
 };
 
 /// Updates CRC-8/SMBUS checksum [crc] with a single [byte].
@@ -151,12 +151,12 @@ local crc8_update(crc: Byte, byte: Byte) -> Byte = crc8_bits(xor_byte(crc, byte)
 
 /// Allocates a zero-filled [MAX_FRAME_LEN]-byte reusable wire buffer.
 local init_frame_buf(i: FrameIdx, acc: [Byte]) -> [Byte] = if i >= MAX_FRAME_LEN { acc } else {
-  init_frame_buf(i + 1, acc.push(0))
+    init_frame_buf(i + 1, acc.push(0))
 };
 
 /// Allocates a zero-filled [MAX_PAYLOAD_LEN]-byte reusable payload buffer.
 local init_payload_buf(i: PayloadLen, acc: [Byte]) -> [Byte] = if i >= MAX_PAYLOAD_LEN { acc } else {
-  init_payload_buf(i + 1, acc.push(0))
+    init_payload_buf(i + 1, acc.push(0))
 };
 
 /// Reads one byte from [buf] at [idx], returning `0` on out-of-bounds.
@@ -164,237 +164,243 @@ local get_byte(buf: [Byte], idx: FrameIdx) -> Byte = if idx >= 0 && idx < buf.le
 
 /// Writes one byte [v] into [buf] at [idx] using Perceus in-place reuse when unique.
 local set_byte(buf: [Byte], idx: FrameIdx, v: Byte) -> [Byte] = if idx >= 0 && idx < buf.len {
-  buf.set(idx, v)
+    buf.set(idx, v)
 } else { [] };
 
 /// Reads a little-endian unsigned 16-bit integer from [buf] starting at [off].
 local read_u16_le(buf: [Byte], off: HeaderOff) -> U16 {
-  lo = get_byte(buf, off);
-  hi = get_byte(buf, off + 1);
-  bitAnd(lo + hi * BYTE_SHIFT, U16_MASK)
+    lo = get_byte(buf, off);
+    hi = get_byte(buf, off + 1);
+    bitAnd(lo + hi * BYTE_SHIFT, U16_MASK)
 }
 
 /// Reads a little-endian 31-bit-masked unsigned 32-bit integer from [buf] starting at [off].
 local read_u32_le(buf: [Byte], off: HeaderOff) -> U31 {
-  b0 = get_byte(buf, off);
-  b1 = get_byte(buf, off + 1);
-  b2 = get_byte(buf, off + 2);
-  b3 = get_byte(buf, off + 3);
-  bitAnd(b0 + b1 * BYTE_SHIFT + b2 * U16_SHIFT + b3 * U24_SHIFT, U31_MASK)
+    b0 = get_byte(buf, off);
+    b1 = get_byte(buf, off + 1);
+    b2 = get_byte(buf, off + 2);
+    b3 = get_byte(buf, off + 3);
+    bitAnd(b0 + b1 * BYTE_SHIFT + b2 * U16_SHIFT + b3 * U24_SHIFT, U31_MASK)
 }
 
 /// Writes the 12-byte wire header into [buf].
 local write_header(
-  buf: [Byte],
-  version: Byte,
-  msg_type: Byte,
-  payload_len: PayloadLen,
-  seq_id: U16,
-  ts_ms: U31,
+    buf: [Byte],
+    version: Byte,
+    msg_type: Byte,
+    payload_len: PayloadLen,
+    seq_id: U16,
+    ts_ms: U31,
 ) -> [Byte] {
-  b0 = set_byte(buf, 0, MAGIC_HI);
-  b1 = set_byte(b0, 1, MAGIC_LO);
-  b2 = set_byte(b1, 2, version);
-  b3 = set_byte(b2, 3, msg_type);
-  b4 = set_byte(b3, 4, bitAnd(payload_len, BYTE_MASK));
-  b5 = set_byte(b4, 5, bitAnd(payload_len div BYTE_SHIFT, BYTE_MASK));
-  b6 = set_byte(b5, 6, bitAnd(seq_id, BYTE_MASK));
-  b7 = set_byte(b6, 7, bitAnd(seq_id div BYTE_SHIFT, BYTE_MASK));
-  b8 = set_byte(b7, 8, bitAnd(ts_ms, BYTE_MASK));
-  b9 = set_byte(b8, 9, bitAnd(ts_ms div BYTE_SHIFT, BYTE_MASK));
-  b10 = set_byte(b9, 10, bitAnd(ts_ms div U16_SHIFT, BYTE_MASK));
-  set_byte(b10, 11, bitAnd(ts_ms div U24_SHIFT, BYTE_MASK))
+    b0 = set_byte(buf, 0, MAGIC_HI);
+    b1 = set_byte(b0, 1, MAGIC_LO);
+    b2 = set_byte(b1, 2, version);
+    b3 = set_byte(b2, 3, msg_type);
+    b4 = set_byte(b3, 4, bitAnd(payload_len, BYTE_MASK));
+    b5 = set_byte(b4, 5, bitAnd(payload_len div BYTE_SHIFT, BYTE_MASK));
+    b6 = set_byte(b5, 6, bitAnd(seq_id, BYTE_MASK));
+    b7 = set_byte(b6, 7, bitAnd(seq_id div BYTE_SHIFT, BYTE_MASK));
+    b8 = set_byte(b7, 8, bitAnd(ts_ms, BYTE_MASK));
+    b9 = set_byte(b8, 9, bitAnd(ts_ms div BYTE_SHIFT, BYTE_MASK));
+    b10 = set_byte(b9, 10, bitAnd(ts_ms div U16_SHIFT, BYTE_MASK));
+    set_byte(b10, 11, bitAnd(ts_ms div U24_SHIFT, BYTE_MASK))
 }
 
 /// Fills [payload_len] deterministic LCG bytes into [buf] starting at [HEADER_LEN].
 local fill_raw_payload(j: PayloadLen, payload_len: PayloadLen, lcg: U31, buf: [Byte]) -> (U31, [Byte]) = if j
-  >= payload_len { (lcg, buf) } else {
-  ns = next_lcg(lcg);
-  b = bitAnd(ns div U16_SHIFT, BYTE_MASK);
-  fill_raw_payload(j + 1, payload_len, ns, set_byte(buf, HEADER_LEN + j, b))
+    >= payload_len { (lcg, buf) } else {
+    ns = next_lcg(lcg);
+    b = bitAnd(ns div U16_SHIFT, BYTE_MASK);
+    fill_raw_payload(j + 1, payload_len, ns, set_byte(buf, HEADER_LEN + j, b))
 };
 
 /// Computes `(xor_check, crc8_check)` over `buf[0..body_len]`.
 local compute_checks(k: FrameIdx, body_len: FrameIdx, buf: [Byte], xor_acc: Byte, crc_acc: Byte) -> (
-  Byte,
-  Byte,
+    Byte,
+    Byte,
 ) = if k >= body_len { (xor_acc, crc_acc) } else {
-  b = get_byte(buf, k);
-  compute_checks(k + 1, body_len, buf, xor_byte(xor_acc, b), crc8_update(crc_acc, b))
+    b = get_byte(buf, k);
+    compute_checks(k + 1, body_len, buf, xor_byte(xor_acc, b), crc8_update(crc_acc, b))
 };
 
 /// Generates one deterministic wire frame into [buf], returning `(next_lcg, frame_len, buf)`.
 local generate_raw_frame(idx: FrameCnt, lcg: U31, buf: [Byte]) -> (U31, FrameIdx, [Byte]) {
-  s1 = next_lcg(lcg);
-  msg_type = bitAnd(s1 div U16_SHIFT, MAX_MSG_TYPE);
-  payload_len = MIN_PAYLOAD_LEN + bitAnd(s1, PAYLOAD_LEN_MASK);
-  seq_id = bitAnd(idx * SEQ_STEP + bitAnd(s1 div BYTE_SHIFT, BYTE_MASK), U16_MASK);
-  ts_ms = bitAnd(idx * TS_STEP + bitAnd(s1, TS_MASK), U31_MASK);
-  version = if idx mod VER_FAULT_MOD == VER_FAULT_REM { BAD_VERSION } else { PROTO_VERSION };
-  corrupt_crc = idx mod CRC_FAULT_MOD == CRC_FAULT_REM;
-  b_hdr = write_header(buf, version, msg_type, payload_len, seq_id, ts_ms);
-  (s_end, b_body) = fill_raw_payload(0, payload_len, s1, b_hdr);
-  body_len = HEADER_LEN + payload_len;
-  (xor_sum, crc) = compute_checks(0, body_len, b_body, 0, 0);
-  final_crc = if corrupt_crc { xor_byte(crc, 1) } else { crc };
-  b_x = set_byte(b_body, body_len, xor_sum);
-  b_c = set_byte(b_x, body_len + 1, final_crc);
-  (s_end, body_len + TRAILER_LEN, b_c)
+    s1 = next_lcg(lcg);
+    msg_type = bitAnd(s1 div U16_SHIFT, MAX_MSG_TYPE);
+    payload_len = MIN_PAYLOAD_LEN + bitAnd(s1, PAYLOAD_LEN_MASK);
+    seq_id = bitAnd(idx * SEQ_STEP + bitAnd(s1 div BYTE_SHIFT, BYTE_MASK), U16_MASK);
+    ts_ms = bitAnd(idx * TS_STEP + bitAnd(s1, TS_MASK), U31_MASK);
+    version = if idx mod VER_FAULT_MOD == VER_FAULT_REM { BAD_VERSION } else { PROTO_VERSION };
+    corrupt_crc = idx mod CRC_FAULT_MOD == CRC_FAULT_REM;
+    b_hdr = write_header(buf, version, msg_type, payload_len, seq_id, ts_ms);
+    (s_end, b_body) = fill_raw_payload(0, payload_len, s1, b_hdr);
+    body_len = HEADER_LEN + payload_len;
+    (xor_sum, crc) = compute_checks(0, body_len, b_body, 0, 0);
+    final_crc = if corrupt_crc { xor_byte(crc, 1) } else { crc };
+    b_x = set_byte(b_body, body_len, xor_sum);
+    b_c = set_byte(b_x, body_len + 1, final_crc);
+    (s_end, body_len + TRAILER_LEN, b_c)
 }
 
 /// Copies [payload_len] payload bytes from wire frame [raw] into reusable [dst].
 local copy_payload(j: PayloadLen, payload_len: PayloadLen, raw: [Byte], dst: [Byte]) -> [Byte] = if j
-  >= payload_len { dst } else {
-  b = get_byte(raw, HEADER_LEN + j);
-  copy_payload(j + 1, payload_len, raw, set_byte(dst, j, b))
+    >= payload_len { dst } else {
+    b = get_byte(raw, HEADER_LEN + j);
+    copy_payload(j + 1, payload_len, raw, set_byte(dst, j, b))
 };
 
 /// Builds a failed [ParseOutcome] while returning ownership of [payload_buf] without aliasing the hot path.
 local fail_outcome(payload_buf: [Byte]) -> ParseOutcome {
-  empty_pkt: Packet = {
-    .version = 0;
-    .msg_type = 0;
-    .payload_len = 0;
-    .seq_id = 0;
-    .timestamp_ms = 0;
-    .payload = payload_buf;
-  };
-  {
-    .ok = false;
-    .pkt = empty_pkt;
-  }
+    empty_pkt: Packet = {
+        .version = 0;
+        .msg_type = 0;
+        .payload_len = 0;
+        .seq_id = 0;
+        .timestamp_ms = 0;
+        .payload = payload_buf;
+    };
+    {
+        .ok = false;
+        .pkt = empty_pkt;
+    }
 }
 
 /// Parses and validates wire frame [raw] of length [frame_len] into a typed [ParseOutcome] with `RC=1` reuse.
 local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) -> ParseOutcome {
-  if frame_len < MIN_FRAME_LEN || get_byte(raw, 0) != MAGIC_HI || get_byte(raw, 1) != MAGIC_LO {
-    fail_outcome(payload_buf)
-  } else {
-    version = get_byte(raw, 2);
-    raw_type = get_byte(raw, 3);
-    raw_plen = read_u16_le(raw, 4);
-    valid_hdr = version == PROTO_VERSION
-      && raw_type <= MAX_MSG_TYPE
-      && raw_plen >= MIN_PAYLOAD_LEN
-      && raw_plen <= MAX_PAYLOAD_LEN;
-    if !valid_hdr { fail_outcome(payload_buf) } else {
-      plen: PayloadLen = if raw_plen is PayloadLen { raw_plen } else { 0 };
-      msg_type: MsgType = if raw_type is MsgType { raw_type } else { 0 };
-      body_len = HEADER_LEN + plen;
-      if body_len + TRAILER_LEN != frame_len { fail_outcome(payload_buf) } else {
-        (xor_sum, crc) = compute_checks(0, body_len, raw, 0, 0);
-        if xor_sum != get_byte(raw, body_len) || crc != get_byte(raw, body_len + 1) {
-          fail_outcome(payload_buf)
-        } else {
-          seq_id = read_u16_le(raw, 6);
-          ts_ms = read_u32_le(raw, 8);
-          copied = copy_payload(0, plen, raw, payload_buf);
-          pkt: Packet = {
-            .version = version;
-            .msg_type = msg_type;
-            .payload_len = plen;
-            .seq_id = seq_id;
-            .timestamp_ms = ts_ms;
-            .payload = copied;
-          };
-          out = {
-            .ok = true;
-            .pkt = pkt;
-          };
-          out
+    if frame_len < MIN_FRAME_LEN || get_byte(raw, 0) != MAGIC_HI || get_byte(raw, 1) != MAGIC_LO {
+        fail_outcome(payload_buf)
+    } else {
+        version = get_byte(raw, 2);
+        raw_type = get_byte(raw, 3);
+        raw_plen = read_u16_le(raw, 4);
+        valid_hdr = version == PROTO_VERSION
+            && raw_type <= MAX_MSG_TYPE
+            && raw_plen >= MIN_PAYLOAD_LEN
+            && raw_plen <= MAX_PAYLOAD_LEN;
+        if !valid_hdr { fail_outcome(payload_buf) } else {
+            plen: PayloadLen = if raw_plen is PayloadLen { raw_plen } else { 0 };
+            msg_type: MsgType = if raw_type is MsgType { raw_type } else { 0 };
+            body_len = HEADER_LEN + plen;
+            if body_len + TRAILER_LEN != frame_len { fail_outcome(payload_buf) } else {
+                (xor_sum, crc) = compute_checks(0, body_len, raw, 0, 0);
+                if xor_sum != get_byte(raw, body_len) || crc != get_byte(raw, body_len + 1) {
+                    fail_outcome(payload_buf)
+                } else {
+                    seq_id = read_u16_le(raw, 6);
+                    ts_ms = read_u32_le(raw, 8);
+                    copied = copy_payload(0, plen, raw, payload_buf);
+                    pkt: Packet = {
+                        .version = version;
+                        .msg_type = msg_type;
+                        .payload_len = plen;
+                        .seq_id = seq_id;
+                        .timestamp_ms = ts_ms;
+                        .payload = copied;
+                    };
+                    out = {
+                        .ok = true;
+                        .pkt = pkt;
+                    };
+                    out
+                }
+            }
         }
-      }
     }
-  }
 }
 
 /// Writes transformed payload bytes into [out] starting at [HEADER_LEN].
 local encode_transformed_payload(
-  j: PayloadLen,
-  payload_len: PayloadLen,
-  mask: Byte,
-  src: [Byte],
-  out: [Byte],
+    j: PayloadLen,
+    payload_len: PayloadLen,
+    mask: Byte,
+    src: [Byte],
+    out: [Byte],
 ) -> [Byte] = if j >= payload_len { out } else {
-  b = get_byte(src, j);
-  encode_transformed_payload(j + 1, payload_len, mask, src, set_byte(out, HEADER_LEN + j, xor_byte(b, mask)))
+    b = get_byte(src, j);
+    encode_transformed_payload(
+        j + 1,
+        payload_len,
+        mask,
+        src,
+        set_byte(out, HEADER_LEN + j, xor_byte(b, mask)),
+    )
 };
 
 /// Transforms a validated [pkt] and re-encodes it into [out], returning `(out_len, out)`.
 local transform_and_encode(pkt: Packet, out: [Byte]) -> (FrameIdx, [Byte]) {
-  next_seq = bitAnd(pkt.seq_id + 1, U16_MASK);
-  next_ts = bitAnd(pkt.timestamp_ms + TS_TRANSFORM_DELTA, U31_MASK);
-  o_hdr = write_header(out, pkt.version, pkt.msg_type, pkt.payload_len, next_seq, next_ts);
-  mask = xor_byte(pkt.msg_type, MAGIC_HI);
-  o_body = encode_transformed_payload(0, pkt.payload_len, mask, pkt.payload, o_hdr);
-  body_len = HEADER_LEN + pkt.payload_len;
-  (xor_sum, crc) = compute_checks(0, body_len, o_body, 0, 0);
-  o_x = set_byte(o_body, body_len, xor_sum);
-  o_c = set_byte(o_x, body_len + 1, crc);
-  (body_len + TRAILER_LEN, o_c)
+    next_seq = bitAnd(pkt.seq_id + 1, U16_MASK);
+    next_ts = bitAnd(pkt.timestamp_ms + TS_TRANSFORM_DELTA, U31_MASK);
+    o_hdr = write_header(out, pkt.version, pkt.msg_type, pkt.payload_len, next_seq, next_ts);
+    mask = xor_byte(pkt.msg_type, MAGIC_HI);
+    o_body = encode_transformed_payload(0, pkt.payload_len, mask, pkt.payload, o_hdr);
+    body_len = HEADER_LEN + pkt.payload_len;
+    (xor_sum, crc) = compute_checks(0, body_len, o_body, 0, 0);
+    o_x = set_byte(o_body, body_len, xor_sum);
+    o_c = set_byte(o_x, body_len + 1, crc);
+    (body_len + TRAILER_LEN, o_c)
 }
 
 /// Folds `buf[0..out_len]` into the running 31-bit polynomial checksum [acc].
 local fold_bytes(k: FrameIdx, out_len: FrameIdx, buf: [Byte], acc: U31) -> U31 = if k >= out_len {
-  acc
+    acc
 } else {
-  next_acc = bitAnd(acc * CHECKSUM_MUL + get_byte(buf, k), U31_MASK);
-  fold_bytes(k + 1, out_len, buf, next_acc)
+    next_acc = bitAnd(acc * CHECKSUM_MUL + get_byte(buf, k), U31_MASK);
+    fold_bytes(k + 1, out_len, buf, next_acc)
 };
 
 /// Tail-recursively processes frames `idx..n_frames`, reusing wire and payload buffers in place.
 local run_loop(
-  idx: FrameCnt,
-  n_frames: FrameCnt,
-  lcg: U31,
-  raw_buf: [Byte],
-  out_buf: [Byte],
-  payload_buf: [Byte],
-  valid: FrameCnt,
-  invalid: FrameCnt,
-  bytes_reencoded: ByteTotal,
-  checksum: U31,
+    idx: FrameCnt,
+    n_frames: FrameCnt,
+    lcg: U31,
+    raw_buf: [Byte],
+    out_buf: [Byte],
+    payload_buf: [Byte],
+    valid: FrameCnt,
+    invalid: FrameCnt,
+    bytes_reencoded: ByteTotal,
+    checksum: U31,
 ) -> BenchSummary = if idx >= n_frames {
-  res: BenchSummary = {
-    .valid = valid;
-    .invalid = invalid;
-    .bytes_reencoded = bytes_reencoded;
-    .checksum = checksum;
-  };
-  res
+    res: BenchSummary = {
+        .valid = valid;
+        .invalid = invalid;
+        .bytes_reencoded = bytes_reencoded;
+        .checksum = checksum;
+    };
+    res
 } else {
-  (next_s, raw_len, raw1) = generate_raw_frame(idx, lcg, raw_buf);
-  parsed = parse_and_validate(raw1, raw_len, payload_buf);
-  if parsed.ok {
-    (out_len, out1) = transform_and_encode(parsed.pkt, out_buf);
-    next_ck = fold_bytes(0, out_len, out1, checksum);
-    run_loop(
-      idx + 1,
-      n_frames,
-      next_s,
-      raw1,
-      out1,
-      parsed.pkt.payload,
-      min(valid + 1, MAX_FRAMES),
-      invalid,
-      min(bytes_reencoded + out_len, MAX_BYTE_TOTAL),
-      next_ck,
-    )
-  } else {
-    next_ck = bitAnd(checksum * CHECKSUM_MUL + 1, U31_MASK);
-    run_loop(
-      idx + 1,
-      n_frames,
-      next_s,
-      raw1,
-      out_buf,
-      parsed.pkt.payload,
-      valid,
-      min(invalid + 1, MAX_FRAMES),
-      bytes_reencoded,
-      next_ck,
-    )
-  }
+    (next_s, raw_len, raw1) = generate_raw_frame(idx, lcg, raw_buf);
+    parsed = parse_and_validate(raw1, raw_len, payload_buf);
+    if parsed.ok {
+        (out_len, out1) = transform_and_encode(parsed.pkt, out_buf);
+        next_ck = fold_bytes(0, out_len, out1, checksum);
+        run_loop(
+            idx + 1,
+            n_frames,
+            next_s,
+            raw1,
+            out1,
+            parsed.pkt.payload,
+            min(valid + 1, MAX_FRAMES),
+            invalid,
+            min(bytes_reencoded + out_len, MAX_BYTE_TOTAL),
+            next_ck,
+        )
+    } else {
+        next_ck = bitAnd(checksum * CHECKSUM_MUL + 1, U31_MASK);
+        run_loop(
+            idx + 1,
+            n_frames,
+            next_s,
+            raw1,
+            out_buf,
+            parsed.pkt.payload,
+            valid,
+            min(invalid + 1, MAX_FRAMES),
+            bytes_reencoded,
+            next_ck,
+        )
+    }
 };
 
 /// Maps a single decimal digit `0..=9` to its ASCII character.
@@ -402,9 +408,9 @@ local dec_digit(d: Digit) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation.
 local fmt_nonneg_rec(v: ByteTotal, acc: Utf8String) -> Utf8String = if v == 0 { acc } else {
-  d = v mod DECIMAL_BASE;
-  digit: Digit = if d is Digit { d } else { 0 };
-  fmt_nonneg_rec(v div DECIMAL_BASE, dec_digit(digit) ++ acc)
+    d = v mod DECIMAL_BASE;
+    digit: Digit = if d is Digit { d } else { 0 };
+    fmt_nonneg_rec(v div DECIMAL_BASE, dec_digit(digit) ++ acc)
 };
 
 /// Formats a non-negative integer [v] as a decimal string.
@@ -412,50 +418,50 @@ local fmt_nonneg(v: ByteTotal) -> Utf8String = if v == 0 { "0" } else { fmt_nonn
 
 /// Parses CLI argument [s] into a bounded frame count, falling back to [fallback].
 local parse_frame_cnt(s: Utf8String, fallback: FrameCnt) -> FrameCnt {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: FrameCnt = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DECIMAL_BASE + (b - ASCII_ZERO);
-          acc' = min(next, MAX_FRAMES);
-          saw' = true;
-        } else {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: FrameCnt = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DECIMAL_BASE + (b - ASCII_ZERO);
+                    acc' = min(next, MAX_FRAMES);
+                    saw' = true;
+                } else {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// Runs the complete `codec_packet_roundtrip` benchmark for [n_frames] frames and formats stdout.
 run_bench(n_frames: FrameCnt) -> Utf8String {
-  raw0 = init_frame_buf(0, []);
-  out0 = init_frame_buf(0, []);
-  pay0 = init_payload_buf(0, []);
-  s = run_loop(0, n_frames, LCG_SEED, raw0, out0, pay0, 0, 0, 0, 0);
-  "frames="
-    ++ fmt_nonneg(n_frames)
-    ++ " valid="
-    ++ fmt_nonneg(s.valid)
-    ++ " invalid="
-    ++ fmt_nonneg(s.invalid)
-    ++ " bytes="
-    ++ fmt_nonneg(s.bytes_reencoded)
-    ++ " checksum="
-    ++ fmt_nonneg(s.checksum)
-    ++ "\n"
+    raw0 = init_frame_buf(0, []);
+    out0 = init_frame_buf(0, []);
+    pay0 = init_payload_buf(0, []);
+    s = run_loop(0, n_frames, LCG_SEED, raw0, out0, pay0, 0, 0, 0, 0);
+    "frames="
+        ++ fmt_nonneg(n_frames)
+        ++ " valid="
+        ++ fmt_nonneg(s.valid)
+        ++ " invalid="
+        ++ fmt_nonneg(s.invalid)
+        ++ " bytes="
+        ++ fmt_nonneg(s.bytes_reencoded)
+        ++ " checksum="
+        ++ fmt_nonneg(s.checksum)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `10000`) and writing the summary line.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "10000" };
-  n = parse_frame_cnt(raw_n, DEFAULT_FRAMES);
-  m.stdout <- run_bench(n);
+    raw_n = if m.args.len > 1 { m.args[1] } else { "10000" };
+    n = parse_frame_cnt(raw_n, DEFAULT_FRAMES);
+    m.stdout <- run_bench(n);
 }

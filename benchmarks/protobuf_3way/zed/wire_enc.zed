@@ -7,285 +7,285 @@ import wire.{ByteBuf, MASK_U8, Pos, U32, U62, VARINT_CONT, VARINT_MASK, WIRE_I32
 
 /// Computes the new reverse write cursor after a `LEN`-delimited field of `n` bytes (pure leaf).
 len_step(pos: Pos, field_num: int[1..=2047], n: Pos) -> Pos {
-  tlen: int[1..=2] = if field_num < 16 { 1 } else { 2 };
-  ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
-  max(pos - n - ln - tlen, 0)
+    tlen: int[1..=2] = if field_num < 16 { 1 } else { 2 };
+    ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
+    max(pos - n - ln - tlen, 0)
 }
 
 /// Computes the new reverse write cursor after a `LEN` header framing `n` written bytes (pure leaf).
 wrap_step(pos: Pos, field_num: int[1..=2047], n: Pos) -> Pos {
-  tlen: int[1..=2] = if field_num < 16 { 1 } else { 2 };
-  ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
-  max(pos - ln - tlen, 0)
+    tlen: int[1..=2] = if field_num < 16 { 1 } else { 2 };
+    ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
+    max(pos - ln - tlen, 0)
 }
 
 /// Computes the new reverse write cursor after a varint field `v` (pure leaf).
 var_step(pos: Pos, field_num: int[1..=2047], v: U62) -> Pos {
-  tlen: int[1..=2] = if field_num < 16 { 1 } else { 2 };
-  n: int[1..=9] = if v < VARINT_CONT { 1 } else if v < 16384 { 2 } else {
-    loop step {
-      initial cur: U62 = shr(v, 14);
-      initial cnt: int[2..=8] = 2;
-      while cur >= VARINT_CONT && cnt < 8;
-      cur' = shr(cur, 7);
-      cnt' = min(cnt + 1, 8);
-      cnt' + 1
-    }
-  };
-  max(pos - n - tlen, 0)
+    tlen: int[1..=2] = if field_num < 16 { 1 } else { 2 };
+    n: int[1..=9] = if v < VARINT_CONT { 1 } else if v < 16384 { 2 } else {
+        loop step {
+            initial cur: U62 = shr(v, 14);
+            initial cnt: int[2..=8] = 2;
+            while cur >= VARINT_CONT && cnt < 8;
+            cur' = shr(cur, 7);
+            cnt' = min(cnt + 1, 8);
+            cnt' + 1
+        }
+    };
+    max(pos - n - tlen, 0)
 }
 
 /// Writes a non-negative varint ending at `pos` + tag (pure leaf, no `buf[0]` touch).
 local buf_set(buf: ByteBuf, idx: int, v: Pos) -> ByteBuf = if idx >= 0 && idx < buf.len {
-  buf.set(idx, v)
+    buf.set(idx, v)
 } else { buf };
 
 rev_put_varint_at(
-  buf: ByteBuf,
-  pos: Pos,
-  field_num: int[1..=2047],
-  wire_type: int[0..=5],
-  v: U62,
+    buf: ByteBuf,
+    pos: Pos,
+    field_num: int[1..=2047],
+    wire_type: int[0..=5],
+    v: U62,
 ) -> ByteBuf {
-  n: int[1..=9] = if v < VARINT_CONT { 1 } else if v < 16384 { 2 } else if v < 2097152 { 3 } else if v
-    < 268435456 { 4 } else {
-    loop step {
-      initial cur: U62 = shr(v, 28);
-      initial cnt: int[4..=8] = 4;
-      while cur >= VARINT_CONT && cnt < 8;
-      cur' = shr(cur, 7);
-      cnt' = min(cnt + 1, 8);
-      cnt' + 1
-    }
-  };
-  tg = shl(field_num, 3) + wire_type;
-  tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
-  tp = max(pos - n - tlen, 0);
-  loop i {
-    initial cur: U62 = v;
-    initial b: ByteBuf = buf;
-    while i < n + tlen;
-    if i < tlen {
-      tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
-        shr(tg, 7)
-      };
-      b' = buf_set(b, tp + i, tb);
-    } else {
-      low = bitAnd(cur, VARINT_MASK);
-      byte = if i + 1 < n + tlen { bitOr(low, VARINT_CONT) } else { low };
-      b' = buf_set(b, tp + i, byte);
-      cur' = shr(cur, 7);
+    n: int[1..=9] = if v < VARINT_CONT { 1 } else if v < 16384 { 2 } else if v < 2097152 { 3 } else if v
+        < 268435456 { 4 } else {
+        loop step {
+            initial cur: U62 = shr(v, 28);
+            initial cnt: int[4..=8] = 4;
+            while cur >= VARINT_CONT && cnt < 8;
+            cur' = shr(cur, 7);
+            cnt' = min(cnt + 1, 8);
+            cnt' + 1
+        }
     };
-    b'
-  }
+    tg = shl(field_num, 3) + wire_type;
+    tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
+    tp = max(pos - n - tlen, 0);
+    loop i {
+        initial cur: U62 = v;
+        initial b: ByteBuf = buf;
+        while i < n + tlen;
+        if i < tlen {
+            tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
+                shr(tg, 7)
+            };
+            b' = buf_set(b, tp + i, tb);
+        } else {
+            low = bitAnd(cur, VARINT_MASK);
+            byte = if i + 1 < n + tlen { bitOr(low, VARINT_CONT) } else { low };
+            b' = buf_set(b, tp + i, byte);
+            cur' = shr(cur, 7);
+        };
+        b'
+    }
 }
 
 /// Writes a 4-byte little-endian `fixed32` + tag ending at `pos` (pure leaf, no `buf[0]` touch).
 rev_put_fixed32_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], v: U32) -> ByteBuf {
-  tg = shl(field_num, 3) + WIRE_I32;
-  tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
-  tp = max(pos - 4 - tlen, 0);
-  loop i {
-    initial cur: U32 = v;
-    initial b: ByteBuf = buf;
-    while i < 4 + tlen;
-    if i < tlen {
-      tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
-        shr(tg, 7)
-      };
-      b' = buf_set(b, tp + i, tb);
-    } else {
-      b' = buf_set(b, tp + i, bitAnd(cur, MASK_U8));
-      cur' = shr(cur, 8);
-    };
-    b'
-  }
+    tg = shl(field_num, 3) + WIRE_I32;
+    tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
+    tp = max(pos - 4 - tlen, 0);
+    loop i {
+        initial cur: U32 = v;
+        initial b: ByteBuf = buf;
+        while i < 4 + tlen;
+        if i < tlen {
+            tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
+                shr(tg, 7)
+            };
+            b' = buf_set(b, tp + i, tb);
+        } else {
+            b' = buf_set(b, tp + i, bitAnd(cur, MASK_U8));
+            cur' = shr(cur, 8);
+        };
+        b'
+    }
 }
 
 /// Writes an 8-byte little-endian `fixed64`/`double` from `(lo32, hi32)` + tag at `pos` (pure leaf).
 rev_put_fixed64_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], lo: U32, hi: U32) -> ByteBuf {
-  tg = shl(field_num, 3) + WIRE_I64;
-  tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
-  tp = max(pos - 8 - tlen, 0);
-  loop i {
-    initial b: ByteBuf = buf;
-    initial word: U32 = lo;
-    while i < 8 + tlen;
-    if i < tlen {
-      tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
-        shr(tg, 7)
-      };
-      b' = buf_set(b, tp + i, tb);
-    } else {
-      cur = if i == tlen + 4 { hi } else { word };
-      b' = buf_set(b, tp + i, bitAnd(cur, MASK_U8));
-      word' = shr(cur, 8);
-    };
-    b'
-  }
+    tg = shl(field_num, 3) + WIRE_I64;
+    tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
+    tp = max(pos - 8 - tlen, 0);
+    loop i {
+        initial b: ByteBuf = buf;
+        initial word: U32 = lo;
+        while i < 8 + tlen;
+        if i < tlen {
+            tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
+                shr(tg, 7)
+            };
+            b' = buf_set(b, tp + i, tb);
+        } else {
+            cur = if i == tlen + 4 { hi } else { word };
+            b' = buf_set(b, tp + i, bitAnd(cur, MASK_U8));
+            word' = shr(cur, 8);
+        };
+        b'
+    }
 }
 
 /// Writes a `Utf8String` + `LEN` + tag ending at `pos` (pure leaf, no `buf[0]` touch).
 rev_put_str_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], s: Utf8String) -> ByteBuf {
-  n = min(s.byte_len, 1048575);
-  base = max(pos - n, 0);
-  ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
-  tg = shl(field_num, 3) + WIRE_LEN;
-  tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
-  tp = max(base - ln - tlen, 0);
-  filled = loop i {
-    initial b: ByteBuf = buf;
-    while i < n;
-    ch = if i < s.byte_len { s.byte_at(i) } else { 0 };
-    b' = buf_set(b, base + i, ch);
-    b'
-  };
-  loop j {
-    initial b: ByteBuf = filled;
-    initial lcur: Pos = n;
-    while j < tlen + ln;
-    if j < tlen {
-      tb = if tlen == 1 { tg } else if j == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
-        shr(tg, 7)
-      };
-      b' = buf_set(b, tp + j, tb);
-    } else {
-      low = bitAnd(lcur, VARINT_MASK);
-      lb = if j + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-      b' = buf_set(b, tp + j, lb);
-      lcur' = shr(lcur, 7);
+    n = min(s.byte_len, 1048575);
+    base = max(pos - n, 0);
+    ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
+    tg = shl(field_num, 3) + WIRE_LEN;
+    tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
+    tp = max(base - ln - tlen, 0);
+    filled = loop i {
+        initial b: ByteBuf = buf;
+        while i < n;
+        ch = if i < s.byte_len { s.byte_at(i) } else { 0 };
+        b' = buf_set(b, base + i, ch);
+        b'
     };
-    b'
-  }
+    loop j {
+        initial b: ByteBuf = filled;
+        initial lcur: Pos = n;
+        while j < tlen + ln;
+        if j < tlen {
+            tb = if tlen == 1 { tg } else if j == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
+                shr(tg, 7)
+            };
+            b' = buf_set(b, tp + j, tb);
+        } else {
+            low = bitAnd(lcur, VARINT_MASK);
+            lb = if j + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
+            b' = buf_set(b, tp + j, lb);
+            lcur' = shr(lcur, 7);
+        };
+        b'
+    }
 }
 
 /// Writes a byte array `ByteBuf` as a `LEN`-delimited `bytes` field at `pos` (pure leaf).
 rev_put_bytes_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], raw: ByteBuf) -> ByteBuf {
-  n = min(raw.len, 1048575);
-  base = max(pos - n, 0);
-  ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
-  tg = shl(field_num, 3) + WIRE_LEN;
-  tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
-  tp = max(base - ln - tlen, 0);
-  filled = loop i {
-    initial b: ByteBuf = buf;
-    while i < n;
-    ch = if i < raw.len { raw[i] } else { 0 };
-    b' = buf_set(b, base + i, ch);
-    b'
-  };
-  loop j {
-    initial b: ByteBuf = filled;
-    initial lcur: Pos = n;
-    while j < tlen + ln;
-    if j < tlen {
-      tb = if tlen == 1 { tg } else if j == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
-        shr(tg, 7)
-      };
-      b' = buf_set(b, tp + j, tb);
-    } else {
-      low = bitAnd(lcur, VARINT_MASK);
-      lb = if j + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-      b' = buf_set(b, tp + j, lb);
-      lcur' = shr(lcur, 7);
+    n = min(raw.len, 1048575);
+    base = max(pos - n, 0);
+    ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
+    tg = shl(field_num, 3) + WIRE_LEN;
+    tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
+    tp = max(base - ln - tlen, 0);
+    filled = loop i {
+        initial b: ByteBuf = buf;
+        while i < n;
+        ch = if i < raw.len { raw[i] } else { 0 };
+        b' = buf_set(b, base + i, ch);
+        b'
     };
-    b'
-  }
+    loop j {
+        initial b: ByteBuf = filled;
+        initial lcur: Pos = n;
+        while j < tlen + ln;
+        if j < tlen {
+            tb = if tlen == 1 { tg } else if j == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
+                shr(tg, 7)
+            };
+            b' = buf_set(b, tp + j, tb);
+        } else {
+            low = bitAnd(lcur, VARINT_MASK);
+            lb = if j + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
+            b' = buf_set(b, tp + j, lb);
+            lcur' = shr(lcur, 7);
+        };
+        b'
+    }
 }
 
 /// Frames an already-written span `buf[pos..end_pos]` with `LEN` + tag (pure leaf, no `buf[0]` touch).
 rev_wrap_len_at(buf: ByteBuf, pos: Pos, end_pos: Pos, field_num: int[1..=2047]) -> ByteBuf {
-  n = max(end_pos - pos, 0);
-  ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
-  tg = shl(field_num, 3) + WIRE_LEN;
-  tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
-  tp = max(pos - ln - tlen, 0);
-  loop i {
-    initial b: ByteBuf = buf;
-    initial lcur: Pos = n;
-    while i < tlen + ln;
-    if i < tlen {
-      tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
-        shr(tg, 7)
-      };
-      b' = buf_set(b, tp + i, tb);
-    } else {
-      low = bitAnd(lcur, VARINT_MASK);
-      lb = if i + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-      b' = buf_set(b, tp + i, lb);
-      lcur' = shr(lcur, 7);
-    };
-    b'
-  }
+    n = max(end_pos - pos, 0);
+    ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
+    tg = shl(field_num, 3) + WIRE_LEN;
+    tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
+    tp = max(pos - ln - tlen, 0);
+    loop i {
+        initial b: ByteBuf = buf;
+        initial lcur: Pos = n;
+        while i < tlen + ln;
+        if i < tlen {
+            tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
+                shr(tg, 7)
+            };
+            b' = buf_set(b, tp + i, tb);
+        } else {
+            low = bitAnd(lcur, VARINT_MASK);
+            lb = if i + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
+            b' = buf_set(b, tp + i, lb);
+            lcur' = shr(lcur, 7);
+        };
+        b'
+    }
 }
 
 /// Writes a packed repeated non-negative varint array ending at `buf[0]` in one backward pass (pure leaf).
 rev_put_packed_varints(buf: ByteBuf, field_num: int[1..=2047], vals: [U32]) -> ByteBuf {
-  vlen = min(vals.len, 1048575);
-  if vlen == 0 { buf } else {
-    end_pos = if buf.len > 0 { buf[0] } else { min(buf.len, 1048575) };
-    b_body = loop i {
-      initial cur: ByteBuf = buf;
-      initial pos: Pos = end_pos;
-      while i < vlen;
-      vi = max(vlen - 1 - i, 0);
-      v = if vi < vals.len { vals[vi] } else { 0 };
-      step_b: ByteBuf = if v < VARINT_CONT {
-        p = max(pos - 1, 0);
-        pos' = p;
-        buf_set(cur, p, v)
-      } else if v < 16384 {
-        p = max(pos - 2, 0);
-        pos' = p;
-        b1: ByteBuf = buf_set(cur, p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
-        buf_set(b1, p + 1, shr(v, 7))
-      } else if v < 2097152 {
-        p = max(pos - 3, 0);
-        pos' = p;
-        b1: ByteBuf = buf_set(cur, p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
-        b2: ByteBuf = buf_set(b1, p + 1, bitOr(bitAnd(shr(v, 7), VARINT_MASK), VARINT_CONT));
-        buf_set(b2, p + 2, shr(v, 14))
-      } else {
-        n: int[4..=5] = if v < 268435456 { 4 } else { 5 };
-        p = max(pos - n, 0);
-        pos' = p;
-        loop j {
-          initial bv: U32 = v;
-          initial bb: ByteBuf = cur;
-          while j < n;
-          low = bitAnd(bv, VARINT_MASK);
-          bt = if j + 1 < n { bitOr(low, VARINT_CONT) } else { low };
-          bb' = buf_set(bb, p + j, bt);
-          bv' = shr(bv, 7);
-          bb'
-        }
-      };
-      cur' = if i + 1 == vlen { buf_set(step_b, 0, pos') } else { step_b };
-      cur'
-    };
-    p0 = if b_body.len > 0 { b_body[0] } else { end_pos };
-    n = max(end_pos - p0, 0);
-    ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
-    tg = shl(field_num, 3) + WIRE_LEN;
-    tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
-    tp = max(p0 - ln - tlen, 0);
-    b_hdr = loop k {
-      initial b: ByteBuf = b_body;
-      initial lcur: Pos = n;
-      while k < tlen + ln;
-      if k < tlen {
-        tb = if tlen == 1 { tg } else if k == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
-          shr(tg, 7)
+    vlen = min(vals.len, 1048575);
+    if vlen == 0 { buf } else {
+        end_pos = if buf.len > 0 { buf[0] } else { min(buf.len, 1048575) };
+        b_body = loop i {
+            initial cur: ByteBuf = buf;
+            initial pos: Pos = end_pos;
+            while i < vlen;
+            vi = max(vlen - 1 - i, 0);
+            v = if vi < vals.len { vals[vi] } else { 0 };
+            step_b: ByteBuf = if v < VARINT_CONT {
+                p = max(pos - 1, 0);
+                pos' = p;
+                buf_set(cur, p, v)
+            } else if v < 16384 {
+                p = max(pos - 2, 0);
+                pos' = p;
+                b1: ByteBuf = buf_set(cur, p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
+                buf_set(b1, p + 1, shr(v, 7))
+            } else if v < 2097152 {
+                p = max(pos - 3, 0);
+                pos' = p;
+                b1: ByteBuf = buf_set(cur, p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
+                b2: ByteBuf = buf_set(b1, p + 1, bitOr(bitAnd(shr(v, 7), VARINT_MASK), VARINT_CONT));
+                buf_set(b2, p + 2, shr(v, 14))
+            } else {
+                n: int[4..=5] = if v < 268435456 { 4 } else { 5 };
+                p = max(pos - n, 0);
+                pos' = p;
+                loop j {
+                    initial bv: U32 = v;
+                    initial bb: ByteBuf = cur;
+                    while j < n;
+                    low = bitAnd(bv, VARINT_MASK);
+                    bt = if j + 1 < n { bitOr(low, VARINT_CONT) } else { low };
+                    bb' = buf_set(bb, p + j, bt);
+                    bv' = shr(bv, 7);
+                    bb'
+                }
+            };
+            cur' = if i + 1 == vlen { buf_set(step_b, 0, pos') } else { step_b };
+            cur'
         };
-        b' = buf_set(b, tp + k, tb);
-      } else {
-        low = bitAnd(lcur, VARINT_MASK);
-        lb = if k + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-        b' = buf_set(b, tp + k, lb);
-        lcur' = shr(lcur, 7);
-      };
-      b'
-    };
-    buf_set(b_hdr, 0, tp)
-  }
+        p0 = if b_body.len > 0 { b_body[0] } else { end_pos };
+        n = max(end_pos - p0, 0);
+        ln: int[1..=3] = if n < VARINT_CONT { 1 } else if n < 16384 { 2 } else { 3 };
+        tg = shl(field_num, 3) + WIRE_LEN;
+        tlen: int[1..=2] = if tg < VARINT_CONT { 1 } else { 2 };
+        tp = max(p0 - ln - tlen, 0);
+        b_hdr = loop k {
+            initial b: ByteBuf = b_body;
+            initial lcur: Pos = n;
+            while k < tlen + ln;
+            if k < tlen {
+                tb = if tlen == 1 { tg } else if k == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
+                    shr(tg, 7)
+                };
+                b' = buf_set(b, tp + k, tb);
+            } else {
+                low = bitAnd(lcur, VARINT_MASK);
+                lb = if k + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
+                b' = buf_set(b, tp + k, lb);
+                lcur' = shr(lcur, 7);
+            };
+            b'
+        };
+        buf_set(b_hdr, 0, tp)
+    }
 }

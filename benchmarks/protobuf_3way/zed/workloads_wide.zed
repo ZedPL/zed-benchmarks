@@ -1,79 +1,79 @@
 //! Pure-Zed single-pass zero-alloc encoder and selective decoder for Workload 4 (`WideSelectiveRoute`).
 
 import wire.{
-  ByteBuf,
-  CHK_HASH_SEED,
-  M31,
-  MASK_U42,
-  Pos,
-  U62,
-  VARINT_CONT,
-  WIRE_I32,
-  WIRE_I64,
-  WIRE_LEN,
-  WIRE_VARINT,
-  chk_hash_slice,
-  chk_mix,
-  chk_mix_u64,
-  VARINT_MASK,
-  dec_varint_next,
-  dec_varint_u42,
-  rev_commit,
-  rev_pos,
-  skip_field,
-  zigzag_encode,
+    ByteBuf,
+    CHK_HASH_SEED,
+    M31,
+    MASK_U42,
+    Pos,
+    U62,
+    VARINT_CONT,
+    WIRE_I32,
+    WIRE_I64,
+    WIRE_LEN,
+    WIRE_VARINT,
+    chk_hash_slice,
+    chk_mix,
+    chk_mix_u64,
+    VARINT_MASK,
+    dec_varint_next,
+    dec_varint_u42,
+    rev_commit,
+    rev_pos,
+    skip_field,
+    zigzag_encode,
 };
 import wire_enc.{
-  len_step,
-  rev_put_bytes_at,
-  rev_put_fixed32_at,
-  rev_put_fixed64_at,
-  rev_put_packed_varints,
-  rev_put_str_at,
-  rev_put_varint_at,
-  var_step,
+    len_step,
+    rev_put_bytes_at,
+    rev_put_fixed32_at,
+    rev_put_fixed64_at,
+    rev_put_packed_varints,
+    rev_put_str_at,
+    rev_put_varint_at,
+    var_step,
 };
 import workloads.{BenchInputs};
 
 /// Sums varints in a packed span in ONE single pass (unboxed `i64`, each byte read once).
 local sum_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
-  loop step {
-    initial pos: Pos = start;
-    initial sum: U62 = 0;
-    while pos < end && step < 1048575;
-    b0 = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
-    if b0 < VARINT_CONT {
-      sum' = min(sum + b0, 4611686018427387903);
-      pos' = min(pos + 1, 1048575);
-    } else {
-      p1 = pos + 1;
-      b1 = if p1 >= 0 && p1 < buf.len { buf[p1] } else { 0 };
-      if b1 < VARINT_CONT {
-        sum' = min(sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 4611686018427387903);
-        pos' = min(pos + 2, 1048575);
-      } else {
-        pk = loop vi {
-          initial j: Pos = min(pos + 2, 1048575);
-          initial acc: int[0..=4398046511103] = bitOr(
-            bitAnd(b0, VARINT_MASK),
-            shl(bitAnd(b1, VARINT_MASK), 7),
-          );
-          initial sh: int[14..=63] = 14;
-          initial done = false;
-          while !done && j < end && sh < 42 && vi < 10;
-          b = if j >= 0 && j < buf.len { buf[j] } else { 0 };
-          acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), sh)), MASK_U42);
-          j' = min(j + 1, 1048575);
-          sh' = min(sh + 7, 63);
-          done' = b < VARINT_CONT;
-          shl(j', 42) + acc'
+    loop step {
+        initial pos: Pos = start;
+        initial sum: U62 = 0;
+        while pos < end && step < 1048575;
+        b0 = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        if b0 < VARINT_CONT {
+            sum' = min(sum + b0, 4611686018427387903);
+            pos' = min(pos + 1, 1048575);
+        } else {
+            p1 = pos + 1;
+            b1 = if p1 >= 0 && p1 < buf.len { buf[p1] } else { 0 };
+            if b1 < VARINT_CONT {
+                sum' = min(sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 4611686018427387903);
+                pos' = min(pos + 2, 1048575);
+            } else {
+                pk = loop vi {
+                    initial j: Pos = min(pos + 2, 1048575);
+                    initial acc: int[0..=4398046511103] = bitOr(
+                        bitAnd(b0, VARINT_MASK),
+                        shl(bitAnd(b1, VARINT_MASK), 7),
+                    );
+                    initial sh: int[14..=63] = 14;
+                    initial done = false;
+                    while !done && j < end && sh < 42 && vi < 10;
+                    b = if j >= 0 && j < buf.len { buf[j] } else { 0 };
+                    acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), sh)), MASK_U42);
+                    j' = min(j + 1, 1048575);
+                    sh' = min(sh + 7, 63);
+                    done' = b < VARINT_CONT;
+                    shl(j', 42) + acc'
+                };
+                sum' = min(sum + bitAnd(pk, MASK_U42), 4611686018427387903);
+                pos' = min(shr(pk, 42), 1048575);
+            };
         };
-        sum' = min(sum + bitAnd(pk, MASK_U42), 4611686018427387903);
-        pos' = min(shr(pk, 42), 1048575);
-      };
-    };
-    sum'
-  }
+        sum'
+    }
 }
 
 // ============================================================================
@@ -82,130 +82,130 @@ local sum_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
 
 /// Single-pass scalar-cursor reverse encoder for `WideSelectiveRoute` (fields 26..1, zero alloc).
 enc_wide(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
-  p0: Pos = min(buf.len, 1048575);
-  b1 = rev_put_str_at(buf, p0, 26, inp.shard_id);
-  p1 = len_step(p0, 26, min(inp.shard_id.byte_len, 1048575));
-  b2 = rev_put_varint_at(b1, p1, 25, WIRE_VARINT, 7);
-  p2 = max(p1 - 3, 0);
-  b3 = rev_put_bytes_at(b2, p2, 24, inp.extra_blob);
-  p3 = len_step(p2, 24, min(inp.extra_blob.len, 1048575));
-  z23 = zigzag_encode(1500);
-  b4 = rev_put_varint_at(b3, p3, 23, WIRE_VARINT, z23);
-  p4 = var_step(p3, 23, z23);
-  b5 = rev_put_varint_at(b4, p4, 22, WIRE_VARINT, 4096);
-  p5 = var_step(p4, 22, 4096);
-  b6 = rev_put_varint_at(b5, p5, 21, WIRE_VARINT, 81920);
-  p6 = var_step(p5, 21, 81920);
-  b7 = rev_put_str_at(b6, p6, 20, inp.host_name);
-  p7 = len_step(p6, 20, min(inp.host_name.byte_len, 1048575));
-  b8 = rev_put_str_at(b7, p7, 19, inp.route_path);
-  p8 = len_step(p7, 19, min(inp.route_path.byte_len, 1048575));
-  b9 = rev_put_packed_varints(rev_commit(b8, p8), 18, inp.metrics);
-  p9 = rev_pos(b9);
-  b10 = rev_put_bytes_at(b9, p9, 17, inp.auth_blob);
-  p10 = len_step(p9, 17, min(inp.auth_blob.len, 1048575));
-  b11 = rev_put_str_at(b10, p10, 16, inp.user_agent);
-  p11 = len_step(p10, 16, min(inp.user_agent.byte_len, 1048575));
-  b12 = rev_put_varint_at(b11, p11, 15, WIRE_VARINT, 1);
-  p12 = max(p11 - 2, 0);
-  b13 = rev_put_varint_at(b12, p12, 14, WIRE_VARINT, 1);
-  p13 = max(p12 - 2, 0);
-  b14 = rev_put_fixed64_at(b13, p13, 13, 0, 1079992320);
-  p14 = max(p13 - 9, 0);
-  b15 = rev_put_fixed64_at(b14, p14, 12, 0, 1071644672);
-  p15 = max(p14 - 9, 0);
-  b16 = rev_put_fixed64_at(b15, p15, 11, 0, 1072168960);
-  p16 = max(p15 - 9, 0);
-  b17 = rev_put_fixed64_at(b16, p16, 10, 1432778632, 287454020);
-  p17 = max(p16 - 9, 0);
-  b18 = rev_put_fixed32_at(b17, p17, 9, 167772677);
-  p18 = max(p17 - 5, 0);
-  b19 = rev_put_fixed32_at(b18, p18, 8, 167772418);
-  p19 = max(p18 - 5, 0);
-  z7 = zigzag_encode(-425);
-  b20 = rev_put_varint_at(b19, p19, 7, WIRE_VARINT, z7);
-  p20 = var_step(p19, 7, z7);
-  b21 = rev_put_varint_at(b20, p20, 6, WIRE_VARINT, 665544332211);
-  p21 = var_step(p20, 6, 665544332211);
-  b22 = rev_put_varint_at(b21, p21, 5, WIRE_VARINT, 112233445566);
-  p22 = var_step(p21, 5, 112233445566);
-  b23 = rev_put_varint_at(b22, p22, 4, WIRE_VARINT, 1734400099000000);
-  p23 = var_step(p22, 4, 1734400099000000);
-  rg = "us-west-2-edge";
-  b24 = rev_put_str_at(b23, p23, 3, rg);
-  p24 = len_step(p23, 3, min(rg.byte_len, 1048575));
-  b25 = rev_put_str_at(b24, p24, 2, inp.tenant_id);
-  p25 = len_step(p24, 2, min(inp.tenant_id.byte_len, 1048575));
-  b26 = rev_put_varint_at(b25, p25, 1, WIRE_VARINT, 90012345);
-  rev_commit(b26, var_step(p25, 1, 90012345))
+    p0: Pos = min(buf.len, 1048575);
+    b1 = rev_put_str_at(buf, p0, 26, inp.shard_id);
+    p1 = len_step(p0, 26, min(inp.shard_id.byte_len, 1048575));
+    b2 = rev_put_varint_at(b1, p1, 25, WIRE_VARINT, 7);
+    p2 = max(p1 - 3, 0);
+    b3 = rev_put_bytes_at(b2, p2, 24, inp.extra_blob);
+    p3 = len_step(p2, 24, min(inp.extra_blob.len, 1048575));
+    z23 = zigzag_encode(1500);
+    b4 = rev_put_varint_at(b3, p3, 23, WIRE_VARINT, z23);
+    p4 = var_step(p3, 23, z23);
+    b5 = rev_put_varint_at(b4, p4, 22, WIRE_VARINT, 4096);
+    p5 = var_step(p4, 22, 4096);
+    b6 = rev_put_varint_at(b5, p5, 21, WIRE_VARINT, 81920);
+    p6 = var_step(p5, 21, 81920);
+    b7 = rev_put_str_at(b6, p6, 20, inp.host_name);
+    p7 = len_step(p6, 20, min(inp.host_name.byte_len, 1048575));
+    b8 = rev_put_str_at(b7, p7, 19, inp.route_path);
+    p8 = len_step(p7, 19, min(inp.route_path.byte_len, 1048575));
+    b9 = rev_put_packed_varints(rev_commit(b8, p8), 18, inp.metrics);
+    p9 = rev_pos(b9);
+    b10 = rev_put_bytes_at(b9, p9, 17, inp.auth_blob);
+    p10 = len_step(p9, 17, min(inp.auth_blob.len, 1048575));
+    b11 = rev_put_str_at(b10, p10, 16, inp.user_agent);
+    p11 = len_step(p10, 16, min(inp.user_agent.byte_len, 1048575));
+    b12 = rev_put_varint_at(b11, p11, 15, WIRE_VARINT, 1);
+    p12 = max(p11 - 2, 0);
+    b13 = rev_put_varint_at(b12, p12, 14, WIRE_VARINT, 1);
+    p13 = max(p12 - 2, 0);
+    b14 = rev_put_fixed64_at(b13, p13, 13, 0, 1079992320);
+    p14 = max(p13 - 9, 0);
+    b15 = rev_put_fixed64_at(b14, p14, 12, 0, 1071644672);
+    p15 = max(p14 - 9, 0);
+    b16 = rev_put_fixed64_at(b15, p15, 11, 0, 1072168960);
+    p16 = max(p15 - 9, 0);
+    b17 = rev_put_fixed64_at(b16, p16, 10, 1432778632, 287454020);
+    p17 = max(p16 - 9, 0);
+    b18 = rev_put_fixed32_at(b17, p17, 9, 167772677);
+    p18 = max(p17 - 5, 0);
+    b19 = rev_put_fixed32_at(b18, p18, 8, 167772418);
+    p19 = max(p18 - 5, 0);
+    z7 = zigzag_encode(-425);
+    b20 = rev_put_varint_at(b19, p19, 7, WIRE_VARINT, z7);
+    p20 = var_step(p19, 7, z7);
+    b21 = rev_put_varint_at(b20, p20, 6, WIRE_VARINT, 665544332211);
+    p21 = var_step(p20, 6, 665544332211);
+    b22 = rev_put_varint_at(b21, p21, 5, WIRE_VARINT, 112233445566);
+    p22 = var_step(p21, 5, 112233445566);
+    b23 = rev_put_varint_at(b22, p22, 4, WIRE_VARINT, 1734400099000000);
+    p23 = var_step(p22, 4, 1734400099000000);
+    rg = "us-west-2-edge";
+    b24 = rev_put_str_at(b23, p23, 3, rg);
+    p24 = len_step(p23, 3, min(rg.byte_len, 1048575));
+    b25 = rev_put_str_at(b24, p24, 2, inp.tenant_id);
+    p25 = len_step(p24, 2, min(inp.tenant_id.byte_len, 1048575));
+    b26 = rev_put_varint_at(b25, p25, 1, WIRE_VARINT, 90012345);
+    rev_commit(b26, var_step(p25, 1, 90012345))
 }
 
 /// Selective single-pass zero-alloc decoder for `WideSelectiveRoute` (fields 1, 18, 25; inline 2B tags).
 dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
-  loop step {
-    initial pos: Pos = start;
-    initial rid: U62 = 0;
-    initial prio: U62 = 0;
-    initial msum: U62 = 0;
-    while pos < end && step < 1048575;
-    tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
-    tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
-      tp1 = pos + 1;
-      tb1 = if tp1 >= 0 && tp1 < buf.len { buf[tp1] } else { 0 };
-      if tb1 < VARINT_CONT {
-        shl(min(pos + 2, 1048575), 42) + bitOr(bitAnd(tb, VARINT_MASK), shl(tb1, 7))
-      } else { dec_varint_u42(buf, pos, end) }
-    };
-    tg = bitAnd(tpk, MASK_U42);
-    p0: Pos = min(shr(tpk, 42), 1048575);
-    fnum = shr(tg, 3);
-    wtype = bitAnd(tg, 7);
-    if fnum == 1 {
-      pk = dec_varint_u42(buf, p0, end);
-      rid' = bitAnd(pk, MASK_U42);
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 25 {
-      pk = dec_varint_u42(buf, p0, end);
-      prio' = bitAnd(pk, MASK_U42);
-      pos' = min(shr(pk, 42), 1048575);
-    } else if fnum == 18 {
-      if wtype == WIRE_LEN {
-        lb = if p0 >= 0 && p0 < buf.len { buf[p0] } else { 0 };
-        lpk = if lb < VARINT_CONT { shl(min(p0 + 1, 1048575), 42) + lb } else {
-          dec_varint_u42(buf, p0, end)
+    loop step {
+        initial pos: Pos = start;
+        initial rid: U62 = 0;
+        initial prio: U62 = 0;
+        initial msum: U62 = 0;
+        while pos < end && step < 1048575;
+        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
+            tp1 = pos + 1;
+            tb1 = if tp1 >= 0 && tp1 < buf.len { buf[tp1] } else { 0 };
+            if tb1 < VARINT_CONT {
+                shl(min(pos + 2, 1048575), 42) + bitOr(bitAnd(tb, VARINT_MASK), shl(tb1, 7))
+            } else { dec_varint_u42(buf, pos, end) }
         };
-        s0 = min(shr(lpk, 42), 1048575);
-        se = min(s0 + bitAnd(lpk, 1048575), 1048575);
-        msum' = min(msum + sum_packed_span(buf, s0, se), 4611686018427387903);
-        pos' = se;
-      } else {
-        pk = dec_varint_u42(buf, p0, end);
-        msum' = min(msum + bitAnd(pk, MASK_U42), 4611686018427387903);
-        pos' = min(shr(pk, 42), 1048575);
-      };
-    } else if wtype == WIRE_LEN {
-      lb = if p0 >= 0 && p0 < buf.len { buf[p0] } else { 0 };
-      pos' = if lb < VARINT_CONT { min(p0 + 1 + lb, 1048575) } else {
-        lpk = dec_varint_u42(buf, p0, end);
-        min(shr(lpk, 42) + bitAnd(lpk, 1048575), 1048575)
-      };
-    } else if wtype == WIRE_I64 {
-      pos' = min(p0 + 8, 1048575);
-    } else if wtype == WIRE_I32 {
-      pos' = min(p0 + 4, 1048575);
-    } else if wtype == WIRE_VARINT {
-      vb = if p0 >= 0 && p0 < buf.len { buf[p0] } else { 0 };
-      pos' = if vb < VARINT_CONT { min(p0 + 1, 1048575) } else {
-        vp1 = p0 + 1;
-        vb1 = if vp1 >= 0 && vp1 < buf.len { buf[vp1] } else { 0 };
-        if vb1 < VARINT_CONT { min(p0 + 2, 1048575) } else { dec_varint_next(buf, p0, end) }
-      };
-    } else {
-      pos' = skip_field(buf, p0, end, wtype);
-    };
-    if pos' < end { 0 } else {
-      h1 = chk_mix_u64(0, rid');
-      chk_mix(chk_mix(h1, prio'), msum')
+        tg = bitAnd(tpk, MASK_U42);
+        p0: Pos = min(shr(tpk, 42), 1048575);
+        fnum = shr(tg, 3);
+        wtype = bitAnd(tg, 7);
+        if fnum == 1 {
+            pk = dec_varint_u42(buf, p0, end);
+            rid' = bitAnd(pk, MASK_U42);
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 25 {
+            pk = dec_varint_u42(buf, p0, end);
+            prio' = bitAnd(pk, MASK_U42);
+            pos' = min(shr(pk, 42), 1048575);
+        } else if fnum == 18 {
+            if wtype == WIRE_LEN {
+                lb = if p0 >= 0 && p0 < buf.len { buf[p0] } else { 0 };
+                lpk = if lb < VARINT_CONT { shl(min(p0 + 1, 1048575), 42) + lb } else {
+                    dec_varint_u42(buf, p0, end)
+                };
+                s0 = min(shr(lpk, 42), 1048575);
+                se = min(s0 + bitAnd(lpk, 1048575), 1048575);
+                msum' = min(msum + sum_packed_span(buf, s0, se), 4611686018427387903);
+                pos' = se;
+            } else {
+                pk = dec_varint_u42(buf, p0, end);
+                msum' = min(msum + bitAnd(pk, MASK_U42), 4611686018427387903);
+                pos' = min(shr(pk, 42), 1048575);
+            };
+        } else if wtype == WIRE_LEN {
+            lb = if p0 >= 0 && p0 < buf.len { buf[p0] } else { 0 };
+            pos' = if lb < VARINT_CONT { min(p0 + 1 + lb, 1048575) } else {
+                lpk = dec_varint_u42(buf, p0, end);
+                min(shr(lpk, 42) + bitAnd(lpk, 1048575), 1048575)
+            };
+        } else if wtype == WIRE_I64 {
+            pos' = min(p0 + 8, 1048575);
+        } else if wtype == WIRE_I32 {
+            pos' = min(p0 + 4, 1048575);
+        } else if wtype == WIRE_VARINT {
+            vb = if p0 >= 0 && p0 < buf.len { buf[p0] } else { 0 };
+            pos' = if vb < VARINT_CONT { min(p0 + 1, 1048575) } else {
+                vp1 = p0 + 1;
+                vb1 = if vp1 >= 0 && vp1 < buf.len { buf[vp1] } else { 0 };
+                if vb1 < VARINT_CONT { min(p0 + 2, 1048575) } else { dec_varint_next(buf, p0, end) }
+            };
+        } else {
+            pos' = skip_field(buf, p0, end, wtype);
+        };
+        if pos' < end { 0 } else {
+            h1 = chk_mix_u64(0, rid');
+            chk_mix(chk_mix(h1, prio'), msum')
+        }
     }
-  }
 }

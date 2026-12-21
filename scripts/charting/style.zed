@@ -44,29 +44,29 @@ BAR_RX = 3.0;
 
 /// Publication Okabe-Ito colorblind-safe palette with subtle `#E5E7EB` gridlines on `#FFFFFF` canvas.
 COLORS = {
-  #bg -> "#FFFFFF",
-  #panel -> "#F8FAFC",
-  #grid -> "#E5E7EB",
-  #spine -> "#94A3B8",
-  #border -> "#CBD5E1",
-  #legendBg -> "#F8FAFC",
-  #legendStroke -> "#E5E7EB",
-  #ink -> "#0F172A",
-  #sub -> "#475569",
-  #muted -> "#334155",
-  #zed -> "#0072B2",
-  #zedPill -> "#EBF5FB",
-  #pillBg -> "#FFFFFF",
-  #c -> "#475569",
-  #rust -> "#D55E00",
-  #cpp -> "#009E73",
-  #zig -> "#0891B2",
-  #go -> "#56B4E9",
-  #java -> "#CC79A7",
-  #julia -> "#E69F00",
-  #node -> "#15803D",
-  #python -> "#7C3AED",
-  #ideal -> "#64748B",
+    #bg -> "#FFFFFF",
+    #panel -> "#F8FAFC",
+    #grid -> "#E5E7EB",
+    #spine -> "#94A3B8",
+    #border -> "#CBD5E1",
+    #legendBg -> "#F8FAFC",
+    #legendStroke -> "#E5E7EB",
+    #ink -> "#0F172A",
+    #sub -> "#475569",
+    #muted -> "#334155",
+    #zed -> "#0072B2",
+    #zedPill -> "#EBF5FB",
+    #pillBg -> "#FFFFFF",
+    #c -> "#475569",
+    #rust -> "#D55E00",
+    #cpp -> "#009E73",
+    #zig -> "#0891B2",
+    #go -> "#56B4E9",
+    #java -> "#CC79A7",
+    #julia -> "#E69F00",
+    #node -> "#15803D",
+    #python -> "#7C3AED",
+    #ideal -> "#64748B",
 };
 
 /// Canonical language order for core benchmark charts.
@@ -74,67 +74,67 @@ LANG_ORDER = ["zed", "c", "cpp", "rust", "go", "java", "julia", "python"];
 
 /// Categorical Okabe-Ito colorblind-safe palette for multi-benchmark scaling curves.
 SERIES_PALETTE = [
-  "#0072B2",
-  "#D55E00",
-  "#009E73",
-  "#E69F00",
-  "#CC79A7",
-  "#56B4E9",
-  "#475569",
-  "#7C3AED",
-  "#0891B2",
-  "#BE185D",
+    "#0072B2",
+    "#D55E00",
+    "#009E73",
+    "#E69F00",
+    "#CC79A7",
+    "#56B4E9",
+    "#475569",
+    "#7C3AED",
+    "#0891B2",
+    "#BE185D",
 ];
 
 /// Returns the shared publication light theme for benchmark charts.
 bench_theme() -> Theme {
-  base = theme_default();
-  Theme(
-    background: COLORS[#bg],
-    panel_bg: COLORS[#panel],
-    grid_color: COLORS[#grid],
-    axis_color: COLORS[#spine],
-    text_color: COLORS[#ink],
-    palette: SERIES_PALETTE,
-    title_font_size: FONT_TITLE,
-    label_font_size: FONT_AXIS_LABEL,
-    tick_font_size: FONT_TICK,
-    legend_font_size: FONT_LEGEND,
-    margin_top: base.margin_top,
-    margin_right: base.margin_right,
-    margin_bottom: base.margin_bottom,
-    margin_left: base.margin_left,
-    grid_stroke_width: 0.75,
-    axis_stroke_width: 1.0,
-    secondary_text_color: COLORS[#sub],
-    subtitle_font_size: FONT_SUBTITLE,
-  )
+    base = theme_default();
+    Theme(
+        background: COLORS[#bg],
+        panel_bg: COLORS[#panel],
+        grid_color: COLORS[#grid],
+        axis_color: COLORS[#spine],
+        text_color: COLORS[#ink],
+        palette: SERIES_PALETTE,
+        title_font_size: FONT_TITLE,
+        label_font_size: FONT_AXIS_LABEL,
+        tick_font_size: FONT_TICK,
+        legend_font_size: FONT_LEGEND,
+        margin_top: base.margin_top,
+        margin_right: base.margin_right,
+        margin_bottom: base.margin_bottom,
+        margin_left: base.margin_left,
+        grid_stroke_width: 0.75,
+        axis_stroke_width: 1.0,
+        secondary_text_color: COLORS[#sub],
+        subtitle_font_size: FONT_SUBTITLE,
+    )
 }
 
 /// Returns the display color for a language key.
 lang_color(lk: Utf8String) -> Utf8String = if lk == "zed" { COLORS[#zed] } else if lk == "c" {
-  COLORS[#c]
+    COLORS[#c]
 } else if lk == "cpp" { COLORS[#cpp] } else if lk == "rust" { COLORS[#rust] } else if lk == "zig" {
-  COLORS[#zig]
+    COLORS[#zig]
 } else if lk == "go" { COLORS[#go] } else if lk == "java" { COLORS[#java] } else if lk == "julia" {
-  COLORS[#julia]
+    COLORS[#julia]
 } else if lk == "node" { COLORS[#node] } else if lk == "python" { COLORS[#python] } else { COLORS[#sub] };
 
 /// Returns the human-readable display label for a language key.
 lang_display(lk: Utf8String) -> Utf8String = if lk == "zed" { "Zed (AOT)" } else if lk == "c" {
-  "C (GCC -O3)"
+    "C (GCC -O3)"
 } else if lk == "cpp" { "C++ (-O3)" } else if lk == "rust" { "Rust (-O3)" } else if lk == "zig" {
-  "Zig (Fast)"
+    "Zig (Fast)"
 } else if lk == "go" { "Go" } else if lk == "java" { "Java (JVM)" } else if lk == "julia" {
-  "Julia (JIT)"
+    "Julia (JIT)"
 } else if lk == "node" { "Node.js (V8)" } else if lk == "python" { "Python 3" } else { lk };
 
 /// Returns a compact display label for narrow 3-panel detail charts.
 lang_short(lk: Utf8String) -> Utf8String = if lk == "zed" { "Zed" } else if lk == "c" { "C (-O3)" } else if lk
-  == "cpp" { "C++" } else if lk == "rust" { "Rust" } else if lk == "zig" { "Zig" } else if lk == "go" {
-  "Go"
+    == "cpp" { "C++" } else if lk == "rust" { "Rust" } else if lk == "zig" { "Zig" } else if lk == "go" {
+    "Go"
 } else if lk == "java" { "Java" } else if lk == "julia" { "Julia" } else if lk == "node" {
-  "Node.js"
+    "Node.js"
 } else if lk == "python" { "Python" } else { lk };
 
 /// Returns series color at `idx` modulo `SERIES_PALETTE.len`.
@@ -142,112 +142,112 @@ series_color(idx: int) -> Utf8String = palette_color(SERIES_PALETTE, idx);
 
 /// Formats a ratio (`0.98x`, `12.4x`, `145x`).
 fmt_ratio(v: f64) -> Utf8String = if v >= 100.0 { fmt_f64(v, 0) ++ "x" } else if v >= 10.0 {
-  fmt_f64(v, 1) ++ "x"
+    fmt_f64(v, 1) ++ "x"
 } else { fmt_f64(v, 2) ++ "x" };
 
 /// Formats a percentage (`100%`, `98.4%`, `1.25%`).
 fmt_pct(v: f64) -> Utf8String = if v >= 100.0 { fmt_f64(v, 0) ++ "%" } else if v >= 10.0 {
-  fmt_f64(v, 1) ++ "%"
+    fmt_f64(v, 1) ++ "%"
 } else { fmt_f64(v, 2) ++ "%" };
 
 /// Formats wall time in milliseconds (`1.24s`, `48.2ms`, `0.35ms`).
 fmt_ms(v: f64) -> Utf8String = if v >= 1000.0 { fmt_f64(v / 1000.0, 2) ++ "s" } else if v >= 100.0 {
-  fmt_f64(v, 0) ++ "ms"
+    fmt_f64(v, 0) ++ "ms"
 } else if v >= 10.0 { fmt_f64(v, 1) ++ "ms" } else { fmt_f64(v, 2) ++ "ms" };
 
 /// Formats latency in microseconds (`4.2ms`, `18.5us`, `0.42us`).
 fmt_us(v: f64) -> Utf8String = if v >= 1000.0 { fmt_f64(v / 1000.0, 2) ++ "ms" } else if v >= 10.0 {
-  fmt_f64(v, 1) ++ "us"
+    fmt_f64(v, 1) ++ "us"
 } else { fmt_f64(v, 2) ++ "us" };
 
 /// Formats throughput in req/s (`1.45M`, `248k`, `940`).
 fmt_rps(v: f64) -> Utf8String = if v >= 1000000.0 { fmt_f64(v / 1000000.0, 2) ++ "M" } else if v >= 1000.0 {
-  fmt_f64(v / 1000.0, 1) ++ "k"
+    fmt_f64(v / 1000.0, 1) ++ "k"
 } else { fmt_f64(v, 0) };
 
 /// Formats retired hardware instructions (`2.45B`, `184M`, `42.1K`, `820`).
 fmt_insns(v: f64) -> Utf8String = if v >= 1000000000.0 { fmt_f64(v / 1000000000.0, 2) ++ "B" } else if v
-  >= 1000000.0 { fmt_f64(v / 1000000.0, 1) ++ "M" } else if v >= 1000.0 {
-  fmt_f64(v / 1000.0, 1) ++ "K"
+    >= 1000000.0 { fmt_f64(v / 1000000.0, 1) ++ "M" } else if v >= 1000.0 {
+    fmt_f64(v / 1000.0, 1) ++ "K"
 } else { fmt_f64(v, 0) };
 
 /// Formats memory RSS given in KiB (`128 MiB`, `4.2 MiB`, `840 KiB`).
 fmt_rss(kib: f64) -> Utf8String = if kib >= 1024.0 { fmt_f64(kib / 1024.0, 1) ++ " MiB" } else {
-  fmt_f64(kib, 0) ++ " KiB"
+    fmt_f64(kib, 0) ++ " KiB"
 };
 
 /// Formats binary size given in bytes (`1.24 MB`, `382 KB`, `912 B`).
 fmt_bytes(b: f64) -> Utf8String = if b >= 1048576.0 { fmt_f64(b / 1048576.0, 2) ++ " MB" } else if b
-  >= 1024.0 { fmt_f64(b / 1024.0, 0) ++ " KB" } else { fmt_f64(b, 0) ++ " B" };
+    >= 1024.0 { fmt_f64(b / 1024.0, 0) ++ " KB" } else { fmt_f64(b, 0) ++ " B" };
 
 /// Computes geometric mean over positive entries of `vals` (`0.0` when none are positive).
 safe_geomean(vals: [f64]) -> f64 {
-  st = loop i {
-    initial .acc = 0.0;
-    initial .cnt = 0;
-    while i < vals.len;
-    v = vals[i];
-    if v > 0.0 {
-      acc' = acc + log(v);
-      cnt' = cnt + 1;
+    st = loop i {
+        initial .acc = 0.0;
+        initial .cnt = 0;
+        while i < vals.len;
+        v = vals[i];
+        if v > 0.0 {
+            acc' = acc + log(v);
+            cnt' = cnt + 1;
+        };
     };
-  };
-  if st.cnt > 0 { exp(st.acc / int_to_f64(st.cnt)) } else { 0.0 }
+    if st.cnt > 0 { exp(st.acc / int_to_f64(st.cnt)) } else { 0.0 }
 }
 
 /// Generates clean powers-of-10 tick marks within `[lo, hi]`.
 log10_ticks(lo: f64, hi: f64) -> [f64] {
-  p_start = f64_floor_int(log10_safe(if lo > 0.0 { lo } else { 0.000001 }));
-  p_end = f64_floor_int(log10_safe(if hi > lo { hi } else { lo * 10.0 })) + 1;
-  loop {
-    initial .p = p_start;
-    initial .out: [f64] = [];
-    while p <= p_end && out.len < 16;
-    tv = pow10_f64(p);
-    if tv >= lo * 0.99 && tv <= hi * 1.01 {
-      out' = out.push(tv);
-    };
-    p' = p + 1;
-  }.out
+    p_start = f64_floor_int(log10_safe(if lo > 0.0 { lo } else { 0.000001 }));
+    p_end = f64_floor_int(log10_safe(if hi > lo { hi } else { lo * 10.0 })) + 1;
+    loop {
+        initial .p = p_start;
+        initial .out: [f64] = [];
+        while p <= p_end && out.len < 16;
+        tv = pow10_f64(p);
+        if tv >= lo * 0.99 && tv <= hi * 1.01 {
+            out' = out.push(tv);
+        };
+        p' = p + 1;
+    }.out
 }
 
 /// Builds a dashed reference line `Style` (`dash_array: "6,4"`).
 dashed_style(color: Utf8String, width: f64) -> Style = Style(
-  fill: "none",
-  stroke: color,
-  stroke_width: width,
-  opacity: 0.9,
-  dash_array: "6,4",
+    fill: "none",
+    stroke: color,
+    stroke_width: width,
+    opacity: 0.9,
+    dash_array: "6,4",
 );
 
 /// Builds a subtle hairline gridline style (`#E5E7EB`).
 grid_style() -> Style = Style(
-  fill: "none",
-  stroke: COLORS[#grid],
-  stroke_width: 0.75,
-  opacity: 0.9,
-  dash_array: "",
+    fill: "none",
+    stroke: COLORS[#grid],
+    stroke_width: 0.75,
+    opacity: 0.9,
+    dash_array: "",
 );
 
 /// Formats a human-readable diagnostic string when `audit_scene` fails.
 local format_audit_err(a: SceneAudit) -> Utf8String = "audit_scene failed: overlaps="
-  ++ fmt_f64(int_to_f64(a.overlap_count), 0)
-  ++ " oob="
-  ++ fmt_f64(int_to_f64(a.oob_count), 0)
-  ++ " small_font="
-  ++ fmt_f64(int_to_f64(a.small_font_count), 0)
-  ++ " min_font="
-  ++ fmt_f64(a.min_font_px, 1)
-  ++ " worst_ov="
-  ++ fmt_f64(a.worst_overlap_px, 1);
+    ++ fmt_f64(int_to_f64(a.overlap_count), 0)
+    ++ " oob="
+    ++ fmt_f64(int_to_f64(a.oob_count), 0)
+    ++ " small_font="
+    ++ fmt_f64(int_to_f64(a.small_font_count), 0)
+    ++ " min_font="
+    ++ fmt_f64(a.min_font_px, 1)
+    ++ " worst_ov="
+    ++ fmt_f64(a.worst_overlap_px, 1);
 
 /// Fail-closed audit + SVG serialization gate: rejects any scene with overlaps, OOB text, `< 11.5px` font, or
 /// non-uniform legend cells.
 render_audited_svg(scene: Scene2D, legend_uniform: bool = true) -> AuditedSvg {
-  if !legend_uniform { #auditFailed(msg: "non-uniform legend cell widths") } else {
-    a = audit_scene(scene, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
-    if a.ok { render_svg(scene) } else { #auditFailed(msg: format_audit_err(a)) }
-  }
+    if !legend_uniform { #auditFailed(msg: "non-uniform legend cell widths") } else {
+        a = audit_scene(scene, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
+        if a.ok { render_svg(scene) } else { #auditFailed(msg: format_audit_err(a)) }
+    }
 }
 
 /// Serializes `scene` into canonical XML-valid SVG 1.1 via `libzed.charting.svg.render_svg`.
@@ -255,49 +255,49 @@ to_svg(scene: Scene2D) -> Utf8String = render_svg(scene);
 
 /// Builds a fresh white-background `Scene2D` canvas ready for groups.
 new_canvas(w: f64, h: f64, title: Utf8String, summary: Utf8String) -> Scene2D = scene_new(
-  w,
-  h,
-  title,
-  summary,
-  COLORS[#bg],
+    w,
+    h,
+    title,
+    summary,
+    COLORS[#bg],
 );
 
 /// Pushes an unclipped group onto `scene`.
 push_layer(scene: Scene2D, id: Utf8String, nodes: [SceneNode]) -> Scene2D = scene_push_group(
-  scene,
-  id,
-  #none,
-  #noClip,
-  nodes,
+    scene,
+    id,
+    #none,
+    #noClip,
+    nodes,
 );
 
 /// Ordered benchmark keys for the 1->16 multi-core scaling charts.
 SCALING_KEYS = [
-  "nbody",
-  "spectral_norm",
-  "binary_trees",
-  "mandelbrot",
-  "fannkuch_redux",
-  "word_freq_hash",
-  "json_escape_scan",
-  "graph_dijkstra",
-  "levenshtein_dp",
+    "nbody",
+    "spectral_norm",
+    "binary_trees",
+    "mandelbrot",
+    "fannkuch_redux",
+    "word_freq_hash",
+    "json_escape_scan",
+    "graph_dijkstra",
+    "levenshtein_dp",
 ];
 
 /// Display titles for each core benchmark key.
 bench_title(k: Utf8String) -> Utf8String = if k == "nbody" { "N-Body Simulation" } else if k
-  == "spectral_norm" { "Spectral Norm" } else if k == "binary_trees" { "Binary Trees" } else if k
-  == "mandelbrot" { "Mandelbrot Set" } else if k == "fannkuch_redux" { "Fannkuch-Redux" } else if k
-  == "word_freq_hash" { "Word Frequency Hash" } else if k == "json_escape_scan" {
-  "JSON Escape Scan"
+    == "spectral_norm" { "Spectral Norm" } else if k == "binary_trees" { "Binary Trees" } else if k
+    == "mandelbrot" { "Mandelbrot Set" } else if k == "fannkuch_redux" { "Fannkuch-Redux" } else if k
+    == "word_freq_hash" { "Word Frequency Hash" } else if k == "json_escape_scan" {
+    "JSON Escape Scan"
 } else if k == "graph_dijkstra" { "Graph Dijkstra" } else if k == "levenshtein_dp" { "Levenshtein DP" } else {
-  k
+    k
 };
 
 /// Compact display labels for dense multi-benchmark axes.
 bench_short(k: Utf8String) -> Utf8String = if k == "nbody" { "N-Body" } else if k == "spectral_norm" {
-  "Spectral"
+    "Spectral"
 } else if k == "binary_trees" { "Bin Trees" } else if k == "mandelbrot" { "Mandelbrot" } else if k
-  == "fannkuch_redux" { "Fannkuch" } else if k == "word_freq_hash" { "Word Freq" } else if k
-  == "json_escape_scan" { "JSON Scan" } else if k == "graph_dijkstra" { "Dijkstra" } else if k
-  == "levenshtein_dp" { "Levenshtein" } else { k };
+    == "fannkuch_redux" { "Fannkuch" } else if k == "word_freq_hash" { "Word Freq" } else if k
+    == "json_escape_scan" { "JSON Scan" } else if k == "graph_dijkstra" { "Dijkstra" } else if k
+    == "levenshtein_dp" { "Levenshtein" } else { k };

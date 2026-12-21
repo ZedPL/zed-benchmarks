@@ -9,30 +9,30 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
-  ++ dec_digit(v mod 10);
+    ++ dec_digit(v mod 10);
 
 /// Parses a leading non-negative CLI integer (`0..=47`) from [s], returning [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=47]) -> int[0..=47] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=47] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * 10 + (b - 48);
-          acc' = if next <= 47 then next else 47;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=47] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * 10 + (b - 48);
+                    acc' = if next <= 47 then next else 47;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw then parsed.acc else fallback
-  }
+        if parsed.saw then parsed.acc else fallback
+    }
 }
 
 /// Naive recursive Fibonacci function (`n < 2 -> n`, else `fibonacci(n - 1) + fibonacci(n - 2)`).
@@ -40,8 +40,8 @@ local fibonacci(n: int[0..=47]) -> int = if n < 2 then n else fibonacci(n - 1) +
 
 /// CLI entry point reading `N` from `m.args[1]` (default `37`) and writing `fibonacci(N)` to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "37" };
-  n = parse_nonneg_int(raw_n, 37);
-  res = fibonacci(n);
-  m.stdout <- fmt_nonneg(max(res, 0)) ++ "\n";
+    raw_n = if m.args.len > 1 { m.args[1] } else { "37" };
+    n = parse_nonneg_int(raw_n, 37);
+    res = fibonacci(n);
+    m.stdout <- fmt_nonneg(max(res, 0)) ++ "\n";
 }

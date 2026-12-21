@@ -9,20 +9,20 @@ import runner.str_util.{IDX_ZERO, STEP_ONE, is_finite_f64, str_join};
 
 /// Canonical 14-benchmark UMP suite order matching `scripts/verify_all.sh`.
 UMP_BENCH_KEYS = [
-  "ump_map_injective_fold",
-  "ump_map_point_query",
-  "ump_map_homomorphic_hist",
-  "ump_set_idempotent_reduce",
-  "ump_sm_rle_early_exit",
-  "ump_unique_cow_poly",
-  "ump_interproc_sroa_records",
-  "ump_region_arena_wave",
-  "ump_map_pipeline_m2c",
-  "ump_closure_ho_stream",
-  "ump_record_tree_reuse",
-  "ump_utf8_bytes_pipeline",
-  "ump_quant_shortcircuit",
-  "ump_record_sroa_pipeline",
+    "ump_map_injective_fold",
+    "ump_map_point_query",
+    "ump_map_homomorphic_hist",
+    "ump_set_idempotent_reduce",
+    "ump_sm_rle_early_exit",
+    "ump_unique_cow_poly",
+    "ump_interproc_sroa_records",
+    "ump_region_arena_wave",
+    "ump_map_pipeline_m2c",
+    "ump_closure_ho_stream",
+    "ump_record_tree_reuse",
+    "ump_utf8_bytes_pipeline",
+    "ump_quant_shortcircuit",
+    "ump_record_sroa_pipeline",
 ];
 
 /// Hard ceiling (`10.5x`) for `1x -> 8x` hardware-PMU `<= O(n log n)` scaling verification.
@@ -45,35 +45,35 @@ ZERO_HEAP_F64 = 0.0;
 
 /// One benchmark row comparing Zed BEFORE-UMP, Zed AFTER-UMP, and GCC -O3 C11.
 struct UmpBenchRow {
-  key: Utf8String,
-  before_ms: f64,
-  after_ms: f64,
-  c_ms: f64,
-  speedup_x: f64,
-  before_vs_c: f64,
-  after_vs_c: f64,
-  before_heap_bytes: f64,
-  after_heap_bytes: f64,
-  heap_reduction_pct: f64,
-  elided_zero_heap: bool,
-  pmu_ratio_8x: f64,
-  pmu_linear_ok: bool,
-  stripped_elf_bytes: f64,
-  elf_under_1mb: bool,
+    key: Utf8String,
+    before_ms: f64,
+    after_ms: f64,
+    c_ms: f64,
+    speedup_x: f64,
+    before_vs_c: f64,
+    after_vs_c: f64,
+    before_heap_bytes: f64,
+    after_heap_bytes: f64,
+    heap_reduction_pct: f64,
+    elided_zero_heap: bool,
+    pmu_ratio_8x: f64,
+    pmu_linear_ok: bool,
+    stripped_elf_bytes: f64,
+    elf_under_1mb: bool,
 }
 
 /// Aggregated BEFORE-vs-AFTER UMP comparison report with geometric means and pass counters.
 struct UmpCompareReport {
-  rows: [UmpBenchRow],
-  geomean_speedup_x: f64,
-  geomean_before_vs_c: f64,
-  geomean_after_vs_c: f64,
-  total_before_heap_bytes: f64,
-  total_after_heap_bytes: f64,
-  total_heap_reduction_pct: f64,
-  zero_heap_count: int,
-  pmu_pass_count: int,
-  elf_pass_count: int,
+    rows: [UmpBenchRow],
+    geomean_speedup_x: f64,
+    geomean_before_vs_c: f64,
+    geomean_after_vs_c: f64,
+    total_before_heap_bytes: f64,
+    total_after_heap_bytes: f64,
+    total_heap_reduction_pct: f64,
+    zero_heap_count: int,
+    pmu_pass_count: int,
+    elf_pass_count: int,
 }
 
 /// Fail-closed comparison result (`UmpCompareReport` or structured `#compareError`).
@@ -81,401 +81,403 @@ type CompareResult = UmpCompareReport | #compareError(msg: Utf8String);
 
 /// Human-readable display title for a UMP benchmark key.
 ump_display_name(k: Utf8String) -> Utf8String = if k == "ump_map_injective_fold" {
-  "Map Injective Fold"
+    "Map Injective Fold"
 } else if k == "ump_map_point_query" { "Map Point Query" } else if k == "ump_map_homomorphic_hist" {
-  "Map Homomorphic Hist"
+    "Map Homomorphic Hist"
 } else if k == "ump_set_idempotent_reduce" { "Set Idempotent Reduce" } else if k == "ump_sm_rle_early_exit" {
-  "SM RLE Early Exit"
+    "SM RLE Early Exit"
 } else if k == "ump_unique_cow_poly" { "Unique CoW Poly" } else if k == "ump_interproc_sroa_records" {
-  "Interproc SROA Records"
+    "Interproc SROA Records"
 } else if k == "ump_region_arena_wave" { "Region Arena Wave" } else if k == "ump_map_pipeline_m2c" {
-  "Map Pipeline M2C"
+    "Map Pipeline M2C"
 } else if k == "ump_closure_ho_stream" { "Closure HO Stream" } else if k == "ump_record_tree_reuse" {
-  "Record Tree Reuse"
+    "Record Tree Reuse"
 } else if k == "ump_utf8_bytes_pipeline" { "UTF-8 Bytes Pipeline" } else if k == "ump_quant_shortcircuit" {
-  "Quant Short-Circuit"
+    "Quant Short-Circuit"
 } else if k == "ump_record_sroa_pipeline" { "Record SROA Pipeline" } else { k };
 
 /// Extracts the `languages` object node inside a benchmark node (or returns `bnode` if flat).
 local langs_node(doc: JsonDoc, bnode: int) -> int {
-  m = json_get(doc, bnode, "languages");
-  if m >= IDX_ZERO { m } else { bnode }
+    m = json_get(doc, bnode, "languages");
+    if m >= IDX_ZERO { m } else { bnode }
 }
 
 /// Extracts median cold wall time in ms for language node `lnode` (`-1.0` when missing or non-positive).
 local extract_ms(doc: JsonDoc, lnode: int) -> f64 {
-  if lnode < IDX_ZERO { -1.0 } else {
-    cold = json_get(doc, lnode, "cold");
-    n = if cold >= IDX_ZERO { json_get(doc, cold, "median_ms") } else { json_get(doc, lnode, "median_ms") };
-    if n < IDX_ZERO { -1.0 } else {
-      v = json_f64(doc, n, -1.0);
-      if is_finite_f64(v) && v > ZERO_HEAP_F64 { v } else { -1.0 }
+    if lnode < IDX_ZERO { -1.0 } else {
+        cold = json_get(doc, lnode, "cold");
+        n = if cold >= IDX_ZERO { json_get(doc, cold, "median_ms") } else {
+            json_get(doc, lnode, "median_ms")
+        };
+        if n < IDX_ZERO { -1.0 } else {
+            v = json_f64(doc, n, -1.0);
+            if is_finite_f64(v) && v > ZERO_HEAP_F64 { v } else { -1.0 }
+        }
     }
-  }
 }
 
 /// Extracts allocated heap bytes for `lnode` (`0.0` is valid and signals full deforestation; `-1.0` on
 /// missing).
 local extract_heap_bytes(doc: JsonDoc, lnode: int) -> f64 {
-  if lnode < IDX_ZERO { -1.0 } else {
-    hb = json_get(doc, lnode, "heap_bytes");
-    ab = if hb >= IDX_ZERO { hb } else { json_get(doc, lnode, "alloc_bytes") };
-    pmu = json_get(doc, lnode, "pmu");
-    phb = if ab >= IDX_ZERO { ab } else if pmu >= IDX_ZERO { json_get(doc, pmu, "heap_bytes") } else {
-      NO_NODE
-    };
-    if phb >= IDX_ZERO {
-      v = json_f64(doc, phb, -1.0);
-      if is_finite_f64(v) && v >= ZERO_HEAP_F64 { v } else { -1.0 }
-    } else {
-      rss = json_get(doc, lnode, "peak_rss_kib");
-      if rss >= IDX_ZERO {
-        kib = json_f64(doc, rss, -1.0);
-        if is_finite_f64(kib) && kib >= ZERO_HEAP_F64 { kib * BYTES_PER_KIB } else { -1.0 }
-      } else { -1.0 }
+    if lnode < IDX_ZERO { -1.0 } else {
+        hb = json_get(doc, lnode, "heap_bytes");
+        ab = if hb >= IDX_ZERO { hb } else { json_get(doc, lnode, "alloc_bytes") };
+        pmu = json_get(doc, lnode, "pmu");
+        phb = if ab >= IDX_ZERO { ab } else if pmu >= IDX_ZERO { json_get(doc, pmu, "heap_bytes") } else {
+            NO_NODE
+        };
+        if phb >= IDX_ZERO {
+            v = json_f64(doc, phb, -1.0);
+            if is_finite_f64(v) && v >= ZERO_HEAP_F64 { v } else { -1.0 }
+        } else {
+            rss = json_get(doc, lnode, "peak_rss_kib");
+            if rss >= IDX_ZERO {
+                kib = json_f64(doc, rss, -1.0);
+                if is_finite_f64(kib) && kib >= ZERO_HEAP_F64 { kib * BYTES_PER_KIB } else { -1.0 }
+            } else { -1.0 }
+        }
     }
-  }
 }
 
 /// Extracts optional `1x -> 8x` PMU scaling ratio (`0.0` if absent, `-1.0` if corrupt/negative).
 local extract_pmu_ratio(doc: JsonDoc, lnode: int) -> f64 {
-  if lnode < IDX_ZERO { ZERO_HEAP_F64 } else {
-    pmu = json_get(doc, lnode, "pmu");
-    n0 = if pmu >= IDX_ZERO { json_get(doc, pmu, "scaling_ratio_8x") } else { NO_NODE };
-    n1 = if n0 >= IDX_ZERO { n0 } else { json_get(doc, lnode, "pmu_scaling_ratio") };
-    if n1 < IDX_ZERO { ZERO_HEAP_F64 } else {
-      v = json_f64(doc, n1, -1.0);
-      if is_finite_f64(v) && v > ZERO_HEAP_F64 { v } else { -1.0 }
+    if lnode < IDX_ZERO { ZERO_HEAP_F64 } else {
+        pmu = json_get(doc, lnode, "pmu");
+        n0 = if pmu >= IDX_ZERO { json_get(doc, pmu, "scaling_ratio_8x") } else { NO_NODE };
+        n1 = if n0 >= IDX_ZERO { n0 } else { json_get(doc, lnode, "pmu_scaling_ratio") };
+        if n1 < IDX_ZERO { ZERO_HEAP_F64 } else {
+            v = json_f64(doc, n1, -1.0);
+            if is_finite_f64(v) && v > ZERO_HEAP_F64 { v } else { -1.0 }
+        }
     }
-  }
 }
 
 /// Extracts stripped ELF binary size in bytes (`0.0` if absent, `-1.0` if negative/corrupt).
 local extract_elf_bytes(doc: JsonDoc, lnode: int) -> f64 {
-  if lnode < IDX_ZERO { ZERO_HEAP_F64 } else {
-    n0 = json_get(doc, lnode, "stripped_binary_bytes");
-    n1 = if n0 >= IDX_ZERO { n0 } else { json_get(doc, lnode, "binary_bytes") };
-    if n1 < IDX_ZERO { ZERO_HEAP_F64 } else {
-      v = json_f64(doc, n1, -1.0);
-      if is_finite_f64(v) && v >= ZERO_HEAP_F64 { v } else { -1.0 }
+    if lnode < IDX_ZERO { ZERO_HEAP_F64 } else {
+        n0 = json_get(doc, lnode, "stripped_binary_bytes");
+        n1 = if n0 >= IDX_ZERO { n0 } else { json_get(doc, lnode, "binary_bytes") };
+        if n1 < IDX_ZERO { ZERO_HEAP_F64 } else {
+            v = json_f64(doc, n1, -1.0);
+            if is_finite_f64(v) && v >= ZERO_HEAP_F64 { v } else { -1.0 }
+        }
     }
-  }
 }
 
 /// Computes percentage reduction from `before_b` to `after_b` (`0.0` when `before_b <= 0.0`).
 compute_heap_reduction_pct(before_b: f64, after_b: f64) -> f64 = if before_b <= ZERO_HEAP_F64 {
-  ZERO_HEAP_F64
+    ZERO_HEAP_F64
 } else { (before_b - after_b) / before_b * PCT_SCALE };
 
 /// Reads a positive finite f64 field from `node`, or `-1.0` if missing/invalid.
 local field_pos_f64(doc: JsonDoc, node: int, name: Utf8String) -> f64 {
-  n = json_get(doc, node, name);
-  if n < IDX_ZERO { -1.0 } else {
-    v = json_f64(doc, n, -1.0);
-    if is_finite_f64(v) && v > ZERO_HEAP_F64 { v } else { -1.0 }
-  }
+    n = json_get(doc, node, name);
+    if n < IDX_ZERO { -1.0 } else {
+        v = json_f64(doc, n, -1.0);
+        if is_finite_f64(v) && v > ZERO_HEAP_F64 { v } else { -1.0 }
+    }
 }
 
 /// Reads a non-negative finite f64 field from `node`, or `-1.0` if missing/invalid.
 local field_nonneg_f64(doc: JsonDoc, node: int, name: Utf8String) -> f64 {
-  n = json_get(doc, node, name);
-  if n < IDX_ZERO { -1.0 } else {
-    v = json_f64(doc, n, -1.0);
-    if is_finite_f64(v) && v >= ZERO_HEAP_F64 { v } else { -1.0 }
-  }
+    n = json_get(doc, node, name);
+    if n < IDX_ZERO { -1.0 } else {
+        v = json_f64(doc, n, -1.0);
+        if is_finite_f64(v) && v >= ZERO_HEAP_F64 { v } else { -1.0 }
+    }
 }
 
 /// Extracts Zed wall time, C wall time, heap bytes, PMU ratio, and ELF bytes for one entry (nested or flat).
 local extract_entry(doc: JsonDoc, node: int) -> (f64, f64, f64, f64, f64) {
-  if json_get(doc, node, "zed_median_ms") >= IDX_ZERO {
-    z_ms = field_pos_f64(doc, node, "zed_median_ms");
-    c_ms = field_pos_f64(doc, node, "c_median_ms");
-    hp = field_nonneg_f64(doc, node, "zed_heap_bytes");
-    pmu0 = json_get(doc, node, "pmu_work_ratio");
-    pmu = if pmu0 < IDX_ZERO { ZERO_HEAP_F64 } else { field_pos_f64(doc, node, "pmu_work_ratio") };
-    elf0 = json_get(doc, node, "zed_elf_bytes");
-    elf = if elf0 < IDX_ZERO { ZERO_HEAP_F64 } else { field_nonneg_f64(doc, node, "zed_elf_bytes") };
-    (z_ms, c_ms, hp, pmu, elf)
-  } else {
-    ln = langs_node(doc, node);
-    zn = json_get(doc, ln, "zed");
-    cn = json_get(doc, ln, "c");
-    (
-      extract_ms(doc, zn),
-      extract_ms(doc, cn),
-      extract_heap_bytes(doc, zn),
-      extract_pmu_ratio(doc, zn),
-      extract_elf_bytes(doc, zn),
-    )
-  }
+    if json_get(doc, node, "zed_median_ms") >= IDX_ZERO {
+        z_ms = field_pos_f64(doc, node, "zed_median_ms");
+        c_ms = field_pos_f64(doc, node, "c_median_ms");
+        hp = field_nonneg_f64(doc, node, "zed_heap_bytes");
+        pmu0 = json_get(doc, node, "pmu_work_ratio");
+        pmu = if pmu0 < IDX_ZERO { ZERO_HEAP_F64 } else { field_pos_f64(doc, node, "pmu_work_ratio") };
+        elf0 = json_get(doc, node, "zed_elf_bytes");
+        elf = if elf0 < IDX_ZERO { ZERO_HEAP_F64 } else { field_nonneg_f64(doc, node, "zed_elf_bytes") };
+        (z_ms, c_ms, hp, pmu, elf)
+    } else {
+        ln = langs_node(doc, node);
+        zn = json_get(doc, ln, "zed");
+        cn = json_get(doc, ln, "c");
+        (
+            extract_ms(doc, zn),
+            extract_ms(doc, cn),
+            extract_heap_bytes(doc, zn),
+            extract_pmu_ratio(doc, zn),
+            extract_elf_bytes(doc, zn),
+        )
+    }
 }
 
 /// Builds one validated `UmpBenchRow` from paired BEFORE/AFTER benchmark JSON nodes.
 local build_row(key: Utf8String, bdoc: JsonDoc, bnode: int, adoc: JsonDoc, anode: int) -> UmpBenchRow
-  | #compareError(msg: Utf8String) {
-  (b_ms, c_ms_b, b_hp, _b_pmu, _b_elf) = extract_entry(bdoc, bnode);
-  (a_ms, c_ms_a, a_hp, pmu, elf) = extract_entry(adoc, anode);
-  c_ms = if c_ms_a > ZERO_HEAP_F64 { c_ms_a } else { c_ms_b };
-  if b_ms <= ZERO_HEAP_F64 || a_ms <= ZERO_HEAP_F64 || c_ms <= ZERO_HEAP_F64 {
-    #compareError(msg: "missing or non-positive wall time for " ++ key)
-  } else if b_hp < ZERO_HEAP_F64 || a_hp < ZERO_HEAP_F64 {
-    #compareError(msg: "missing or negative heap/memory bytes for " ++ key)
-  } else if pmu < ZERO_HEAP_F64 || elf < ZERO_HEAP_F64 {
-    #compareError(msg: "invalid PMU ratio or ELF size for " ++ key)
-  } else {
-    UmpBenchRow(
-      key:,
-      before_ms: b_ms,
-      after_ms: a_ms,
-      c_ms:,
-      speedup_x: b_ms / a_ms,
-      before_vs_c: b_ms / c_ms,
-      after_vs_c: a_ms / c_ms,
-      before_heap_bytes: b_hp,
-      after_heap_bytes: a_hp,
-      heap_reduction_pct: compute_heap_reduction_pct(b_hp, a_hp),
-      elided_zero_heap: b_hp > ZERO_HEAP_F64 && a_hp == ZERO_HEAP_F64,
-      pmu_ratio_8x: pmu,
-      pmu_linear_ok: pmu == ZERO_HEAP_F64 || pmu <= PMU_SCALING_MAX_8X,
-      stripped_elf_bytes: elf,
-      elf_under_1mb: elf == ZERO_HEAP_F64 || elf < ELF_MAX_BYTES,
-    )
-  }
+    | #compareError(msg: Utf8String) {
+    (b_ms, c_ms_b, b_hp, _b_pmu, _b_elf) = extract_entry(bdoc, bnode);
+    (a_ms, c_ms_a, a_hp, pmu, elf) = extract_entry(adoc, anode);
+    c_ms = if c_ms_a > ZERO_HEAP_F64 { c_ms_a } else { c_ms_b };
+    if b_ms <= ZERO_HEAP_F64 || a_ms <= ZERO_HEAP_F64 || c_ms <= ZERO_HEAP_F64 {
+        #compareError(msg: "missing or non-positive wall time for " ++ key)
+    } else if b_hp < ZERO_HEAP_F64 || a_hp < ZERO_HEAP_F64 {
+        #compareError(msg: "missing or negative heap/memory bytes for " ++ key)
+    } else if pmu < ZERO_HEAP_F64 || elf < ZERO_HEAP_F64 {
+        #compareError(msg: "invalid PMU ratio or ELF size for " ++ key)
+    } else {
+        UmpBenchRow(
+            key:,
+            before_ms: b_ms,
+            after_ms: a_ms,
+            c_ms:,
+            speedup_x: b_ms / a_ms,
+            before_vs_c: b_ms / c_ms,
+            after_vs_c: a_ms / c_ms,
+            before_heap_bytes: b_hp,
+            after_heap_bytes: a_hp,
+            heap_reduction_pct: compute_heap_reduction_pct(b_hp, a_hp),
+            elided_zero_heap: b_hp > ZERO_HEAP_F64 && a_hp == ZERO_HEAP_F64,
+            pmu_ratio_8x: pmu,
+            pmu_linear_ok: pmu == ZERO_HEAP_F64 || pmu <= PMU_SCALING_MAX_8X,
+            stripped_elf_bytes: elf,
+            elf_under_1mb: elf == ZERO_HEAP_F64 || elf < ELF_MAX_BYTES,
+        )
+    }
 }
 
 /// Extracts benchmark key from an object property name or an array element's `"id"` field.
 local entry_key(doc: JsonDoc, nid: int) -> Utf8String {
-  k = json_node(doc, nid).key;
-  if k.byte_len > IDX_ZERO { k } else {
-    id_n = json_get(doc, nid, "id");
-    if id_n >= IDX_ZERO { json_node(doc, id_n).str_val } else { "" }
-  }
+    k = json_node(doc, nid).key;
+    if k.byte_len > IDX_ZERO { k } else {
+        id_n = json_get(doc, nid, "id");
+        if id_n >= IDX_ZERO { json_node(doc, id_n).str_val } else { "" }
+    }
 }
 
 /// Builds an `O(N)` lookup map from benchmark key to node index over `children`.
 local index_by_key(doc: JsonDoc, children: [int]) -> Map(Utf8String, int) = loop i {
-  initial .m: Map(Utf8String, int) = Map();
-  while i < children.len;
-  nid = children[i];
-  k = entry_key(doc, nid);
-  m' = if k.byte_len > IDX_ZERO { m.set(k, nid) } else { m };
+    initial .m: Map(Utf8String, int) = Map();
+    while i < children.len;
+    nid = children[i];
+    k = entry_key(doc, nid);
+    m' = if k.byte_len > IDX_ZERO { m.set(k, nid) } else { m };
 }.m;
 
 /// Collects matched `(key, bnode, anode)` triples in canonical UMP order first, then any extra shared keys.
 local match_bench_pairs(bdoc: JsonDoc, b_kids: [int], adoc: JsonDoc, a_kids: [int]) -> [(
-  Utf8String,
-  int,
-  int,
+    Utf8String,
+    int,
+    int,
 )] {
-  bmap = index_by_key(bdoc, b_kids);
-  amap = index_by_key(adoc, a_kids);
-  canon = loop i {
-    initial .out: [(Utf8String, int, int)] = [];
-    initial .seen: Map(Utf8String, bool) = Map();
-    while i < UMP_BENCH_KEYS.len;
-    k = UMP_BENCH_KEYS[i];
-    bn = bmap.get(k) else #notFound -> @sentinel NO_NODE;
-    an = amap.get(k) else #notFound -> @sentinel NO_NODE;
-    if bn >= IDX_ZERO && an >= IDX_ZERO {
-      out' = out.push((k, bn, an));
-      seen' = seen.set(k, true);
+    bmap = index_by_key(bdoc, b_kids);
+    amap = index_by_key(adoc, a_kids);
+    canon = loop i {
+        initial .out: [(Utf8String, int, int)] = [];
+        initial .seen: Map(Utf8String, bool) = Map();
+        while i < UMP_BENCH_KEYS.len;
+        k = UMP_BENCH_KEYS[i];
+        bn = bmap.get(k) else #notFound -> @sentinel NO_NODE;
+        an = amap.get(k) else #notFound -> @sentinel NO_NODE;
+        if bn >= IDX_ZERO && an >= IDX_ZERO {
+            out' = out.push((k, bn, an));
+            seen' = seen.set(k, true);
+        };
     };
-  };
-  loop j {
-    initial .out = canon.out;
-    while j < b_kids.len;
-    bn = b_kids[j];
-    k = entry_key(bdoc, bn);
-    already = canon.seen.contains(k);
-    an = amap.get(k) else #notFound -> @sentinel NO_NODE;
-    out' = if !already && an >= IDX_ZERO { out.push((k, bn, an)) } else { out };
-  }.out
+    loop j {
+        initial .out = canon.out;
+        while j < b_kids.len;
+        bn = b_kids[j];
+        k = entry_key(bdoc, bn);
+        already = canon.seen.contains(k);
+        an = amap.get(k) else #notFound -> @sentinel NO_NODE;
+        out' = if !already && an >= IDX_ZERO { out.push((k, bn, an)) } else { out };
+    }.out
 }
 
 /// Aggregates row-level metrics into a complete `UmpCompareReport` in a single `O(N)` pass.
 summarize_rows(rows: [UmpBenchRow]) -> UmpCompareReport {
-  st = loop i {
-    initial .spds: [f64] = [];
-    initial .bcs: [f64] = [];
-    initial .acs: [f64] = [];
-    initial .tb = ZERO_HEAP_F64;
-    initial .ta = ZERO_HEAP_F64;
-    initial .zh = IDX_ZERO;
-    initial .pp = IDX_ZERO;
-    initial .ep = IDX_ZERO;
-    while i < rows.len;
-    r = rows[i];
-    spds' = spds.push(r.speedup_x);
-    bcs' = bcs.push(r.before_vs_c);
-    acs' = acs.push(r.after_vs_c);
-    tb' = tb + r.before_heap_bytes;
-    ta' = ta + r.after_heap_bytes;
-    zh' = zh + if r.elided_zero_heap { STEP_ONE } else { IDX_ZERO };
-    pp' = pp + if r.pmu_linear_ok { STEP_ONE } else { IDX_ZERO };
-    ep' = ep + if r.elf_under_1mb { STEP_ONE } else { IDX_ZERO };
-  };
-  UmpCompareReport(
-    rows:,
-    geomean_speedup_x: safe_geomean(st.spds),
-    geomean_before_vs_c: safe_geomean(st.bcs),
-    geomean_after_vs_c: safe_geomean(st.acs),
-    total_before_heap_bytes: st.tb,
-    total_after_heap_bytes: st.ta,
-    total_heap_reduction_pct: compute_heap_reduction_pct(st.tb, st.ta),
-    zero_heap_count: st.zh,
-    pmu_pass_count: st.pp,
-    elf_pass_count: st.ep,
-  )
+    st = loop i {
+        initial .spds: [f64] = [];
+        initial .bcs: [f64] = [];
+        initial .acs: [f64] = [];
+        initial .tb = ZERO_HEAP_F64;
+        initial .ta = ZERO_HEAP_F64;
+        initial .zh = IDX_ZERO;
+        initial .pp = IDX_ZERO;
+        initial .ep = IDX_ZERO;
+        while i < rows.len;
+        r = rows[i];
+        spds' = spds.push(r.speedup_x);
+        bcs' = bcs.push(r.before_vs_c);
+        acs' = acs.push(r.after_vs_c);
+        tb' = tb + r.before_heap_bytes;
+        ta' = ta + r.after_heap_bytes;
+        zh' = zh + if r.elided_zero_heap { STEP_ONE } else { IDX_ZERO };
+        pp' = pp + if r.pmu_linear_ok { STEP_ONE } else { IDX_ZERO };
+        ep' = ep + if r.elf_under_1mb { STEP_ONE } else { IDX_ZERO };
+    };
+    UmpCompareReport(
+        rows:,
+        geomean_speedup_x: safe_geomean(st.spds),
+        geomean_before_vs_c: safe_geomean(st.bcs),
+        geomean_after_vs_c: safe_geomean(st.acs),
+        total_before_heap_bytes: st.tb,
+        total_after_heap_bytes: st.ta,
+        total_heap_reduction_pct: compute_heap_reduction_pct(st.tb, st.ta),
+        zero_heap_count: st.zh,
+        pmu_pass_count: st.pp,
+        elf_pass_count: st.ep,
+    )
 }
 
 /// Returns a zeroed sentinel `UmpBenchRow` for total bounds-safe fallbacks.
 empty_ump_row() -> UmpBenchRow = UmpBenchRow(
-  key: "",
-  before_ms: 1.0,
-  after_ms: 1.0,
-  c_ms: 1.0,
-  speedup_x: 1.0,
-  before_vs_c: 1.0,
-  after_vs_c: 1.0,
-  before_heap_bytes: ZERO_HEAP_F64,
-  after_heap_bytes: ZERO_HEAP_F64,
-  heap_reduction_pct: ZERO_HEAP_F64,
-  elided_zero_heap: false,
-  pmu_ratio_8x: ZERO_HEAP_F64,
-  pmu_linear_ok: true,
-  stripped_elf_bytes: ZERO_HEAP_F64,
-  elf_under_1mb: true,
+    key: "",
+    before_ms: 1.0,
+    after_ms: 1.0,
+    c_ms: 1.0,
+    speedup_x: 1.0,
+    before_vs_c: 1.0,
+    after_vs_c: 1.0,
+    before_heap_bytes: ZERO_HEAP_F64,
+    after_heap_bytes: ZERO_HEAP_F64,
+    heap_reduction_pct: ZERO_HEAP_F64,
+    elided_zero_heap: false,
+    pmu_ratio_8x: ZERO_HEAP_F64,
+    pmu_linear_ok: true,
+    stripped_elf_bytes: ZERO_HEAP_F64,
+    elf_under_1mb: true,
 );
 
 /// Compares parsed BEFORE and AFTER `JsonDoc` documents with strict fail-closed schema validation.
 compare_ump_docs(bdoc: JsonDoc, adoc: JsonDoc) -> CompareResult {
-  bres0 = json_get(bdoc, bdoc.root, "results");
-  bres = if bres0 >= IDX_ZERO { bres0 } else { json_get(bdoc, bdoc.root, "benchmarks") };
-  ares0 = json_get(adoc, adoc.root, "results");
-  ares = if ares0 >= IDX_ZERO { ares0 } else { json_get(adoc, adoc.root, "benchmarks") };
-  if bres < IDX_ZERO || ares < IDX_ZERO {
-    #compareError(msg: "missing top-level \"results\" or \"benchmarks\" in BEFORE or AFTER JSON")
-  } else {
-    pairs = match_bench_pairs(bdoc, json_children(bdoc, bres), adoc, json_children(adoc, ares));
-    if pairs.len == IDX_ZERO {
-      #compareError(msg: "no overlapping benchmarks found between BEFORE and AFTER JSON")
+    bres0 = json_get(bdoc, bdoc.root, "results");
+    bres = if bres0 >= IDX_ZERO { bres0 } else { json_get(bdoc, bdoc.root, "benchmarks") };
+    ares0 = json_get(adoc, adoc.root, "results");
+    ares = if ares0 >= IDX_ZERO { ares0 } else { json_get(adoc, adoc.root, "benchmarks") };
+    if bres < IDX_ZERO || ares < IDX_ZERO {
+        #compareError(msg: "missing top-level \"results\" or \"benchmarks\" in BEFORE or AFTER JSON")
     } else {
-      st = loop i {
-        initial .rows: [UmpBenchRow] = [];
-        initial .err = "";
-        while i < pairs.len && err.byte_len == IDX_ZERO;
-        (k, bn, an) = pairs[i];
-        match build_row(k, bdoc, bn, adoc, an) {
-          #compareError(msg:) -> {
-            err' = msg;
-          },
-          row -> {
-            rows' = rows.push(row);
-          },
-        };
-      };
-      if st.err.byte_len > IDX_ZERO { #compareError(msg: st.err) } else { summarize_rows(st.rows) }
+        pairs = match_bench_pairs(bdoc, json_children(bdoc, bres), adoc, json_children(adoc, ares));
+        if pairs.len == IDX_ZERO {
+            #compareError(msg: "no overlapping benchmarks found between BEFORE and AFTER JSON")
+        } else {
+            st = loop i {
+                initial .rows: [UmpBenchRow] = [];
+                initial .err = "";
+                while i < pairs.len && err.byte_len == IDX_ZERO;
+                (k, bn, an) = pairs[i];
+                match build_row(k, bdoc, bn, adoc, an) {
+                    #compareError(msg:) -> {
+                        err' = msg;
+                    },
+                    row -> {
+                        rows' = rows.push(row);
+                    },
+                };
+            };
+            if st.err.byte_len > IDX_ZERO { #compareError(msg: st.err) } else { summarize_rows(st.rows) }
+        }
     }
-  }
 }
 
 /// Parses raw BEFORE and AFTER JSON strings and produces a validated `CompareResult`.
 compare_ump_json(before_src: Utf8String, after_src: Utf8String) -> CompareResult = match parse_json(
-  before_src,
+    before_src,
 ) {
-  #invalidJson -> #compareError(msg: "invalid JSON in BEFORE input"),
-  #nestingTooDeep -> #compareError(msg: "JSON nesting too deep in BEFORE input"),
-  bdoc -> match parse_json(after_src) {
-    #invalidJson -> #compareError(msg: "invalid JSON in AFTER input"),
-    #nestingTooDeep -> #compareError(msg: "JSON nesting too deep in AFTER input"),
-    adoc -> compare_ump_docs(bdoc, adoc),
-  },
+    #invalidJson -> #compareError(msg: "invalid JSON in BEFORE input"),
+    #nestingTooDeep -> #compareError(msg: "JSON nesting too deep in BEFORE input"),
+    bdoc -> match parse_json(after_src) {
+        #invalidJson -> #compareError(msg: "invalid JSON in AFTER input"),
+        #nestingTooDeep -> #compareError(msg: "JSON nesting too deep in AFTER input"),
+        adoc -> compare_ump_docs(bdoc, adoc),
+    },
 };
 
 /// Formats the heap-transition cell highlighting `0 B` deforested elisions.
 local fmt_heap_cell(r: UmpBenchRow) -> Utf8String {
-  b_s = fmt_bytes(r.before_heap_bytes);
-  if r.elided_zero_heap { b_s ++ " -> **0 B (elided)**" } else {
-    b_s ++ " -> " ++ fmt_bytes(r.after_heap_bytes)
-  }
+    b_s = fmt_bytes(r.before_heap_bytes);
+    if r.elided_zero_heap { b_s ++ " -> **0 B (elided)**" } else {
+        b_s ++ " -> " ++ fmt_bytes(r.after_heap_bytes)
+    }
 }
 
 /// Formats the heap-delta percentage cell (`-100%` on full elision, `+...%` on regression).
 local fmt_heap_delta(pct: f64) -> Utf8String = if pct > ZERO_HEAP_F64 { "-" ++ fmt_pct(pct) } else if pct
-  < ZERO_HEAP_F64 { "+" ++ fmt_pct(-pct) } else { "0%" };
+    < ZERO_HEAP_F64 { "+" ++ fmt_pct(-pct) } else { "0%" };
 
 /// Formats the `1x -> 8x` PMU scaling verdict cell.
 local fmt_pmu_cell(r: UmpBenchRow) -> Utf8String = if r.pmu_ratio_8x <= ZERO_HEAP_F64 {
-  "N/A"
+    "N/A"
 } else if r.pmu_linear_ok { fmt_ratio(r.pmu_ratio_8x) ++ " (PASS)" } else {
-  fmt_ratio(r.pmu_ratio_8x) ++ " (FAIL)"
+    fmt_ratio(r.pmu_ratio_8x) ++ " (FAIL)"
 };
 
 /// Formats the stripped AOT ELF size cell against the `< 1 MB` ceiling.
 local fmt_elf_cell(r: UmpBenchRow) -> Utf8String = if r.stripped_elf_bytes <= ZERO_HEAP_F64 {
-  "N/A"
+    "N/A"
 } else if r.elf_under_1mb { fmt_bytes(r.stripped_elf_bytes) ++ " (<1 MB)" } else {
-  fmt_bytes(r.stripped_elf_bytes) ++ " (>=1 MB)"
+    fmt_bytes(r.stripped_elf_bytes) ++ " (>=1 MB)"
 };
 
 /// Renders a single Markdown table row for `r`.
 local render_md_row(r: UmpBenchRow) -> Utf8String = "| `"
-  ++ r.key
-  ++ "` | "
-  ++ fmt_ms(r.before_ms)
-  ++ " | "
-  ++ fmt_ms(r.after_ms)
-  ++ " | "
-  ++ fmt_ms(r.c_ms)
-  ++ " | **"
-  ++ fmt_ratio(r.speedup_x)
-  ++ "** | "
-  ++ fmt_ratio(r.after_vs_c)
-  ++ " | "
-  ++ fmt_heap_cell(r)
-  ++ " | "
-  ++ fmt_heap_delta(r.heap_reduction_pct)
-  ++ " | "
-  ++ fmt_pmu_cell(r)
-  ++ " | "
-  ++ fmt_elf_cell(r)
-  ++ " |";
+    ++ r.key
+    ++ "` | "
+    ++ fmt_ms(r.before_ms)
+    ++ " | "
+    ++ fmt_ms(r.after_ms)
+    ++ " | "
+    ++ fmt_ms(r.c_ms)
+    ++ " | **"
+    ++ fmt_ratio(r.speedup_x)
+    ++ "** | "
+    ++ fmt_ratio(r.after_vs_c)
+    ++ " | "
+    ++ fmt_heap_cell(r)
+    ++ " | "
+    ++ fmt_heap_delta(r.heap_reduction_pct)
+    ++ " | "
+    ++ fmt_pmu_cell(r)
+    ++ " | "
+    ++ fmt_elf_cell(r)
+    ++ " |";
 
 /// Renders a publication-grade GFM Markdown comparison table with geometric means and gate summaries.
 render_compare_markdown(rep: UmpCompareReport) -> Utf8String {
-  n_str = fmt_f64(int_to_f64(rep.rows.len), IDX_ZERO);
-  hdr = [
-    "# UMP Benchmark Comparison: BEFORE vs AFTER vs GCC -O3 C11",
-    "",
-    "| Benchmark | Zed BEFORE | Zed AFTER | GCC -O3 C11 | Speedup (B/A) | AFTER / C "
-      ++ "| Heap (BEFORE -> AFTER) | Heap Delta | PMU 1x->8x | Stripped ELF |",
-    "| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |",
-  ];
-  body = loop i {
-    initial .acc = hdr;
-    while i < rep.rows.len;
-    r = rep.rows[i];
-    acc' = acc.push(render_md_row(r));
-  }.acc;
-  zh_s = fmt_f64(int_to_f64(rep.zero_heap_count), IDX_ZERO) ++ "/" ++ n_str ++ " elided to 0 B";
-  pmu_s = fmt_f64(int_to_f64(rep.pmu_pass_count), IDX_ZERO) ++ "/" ++ n_str ++ " PASS";
-  elf_s = fmt_f64(int_to_f64(rep.elf_pass_count), IDX_ZERO) ++ "/" ++ n_str ++ " <1 MB";
-  summary = "| **Geomean / Total** | — | — | 1.00x | **"
-    ++ fmt_ratio(rep.geomean_speedup_x)
-    ++ "** | **"
-    ++ fmt_ratio(rep.geomean_after_vs_c)
-    ++ "** | "
-    ++ fmt_bytes(rep.total_before_heap_bytes)
-    ++ " -> "
-    ++ fmt_bytes(rep.total_after_heap_bytes)
-    ++ " ("
-    ++ zh_s
-    ++ ") | **"
-    ++ fmt_heap_delta(rep.total_heap_reduction_pct)
-    ++ "** | "
-    ++ pmu_s
-    ++ " | "
-    ++ elf_s
-    ++ " |";
-  str_join(body.push(summary).push(""), "\n")
+    n_str = fmt_f64(int_to_f64(rep.rows.len), IDX_ZERO);
+    hdr = [
+        "# UMP Benchmark Comparison: BEFORE vs AFTER vs GCC -O3 C11",
+        "",
+        "| Benchmark | Zed BEFORE | Zed AFTER | GCC -O3 C11 | Speedup (B/A) | AFTER / C "
+            ++ "| Heap (BEFORE -> AFTER) | Heap Delta | PMU 1x->8x | Stripped ELF |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |",
+    ];
+    body = loop i {
+        initial .acc = hdr;
+        while i < rep.rows.len;
+        r = rep.rows[i];
+        acc' = acc.push(render_md_row(r));
+    }.acc;
+    zh_s = fmt_f64(int_to_f64(rep.zero_heap_count), IDX_ZERO) ++ "/" ++ n_str ++ " elided to 0 B";
+    pmu_s = fmt_f64(int_to_f64(rep.pmu_pass_count), IDX_ZERO) ++ "/" ++ n_str ++ " PASS";
+    elf_s = fmt_f64(int_to_f64(rep.elf_pass_count), IDX_ZERO) ++ "/" ++ n_str ++ " <1 MB";
+    summary = "| **Geomean / Total** | — | — | 1.00x | **"
+        ++ fmt_ratio(rep.geomean_speedup_x)
+        ++ "** | **"
+        ++ fmt_ratio(rep.geomean_after_vs_c)
+        ++ "** | "
+        ++ fmt_bytes(rep.total_before_heap_bytes)
+        ++ " -> "
+        ++ fmt_bytes(rep.total_after_heap_bytes)
+        ++ " ("
+        ++ zh_s
+        ++ ") | **"
+        ++ fmt_heap_delta(rep.total_heap_reduction_pct)
+        ++ "** | "
+        ++ pmu_s
+        ++ " | "
+        ++ elf_s
+        ++ " |";
+    str_join(body.push(summary).push(""), "\n")
 }

@@ -20,287 +20,287 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local int_to_dec(n: int[0..]) -> Utf8String = if n < 10 then dec_digit(n) else int_to_dec(n div 10)
-  ++ dec_digit(n mod 10);
+    ++ dec_digit(n mod 10);
 
 /// Formats [frac] (`0..=999_999_999`) as exactly [rem] zero-padded base-10 digits prepended to [acc].
 local fmt_pad9(frac: int[0..=999999999], rem: int[0..=9], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_pad9(frac div 10, rem - 1, dec_digit(frac mod 10) ++ acc);
+    == 0 then acc else fmt_pad9(frac div 10, rem - 1, dec_digit(frac mod 10) ++ acc);
 
 /// Formats finite IEEE-754 `f64` [x] to 9 fractional digits (`%.9f`, round-half-to-even).
 local fmt_f64_9(x: f64) -> Utf8String {
-  neg = x < 0.0;
-  ax = if neg then -x else x;
-  scaled = ax * 1000000000.0;
-  ext = loop bit {
-    initial .rem = scaled;
-    initial .q: int[0..] = 0;
-    initial bit_f = 4503599627370496.0;
-    initial bit_i: int[0..] = 4503599627370496;
-    while bit < 53;
-    if rem >= bit_f {
-      rem' = rem - bit_f;
-      q' = q + bit_i;
+    neg = x < 0.0;
+    ax = if neg then -x else x;
+    scaled = ax * 1000000000.0;
+    ext = loop bit {
+        initial .rem = scaled;
+        initial .q: int[0..] = 0;
+        initial bit_f = 4503599627370496.0;
+        initial bit_i: int[0..] = 4503599627370496;
+        while bit < 53;
+        if rem >= bit_f {
+            rem' = rem - bit_f;
+            q' = q + bit_i;
+        };
+        bit_f' = bit_f * 0.5;
+        bit_i' = bit_i div 2;
     };
-    bit_f' = bit_f * 0.5;
-    bit_i' = bit_i div 2;
-  };
-  q = ext.q;
-  rem = ext.rem;
-  rounded: int[0..] = if rem > 0.5 || rem == 0.5 && q mod 2 == 1 then q + 1 else q;
-  whole: int[0..] = rounded div 1000000000;
-  frac: int[0..=999999999] = rounded mod 1000000000;
-  (if neg then "-" else "") ++ int_to_dec(whole) ++ "." ++ fmt_pad9(frac, 9, "")
+    q = ext.q;
+    rem = ext.rem;
+    rounded: int[0..] = if rem > 0.5 || rem == 0.5 && q mod 2 == 1 then q + 1 else q;
+    whole: int[0..] = rounded div 1000000000;
+    frac: int[0..=999999999] = rounded mod 1000000000;
+    (if neg then "-" else "") ++ int_to_dec(whole) ++ "." ++ fmt_pad9(frac, 9, "")
 }
 
 /// Parses positive CLI vector size `1..=1_000_000` from [s], falling back to [default_val] on error.
 local parse_size_arg(s: Utf8String, default_val: int[1..=1000000]) -> int[1..=1000000] {
-  len = s.byte_len;
-  if len <= 0 { default_val } else {
-    parsed = loop i {
-      initial .acc: int[0..=1000000] = 0;
-      initial .ok = true;
-      while i < len;
-      b = s.byte_at(i);
-      if b is int[48..=57] {
-        next = acc * 10 + (b - 48);
-        acc' = if next > 1000000 then 1000000 else next;
-      } else {
-        ok' = false;
-      };
-    };
-    val = parsed.acc;
-    if parsed.ok && val >= 1 then val else default_val
-  }
+    len = s.byte_len;
+    if len <= 0 { default_val } else {
+        parsed = loop i {
+            initial .acc: int[0..=1000000] = 0;
+            initial .ok = true;
+            while i < len;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                next = acc * 10 + (b - 48);
+                acc' = if next > 1000000 then 1000000 else next;
+            } else {
+                ok' = false;
+            };
+        };
+        val = parsed.acc;
+        if parsed.ok && val >= 1 then val else default_val
+    }
 }
 
 /// Remainder single-row matrix-vector tail sweep for `i..<n` (`A * u` or `A^T * u`).
 local eval_mat_1(
-  i: int[0..=1000000],
-  j: int[0..=1000000],
-  n: int[1..=1000000],
-  u: [f64],
-  d0: f64,
-  st0: f64,
-  dd: f64,
-  d: f64,
-  step: f64,
-  sum: f64,
-  out: [f64],
+    i: int[0..=1000000],
+    j: int[0..=1000000],
+    n: int[1..=1000000],
+    u: [f64],
+    d0: f64,
+    st0: f64,
+    dd: f64,
+    d: f64,
+    step: f64,
+    sum: f64,
+    out: [f64],
 ) -> [f64] = if i >= n { out } else if j >= n {
-  nd0 = d0 + st0 + dd;
-  nst0 = st0 + 1.0;
-  eval_mat_1(min(i + 1, 1000000), 0, n, u, nd0, nst0, dd, nd0, nst0, 0.0, out.push(sum))
+    nd0 = d0 + st0 + dd;
+    nst0 = st0 + 1.0;
+    eval_mat_1(min(i + 1, 1000000), 0, n, u, nd0, nst0, dd, nd0, nst0, 0.0, out.push(sum))
 } else {
-  uj = if j >= 0 && j < u.len { u[j] } else { 0.0 };
-  eval_mat_1(i, min(j + 1, 1000000), n, u, d0, st0, dd, d + step, step + 1.0, sum + uj / d, out)
+    uj = if j >= 0 && j < u.len { u[j] } else { 0.0 };
+    eval_mat_1(i, min(j + 1, 1000000), n, u, d0, st0, dd, d + step, step + 1.0, sum + uj / d, out)
 };
 
 /// Flushes 16 completed row sums onto [out] and tail-calls `[eval_mat_16]` or `[eval_mat_1]`.
 local flush16(
-  i: int[0..=1000000],
-  n: int[1..=1000000],
-  u: [f64],
-  d0: f64,
-  st0: f64,
-  dd: f64,
-  s0: f64,
-  s1: f64,
-  s2: f64,
-  s3: f64,
-  s4: f64,
-  s5: f64,
-  s6: f64,
-  s7: f64,
-  s8: f64,
-  s9: f64,
-  s10: f64,
-  s11: f64,
-  s12: f64,
-  s13: f64,
-  s14: f64,
-  s15: f64,
-  out: [f64],
+    i: int[0..=1000000],
+    n: int[1..=1000000],
+    u: [f64],
+    d0: f64,
+    st0: f64,
+    dd: f64,
+    s0: f64,
+    s1: f64,
+    s2: f64,
+    s3: f64,
+    s4: f64,
+    s5: f64,
+    s6: f64,
+    s7: f64,
+    s8: f64,
+    s9: f64,
+    s10: f64,
+    s11: f64,
+    s12: f64,
+    s13: f64,
+    s14: f64,
+    s15: f64,
+    out: [f64],
 ) -> [f64] {
-  nd0 = d0 + 16.0 * st0 + 120.0 + 16.0 * dd;
-  nst0 = st0 + 16.0;
-  o1 = out
-    .push(s0)
-    .push(s1)
-    .push(s2)
-    .push(s3)
-    .push(s4)
-    .push(s5)
-    .push(s6)
-    .push(s7)
-    .push(s8)
-    .push(s9)
-    .push(s10)
-    .push(s11)
-    .push(s12)
-    .push(s13)
-    .push(s14)
-    .push(s15);
-  ni = min(i + 16, 1000000);
-  if ni > n - 16 { eval_mat_1(ni, 0, n, u, nd0, nst0, dd, nd0, nst0, 0.0, o1) } else {
-    eval_mat_16(
-      ni,
-      0,
-      n,
-      u,
-      nd0,
-      nst0,
-      dd,
-      nst0,
-      nd0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      o1,
-    )
-  }
+    nd0 = d0 + 16.0 * st0 + 120.0 + 16.0 * dd;
+    nst0 = st0 + 16.0;
+    o1 = out
+        .push(s0)
+        .push(s1)
+        .push(s2)
+        .push(s3)
+        .push(s4)
+        .push(s5)
+        .push(s6)
+        .push(s7)
+        .push(s8)
+        .push(s9)
+        .push(s10)
+        .push(s11)
+        .push(s12)
+        .push(s13)
+        .push(s14)
+        .push(s15);
+    ni = min(i + 16, 1000000);
+    if ni > n - 16 { eval_mat_1(ni, 0, n, u, nd0, nst0, dd, nd0, nst0, 0.0, o1) } else {
+        eval_mat_16(
+            ni,
+            0,
+            n,
+            u,
+            nd0,
+            nst0,
+            dd,
+            nst0,
+            nd0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            o1,
+        )
+    }
 }
 
 /// 16-row strip-mined inner `j` sweep sharing one `u[j]` load across 16 independent row sums.
 local eval_mat_16(
-  i: int[0..=1000000],
-  j: int[0..=1000000],
-  n: int[1..=1000000],
-  u: [f64],
-  d0: f64,
-  st0: f64,
-  dd: f64,
-  step: f64,
-  d: f64,
-  s0: f64,
-  s1: f64,
-  s2: f64,
-  s3: f64,
-  s4: f64,
-  s5: f64,
-  s6: f64,
-  s7: f64,
-  s8: f64,
-  s9: f64,
-  s10: f64,
-  s11: f64,
-  s12: f64,
-  s13: f64,
-  s14: f64,
-  s15: f64,
-  out: [f64],
+    i: int[0..=1000000],
+    j: int[0..=1000000],
+    n: int[1..=1000000],
+    u: [f64],
+    d0: f64,
+    st0: f64,
+    dd: f64,
+    step: f64,
+    d: f64,
+    s0: f64,
+    s1: f64,
+    s2: f64,
+    s3: f64,
+    s4: f64,
+    s5: f64,
+    s6: f64,
+    s7: f64,
+    s8: f64,
+    s9: f64,
+    s10: f64,
+    s11: f64,
+    s12: f64,
+    s13: f64,
+    s14: f64,
+    s15: f64,
+    out: [f64],
 ) -> [f64] = if j >= n {
-  flush16(i, n, u, d0, st0, dd, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, out)
+    flush16(i, n, u, d0, st0, dd, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, out)
 } else {
-  uj = if j >= 0 && j < u.len { u[j] } else { 0.0 };
-  rs = step + dd;
-  eval_mat_16(
-    i,
-    min(j + 1, 1000000),
-    n,
-    u,
-    d0,
-    st0,
-    dd,
-    step + 1.0,
-    d + step,
-    s0 + uj / d,
-    s1 + uj / (d + rs),
-    s2 + uj / (d + 2.0 * rs + 1.0),
-    s3 + uj / (d + 3.0 * rs + 3.0),
-    s4 + uj / (d + 4.0 * rs + 6.0),
-    s5 + uj / (d + 5.0 * rs + 10.0),
-    s6 + uj / (d + 6.0 * rs + 15.0),
-    s7 + uj / (d + 7.0 * rs + 21.0),
-    s8 + uj / (d + 8.0 * rs + 28.0),
-    s9 + uj / (d + 9.0 * rs + 36.0),
-    s10 + uj / (d + 10.0 * rs + 45.0),
-    s11 + uj / (d + 11.0 * rs + 55.0),
-    s12 + uj / (d + 12.0 * rs + 66.0),
-    s13 + uj / (d + 13.0 * rs + 78.0),
-    s14 + uj / (d + 14.0 * rs + 91.0),
-    s15 + uj / (d + 15.0 * rs + 105.0),
-    out,
-  )
+    uj = if j >= 0 && j < u.len { u[j] } else { 0.0 };
+    rs = step + dd;
+    eval_mat_16(
+        i,
+        min(j + 1, 1000000),
+        n,
+        u,
+        d0,
+        st0,
+        dd,
+        step + 1.0,
+        d + step,
+        s0 + uj / d,
+        s1 + uj / (d + rs),
+        s2 + uj / (d + 2.0 * rs + 1.0),
+        s3 + uj / (d + 3.0 * rs + 3.0),
+        s4 + uj / (d + 4.0 * rs + 6.0),
+        s5 + uj / (d + 5.0 * rs + 10.0),
+        s6 + uj / (d + 6.0 * rs + 15.0),
+        s7 + uj / (d + 7.0 * rs + 21.0),
+        s8 + uj / (d + 8.0 * rs + 28.0),
+        s9 + uj / (d + 9.0 * rs + 36.0),
+        s10 + uj / (d + 10.0 * rs + 45.0),
+        s11 + uj / (d + 11.0 * rs + 55.0),
+        s12 + uj / (d + 12.0 * rs + 66.0),
+        s13 + uj / (d + 13.0 * rs + 78.0),
+        s14 + uj / (d + 14.0 * rs + 91.0),
+        s15 + uj / (d + 15.0 * rs + 105.0),
+        out,
+    )
 };
 
 /// Dispatches matrix-vector multiplication to `[eval_mat_16]` or `[eval_mat_1]` for small [n].
 local eval_mat(n: int[1..=1000000], u: [f64], d0: f64, st0: f64, dd: f64) -> [f64] = if n < 16 {
-  eval_mat_1(0, 0, n, u, d0, st0, dd, d0, st0, 0.0, [])
+    eval_mat_1(0, 0, n, u, d0, st0, dd, d0, st0, 0.0, [])
 } else {
-  eval_mat_16(
-    0,
-    0,
-    n,
-    u,
-    d0,
-    st0,
-    dd,
-    st0,
-    d0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    [],
-  )
+    eval_mat_16(
+        0,
+        0,
+        n,
+        u,
+        d0,
+        st0,
+        dd,
+        st0,
+        d0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        [],
+    )
 };
 
 /// Executes 10 coupled power-iteration rounds (`v = A^T A u; u = A^T A v`) on vectors [u] and [v].
 local power_loop(iter: int[0..=10], n: int[1..=1000000], u: [f64], v: [f64]) -> ([f64], [f64]) = if iter
-  >= 10 { (u, v) } else {
-  au = eval_mat(n, u, 1.0, 1.0, 1.0);
-  v1 = eval_mat(n, au, 1.0, 2.0, -1.0);
-  av = eval_mat(n, v1, 1.0, 1.0, 1.0);
-  u1 = eval_mat(n, av, 1.0, 2.0, -1.0);
-  power_loop(iter + 1, n, u1, v1)
+    >= 10 { (u, v) } else {
+    au = eval_mat(n, u, 1.0, 1.0, 1.0);
+    v1 = eval_mat(n, au, 1.0, 2.0, -1.0);
+    av = eval_mat(n, v1, 1.0, 1.0, 1.0);
+    u1 = eval_mat(n, av, 1.0, 2.0, -1.0);
+    power_loop(iter + 1, n, u1, v1)
 };
 
 /// Accumulates Rayleigh quotient dot products `u . v` ([vbv]) and `v . v` ([vv]) and returns
 /// `sqrt(vbv / vv)`.
 local dot_loop(i: int[0..=1000000], n: int[1..=1000000], u: [f64], v: [f64], vbv: f64, vv: f64) -> f64 = if i
-  >= n { sqrt(vbv / vv) } else {
-  ui = if i >= 0 && i < u.len { u[i] } else { 0.0 };
-  vi = if i >= 0 && i < v.len { v[i] } else { 0.0 };
-  dot_loop(min(i + 1, 1000000), n, u, v, vbv + ui * vi, vv + vi * vi)
+    >= n { sqrt(vbv / vv) } else {
+    ui = if i >= 0 && i < u.len { u[i] } else { 0.0 };
+    vi = if i >= 0 && i < v.len { v[i] } else { 0.0 };
+    dot_loop(min(i + 1, 1000000), n, u, v, vbv + ui * vi, vv + vi * vi)
 };
 
 /// Runs the complete `spectral_norm` benchmark on dimension [n] and formats the 9-decimal eigenvalue line.
 run_bench(n: int[1..=1000000]) -> Utf8String {
-  u0 = for _i in 0..<n { 1.0 };
-  v0 = for _i in 0..<n { 0.0 };
-  (u_fin, v_fin) = power_loop(0, n, u0, v0);
-  fmt_f64_9(dot_loop(0, n, u_fin, v_fin, 0.0, 0.0)) ++ "\n"
+    u0 = for _i in 0..<n { 1.0 };
+    v0 = for _i in 0..<n { 0.0 };
+    (u_fin, v_fin) = power_loop(0, n, u0, v0);
+    fmt_f64_9(dot_loop(0, n, u_fin, v_fin, 0.0, 0.0)) ++ "\n"
 }
 
 /// CLI entry point reading vector size `N` from `m.args[1]` (default `200`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "200" };
-  n = parse_size_arg(raw_n, 200);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "200" };
+    n = parse_size_arg(raw_n, 200);
+    out = run_bench(n);
+    m.stdout <- out;
 }

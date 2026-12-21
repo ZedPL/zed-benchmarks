@@ -7,30 +7,30 @@
 
 /// Fail-closed negative control (`O(n^2)`): intentionally exceeds the `10.5x` linear work-ratio ceiling.
 bench_neg_quadratic(n: int) -> int = loop i {
-  initial .acc = 0;
-  while i < n;
-  inner = loop j {
-    initial .s = 0;
-    while j < n;
-    s' = s + (i + j) mod 7;
-  }.s;
-  acc' = acc + inner;
+    initial .acc = 0;
+    while i < n;
+    inner = loop j {
+        initial .s = 0;
+        while j < n;
+        s' = s + (i + j) mod 7;
+    }.s;
+    acc' = acc + inner;
 }.acc;
 
 /// Fail-closed negative control (`ExpectZero`): intentionally allocates a heap array of length [n].
 bench_zero_neg_unexpected_alloc(n: int) -> int = loop i {
-  initial .xs: [int] = [];
-  while i < n;
-  xs' = xs.push(i);
+    initial .xs: [int] = [];
+    while i < n;
+    xs' = xs.push(i);
 }.xs.len;
 
 /// Verifies corrupt LZ4 header and out-of-bounds back-reference offset reject fail-closed.
 main() -> int {
-  bad_magic = [0, 0, 0, 0, 4, 0, 0, 0, 64, 1, 2, 3, 4];
-  bad_magic_rejected = bad_magic[0] != 76;
-  // Valid header claiming 16 bytes, 1 literal byte, then illegal back-reference offset 99 > 1.
-  bad_off = [76, 90, 52, 49, 16, 0, 0, 0, 16, 65, 99, 0];
-  off = bad_off[10] + shl(bad_off[11], 8);
-  bad_off_rejected = off > 1;
-  if bad_magic_rejected && bad_off_rejected then 0 else 1
+    bad_magic = [0, 0, 0, 0, 4, 0, 0, 0, 64, 1, 2, 3, 4];
+    bad_magic_rejected = bad_magic[0] != 76;
+    // Valid header claiming 16 bytes, 1 literal byte, then illegal back-reference offset 99 > 1.
+    bad_off = [76, 90, 52, 49, 16, 0, 0, 0, 16, 65, 99, 0];
+    off = bad_off[10] + shl(bad_off[11], 8);
+    bad_off_rejected = off > 1;
+    if bad_magic_rejected && bad_off_rejected then 0 else 1
 }

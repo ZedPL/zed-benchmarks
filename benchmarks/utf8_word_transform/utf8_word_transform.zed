@@ -172,142 +172,144 @@ local get_byte(buf: [int], idx: int) -> int = if idx >= 0 && idx < buf.len { buf
 
 /// Maps delimiter slot `0..=7` to its ASCII delimiter byte via a branchless match LUT.
 local delim_byte(slot: int) -> int = match slot {
-  0 -> ASCII_SPACE,
-  1 -> ASCII_COMMA,
-  2 -> ASCII_DOT,
-  3 -> ASCII_LF,
-  4 -> ASCII_HYPHEN,
-  5 -> ASCII_COLON,
-  6 -> ASCII_SEMI,
-  _ -> ASCII_BANG,
+    0 -> ASCII_SPACE,
+    1 -> ASCII_COMMA,
+    2 -> ASCII_DOT,
+    3 -> ASCII_LF,
+    4 -> ASCII_HYPHEN,
+    5 -> ASCII_COLON,
+    6 -> ASCII_SEMI,
+    _ -> ASCII_BANG,
 };
 
 /// Generates a deterministic valid UTF-8 byte corpus of exact byte length [n].
 local build_corpus(n: int) -> [int] {
-  res = loop {
-    initial .pos = 0;
-    initial .rng = CORPUS_SEED;
-    initial .buf: [int] = [];
-    while pos < n;
-    rem = n - pos;
-    s1 = next_rng(rng);
-    kind = s1 mod PCT_MOD;
-    s2 = next_rng(s1);
-    if rem >= UTF8_LEN_3 && kind < PCT_UTF8_3B {
-      buf' = buf.push(UTF8_EMDASH_B0).push(UTF8_EMDASH_B1).push(UTF8_EMDASH_B2);
-      pos' = pos + UTF8_LEN_3;
-      rng' = s2;
-    } else if rem >= UTF8_LEN_2 && kind < PCT_UTF8_2B {
-      cbyte = UTF8_CONT_BASE + bitAnd(s2, UTF8_CONT_MASK);
-      buf' = buf.push(UTF8_LATIN1_LEAD).push(cbyte);
-      pos' = pos + UTF8_LEN_2;
-      rng' = s2;
-    } else if kind < PCT_DELIM {
-      buf' = buf.push(delim_byte(bitAnd(s2, DELIM_MASK)));
-      pos' = pos + 1;
-      rng' = s2;
-    } else if kind < PCT_DIGIT {
-      buf' = buf.push(ASCII_ZERO + s2 mod DEC_RADIX);
-      pos' = pos + 1;
-      rng' = s2;
-    } else if kind < PCT_UPPER {
-      buf' = buf.push(ASCII_UPPER_A + s2 mod ALPHA_COUNT);
-      pos' = pos + 1;
-      rng' = s2;
-    } else {
-      buf' = buf.push(ASCII_LOWER_A + s2 mod ALPHA_COUNT);
-      pos' = pos + 1;
-      rng' = s2;
+    res = loop {
+        initial .pos = 0;
+        initial .rng = CORPUS_SEED;
+        initial .buf: [int] = [];
+        while pos < n;
+        rem = n - pos;
+        s1 = next_rng(rng);
+        kind = s1 mod PCT_MOD;
+        s2 = next_rng(s1);
+        if rem >= UTF8_LEN_3 && kind < PCT_UTF8_3B {
+            buf' = buf.push(UTF8_EMDASH_B0).push(UTF8_EMDASH_B1).push(UTF8_EMDASH_B2);
+            pos' = pos + UTF8_LEN_3;
+            rng' = s2;
+        } else if rem >= UTF8_LEN_2 && kind < PCT_UTF8_2B {
+            cbyte = UTF8_CONT_BASE + bitAnd(s2, UTF8_CONT_MASK);
+            buf' = buf.push(UTF8_LATIN1_LEAD).push(cbyte);
+            pos' = pos + UTF8_LEN_2;
+            rng' = s2;
+        } else if kind < PCT_DELIM {
+            buf' = buf.push(delim_byte(bitAnd(s2, DELIM_MASK)));
+            pos' = pos + 1;
+            rng' = s2;
+        } else if kind < PCT_DIGIT {
+            buf' = buf.push(ASCII_ZERO + s2 mod DEC_RADIX);
+            pos' = pos + 1;
+            rng' = s2;
+        } else if kind < PCT_UPPER {
+            buf' = buf.push(ASCII_UPPER_A + s2 mod ALPHA_COUNT);
+            pos' = pos + 1;
+            rng' = s2;
+        } else {
+            buf' = buf.push(ASCII_LOWER_A + s2 mod ALPHA_COUNT);
+            pos' = pos + 1;
+            rng' = s2;
+        };
     };
-  };
-  res.buf
+    res.buf
 }
 
 /// Stage 1: Scans UTF-8 sequences in [buf], counting total codepoints and multi-byte sequences.
 local scan_utf8(buf: [int], n: int) -> (int, int) {
-  res = loop {
-    initial .pos = 0;
-    initial .codepoints = 0;
-    initial .utf8_multi = 0;
-    while pos < n;
-    b = get_byte(buf, pos);
-    if b < UTF8_CONT_BASE {
-      pos' = pos + 1;
-      codepoints' = codepoints + 1;
-    } else if b >= UTF8_2B_MIN && b <= UTF8_2B_MAX && pos + 1 < n {
-      pos' = pos + UTF8_LEN_2;
-      codepoints' = codepoints + 1;
-      utf8_multi' = utf8_multi + 1;
-    } else if b >= UTF8_3B_MIN && b <= UTF8_3B_MAX && pos + UTF8_LEN_2 < n {
-      pos' = pos + UTF8_LEN_3;
-      codepoints' = codepoints + 1;
-      utf8_multi' = utf8_multi + 1;
-    } else {
-      pos' = pos + 1;
-      codepoints' = codepoints + 1;
+    res = loop {
+        initial .pos = 0;
+        initial .codepoints = 0;
+        initial .utf8_multi = 0;
+        while pos < n;
+        b = get_byte(buf, pos);
+        if b < UTF8_CONT_BASE {
+            pos' = pos + 1;
+            codepoints' = codepoints + 1;
+        } else if b >= UTF8_2B_MIN && b <= UTF8_2B_MAX && pos + 1 < n {
+            pos' = pos + UTF8_LEN_2;
+            codepoints' = codepoints + 1;
+            utf8_multi' = utf8_multi + 1;
+        } else if b >= UTF8_3B_MIN && b <= UTF8_3B_MAX && pos + UTF8_LEN_2 < n {
+            pos' = pos + UTF8_LEN_3;
+            codepoints' = codepoints + 1;
+            utf8_multi' = utf8_multi + 1;
+        } else {
+            pos' = pos + 1;
+            codepoints' = codepoints + 1;
+        };
     };
-  };
-  (res.codepoints, res.utf8_multi)
+    (res.codepoints, res.utf8_multi)
 }
 
 /// Stage 2: Tokenizes words and case-folds ASCII and UTF-8 Latin-1 uppercase letters into [out].
 local transform_words(buf: [int], n: int) -> ([int], int, int) {
-  res = loop {
-    initial .pos = 0;
-    initial .in_word = false;
-    initial .words = 0;
-    initial .folded = 0;
-    initial .out: [int] = [];
-    while pos < n;
-    b = get_byte(buf, pos);
-    if b == UTF8_LATIN1_LEAD && pos + 1 < n {
-      b2 = get_byte(buf, pos + 1);
-      is_upper = b2 >= LATIN1_UPPER_MIN && b2 <= LATIN1_UPPER_MAX && b2 != LATIN1_MULT_SIGN;
-      nb2 = if is_upper then b2 + CASE_FOLD_DELTA else b2;
-      is_letter = b2 != LATIN1_MULT_SIGN && b2 != LATIN1_DIV_SIGN;
-      words' = if is_letter && !in_word then words + 1 else words;
-      in_word' = is_letter;
-      folded' = if is_upper then folded + 1 else folded;
-      out' = out.push(UTF8_LATIN1_LEAD).push(nb2);
-      pos' = pos + UTF8_LEN_2;
-    } else if b >= UTF8_3B_MIN && b <= UTF8_3B_MAX && pos + UTF8_LEN_2 < n {
-      b1 = get_byte(buf, pos + 1);
-      b2 = get_byte(buf, pos + UTF8_LEN_2);
-      in_word' = false;
-      out' = out.push(b).push(b1).push(b2);
-      pos' = pos + UTF8_LEN_3;
-    } else {
-      is_upper = b >= ASCII_UPPER_A && b <= ASCII_UPPER_Z;
-      nb = if is_upper then b + CASE_FOLD_DELTA else b;
-      is_word = is_upper || b >= ASCII_LOWER_A && b <= ASCII_LOWER_Z || b >= ASCII_ZERO && b <= ASCII_NINE;
-      words' = if is_word && !in_word then words + 1 else words;
-      in_word' = is_word;
-      folded' = if is_upper then folded + 1 else folded;
-      out' = out.push(nb);
-      pos' = pos + 1;
+    res = loop {
+        initial .pos = 0;
+        initial .in_word = false;
+        initial .words = 0;
+        initial .folded = 0;
+        initial .out: [int] = [];
+        while pos < n;
+        b = get_byte(buf, pos);
+        if b == UTF8_LATIN1_LEAD && pos + 1 < n {
+            b2 = get_byte(buf, pos + 1);
+            is_upper = b2 >= LATIN1_UPPER_MIN && b2 <= LATIN1_UPPER_MAX && b2 != LATIN1_MULT_SIGN;
+            nb2 = if is_upper then b2 + CASE_FOLD_DELTA else b2;
+            is_letter = b2 != LATIN1_MULT_SIGN && b2 != LATIN1_DIV_SIGN;
+            words' = if is_letter && !in_word then words + 1 else words;
+            in_word' = is_letter;
+            folded' = if is_upper then folded + 1 else folded;
+            out' = out.push(UTF8_LATIN1_LEAD).push(nb2);
+            pos' = pos + UTF8_LEN_2;
+        } else if b >= UTF8_3B_MIN && b <= UTF8_3B_MAX && pos + UTF8_LEN_2 < n {
+            b1 = get_byte(buf, pos + 1);
+            b2 = get_byte(buf, pos + UTF8_LEN_2);
+            in_word' = false;
+            out' = out.push(b).push(b1).push(b2);
+            pos' = pos + UTF8_LEN_3;
+        } else {
+            is_upper = b >= ASCII_UPPER_A && b <= ASCII_UPPER_Z;
+            nb = if is_upper then b + CASE_FOLD_DELTA else b;
+            is_word = is_upper
+                || b >= ASCII_LOWER_A && b <= ASCII_LOWER_Z
+                || b >= ASCII_ZERO && b <= ASCII_NINE;
+            words' = if is_word && !in_word then words + 1 else words;
+            in_word' = is_word;
+            folded' = if is_upper then folded + 1 else folded;
+            out' = out.push(nb);
+            pos' = pos + 1;
+        };
     };
-  };
-  (res.out, res.words, res.folded)
+    (res.out, res.words, res.folded)
 }
 
 /// Stage 3: Computes the canonical 32-bit FNV-1a digest over [buf] (`0..<n`).
 local digest_fnv1a32(buf: [int], n: int) -> int {
-  res = loop i {
-    initial .h = FNV1A_OFFSET_32;
-    while i < n;
-    b = get_byte(buf, i);
-    h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
-  };
-  res.h
+    res = loop i {
+        initial .h = FNV1A_OFFSET_32;
+        while i < n;
+        b = get_byte(buf, i);
+        h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
+    };
+    res.h
 }
 
 /// Executes the full UTF-8 generate -> scan -> tokenize/fold -> FNV-1a pipeline.
 local run_pipeline(n: int) -> (int, int, int, int, int) {
-  corpus = build_corpus(n);
-  (codepoints, utf8_multi) = scan_utf8(corpus, n);
-  (folded_buf, words, folded) = transform_words(corpus, n);
-  fnv = digest_fnv1a32(folded_buf, n);
-  (codepoints, words, folded, utf8_multi, fnv)
+    corpus = build_corpus(n);
+    (codepoints, utf8_multi) = scan_utf8(corpus, n);
+    (folded_buf, words, folded) = transform_words(corpus, n);
+    fnv = digest_fnv1a32(folded_buf, n);
+    (codepoints, words, folded, utf8_multi, fnv)
 }
 
 /// Maps a decimal digit `0..=9` to its single ASCII character.
@@ -315,73 +317,73 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
+    if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
 );
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_RADIX then dec_digit(v) else fmt_uint(v div DEC_RADIX)
-  ++ dec_digit(v mod DEC_RADIX);
+    ++ dec_digit(v mod DEC_RADIX);
 
 /// Formats a signed integer in base-10 ASCII.
 local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
 
 /// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
 local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+    == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=10000000]) -> int[0..=10000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=10000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_RADIX + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N then next else MAX_N;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=10000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N then next else MAX_N;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw then parsed.acc else fallback
-  }
+        if parsed.saw then parsed.acc else fallback
+    }
 }
 
 /// Benchmark entry point for `zedc bench --require-pmu` (`1x -> 8x` hardware-PMU scaling).
 bench_utf8_transform(n: int) -> int {
-  (_, _, _, _, fnv) = run_pipeline(n);
-  fnv
+    (_, _, _, _, fnv) = run_pipeline(n);
+    fnv
 }
 
 /// Runs `utf8_word_transform` over [n] bytes and formats the canonical single-line summary.
 run_bench(n: int[0..=10000000]) -> Utf8String {
-  (codepoints, words, folded, utf8_multi, fnv) = run_pipeline(n);
-  fnv_u: int[0..] = if fnv >= 0 then fnv else 0;
-  "bytes="
-    ++ fmt_int(n)
-    ++ " codepoints="
-    ++ fmt_int(codepoints)
-    ++ " words="
-    ++ fmt_int(words)
-    ++ " folded="
-    ++ fmt_int(folded)
-    ++ " utf8_multi="
-    ++ fmt_int(utf8_multi)
-    ++ " fnv32="
-    ++ fmt_hex8(fnv_u, HEX32_DIGITS, "")
-    ++ "\n"
+    (codepoints, words, folded, utf8_multi, fnv) = run_pipeline(n);
+    fnv_u: int[0..] = if fnv >= 0 then fnv else 0;
+    "bytes="
+        ++ fmt_int(n)
+        ++ " codepoints="
+        ++ fmt_int(codepoints)
+        ++ " words="
+        ++ fmt_int(words)
+        ++ " folded="
+        ++ fmt_int(folded)
+        ++ " utf8_multi="
+        ++ fmt_int(utf8_multi)
+        ++ " fnv32="
+        ++ fmt_hex8(fnv_u, HEX32_DIGITS, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    out = run_bench(n);
+    m.stdout <- out;
 }

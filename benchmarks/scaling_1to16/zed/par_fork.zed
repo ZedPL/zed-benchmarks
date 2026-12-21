@@ -45,52 +45,52 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats any non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Parses a leading non-negative integer from [s], clamped to `1..=MAX_N`.
 local parse_clamped(s: Utf8String, fallback: int[1..=5000000]) -> int[1..=5000000] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=5000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next > MAX_N { MAX_N } else { next };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=5000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next > MAX_N { MAX_N } else { next };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw { fallback } else if v < 1 { 1 } else { v }
-  }
+        v = parsed.acc;
+        if !parsed.saw { fallback } else if v < 1 { 1 } else { v }
+    }
 }
 
 /// Evaluates one deterministic Collatz-mix branch [branch_id] for problem size [n].
 local branch_work(branch_id: int, n: int) -> int {
-  raw_iters = n div NUM_BRANCHES;
-  iters = if raw_iters < 1 { 1 } else { raw_iters };
-  loop i {
-    initial .acc = 0;
-    while i < iters;
-    s = bitAnd((branch_id + 1) * BRANCH_SEED_STRIDE + i * ITEM_STRIDE + ITEM_BIAS, LCG_MASK);
-    x0 = s mod COLLATZ_MOD + COLLATZ_BIAS;
-    col = loop st {
-      initial .x = x0;
-      initial .steps = 0;
-      while st < COLLATZ_STEPS && x > 1;
-      x' = if x mod EVEN_DIV == 0 { x div EVEN_DIV } else { COLLATZ_MUL * x + 1 };
-      steps' = steps + 1;
-    };
-    acc' = (acc * MIX_MULT + col.x + col.steps) mod HASH_MOD;
-  }.acc
+    raw_iters = n div NUM_BRANCHES;
+    iters = if raw_iters < 1 { 1 } else { raw_iters };
+    loop i {
+        initial .acc = 0;
+        while i < iters;
+        s = bitAnd((branch_id + 1) * BRANCH_SEED_STRIDE + i * ITEM_STRIDE + ITEM_BIAS, LCG_MASK);
+        x0 = s mod COLLATZ_MOD + COLLATZ_BIAS;
+        col = loop st {
+            initial .x = x0;
+            initial .steps = 0;
+            while st < COLLATZ_STEPS && x > 1;
+            x' = if x mod EVEN_DIV == 0 { x div EVEN_DIV } else { COLLATZ_MUL * x + 1 };
+            steps' = steps + 1;
+        };
+        acc' = (acc * MIX_MULT + col.x + col.steps) mod HASH_MOD;
+    }.acc
 }
 
 /// Heavy predicate used as the skipped sibling in `early` short-circuit `ParFork` mode.
@@ -98,64 +98,64 @@ local heavy_branch_ok(branch_id: int, n: int) -> bool = branch_work(branch_id, n
 
 /// Builds `[0, 1, ..., NUM_BRANCHES - 1]` for parallel branch fan-out.
 local make_branch_ids() -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < NUM_BRANCHES;
-  out' = out.push(i);
+    initial .out: [int] = [];
+    while i < NUM_BRANCHES;
+    out' = out.push(i);
 }.out;
 
 /// Runs `scan` mode across all 16 independent branches and combines digests via `>< (+)`.
 local run_scan(n: int) -> (int, int) {
-  vals = for b in make_branch_ids() { branch_work(b, n) };
-  raw_sum = vals >< (+) else #empty -> @sentinel 0;
-  digest = raw_sum mod HASH_MOD;
-  v0 = if vals.len > 0 { vals[0] } else { 0 };
-  v1 = if vals.len > 1 { vals[1] } else { 0 };
-  v14 = if vals.len > 14 { vals[14] } else { 0 };
-  v15 = if vals.len > 15 { vals[15] } else { 0 };
-  ok_lo = v0 >= 0 &&& v1 >= 0;
-  ok_hi = v14 >= 0 &&& v15 >= 0;
-  all_ok = if ok_lo &&& ok_hi { 1 } else { 0 };
-  (all_ok, digest)
+    vals = for b in make_branch_ids() { branch_work(b, n) };
+    raw_sum = vals >< (+) else #empty -> @sentinel 0;
+    digest = raw_sum mod HASH_MOD;
+    v0 = if vals.len > 0 { vals[0] } else { 0 };
+    v1 = if vals.len > 1 { vals[1] } else { 0 };
+    v14 = if vals.len > 14 { vals[14] } else { 0 };
+    v15 = if vals.len > 15 { vals[15] } else { 0 };
+    ok_lo = v0 >= 0 &&& v1 >= 0;
+    ok_hi = v14 >= 0 &&& v15 >= 0;
+    all_ok = if ok_lo &&& ok_hi { 1 } else { 0 };
+    (all_ok, digest)
 }
 
 /// Runs `early` O(1) short-circuit `ParFork` mode: `&&&`/`|||` elide `heavy_branch_ok`.
 local run_early(n: int) -> (int, int) {
-  c1 = false &&& heavy_branch_ok(0, n);
-  c2 = true ||| heavy_branch_ok(1, n);
-  digest = branch_work(0, EARLY_WORK_CAP);
-  all_ok = if !c1 && c2 { 1 } else { 0 };
-  (all_ok, digest)
+    c1 = false &&& heavy_branch_ok(0, n);
+    c2 = true ||| heavy_branch_ok(1, n);
+    digest = branch_work(0, EARLY_WORK_CAP);
+    all_ok = if !c1 && c2 { 1 } else { 0 };
+    (all_ok, digest)
 }
 
 /// Executes `par_fork` for [mode] (`#scan` or `#early`) and [n], returning canonical stdout.
 run_bench(mode: #scan | #early, n: int[1..=5000000]) -> Utf8String {
-  (all_ok, digest) = match mode { #scan -> run_scan(n), #early -> run_early(n) };
-  mode_str = match mode { #scan -> "scan", #early -> "early" };
-  safe_ok: int[0..] = if all_ok < 0 { 0 } else { all_ok };
-  safe_dig: int[0..] = if digest < 0 { 0 } else { digest };
-  parts: [Utf8String] = [
-    "mode=",
-    mode_str,
-    " n=",
-    fmt_nonneg(n),
-    " branches=",
-    fmt_nonneg(NUM_BRANCHES),
-    " all_ok=",
-    fmt_nonneg(safe_ok),
-    " digest=",
-    fmt_nonneg(safe_dig),
-    "\n",
-  ];
-  parts.concat("")
+    (all_ok, digest) = match mode { #scan -> run_scan(n), #early -> run_early(n) };
+    mode_str = match mode { #scan -> "scan", #early -> "early" };
+    safe_ok: int[0..] = if all_ok < 0 { 0 } else { all_ok };
+    safe_dig: int[0..] = if digest < 0 { 0 } else { digest };
+    parts: [Utf8String] = [
+        "mode=",
+        mode_str,
+        " n=",
+        fmt_nonneg(n),
+        " branches=",
+        fmt_nonneg(NUM_BRANCHES),
+        " all_ok=",
+        fmt_nonneg(safe_ok),
+        " digest=",
+        fmt_nonneg(safe_dig),
+        "\n",
+    ];
+    parts.concat("")
 }
 
 /// CLI entry point: `par_fork [--test | scan N | early N | N]`.
 main(m: MainArgs) {
-  arg1 = if m.args.len > 1 { m.args[1] } else { "scan" };
-  arg2 = if m.args.len > 2 { m.args[2] } else { "200000" };
-  mode: #scan | #early = if arg1 == "early" { #early } else { #scan };
-  n: int[1..=5000000] = if arg1 == "--test" { TEST_N } else if arg1 == "scan" || arg1 == "early" {
-    parse_clamped(arg2, DEFAULT_N)
-  } else { parse_clamped(arg1, DEFAULT_N) };
-  m.stdout <- run_bench(mode, n);
+    arg1 = if m.args.len > 1 { m.args[1] } else { "scan" };
+    arg2 = if m.args.len > 2 { m.args[2] } else { "200000" };
+    mode: #scan | #early = if arg1 == "early" { #early } else { #scan };
+    n: int[1..=5000000] = if arg1 == "--test" { TEST_N } else if arg1 == "scan" || arg1 == "early" {
+        parse_clamped(arg2, DEFAULT_N)
+    } else { parse_clamped(arg1, DEFAULT_N) };
+    m.stdout <- run_bench(mode, n);
 }

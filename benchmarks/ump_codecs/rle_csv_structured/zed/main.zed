@@ -46,101 +46,101 @@ struct Row { active: bool, revenue: int }
 
 /// Pairwise balanced reduction concatenating a non-empty `[Bytes]` slice in `O(N log K)`.
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
-  if chunks.len == 0 { Bytes() } else {
-    cur = loop step {
-      initial acc = chunks;
-      while acc.len > 1;
-      n = acc.len;
-      next = loop i {
-        initial out: [Bytes] = [];
-        while i * 2 < n;
-        idx = i * 2;
-        left = if idx < acc.len { acc[idx] } else { Bytes() };
-        merged = if idx + 1 < n {
-          right = acc[idx + 1];
-          left.concat(right)
-        } else { left };
-        out' = out.push(merged);
-        out'
-      };
-      acc' = next;
-      acc'
-    };
-    if 0 < cur.len { cur[0] } else { Bytes() }
-  }
+    if chunks.len == 0 { Bytes() } else {
+        cur = loop step {
+            initial acc = chunks;
+            while acc.len > 1;
+            n = acc.len;
+            next = loop i {
+                initial out: [Bytes] = [];
+                while i * 2 < n;
+                idx = i * 2;
+                left = if idx < acc.len { acc[idx] } else { Bytes() };
+                merged = if idx + 1 < n {
+                    right = acc[idx + 1];
+                    left.concat(right)
+                } else { left };
+                out' = out.push(merged);
+                out'
+            };
+            acc' = next;
+            acc'
+        };
+        if 0 < cur.len { cur[0] } else { Bytes() }
+    }
 }
 
 /// Builds [n] deterministic RLE-compressed CSV rows (`(count, byte)` pairs) as `Bytes`.
 local build_rle_csv(n: int) -> Bytes {
-  chunks = loop i {
-    initial out: [Bytes] = [];
-    while i < n;
-    flag: int[0..=255] = if i mod ACTIVE_MOD != 0 { ASCII_ONE } else { ASCII_ZERO };
-    d_hi: int[0..=255] = ASCII_ONE + (i * 7 + 3) mod DIGIT_MOD;
-    run_len: int[0..=255] = RUN_BASE + i mod RUN_MOD;
-    d_lo: int[0..=255] = ASCII_ZERO + (i * 11 + 5) mod DEC_BASE;
-    // 5 RLE pairs (10 bytes): (1, flag), (1, ','), (run_len, d_hi), (1, d_lo), (1, '\n')
-    out' = out.push(Bytes(1, flag, 1, ASCII_COMMA, run_len, d_hi, 1, d_lo, 1, ASCII_LF));
-    out'
-  };
-  concat_bytes_balanced(chunks)
+    chunks = loop i {
+        initial out: [Bytes] = [];
+        while i < n;
+        flag: int[0..=255] = if i mod ACTIVE_MOD != 0 { ASCII_ONE } else { ASCII_ZERO };
+        d_hi: int[0..=255] = ASCII_ONE + (i * 7 + 3) mod DIGIT_MOD;
+        run_len: int[0..=255] = RUN_BASE + i mod RUN_MOD;
+        d_lo: int[0..=255] = ASCII_ZERO + (i * 11 + 5) mod DEC_BASE;
+        // 5 RLE pairs (10 bytes): (1, flag), (1, ','), (run_len, d_hi), (1, d_lo), (1, '\n')
+        out' = out.push(Bytes(1, flag, 1, ASCII_COMMA, run_len, d_hi, 1, d_lo, 1, ASCII_LF));
+        out'
+    };
+    concat_bytes_balanced(chunks)
 }
 
 /// Materializes [cnt] copies of byte [b] as a compact `Bytes` chunk.
 local repeat_byte(cnt: int, b: int[0..=255]) -> Bytes {
-  if cnt <= 0 { Bytes() } else if cnt == 1 { Bytes(b) } else if cnt == 2 { Bytes(b, b) } else if cnt == 3 {
-    Bytes(b, b, b)
-  } else if cnt == 4 { Bytes(b, b, b, b) } else {
-    loop r {
-      initial acc = Bytes();
-      while r < cnt;
-      acc' = acc.concat(Bytes(b));
-      acc'
+    if cnt <= 0 { Bytes() } else if cnt == 1 { Bytes(b) } else if cnt == 2 { Bytes(b, b) } else if cnt == 3 {
+        Bytes(b, b, b)
+    } else if cnt == 4 { Bytes(b, b, b, b) } else {
+        loop r {
+            initial acc = Bytes();
+            while r < cnt;
+            acc' = acc.concat(Bytes(b));
+            acc'
+        }
     }
-  }
 }
 
 /// Stage 1 (1-to-N): expands `(count, byte)` RLE `Bytes` into uncompressed CSV `Bytes` in `O(N log N)`.
 local rle_expand(compressed: Bytes) -> Bytes {
-  pairs = compressed.len div 2;
-  chunks = loop i {
-    initial out: [Bytes] = [];
-    while i < pairs;
-    i0 = i * 2;
-    cnt = if i0 < compressed.len { compressed[i0] } else { 0 };
-    i1 = i * 2 + 1;
-    raw_b = if i1 < compressed.len { compressed[i1] } else { 0 };
-    b: int[0..=255] = if raw_b is int[0..=255] { raw_b } else { 0 };
-    out' = out.push(repeat_byte(cnt, b));
-    out'
-  };
-  concat_bytes_balanced(chunks)
+    pairs = compressed.len div 2;
+    chunks = loop i {
+        initial out: [Bytes] = [];
+        while i < pairs;
+        i0 = i * 2;
+        cnt = if i0 < compressed.len { compressed[i0] } else { 0 };
+        i1 = i * 2 + 1;
+        raw_b = if i1 < compressed.len { compressed[i1] } else { 0 };
+        b: int[0..=255] = if raw_b is int[0..=255] { raw_b } else { 0 };
+        out' = out.push(repeat_byte(cnt, b));
+        out'
+    };
+    concat_bytes_balanced(chunks)
 }
 
 /// Stage 2: parses uncompressed CSV `Bytes` (`flag,revenue\n`) into structured `[Row]` records.
 local bytes_to_records(csv: Bytes) -> [Row] {
-  n = csv.len;
-  res = loop i {
-    initial .out: [Row] = [];
-    initial .in_rev = false;
-    initial .active = false;
-    initial .rev = 0;
-    while i < n;
-    b = csv[i];
-    if b == ASCII_COMMA {
-      in_rev' = true;
-    } else if b == ASCII_LF {
-      out' = out.push(Row(active:, revenue: rev));
-      in_rev' = false;
-      active' = false;
-      rev' = 0;
-    } else if !in_rev {
-      active' = b == ASCII_ONE;
-    } else if b is int[48..=57] {
-      rev' = rev * DEC_BASE + (b - ASCII_ZERO);
+    n = csv.len;
+    res = loop i {
+        initial .out: [Row] = [];
+        initial .in_rev = false;
+        initial .active = false;
+        initial .rev = 0;
+        while i < n;
+        b = csv[i];
+        if b == ASCII_COMMA {
+            in_rev' = true;
+        } else if b == ASCII_LF {
+            out' = out.push(Row(active:, revenue: rev));
+            in_rev' = false;
+            active' = false;
+            rev' = 0;
+        } else if !in_rev {
+            active' = b == ASCII_ONE;
+        } else if b is int[48..=57] {
+            rev' = rev * DEC_BASE + (b - ASCII_ZERO);
+        };
     };
-  };
-  res.out
+    res.out
 }
 
 /// Stage 3: filters [rows] keeping only active records with `.where`.
@@ -151,12 +151,12 @@ local fold_revenue(rows: Map(int[0..], Row)) -> int = rows.fold(0, (acc, r) -> a
 
 /// Executes all 4 stages (`Bytes -> Bytes -> [Row] -> Map -> int`) for [n] rows.
 local run_pipeline(n: int) -> (int, int, int) {
-  compressed = build_rle_csv(n);
-  csv = rle_expand(compressed);
-  rows = bytes_to_records(csv);
-  active = filter_active_rows(rows);
-  rev = fold_revenue(active);
-  (rows.len, active.len, rev)
+    compressed = build_rle_csv(n);
+    csv = rle_expand(compressed);
+    rows = bytes_to_records(csv);
+    active = filter_active_rows(rows);
+    rev = fold_revenue(active);
+    (rows.len, active.len, rev)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -164,7 +164,7 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in base-10 ASCII.
 local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_uint(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats a signed integer in base-10 ASCII.
@@ -172,52 +172,52 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=262144] {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=262144] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_N { next } else { MAX_N };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=262144] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_N { next } else { MAX_N };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`).
 bench_rle_csv_structured(n: int) -> int {
-  (_, _, rev) = run_pipeline(n);
-  rev
+    (_, _, rev) = run_pipeline(n);
+    rev
 }
 
 /// Runs `rle_csv_structured` for [raw_n] and formats the canonical single-line summary.
 run_bench(raw_n: int[0..=262144]) -> Utf8String {
-  n = if raw_n < MIN_N { MIN_N } else { raw_n };
-  (rows, active, rev) = run_pipeline(n);
-  "n="
-    ++ fmt_int(n)
-    ++ " rows="
-    ++ fmt_int(rows)
-    ++ " active="
-    ++ fmt_int(active)
-    ++ " rev="
-    ++ fmt_int(rev)
-    ++ "\n"
+    n = if raw_n < MIN_N { MIN_N } else { raw_n };
+    (rows, active, rev) = run_pipeline(n);
+    "n="
+        ++ fmt_int(n)
+        ++ " rows="
+        ++ fmt_int(rows)
+        ++ " active="
+        ++ fmt_int(active)
+        ++ " rev="
+        ++ fmt_int(rev)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  m.stdout <- run_bench(n);
+    raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
 }

@@ -61,146 +61,146 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Formats a non-negative integer in canonical base-10 decimal notation.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 /// Formats [frac] (`0..=999_999`) as exactly [rem] zero-padded base-10 digits prepended to [acc].
 local fmt_pad6(frac: int[0..=999999], rem: int[0..=6], acc: Utf8String) -> Utf8String = if rem == 0 {
-  acc
+    acc
 } else { fmt_pad6(frac div DEC_BASE, rem - 1, dec_digit(frac mod DEC_BASE) ++ acc) };
 
 /// Formats finite IEEE-754 `f64` [x] to 6 fractional digits (`%.6f`, round-half-to-even).
 local fmt_f64_6(x: f64) -> Utf8String {
-  neg = x < 0.0;
-  ax = if neg { -x } else { x };
-  scaled = ax * SCALE_6;
-  ext = loop bit {
-    initial .rem = scaled;
-    initial .q: int[0..] = 0;
-    initial bit_f = BIT_F_52;
-    initial bit_i: int[0..] = BIT_I_52;
-    while bit < BIT_LOOP_53;
-    if rem >= bit_f {
-      rem' = rem - bit_f;
-      q' = q + bit_i;
+    neg = x < 0.0;
+    ax = if neg { -x } else { x };
+    scaled = ax * SCALE_6;
+    ext = loop bit {
+        initial .rem = scaled;
+        initial .q: int[0..] = 0;
+        initial bit_f = BIT_F_52;
+        initial bit_i: int[0..] = BIT_I_52;
+        while bit < BIT_LOOP_53;
+        if rem >= bit_f {
+            rem' = rem - bit_f;
+            q' = q + bit_i;
+        };
+        bit_f' = bit_f * HALF;
+        bit_i' = bit_i div 2;
     };
-    bit_f' = bit_f * HALF;
-    bit_i' = bit_i div 2;
-  };
-  q = ext.q;
-  rounded: int[0..] = if ext.rem > HALF || ext.rem == HALF && q mod 2 == 1 { q + 1 } else { q };
-  whole = rounded div 1000000;
-  frac: int[0..=999999] = rounded mod 1000000;
-  body = fmt_nonneg(whole) ++ "." ++ fmt_pad6(frac, FRAC_DIGITS_6, "");
-  if neg && rounded > 0 { "-" ++ body } else { body }
+    q = ext.q;
+    rounded: int[0..] = if ext.rem > HALF || ext.rem == HALF && q mod 2 == 1 { q + 1 } else { q };
+    whole = rounded div 1000000;
+    frac: int[0..=999999] = rounded mod 1000000;
+    body = fmt_nonneg(whole) ++ "." ++ fmt_pad6(frac, FRAC_DIGITS_6, "");
+    if neg && rounded > 0 { "-" ++ body } else { body }
 }
 
 /// Parses a leading non-negative integer (`0..=1024`) from [s], returning [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[1..=1024]) -> int[0..=1024] {
-  res = loop idx {
-    initial .acc: int[0..=1024] = 0;
-    initial .saw: bool = false;
-    initial done: bool = false;
-    while !done && idx < s.len();
-    b = s.byte_at(idx);
-    if b is int[48..=57] {
-      next_acc = acc * DEC_BASE + (b - ASCII_ZERO);
-      acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
-      saw' = true;
-    } else {
-      done' = true;
+    res = loop idx {
+        initial .acc: int[0..=1024] = 0;
+        initial .saw: bool = false;
+        initial done: bool = false;
+        while !done && idx < s.len();
+        b = s.byte_at(idx);
+        if b is int[48..=57] {
+            next_acc = acc * DEC_BASE + (b - ASCII_ZERO);
+            acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
+            saw' = true;
+        } else {
+            done' = true;
+        };
     };
-  };
-  if res.saw { res.acc } else { fallback }
+    if res.saw { res.acc } else { fallback }
 }
 
 /// Builds flat row-major matrix `A` of shape `rows x inner` with exact dyadic entries.
 local fill_a(rows: int[0..], inner: int[1..]) -> [f64] {
-  total = rows * inner;
-  fin = loop idx {
-    initial .arr: [f64] = [];
-    while idx < total;
-    i = idx div inner;
-    k = idx mod inner;
-    v = (i * A_ROW_MUL + k * A_COL_MUL + A_BIAS) mod A_MOD - A_CENTER;
-    arr' = arr.push(f64(v) * ENTRY_SCALE);
-  };
-  fin.arr
+    total = rows * inner;
+    fin = loop idx {
+        initial .arr: [f64] = [];
+        while idx < total;
+        i = idx div inner;
+        k = idx mod inner;
+        v = (i * A_ROW_MUL + k * A_COL_MUL + A_BIAS) mod A_MOD - A_CENTER;
+        arr' = arr.push(f64(v) * ENTRY_SCALE);
+    };
+    fin.arr
 }
 
 /// Builds pre-transposed flat row-major matrix `B^T` of shape `cols x inner` (`bt[j * inner + k] = B[k, j]`)
 /// so the `O(N^3)` inner dot product streams both `A` and `B^T` sequentially at unit stride.
 local fill_bt(inner: int[1..], cols: int[1..]) -> [f64] {
-  total = cols * inner;
-  fin = loop idx {
-    initial .arr: [f64] = [];
-    while idx < total;
-    j = idx div inner;
-    k = idx mod inner;
-    v = (k * B_ROW_MUL + j * B_COL_MUL + B_BIAS) mod B_MOD - B_CENTER;
-    arr' = arr.push(f64(v) * ENTRY_SCALE);
-  };
-  fin.arr
+    total = cols * inner;
+    fin = loop idx {
+        initial .arr: [f64] = [];
+        while idx < total;
+        j = idx div inner;
+        k = idx mod inner;
+        v = (k * B_ROW_MUL + j * B_COL_MUL + B_BIAS) mod B_MOD - B_CENTER;
+        arr' = arr.push(f64(v) * ENTRY_SCALE);
+    };
+    fin.arr
 }
 
 /// Computes `C = A * B` (`rows x inner` by `inner x cols`) via unit-stride `A` x `B^T` dot products.
 local matmul_digest(rows: int[0..], inner: int[1..], cols: int[1..]) -> MatDigest {
-  a = fill_a(rows, inner);
-  bt = fill_bt(inner, cols);
-  fin = loop i {
-    initial .trace = 0.0;
-    initial .checksum = 0.0;
-    while i < rows;
-    row_base = i * inner;
-    row_res = loop j {
-      initial .r_trace = 0.0;
-      initial .r_chk = 0.0;
-      while j < cols;
-      col_base = j * inner;
-      dot = loop k {
-        initial .acc = 0.0;
-        while k < inner;
-        ai = row_base + k;
-        bi = col_base + k;
-        av = if ai >= 0 && ai < a.len { a[ai] } else { 0.0 };
-        bv = if bi >= 0 && bi < bt.len { bt[bi] } else { 0.0 };
-        acc' = acc + av * bv;
-      };
-      val = dot.acc;
-      w = f64(1 + (i + j) mod WEIGHT_MOD);
-      r_chk' = r_chk + val * w;
-      r_trace' = if i == j { r_trace + val } else { r_trace };
+    a = fill_a(rows, inner);
+    bt = fill_bt(inner, cols);
+    fin = loop i {
+        initial .trace = 0.0;
+        initial .checksum = 0.0;
+        while i < rows;
+        row_base = i * inner;
+        row_res = loop j {
+            initial .r_trace = 0.0;
+            initial .r_chk = 0.0;
+            while j < cols;
+            col_base = j * inner;
+            dot = loop k {
+                initial .acc = 0.0;
+                while k < inner;
+                ai = row_base + k;
+                bi = col_base + k;
+                av = if ai >= 0 && ai < a.len { a[ai] } else { 0.0 };
+                bv = if bi >= 0 && bi < bt.len { bt[bi] } else { 0.0 };
+                acc' = acc + av * bv;
+            };
+            val = dot.acc;
+            w = f64(1 + (i + j) mod WEIGHT_MOD);
+            r_chk' = r_chk + val * w;
+            r_trace' = if i == j { r_trace + val } else { r_trace };
+        };
+        trace' = trace + row_res.r_trace;
+        checksum' = checksum + row_res.r_chk;
     };
-    trace' = trace + row_res.r_trace;
-    checksum' = checksum + row_res.r_chk;
-  };
-  MatDigest(trace: fin.trace, checksum: fin.checksum)
+    MatDigest(trace: fin.trace, checksum: fin.checksum)
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) scaling `rows x 64` by `64 x 64` (`1x->8x`).
 bench_linalg_dense_matmul(rows: int) -> f64 {
-  r: int[0..] = if rows < 0 { 0 } else { rows };
-  res = matmul_digest(r, BENCH_INNER_K, BENCH_INNER_K);
-  res.trace + res.checksum
+    r: int[0..] = if rows < 0 { 0 } else { rows };
+    res = matmul_digest(r, BENCH_INNER_K, BENCH_INNER_K);
+    res.trace + res.checksum
 }
 
 /// Runs square `N x N` dense matmul for [raw_n] (`1..=1024`) and formats canonical stdout.
 run_bench(raw_n: int[0..=1024]) -> Utf8String {
-  n: int[1..=1024] = if raw_n < MIN_N { MIN_N } else { raw_n };
-  res = matmul_digest(n, n, n);
-  "n="
-    ++ fmt_nonneg(n)
-    ++ " trace="
-    ++ fmt_f64_6(res.trace)
-    ++ " checksum="
-    ++ fmt_f64_6(res.checksum)
-    ++ "\n"
+    n: int[1..=1024] = if raw_n < MIN_N { MIN_N } else { raw_n };
+    res = matmul_digest(n, n, n);
+    "n="
+        ++ fmt_nonneg(n)
+        ++ " trace="
+        ++ fmt_f64_6(res.trace)
+        ++ " checksum="
+        ++ fmt_f64_6(res.checksum)
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` from `m.args[1]` (default `256`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = if m.args.len > 1 { m.args[1] } else { "256" };
-  n = parse_nonneg_int(raw_n, DEFAULT_N);
-  out = run_bench(n);
-  m.stdout <- out;
+    raw_n = if m.args.len > 1 { m.args[1] } else { "256" };
+    n = parse_nonneg_int(raw_n, DEFAULT_N);
+    out = run_bench(n);
+    m.stdout <- out;
 }

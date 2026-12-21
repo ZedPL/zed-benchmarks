@@ -9,10 +9,10 @@ type DecDigits = Utf8String matching grammar { digit+ };
 
 /// Workload 1: Declarative JSON object grammar.
 struct JsonEvent grammar {
-  "{\"id\":"
-  id: DecDigits ",\"tag\":\""
-  tag: AlphaWord "\",\"val\":"
-  val: DecDigits "}"
+    "{\"id\":"
+    id: DecDigits ",\"tag\":\""
+    tag: AlphaWord "\",\"val\":"
+    val: DecDigits "}"
 }
 
 /// Workload 2: Declarative CSV row grammar.
@@ -45,158 +45,163 @@ local ASCII_NINE = 57;
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-  fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
+    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
 local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: Cnt = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b >= ASCII_ZERO && b <= ASCII_NINE {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next > MAX_N { MAX_N } else { next };
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: Cnt = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next > MAX_N { MAX_N } else { next };
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    if parsed.saw { parsed.acc } else { fallback }
-  }
+        if parsed.saw { parsed.acc } else { fallback }
+    }
 }
 
 local parse_digits(s: Utf8String) -> int[0..] {
-  len = s.byte_len;
-  loop i {
-    initial .acc: int[0..] = 0;
-    while i < len;
-    b = s.byte_at(i);
-    d: int[0..=9] = if b >= ASCII_ZERO && b <= ASCII_NINE { b - ASCII_ZERO } else { 0 };
-    acc' = acc * DEC_BASE + d;
-  }.acc
+    len = s.byte_len;
+    loop i {
+        initial .acc: int[0..] = 0;
+        while i < len;
+        b = s.byte_at(i);
+        d: int[0..=9] = if b >= ASCII_ZERO && b <= ASCII_NINE { b - ASCII_ZERO } else { 0 };
+        acc' = acc * DEC_BASE + d;
+    }.acc
 }
 
 local pick_tag(idx: int[0..=7]) -> Utf8String = match idx {
-  0 -> "alpha",
-  1 -> "beta",
-  2 -> "gamma",
-  3 -> "delta",
-  4 -> "omega",
-  5 -> "sigma",
-  6 -> "kappa",
-  _ -> "theta",
+    0 -> "alpha",
+    1 -> "beta",
+    2 -> "gamma",
+    3 -> "delta",
+    4 -> "omega",
+    5 -> "sigma",
+    6 -> "kappa",
+    _ -> "theta",
 };
 
 local pick_dept(idx: int[0..=3]) -> Utf8String = match idx {
-  0 -> "eng",
-  1 -> "ops",
-  2 -> "sales",
-  _ -> "core",
+    0 -> "eng",
+    1 -> "ops",
+    2 -> "sales",
+    _ -> "core",
 };
 
 local run_w1_json(n: Cnt) -> Utf8String {
-  bad_ev = JsonEvent.parseText("{\"id\":abc,\"tag\":\"x\",\"val\":1}")
-    else #syntaxError(_) -> @sentinel JsonEvent(id: "0", tag: "err", val: "0");
-  err_ok: int[0..=1] = if bad_ev.tag == "err" { 1 } else { 0 };
-  res = loop i {
-    initial .state: U31 = 123456789;
-    initial .valid: int[0..] = 0;
-    initial .sum_val: int[0..] = 0;
-    initial .hash: HashVal = 0;
-    while i < n;
-    ns: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
-    id_num: int[0..] = i + 1;
-    t_idx: int[0..=7] = bitAnd(ns, 7);
-    val_num: int[0..=4095] = bitAnd(ns div 16, 4095);
-    wire = JsonEvent(id: fmt_nonneg(id_num), tag: pick_tag(t_idx), val: fmt_nonneg(val_num)).serializeText;
-    ev = JsonEvent.parseText(wire) else #syntaxError(_) -> @sentinel JsonEvent(id: "0", tag: "e", val: "0");
-    p_id = parse_digits(ev.id);
-    p_val = parse_digits(ev.val);
-    t_len: int[0..] = ev.tag.byte_len;
-    valid' = if p_id == id_num && p_val == val_num { valid + 1 } else { valid };
-    sum_val' = sum_val + p_val;
-    hash' = (hash * HASH_MUL + p_id + p_val * 7 + t_len) mod HASH_MOD;
-    state' = ns;
-  };
-  "w1_json n="
-    ++ fmt_nonneg(n)
-    ++ " valid="
-    ++ fmt_nonneg(res.valid)
-    ++ " sum="
-    ++ fmt_nonneg(res.sum_val)
-    ++ " err_ok="
-    ++ fmt_nonneg(err_ok)
-    ++ " hash="
-    ++ fmt_nonneg(res.hash)
-    ++ "\n"
+    bad_ev = JsonEvent.parseText("{\"id\":abc,\"tag\":\"x\",\"val\":1}")
+        else #syntaxError(_) -> @sentinel JsonEvent(id: "0", tag: "err", val: "0");
+    err_ok: int[0..=1] = if bad_ev.tag == "err" { 1 } else { 0 };
+    res = loop i {
+        initial .state: U31 = 123456789;
+        initial .valid: int[0..] = 0;
+        initial .sum_val: int[0..] = 0;
+        initial .hash: HashVal = 0;
+        while i < n;
+        ns: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
+        id_num: int[0..] = i + 1;
+        t_idx: int[0..=7] = bitAnd(ns, 7);
+        val_num: int[0..=4095] = bitAnd(ns div 16, 4095);
+        wire = JsonEvent(
+            id: fmt_nonneg(id_num),
+            tag: pick_tag(t_idx),
+            val: fmt_nonneg(val_num),
+        ).serializeText;
+        ev = JsonEvent.parseText(wire)
+            else #syntaxError(_) -> @sentinel JsonEvent(id: "0", tag: "e", val: "0");
+        p_id = parse_digits(ev.id);
+        p_val = parse_digits(ev.val);
+        t_len: int[0..] = ev.tag.byte_len;
+        valid' = if p_id == id_num && p_val == val_num { valid + 1 } else { valid };
+        sum_val' = sum_val + p_val;
+        hash' = (hash * HASH_MUL + p_id + p_val * 7 + t_len) mod HASH_MOD;
+        state' = ns;
+    };
+    "w1_json n="
+        ++ fmt_nonneg(n)
+        ++ " valid="
+        ++ fmt_nonneg(res.valid)
+        ++ " sum="
+        ++ fmt_nonneg(res.sum_val)
+        ++ " err_ok="
+        ++ fmt_nonneg(err_ok)
+        ++ " hash="
+        ++ fmt_nonneg(res.hash)
+        ++ "\n"
 }
 
 local run_w2_csv(n: Cnt) -> Utf8String {
-  bad_r = CsvRow.parseText("1,eng,bad,99")
-    else #syntaxError(_) -> @sentinel CsvRow(id: "0", dept: "err", qty: "0", price: "0");
-  err_ok: int[0..=1] = if bad_r.dept == "err" { 1 } else { 0 };
-  res = loop i {
-    initial .state: U31 = 246813579;
-    initial .total_rev: int[0..] = 0;
-    initial .eng_rev: int[0..] = 0;
-    initial .min_p: int[0..] = 999999;
-    initial .max_p: int[0..] = 0;
-    initial .hash: HashVal = 0;
-    while i < n;
-    ns: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
-    d_idx: int[0..=3] = bitAnd(ns, 3);
-    qty: int[1..=64] = bitAnd(ns div 8, 63) + 1;
-    price: int[10..=1033] = bitAnd(ns div 512, 1023) + 10;
-    wire = CsvRow(
-      id: fmt_nonneg(i + 1),
-      dept: pick_dept(d_idx),
-      qty: fmt_nonneg(qty),
-      price: fmt_nonneg(price),
-    ).serializeText;
-    row = CsvRow.parseText(wire)
-      else #syntaxError(_) -> @sentinel CsvRow(id: "0", dept: "e", qty: "0", price: "0");
-    p_qty = parse_digits(row.qty);
-    p_price = parse_digits(row.price);
-    rev: int[0..] = p_qty * p_price;
-    d_len: int[0..] = row.dept.byte_len;
-    total_rev' = total_rev + rev;
-    eng_rev' = if row.dept == "eng" { eng_rev + rev } else { eng_rev };
-    min_p' = if p_price < min_p { p_price } else { min_p };
-    max_p' = if p_price > max_p { p_price } else { max_p };
-    hash' = (hash * HASH_MUL + rev + d_len) mod HASH_MOD;
-    state' = ns;
-  };
-  out_min: int[0..] = if n == 0 { 0 } else { res.min_p };
-  "w2_csv n="
-    ++ fmt_nonneg(n)
-    ++ " rev="
-    ++ fmt_nonneg(res.total_rev)
-    ++ " eng="
-    ++ fmt_nonneg(res.eng_rev)
-    ++ " min="
-    ++ fmt_nonneg(out_min)
-    ++ " max="
-    ++ fmt_nonneg(res.max_p)
-    ++ " err_ok="
-    ++ fmt_nonneg(err_ok)
-    ++ " hash="
-    ++ fmt_nonneg(res.hash)
-    ++ "\n"
+    bad_r = CsvRow.parseText("1,eng,bad,99")
+        else #syntaxError(_) -> @sentinel CsvRow(id: "0", dept: "err", qty: "0", price: "0");
+    err_ok: int[0..=1] = if bad_r.dept == "err" { 1 } else { 0 };
+    res = loop i {
+        initial .state: U31 = 246813579;
+        initial .total_rev: int[0..] = 0;
+        initial .eng_rev: int[0..] = 0;
+        initial .min_p: int[0..] = 999999;
+        initial .max_p: int[0..] = 0;
+        initial .hash: HashVal = 0;
+        while i < n;
+        ns: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
+        d_idx: int[0..=3] = bitAnd(ns, 3);
+        qty: int[1..=64] = bitAnd(ns div 8, 63) + 1;
+        price: int[10..=1033] = bitAnd(ns div 512, 1023) + 10;
+        wire = CsvRow(
+            id: fmt_nonneg(i + 1),
+            dept: pick_dept(d_idx),
+            qty: fmt_nonneg(qty),
+            price: fmt_nonneg(price),
+        ).serializeText;
+        row = CsvRow.parseText(wire)
+            else #syntaxError(_) -> @sentinel CsvRow(id: "0", dept: "e", qty: "0", price: "0");
+        p_qty = parse_digits(row.qty);
+        p_price = parse_digits(row.price);
+        rev: int[0..] = p_qty * p_price;
+        d_len: int[0..] = row.dept.byte_len;
+        total_rev' = total_rev + rev;
+        eng_rev' = if row.dept == "eng" { eng_rev + rev } else { eng_rev };
+        min_p' = if p_price < min_p { p_price } else { min_p };
+        max_p' = if p_price > max_p { p_price } else { max_p };
+        hash' = (hash * HASH_MUL + rev + d_len) mod HASH_MOD;
+        state' = ns;
+    };
+    out_min: int[0..] = if n == 0 { 0 } else { res.min_p };
+    "w2_csv n="
+        ++ fmt_nonneg(n)
+        ++ " rev="
+        ++ fmt_nonneg(res.total_rev)
+        ++ " eng="
+        ++ fmt_nonneg(res.eng_rev)
+        ++ " min="
+        ++ fmt_nonneg(out_min)
+        ++ " max="
+        ++ fmt_nonneg(res.max_p)
+        ++ " err_ok="
+        ++ fmt_nonneg(err_ok)
+        ++ " hash="
+        ++ fmt_nonneg(res.hash)
+        ++ "\n"
 }
 
 main(m: MainArgs) {
-  mode = if m.args.len > 1 { m.args[1] } else { "all" };
-  arg2 = if m.args.len > 2 { m.args[2] } else { "" };
-  out = if mode == "--test" { run_w1_json(128) ++ run_w2_csv(128) } else if mode == "w1" {
-    run_w1_json(parse_uint(arg2, 16384))
-  } else if mode == "w2" { run_w2_csv(parse_uint(arg2, 16384)) } else {
-    run_w1_json(16384) ++ run_w2_csv(16384)
-  };
-  m.stdout <- out;
+    mode = if m.args.len > 1 { m.args[1] } else { "all" };
+    arg2 = if m.args.len > 2 { m.args[2] } else { "" };
+    out = if mode == "--test" { run_w1_json(128) ++ run_w2_csv(128) } else if mode == "w1" {
+        run_w1_json(parse_uint(arg2, 16384))
+    } else if mode == "w2" { run_w2_csv(parse_uint(arg2, 16384)) } else {
+        run_w1_json(16384) ++ run_w2_csv(16384)
+    };
+    m.stdout <- out;
 }

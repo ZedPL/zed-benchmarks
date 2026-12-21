@@ -9,264 +9,266 @@ import charting.http_protocols.{render_http_protocols_svg};
 import charting.http_throughput.{render_http_latency_pmu_svg, render_http_throughput_svg};
 import charting.json.{JsonDoc, json_f64, json_get, json_str, parse_json};
 import charting.ml_charts.{
-  empty_ml_bench,
-  extract_ml_benches,
-  render_ml_detail_svg,
-  render_ml_scaling_svg,
-  render_ml_vs_c_bar_svg,
+    empty_ml_bench,
+    extract_ml_benches,
+    render_ml_detail_svg,
+    render_ml_scaling_svg,
+    render_ml_vs_c_bar_svg,
 };
 import charting.multicore_charts.{render_multicore_efficiency_pmu_svg, render_multicore_speedup_svg};
 import charting.primitives.{header_legend, pill_label, txt_node};
 import charting.style.{
-  AUDIT_MIN_FONT,
-  AUDIT_MIN_PAD,
-  AuditedSvg,
-  COLORS,
-  FONT_TICK,
-  new_canvas,
-  push_layer,
-  render_audited_svg,
+    AUDIT_MIN_FONT,
+    AUDIT_MIN_PAD,
+    AuditedSvg,
+    COLORS,
+    FONT_TICK,
+    new_canvas,
+    push_layer,
+    render_audited_svg,
 };
 
 /// Returns `true` when `haystack` contains `needle` as a contiguous byte slice.
 local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
-  hn = haystack.byte_len;
-  nn = needle.byte_len;
-  if nn == 0 { true } else if nn > hn { false } else {
-    loop i {
-      initial .found = false;
-      while i <= hn - nn && !found;
-      matched = loop j {
-        initial .ok = true;
-        while j < nn && ok;
-        hb = if i + j >= 0 && i + j < haystack.byte_len { haystack.byte_at(i + j) } else { -1 };
-        nb = needle.byte_at(j);
-        ok' = hb == nb;
-      }.ok;
-      found' = matched;
-    }.found
-  }
+    hn = haystack.byte_len;
+    nn = needle.byte_len;
+    if nn == 0 { true } else if nn > hn { false } else {
+        loop i {
+            initial .found = false;
+            while i <= hn - nn && !found;
+            matched = loop j {
+                initial .ok = true;
+                while j < nn && ok;
+                hb = if i + j >= 0 && i + j < haystack.byte_len { haystack.byte_at(i + j) } else { -1 };
+                nb = needle.byte_at(j);
+                ok' = hb == nb;
+            }.ok;
+            found' = matched;
+        }.found
+    }
 }
 
 /// Asserts that `res` succeeded and contains editorial v2 SVG markers (`<svg`, `tabular-nums`, `#0072B2`).
 local is_valid_v2_svg(res: AuditedSvg) -> bool = match res {
-  #auditFailed(msg:) -> {
-    _ = msg;
-    false
-  },
-  svg -> has_substr(svg, "<svg")
-    && has_substr(svg, "<style>")
-    && has_substr(svg, "tabular-nums")
-    && has_substr(svg, "Inter"),
+    #auditFailed(msg:) -> {
+        _ = msg;
+        false
+    },
+    svg -> has_substr(svg, "<svg")
+        && has_substr(svg, "<style>")
+        && has_substr(svg, "tabular-nums")
+        && has_substr(svg, "Inter"),
 };
 
 /// Returns `true` when `res` failed closed with `#auditFailed`.
 local is_audit_rejected(res: AuditedSvg) -> bool = match res {
-  #auditFailed(msg:) -> msg.byte_len > 0,
-  _ -> false,
+    #auditFailed(msg:) -> msg.byte_len > 0,
+    _ -> false,
 };
 
 /// Parses `src` into a `JsonDoc` or returns an empty fallback document.
 local must_json(src: Utf8String) -> JsonDoc = parse_json(src)
-  else (#invalidJson | #nestingTooDeep) -> @sentinel JsonDoc(nodes: [], root: -1);
+    else (#invalidJson | #nestingTooDeep) -> @sentinel JsonDoc(nodes: [], root: -1);
 
 /// Minimal valid `bench_full.json` fixture with 2 benchmarks and 3 languages.
 local CORE_FIXTURE = "{\"results\":{\"nbody\":{\"domain\":\"numeric\",\"n\":5000,\"languages\":"
-  ++ "{\"zed\":{\"cold\":{\"median_ms\":12.5},\"peak_rss_kib\":2048,\"stripped_binary_bytes\":620000,"
-  ++ "\"pmu\":{\"instructions\":1200000}},\"c\":{\"cold\":{\"median_ms\":10.0},\"peak_rss_kib\":2100,"
-  ++ "\"stripped_binary_bytes\":16000,\"pmu\":{\"instructions\":1000000}},\"rust\":{\"cold\":"
-  ++ "{\"median_ms\":10.8},\"peak_rss_kib\":2300,\"stripped_binary_bytes\":410000,\"pmu\":"
-  ++ "{\"instructions\":1050000}}}},\"mandelbrot\":{\"domain\":\"simd\",\"n\":4000,\"languages\":"
-  ++ "{\"zed\":{\"cold\":{\"median_ms\":20.2},\"peak_rss_kib\":2200,\"stripped_binary_bytes\":600000,"
-  ++ "\"pmu\":{\"instructions\":2200000}},\"c\":{\"cold\":{\"median_ms\":20.0},\"peak_rss_kib\":2200,"
-  ++ "\"stripped_binary_bytes\":15000,\"pmu\":{\"instructions\":2000000}},\"rust\":{\"cold\":"
-  ++ "{\"median_ms\":21.0},\"peak_rss_kib\":2400,\"stripped_binary_bytes\":420000,\"pmu\":"
-  ++ "{\"instructions\":2100000}}}}}}";
+    ++ "{\"zed\":{\"cold\":{\"median_ms\":12.5},\"peak_rss_kib\":2048,\"stripped_binary_bytes\":620000,"
+    ++ "\"pmu\":{\"instructions\":1200000}},\"c\":{\"cold\":{\"median_ms\":10.0},\"peak_rss_kib\":2100,"
+    ++ "\"stripped_binary_bytes\":16000,\"pmu\":{\"instructions\":1000000}},\"rust\":{\"cold\":"
+    ++ "{\"median_ms\":10.8},\"peak_rss_kib\":2300,\"stripped_binary_bytes\":410000,\"pmu\":"
+    ++ "{\"instructions\":1050000}}}},\"mandelbrot\":{\"domain\":\"simd\",\"n\":4000,\"languages\":"
+    ++ "{\"zed\":{\"cold\":{\"median_ms\":20.2},\"peak_rss_kib\":2200,\"stripped_binary_bytes\":600000,"
+    ++ "\"pmu\":{\"instructions\":2200000}},\"c\":{\"cold\":{\"median_ms\":20.0},\"peak_rss_kib\":2200,"
+    ++ "\"stripped_binary_bytes\":15000,\"pmu\":{\"instructions\":2000000}},\"rust\":{\"cold\":"
+    ++ "{\"median_ms\":21.0},\"peak_rss_kib\":2400,\"stripped_binary_bytes\":420000,\"pmu\":"
+    ++ "{\"instructions\":2100000}}}}}}";
 
 /// Minimal valid `scaling_1to16.json` fixture.
 local SCALING_FIXTURE = "{\"results\":{\"nbody\":{\"points\":[{\"cores\":1,\"speedup\":1.0,"
-  ++ "\"efficiency\":1.0,\"insn_inflation\":1.0},{\"cores\":4,\"speedup\":3.9,\"efficiency\":0.975,"
-  ++ "\"insn_inflation\":1.02},{\"cores\":16,\"speedup\":15.2,\"efficiency\":0.95,\"insn_inflation\":1.04}]},"
-  ++ "\"mandelbrot\":{\"points\":[{\"cores\":1,\"speedup\":1.0,\"efficiency\":1.0,\"insn_inflation\":1.0},"
-  ++ "{\"cores\":4,\"speedup\":3.8,\"efficiency\":0.95,\"insn_inflation\":1.01},{\"cores\":16,"
-  ++ "\"speedup\":14.8,\"efficiency\":0.925,\"insn_inflation\":1.03}]}}}";
+    ++ "\"efficiency\":1.0,\"insn_inflation\":1.0},{\"cores\":4,\"speedup\":3.9,\"efficiency\":0.975,"
+    ++ "\"insn_inflation\":1.02},{\"cores\":16,\"speedup\":15.2,\"efficiency\":0.95,\"insn_inflation\":1.04}]},"
+    ++ "\"mandelbrot\":{\"points\":[{\"cores\":1,\"speedup\":1.0,\"efficiency\":1.0,\"insn_inflation\":1.0},"
+    ++ "{\"cores\":4,\"speedup\":3.8,\"efficiency\":0.95,\"insn_inflation\":1.01},{\"cores\":16,"
+    ++ "\"speedup\":14.8,\"efficiency\":0.925,\"insn_inflation\":1.03}]}}}";
 
 /// Minimal valid `http_arena.json` fixture.
 local HTTP_FIXTURE = "{\"build\":{\"stripped_sizes_bytes\":{\"zed\":640000,\"c\":48000,\"rust\":920000}},"
-  ++ "\"workloads\":[{\"label\":\"H1 Plaintext\",\"protocol\":\"HTTP/1.1\",\"languages\":"
-  ++ "{\"zed\":{\"throughput_req_s\":520000,\"latency_ns\":{\"p99\":14000},\"pmu\":{\"instructions\":10500}},"
-  ++ "\"c\":{\"throughput_req_s\":500000,\"latency_ns\":{\"p99\":15000},\"pmu\":{\"instructions\":10000}},"
-  ++ "\"rust\":{\"throughput_req_s\":490000,\"latency_ns\":{\"p99\":16000},"
-  ++ "\"pmu\":{\"instructions\":11000}}}},"
-  ++ "{\"label\":\"H2 Multiplex\",\"protocol\":\"HTTP/2\",\"languages\":"
-  ++ "{\"zed\":{\"throughput_req_s\":310000,\"latency_ns\":{\"p99\":22000},\"pmu\":{\"instructions\":18000}},"
-  ++ "\"c\":{\"throughput_req_s\":300000,\"latency_ns\":{\"p99\":24000},\"pmu\":{\"instructions\":17500}},"
-  ++ "\"rust\":{\"throughput_req_s\":295000,\"latency_ns\":{\"p99\":25000},"
-  ++ "\"pmu\":{\"instructions\":18500}}}}],"
-  ++ "\"scaling_1to16\":{\"workloads\":[{\"points\":[{\"cores\":1,\"speedup\":1.0},"
-  ++ "{\"cores\":8,\"speedup\":7.6},"
-  ++ "{\"cores\":16,\"speedup\":14.9}]}]}}";
+    ++ "\"workloads\":[{\"label\":\"H1 Plaintext\",\"protocol\":\"HTTP/1.1\",\"languages\":"
+    ++ "{\"zed\":{\"throughput_req_s\":520000,\"latency_ns\":{\"p99\":14000},\"pmu\":{\"instructions\":10500}},"
+    ++ "\"c\":{\"throughput_req_s\":500000,\"latency_ns\":{\"p99\":15000},\"pmu\":{\"instructions\":10000}},"
+    ++ "\"rust\":{\"throughput_req_s\":490000,\"latency_ns\":{\"p99\":16000},"
+    ++ "\"pmu\":{\"instructions\":11000}}}},"
+    ++ "{\"label\":\"H2 Multiplex\",\"protocol\":\"HTTP/2\",\"languages\":"
+    ++ "{\"zed\":{\"throughput_req_s\":310000,\"latency_ns\":{\"p99\":22000},\"pmu\":{\"instructions\":18000}},"
+    ++ "\"c\":{\"throughput_req_s\":300000,\"latency_ns\":{\"p99\":24000},\"pmu\":{\"instructions\":17500}},"
+    ++ "\"rust\":{\"throughput_req_s\":295000,\"latency_ns\":{\"p99\":25000},"
+    ++ "\"pmu\":{\"instructions\":18500}}}}],"
+    ++ "\"scaling_1to16\":{\"workloads\":[{\"points\":[{\"cores\":1,\"speedup\":1.0},"
+    ++ "{\"cores\":8,\"speedup\":7.6},"
+    ++ "{\"cores\":16,\"speedup\":14.9}]}]}}";
 
 /// Minimal valid `ml_benchmarks.json` fixture.
 local ML_FIXTURE = "{\"summary\":{\"geomean_zed_over_c\":1.04},\"benchmarks\":[{\"id\":\"ml_llama_q4_gemv\","
-  ++ "\"short_label\":\"Llama Q4 GEMV\",\"zed_over_c_ratio\":1.02,\"c\":{\"median_ms\":14.0,"
-  ++ "\"binary_bytes\":24000},\"zed\":{\"median_ms\":14.3,\"binary_bytes\":610000},\"scaling\":"
-  ++ "[{\"threads\":1,\"speedup\":1.0},{\"threads\":4,\"speedup\":3.8},{\"threads\":16,\"speedup\":14.1}]}]}";
+    ++ "\"short_label\":\"Llama Q4 GEMV\",\"zed_over_c_ratio\":1.02,\"c\":{\"median_ms\":14.0,"
+    ++ "\"binary_bytes\":24000},\"zed\":{\"median_ms\":14.3,\"binary_bytes\":610000},\"scaling\":"
+    ++ "[{\"threads\":1,\"speedup\":1.0},{\"threads\":4,\"speedup\":3.8},{\"threads\":16,\"speedup\":14.1}]}]}";
 
 /// Verifies all core chart generators pass `audit_scene` and emit editorial v2 SVG.
 test_core_generators_pass_audit() -> bool {
-  doc = must_json(CORE_FIXTURE);
-  sdoc = must_json(SCALING_FIXTURE);
-  is_valid_v2_svg(render_overview_vs_c_svg(doc))
-    && is_valid_v2_svg(render_geomean_summary_svg(doc))
-    && is_valid_v2_svg(render_binary_size_svg(doc))
-    && is_valid_v2_svg(render_bench_detail_svg(doc, "nbody"))
-    && is_valid_v2_svg(render_scaling_1to16_svg(sdoc))
+    doc = must_json(CORE_FIXTURE);
+    sdoc = must_json(SCALING_FIXTURE);
+    is_valid_v2_svg(render_overview_vs_c_svg(doc))
+        && is_valid_v2_svg(render_geomean_summary_svg(doc))
+        && is_valid_v2_svg(render_binary_size_svg(doc))
+        && is_valid_v2_svg(render_bench_detail_svg(doc, "nbody"))
+        && is_valid_v2_svg(render_scaling_1to16_svg(sdoc))
 }
 
 /// Verifies HTTP, ML, and multicore chart generators pass `audit_scene` and emit editorial v2 SVG.
 test_http_ml_multicore_generators_pass_audit() -> bool {
-  hdoc = must_json(HTTP_FIXTURE);
-  mdoc = must_json(ML_FIXTURE);
-  sdoc = must_json(SCALING_FIXTURE);
-  bs = extract_ml_benches(mdoc);
-  b0 = if bs.len > 0 { bs[0] } else { empty_ml_bench() };
-  is_valid_v2_svg(render_http_throughput_svg(hdoc))
-    && is_valid_v2_svg(render_http_latency_pmu_svg(hdoc))
-    && is_valid_v2_svg(render_http_protocols_svg(hdoc))
-    && is_valid_v2_svg(render_ml_detail_svg(mdoc, b0))
-    && is_valid_v2_svg(render_ml_vs_c_bar_svg(mdoc))
-    && is_valid_v2_svg(render_ml_scaling_svg(mdoc))
-    && is_valid_v2_svg(render_multicore_speedup_svg(sdoc))
-    && is_valid_v2_svg(render_multicore_efficiency_pmu_svg(sdoc))
+    hdoc = must_json(HTTP_FIXTURE);
+    mdoc = must_json(ML_FIXTURE);
+    sdoc = must_json(SCALING_FIXTURE);
+    bs = extract_ml_benches(mdoc);
+    b0 = if bs.len > 0 { bs[0] } else { empty_ml_bench() };
+    is_valid_v2_svg(render_http_throughput_svg(hdoc))
+        && is_valid_v2_svg(render_http_latency_pmu_svg(hdoc))
+        && is_valid_v2_svg(render_http_protocols_svg(hdoc))
+        && is_valid_v2_svg(render_ml_detail_svg(mdoc, b0))
+        && is_valid_v2_svg(render_ml_vs_c_bar_svg(mdoc))
+        && is_valid_v2_svg(render_ml_scaling_svg(mdoc))
+        && is_valid_v2_svg(render_multicore_speedup_svg(sdoc))
+        && is_valid_v2_svg(render_multicore_efficiency_pmu_svg(sdoc))
 }
 
 /// Negative control: colliding labels fail closed in `audit_scene` and `render_audited_svg`.
 test_neg_colliding_labels_fail_closed() -> bool {
-  s0 = new_canvas(600.0, 300.0, "Collision Test", "");
-  n1 = txt_node(120.0, 120.0, "Alpha Label", FONT_TICK, true, COLORS[#ink], #start);
-  n2 = txt_node(124.0, 122.0, "Beta Label", FONT_TICK, true, COLORS[#ink], #start);
-  s1 = push_layer(s0, "collide", [n1, n2]);
-  a = audit_scene(s1, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
-  !a.ok && a.overlap_count > 0 && is_audit_rejected(render_audited_svg(s1, true))
+    s0 = new_canvas(600.0, 300.0, "Collision Test", "");
+    n1 = txt_node(120.0, 120.0, "Alpha Label", FONT_TICK, true, COLORS[#ink], #start);
+    n2 = txt_node(124.0, 122.0, "Beta Label", FONT_TICK, true, COLORS[#ink], #start);
+    s1 = push_layer(s0, "collide", [n1, n2]);
+    a = audit_scene(s1, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
+    !a.ok && a.overlap_count > 0 && is_audit_rejected(render_audited_svg(s1, true))
 }
 
 /// Negative control: out-of-bounds text fails closed in `audit_scene` and `render_audited_svg`.
 test_neg_oob_text_fails_closed() -> bool {
-  s0 = new_canvas(400.0, 200.0, "OOB Test", "");
-  n1 = txt_node(395.0, 100.0, "Overflowing Label Text", FONT_TICK, false, COLORS[#ink], #start);
-  s1 = push_layer(s0, "oob", [n1]);
-  a = audit_scene(s1, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
-  !a.ok && a.oob_count > 0 && is_audit_rejected(render_audited_svg(s1, true))
+    s0 = new_canvas(400.0, 200.0, "OOB Test", "");
+    n1 = txt_node(395.0, 100.0, "Overflowing Label Text", FONT_TICK, false, COLORS[#ink], #start);
+    s1 = push_layer(s0, "oob", [n1]);
+    a = audit_scene(s1, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
+    !a.ok && a.oob_count > 0 && is_audit_rejected(render_audited_svg(s1, true))
 }
 
 /// Negative control: sub-11.5px font fails closed in `audit_scene` and `render_audited_svg`.
 test_neg_small_font_fails_closed() -> bool {
-  s0 = new_canvas(400.0, 200.0, "Small Font Test", "");
-  tiny = #text(
-    x: 100.0,
-    y: 100.0,
-    content: "Too Small",
-    font_size: 9.0,
-    font_weight: "",
-    fill: COLORS[#ink],
-    anchor: #start,
-    rotate_deg: 0.0,
-  );
-  s1 = push_layer(s0, "tiny", [tiny]);
-  a = audit_scene(s1, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
-  !a.ok && a.small_font_count == 1 && is_audit_rejected(render_audited_svg(s1, true))
+    s0 = new_canvas(400.0, 200.0, "Small Font Test", "");
+    tiny = #text(
+        x: 100.0,
+        y: 100.0,
+        content: "Too Small",
+        font_size: 9.0,
+        font_weight: "",
+        fill: COLORS[#ink],
+        anchor: #start,
+        rotate_deg: 0.0,
+    );
+    s1 = push_layer(s0, "tiny", [tiny]);
+    a = audit_scene(s1, AUDIT_MIN_FONT, AUDIT_MIN_PAD);
+    !a.ok && a.small_font_count == 1 && is_audit_rejected(render_audited_svg(s1, true))
 }
 
 /// Negative control: non-uniform legend cells fail closed while `header_legend` is uniform.
 test_neg_non_uniform_legend_fails_closed() -> bool {
-  s0 = new_canvas(600.0, 200.0, "Legend Test", "");
-  s1 = push_layer(s0, "ok", pill_label(200.0, 100.0, "1.02x", COLORS[#zed], true, #middle, true));
-  (_, _, uniform) = header_legend(
-    600.0,
-    24.0,
-    ["Zed (AOT)", "C (-O3)", "Rust (--release)"],
-    [COLORS[#zed], COLORS[#c], COLORS[#rust]],
-  );
-  !audit_legend_uniformity([80.0, 120.0, 80.0]) && is_audit_rejected(render_audited_svg(s1, false)) && uniform
+    s0 = new_canvas(600.0, 200.0, "Legend Test", "");
+    s1 = push_layer(s0, "ok", pill_label(200.0, 100.0, "1.02x", COLORS[#zed], true, #middle, true));
+    (_, _, uniform) = header_legend(
+        600.0,
+        24.0,
+        ["Zed (AOT)", "C (-O3)", "Rust (--release)"],
+        [COLORS[#zed], COLORS[#c], COLORS[#rust]],
+    );
+    !audit_legend_uniformity([80.0, 120.0, 80.0])
+        && is_audit_rejected(render_audited_svg(s1, false))
+        && uniform
 }
 
 /// Verifies C++ and Julia (all 8 real benchmark languages) render cleanly in core charts.
 test_core_charts_include_cpp_and_julia() -> bool {
-  fx = "{\"results\":{\"nbody\":{\"domain\":\"numeric\",\"n\":5000,\"languages\":{"
-    ++ "\"zed\":{\"cold\":{\"median_ms\":12.5},\"peak_rss_kib\":2048,\"stripped_binary_bytes\":620000,"
-    ++ "\"pmu\":{\"instructions\":1200000}},"
-    ++ "\"c\":{\"cold\":{\"median_ms\":10.0},\"peak_rss_kib\":2100,\"stripped_binary_bytes\":16000,"
-    ++ "\"pmu\":{\"instructions\":1000000}},"
-    ++ "\"cpp\":{\"cold\":{\"median_ms\":10.2},\"peak_rss_kib\":2200,\"stripped_binary_bytes\":18000,"
-    ++ "\"pmu\":{\"instructions\":1020000}},"
-    ++ "\"rust\":{\"cold\":{\"median_ms\":10.8},\"peak_rss_kib\":2300,\"stripped_binary_bytes\":410000,"
-    ++ "\"pmu\":{\"instructions\":1050000}},"
-    ++ "\"go\":{\"cold\":{\"median_ms\":16.0},\"peak_rss_kib\":4800,\"stripped_binary_bytes\":1800000,"
-    ++ "\"pmu\":{\"instructions\":1800000}},"
-    ++ "\"java\":{\"cold\":{\"median_ms\":45.0},\"peak_rss_kib\":32000,\"pmu\":{\"instructions\":4200000}},"
-    ++ "\"julia\":{\"cold\":{\"median_ms\":85.0},\"peak_rss_kib\":96000,\"pmu\":{\"instructions\":8100000}},"
-    ++ "\"python\":{\"cold\":{\"median_ms\":240.0},\"peak_rss_kib\":12000,"
-    ++ "\"pmu\":{\"instructions\":21000000}}"
-    ++ "}}}}";
-  doc = must_json(fx);
-  ov = render_overview_vs_c_svg(doc);
-  gm = render_geomean_summary_svg(doc);
-  bs = render_binary_size_svg(doc);
-  dt = render_bench_detail_svg(doc, "nbody");
-  ov_ok = match ov {
-    #auditFailed(msg:) -> {
-      _ = msg;
-      false
-    },
-    s -> has_substr(s, "C++") && has_substr(s, "Julia"),
-  };
-  gm_ok = match gm {
-    #auditFailed(msg:) -> {
-      _ = msg;
-      false
-    },
-    s -> has_substr(s, "C++") && has_substr(s, "Julia"),
-  };
-  bs_ok = match bs {
-    #auditFailed(msg:) -> {
-      _ = msg;
-      false
-    },
-    s -> has_substr(s, "C++"),
-  };
-  dt_ok = match dt {
-    #auditFailed(msg:) -> {
-      _ = msg;
-      false
-    },
-    s -> has_substr(s, "C++") && has_substr(s, "Julia"),
-  };
-  ov_ok && gm_ok && bs_ok && dt_ok
+    fx = "{\"results\":{\"nbody\":{\"domain\":\"numeric\",\"n\":5000,\"languages\":{"
+        ++ "\"zed\":{\"cold\":{\"median_ms\":12.5},\"peak_rss_kib\":2048,\"stripped_binary_bytes\":620000,"
+        ++ "\"pmu\":{\"instructions\":1200000}},"
+        ++ "\"c\":{\"cold\":{\"median_ms\":10.0},\"peak_rss_kib\":2100,\"stripped_binary_bytes\":16000,"
+        ++ "\"pmu\":{\"instructions\":1000000}},"
+        ++ "\"cpp\":{\"cold\":{\"median_ms\":10.2},\"peak_rss_kib\":2200,\"stripped_binary_bytes\":18000,"
+        ++ "\"pmu\":{\"instructions\":1020000}},"
+        ++ "\"rust\":{\"cold\":{\"median_ms\":10.8},\"peak_rss_kib\":2300,\"stripped_binary_bytes\":410000,"
+        ++ "\"pmu\":{\"instructions\":1050000}},"
+        ++ "\"go\":{\"cold\":{\"median_ms\":16.0},\"peak_rss_kib\":4800,\"stripped_binary_bytes\":1800000,"
+        ++ "\"pmu\":{\"instructions\":1800000}},"
+        ++ "\"java\":{\"cold\":{\"median_ms\":45.0},\"peak_rss_kib\":32000,\"pmu\":{\"instructions\":4200000}},"
+        ++ "\"julia\":{\"cold\":{\"median_ms\":85.0},\"peak_rss_kib\":96000,\"pmu\":{\"instructions\":8100000}},"
+        ++ "\"python\":{\"cold\":{\"median_ms\":240.0},\"peak_rss_kib\":12000,"
+        ++ "\"pmu\":{\"instructions\":21000000}}"
+        ++ "}}}}";
+    doc = must_json(fx);
+    ov = render_overview_vs_c_svg(doc);
+    gm = render_geomean_summary_svg(doc);
+    bs = render_binary_size_svg(doc);
+    dt = render_bench_detail_svg(doc, "nbody");
+    ov_ok = match ov {
+        #auditFailed(msg:) -> {
+            _ = msg;
+            false
+        },
+        s -> has_substr(s, "C++") && has_substr(s, "Julia"),
+    };
+    gm_ok = match gm {
+        #auditFailed(msg:) -> {
+            _ = msg;
+            false
+        },
+        s -> has_substr(s, "C++") && has_substr(s, "Julia"),
+    };
+    bs_ok = match bs {
+        #auditFailed(msg:) -> {
+            _ = msg;
+            false
+        },
+        s -> has_substr(s, "C++"),
+    };
+    dt_ok = match dt {
+        #auditFailed(msg:) -> {
+            _ = msg;
+            false
+        },
+        s -> has_substr(s, "C++") && has_substr(s, "Julia"),
+    };
+    ov_ok && gm_ok && bs_ok && dt_ok
 }
 
 /// Verifies `charting.json.parse_json` handles multi-byte UTF-8 strings without slice corruption.
 test_charting_json_utf8_multibyte_safe() -> bool {
-  doc = must_json("{\"dash\":\"—\",\"city\":\"café\",\"ok\":true,\"v\":3.5}");
-  json_str(doc, json_get(doc, doc.root, "dash"), "") == "—"
-    && json_str(doc, json_get(doc, doc.root, "city"), "") == "café"
-    && json_f64(doc, json_get(doc, doc.root, "v"), 0.0) > 3.4
-    && json_f64(doc, json_get(doc, doc.root, "v"), 0.0) < 3.6
+    doc = must_json("{\"dash\":\"—\",\"city\":\"café\",\"ok\":true,\"v\":3.5}");
+    json_str(doc, json_get(doc, doc.root, "dash"), "") == "—"
+        && json_str(doc, json_get(doc, doc.root, "city"), "") == "café"
+        && json_f64(doc, json_get(doc, doc.root, "v"), 0.0) > 3.4
+        && json_f64(doc, json_get(doc, doc.root, "v"), 0.0) < 3.6
 }
 
 /// Verifies Okabe-Ito publication palette (`#0072B2`), `#E5E7EB` gridlines, `19px` titles, and uniform `13px`
 /// rounded legend pills (`rx="6"`).
 test_publication_palette_and_uniform_pills() -> bool {
-  doc = must_json(CORE_FIXTURE);
-  match render_overview_vs_c_svg(doc) {
-    #auditFailed(msg:) -> {
-      _ = msg;
-      false
-    },
-    svg -> has_substr(svg, "#0072B2")
-      && has_substr(svg, "#E5E7EB")
-      && has_substr(svg, "font-size=\"19\"")
-      && has_substr(svg, "font-size=\"13\"")
-      && has_substr(svg, "rx=\"6\""),
-  }
+    doc = must_json(CORE_FIXTURE);
+    match render_overview_vs_c_svg(doc) {
+        #auditFailed(msg:) -> {
+            _ = msg;
+            false
+        },
+        svg -> has_substr(svg, "#0072B2")
+            && has_substr(svg, "#E5E7EB")
+            && has_substr(svg, "font-size=\"19\"")
+            && has_substr(svg, "font-size=\"13\"")
+            && has_substr(svg, "rx=\"6\""),
+    }
 }

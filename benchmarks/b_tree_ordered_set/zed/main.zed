@@ -80,42 +80,42 @@ local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
 /// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-  if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
+    if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
 );
 
 /// Formats a non-negative integer in canonical base-10 decimal notation without leading zeros.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) else fmt_nonneg(
-  v div DEC_BASE,
+    v div DEC_BASE,
 )
-  ++ dec_digit(v mod DEC_BASE);
+    ++ dec_digit(v mod DEC_BASE);
 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-  == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+    == 0 then acc else fmt_hex14(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
 
 /// Parses a leading non-negative operation count (`16..=10_000_000`) from [s], or [fallback].
 local parse_ops(s: Utf8String, fallback: OpCount) -> OpCount {
-  len = s.byte_len;
-  if len <= 0 { fallback } else {
-    parsed = loop i {
-      initial .acc: int[0..=10000000] = 0;
-      initial .saw = false;
-      initial .done = false;
-      while i < len;
-      if !done {
-        b = s.byte_at(i);
-        if b is int[48..=57] {
-          next = acc * DEC_BASE + (b - ASCII_ZERO);
-          acc' = if next <= MAX_OPS then next else MAX_OPS;
-          saw' = true;
-        } else if saw {
-          done' = true;
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=10000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !done {
+                b = s.byte_at(i);
+                if b is int[48..=57] {
+                    next = acc * DEC_BASE + (b - ASCII_ZERO);
+                    acc' = if next <= MAX_OPS then next else MAX_OPS;
+                    saw' = true;
+                } else if saw {
+                    done' = true;
+                };
+            };
         };
-      };
-    };
-    v = parsed.acc;
-    if !parsed.saw then fallback else if v < MIN_OPS then MIN_OPS else v
-  }
+        v = parsed.acc;
+        if !parsed.saw then fallback else if v < MIN_OPS then MIN_OPS else v
+    }
 }
 
 local i_at(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
@@ -125,253 +125,255 @@ local new_avl() -> AvlArena = { keys: [0], left: [0], right: [0], height: [0], s
 
 /// Recomputes `height[u]` and `sz[u]` from children of node [u].
 local update_node(t: AvlArena, u: int) -> AvlArena {
-  l = i_at(t.left, u);
-  r = i_at(t.right, u);
-  hl = i_at(t.height, l);
-  hr = i_at(t.height, r);
-  sl = i_at(t.sz, l);
-  sr = i_at(t.sz, r);
-  nh = if u >= 0 && u < t.height.len { t.height.set(u, 1 + max(hl, hr)) } else { t.height };
-  ns = if u >= 0 && u < t.sz.len { t.sz.set(u, 1 + sl + sr) } else { t.sz };
-  { keys: t.keys, left: t.left, right: t.right, height: nh, sz: ns, root: t.root }
+    l = i_at(t.left, u);
+    r = i_at(t.right, u);
+    hl = i_at(t.height, l);
+    hr = i_at(t.height, r);
+    sl = i_at(t.sz, l);
+    sr = i_at(t.sz, r);
+    nh = if u >= 0 && u < t.height.len { t.height.set(u, 1 + max(hl, hr)) } else { t.height };
+    ns = if u >= 0 && u < t.sz.len { t.sz.set(u, 1 + sl + sr) } else { t.sz };
+    { keys: t.keys, left: t.left, right: t.right, height: nh, sz: ns, root: t.root }
 }
 
 /// Right-rotates around node [y], returning `(updated_arena, new_subtree_root)`.
 local rotate_right(t: AvlArena, y: int) -> (AvlArena, int) {
-  x = i_at(t.left, y);
-  t2 = i_at(t.right, x);
-  nl = if y >= 0 && y < t.left.len { t.left.set(y, t2) } else { t.left };
-  nr = if x >= 0 && x < t.right.len { t.right.set(x, y) } else { t.right };
-  t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
-  t_y = update_node(t_rot, y);
-  (update_node(t_y, x), x)
+    x = i_at(t.left, y);
+    t2 = i_at(t.right, x);
+    nl = if y >= 0 && y < t.left.len { t.left.set(y, t2) } else { t.left };
+    nr = if x >= 0 && x < t.right.len { t.right.set(x, y) } else { t.right };
+    t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
+    t_y = update_node(t_rot, y);
+    (update_node(t_y, x), x)
 }
 
 /// Left-rotates around node [x], returning `(updated_arena, new_subtree_root)`.
 local rotate_left(t: AvlArena, x: int) -> (AvlArena, int) {
-  y = i_at(t.right, x);
-  t2 = i_at(t.left, y);
-  nr = if x >= 0 && x < t.right.len { t.right.set(x, t2) } else { t.right };
-  nl = if y >= 0 && y < t.left.len { t.left.set(y, x) } else { t.left };
-  t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
-  t_x = update_node(t_rot, x);
-  (update_node(t_x, y), y)
+    y = i_at(t.right, x);
+    t2 = i_at(t.left, y);
+    nr = if x >= 0 && x < t.right.len { t.right.set(x, t2) } else { t.right };
+    nl = if y >= 0 && y < t.left.len { t.left.set(y, x) } else { t.left };
+    t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
+    t_x = update_node(t_rot, x);
+    (update_node(t_x, y), y)
 }
 
 /// Rebalances node [u] after child modification, returning `(updated_arena, new_subtree_root)`.
 local rebalance_node(t0: AvlArena, u: int) -> (AvlArena, int) {
-  t = update_node(t0, u);
-  l = i_at(t.left, u);
-  r = i_at(t.right, u);
-  hl = i_at(t.height, l);
-  hr = i_at(t.height, r);
-  bf = hl - hr;
-  if bf > 1 {
-    ll = i_at(t.left, l);
-    lr = i_at(t.right, l);
-    hll = i_at(t.height, ll);
-    hlr = i_at(t.height, lr);
-    if hlr > hll {
-      (t1, nl_root) = rotate_left(t, l);
-      nl_arr = if u >= 0 && u < t1.left.len { t1.left.set(u, nl_root) } else { t1.left };
-      t2: AvlArena = {
-        keys: t1.keys,
-        left: nl_arr,
-        right: t1.right,
-        height: t1.height,
-        sz: t1.sz,
-        root: t1.root,
-      };
-      rotate_right(t2, u)
-    } else { rotate_right(t, u) }
-  } else if bf < -1 {
-    rl = i_at(t.left, r);
-    rr = i_at(t.right, r);
-    hrl = i_at(t.height, rl);
-    hrr = i_at(t.height, rr);
-    if hrl > hrr {
-      (t1, nr_root) = rotate_right(t, r);
-      nr_arr = if u >= 0 && u < t1.right.len { t1.right.set(u, nr_root) } else { t1.right };
-      t2: AvlArena = {
-        keys: t1.keys,
-        left: t1.left,
-        right: nr_arr,
-        height: t1.height,
-        sz: t1.sz,
-        root: t1.root,
-      };
-      rotate_left(t2, u)
-    } else { rotate_left(t, u) }
-  } else { (t, u) }
+    t = update_node(t0, u);
+    l = i_at(t.left, u);
+    r = i_at(t.right, u);
+    hl = i_at(t.height, l);
+    hr = i_at(t.height, r);
+    bf = hl - hr;
+    if bf > 1 {
+        ll = i_at(t.left, l);
+        lr = i_at(t.right, l);
+        hll = i_at(t.height, ll);
+        hlr = i_at(t.height, lr);
+        if hlr > hll {
+            (t1, nl_root) = rotate_left(t, l);
+            nl_arr = if u >= 0 && u < t1.left.len { t1.left.set(u, nl_root) } else { t1.left };
+            t2: AvlArena = {
+                keys: t1.keys,
+                left: nl_arr,
+                right: t1.right,
+                height: t1.height,
+                sz: t1.sz,
+                root: t1.root,
+            };
+            rotate_right(t2, u)
+        } else { rotate_right(t, u) }
+    } else if bf < -1 {
+        rl = i_at(t.left, r);
+        rr = i_at(t.right, r);
+        hrl = i_at(t.height, rl);
+        hrr = i_at(t.height, rr);
+        if hrl > hrr {
+            (t1, nr_root) = rotate_right(t, r);
+            nr_arr = if u >= 0 && u < t1.right.len { t1.right.set(u, nr_root) } else { t1.right };
+            t2: AvlArena = {
+                keys: t1.keys,
+                left: t1.left,
+                right: nr_arr,
+                height: t1.height,
+                sz: t1.sz,
+                root: t1.root,
+            };
+            rotate_left(t2, u)
+        } else { rotate_left(t, u) }
+    } else { (t, u) }
 }
 
 /// Inserts [key] into [t], returning `(updated_arena, inserted_flag)`.
 local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
-  walk = loop step {
-    initial .cur = t.root;
-    initial .path: [int] = [];
-    initial .dirs: [int] = [];
-    initial .dup = false;
-    while cur != NIL_NODE && !dup && step < MAX_TREE_DEPTH;
-    ck = i_at(t.keys, cur);
-    if key < ck {
-      path' = path.push(cur);
-      dirs' = dirs.push(DIR_LEFT);
-      cur' = i_at(t.left, cur);
-    } else if key > ck {
-      path' = path.push(cur);
-      dirs' = dirs.push(DIR_RIGHT);
-      cur' = i_at(t.right, cur);
-    } else {
-      dup' = true;
-    };
-  };
-  if walk.dup { (t, 0) } else {
-    nid = t.keys.len;
-    t_alloc: AvlArena = {
-      keys: t.keys.push(key),
-      left: t.left.push(NIL_NODE),
-      right: t.right.push(NIL_NODE),
-      height: t.height.push(1),
-      sz: t.sz.push(1),
-      root: t.root,
-    };
-    depth = walk.path.len;
-    up = loop k {
-      initial .arena: AvlArena = t_alloc;
-      initial .child = nid;
-      while k < depth;
-      idx = depth - 1 - k;
-      parent = i_at(walk.path, idx);
-      dir = i_at(walk.dirs, idx);
-      linked: AvlArena = if dir == DIR_LEFT {
-        nl = if parent >= 0 && parent < arena.left.len { arena.left.set(parent, child) } else { arena.left };
-        {
-          keys: arena.keys,
-          left: nl,
-          right: arena.right,
-          height: arena.height,
-          sz: arena.sz,
-          root: arena.root,
-        }
-      } else {
-        nr = if parent >= 0 && parent < arena.right.len { arena.right.set(parent, child) } else {
-          arena.right
+    walk = loop step {
+        initial .cur = t.root;
+        initial .path: [int] = [];
+        initial .dirs: [int] = [];
+        initial .dup = false;
+        while cur != NIL_NODE && !dup && step < MAX_TREE_DEPTH;
+        ck = i_at(t.keys, cur);
+        if key < ck {
+            path' = path.push(cur);
+            dirs' = dirs.push(DIR_LEFT);
+            cur' = i_at(t.left, cur);
+        } else if key > ck {
+            path' = path.push(cur);
+            dirs' = dirs.push(DIR_RIGHT);
+            cur' = i_at(t.right, cur);
+        } else {
+            dup' = true;
         };
-        {
-          keys: arena.keys,
-          left: arena.left,
-          right: nr,
-          height: arena.height,
-          sz: arena.sz,
-          root: arena.root,
-        }
-      };
-      (next_arena, next_root) = rebalance_node(linked, parent);
-      arena' = next_arena;
-      child' = next_root;
     };
-    final_arena: AvlArena = {
-      keys: up.arena.keys,
-      left: up.arena.left,
-      right: up.arena.right,
-      height: up.arena.height,
-      sz: up.arena.sz,
-      root: up.child,
-    };
-    (final_arena, 1)
-  }
+    if walk.dup { (t, 0) } else {
+        nid = t.keys.len;
+        t_alloc: AvlArena = {
+            keys: t.keys.push(key),
+            left: t.left.push(NIL_NODE),
+            right: t.right.push(NIL_NODE),
+            height: t.height.push(1),
+            sz: t.sz.push(1),
+            root: t.root,
+        };
+        depth = walk.path.len;
+        up = loop k {
+            initial .arena: AvlArena = t_alloc;
+            initial .child = nid;
+            while k < depth;
+            idx = depth - 1 - k;
+            parent = i_at(walk.path, idx);
+            dir = i_at(walk.dirs, idx);
+            linked: AvlArena = if dir == DIR_LEFT {
+                nl = if parent >= 0 && parent < arena.left.len { arena.left.set(parent, child) } else {
+                    arena.left
+                };
+                {
+                    keys: arena.keys,
+                    left: nl,
+                    right: arena.right,
+                    height: arena.height,
+                    sz: arena.sz,
+                    root: arena.root,
+                }
+            } else {
+                nr = if parent >= 0 && parent < arena.right.len { arena.right.set(parent, child) } else {
+                    arena.right
+                };
+                {
+                    keys: arena.keys,
+                    left: arena.left,
+                    right: nr,
+                    height: arena.height,
+                    sz: arena.sz,
+                    root: arena.root,
+                }
+            };
+            (next_arena, next_root) = rebalance_node(linked, parent);
+            arena' = next_arena;
+            child' = next_root;
+        };
+        final_arena: AvlArena = {
+            keys: up.arena.keys,
+            left: up.arena.left,
+            right: up.arena.right,
+            height: up.arena.height,
+            sz: up.arena.sz,
+            root: up.child,
+        };
+        (final_arena, 1)
+    }
 }
 
 /// Checks whether [key] exists in [t], returning `1` if present and `0` otherwise.
 local avl_contains(t: AvlArena, key: int) -> int {
-  res = loop step {
-    initial .cur = t.root;
-    initial .hit = 0;
-    while cur != NIL_NODE && hit == 0 && step < MAX_TREE_DEPTH;
-    ck = i_at(t.keys, cur);
-    if key < ck {
-      cur' = i_at(t.left, cur);
-    } else if key > ck {
-      cur' = i_at(t.right, cur);
-    } else {
-      hit' = 1;
+    res = loop step {
+        initial .cur = t.root;
+        initial .hit = 0;
+        while cur != NIL_NODE && hit == 0 && step < MAX_TREE_DEPTH;
+        ck = i_at(t.keys, cur);
+        if key < ck {
+            cur' = i_at(t.left, cur);
+        } else if key > ck {
+            cur' = i_at(t.right, cur);
+        } else {
+            hit' = 1;
+        };
     };
-  };
-  res.hit
+    res.hit
 }
 
 /// Counts keys `<= bound` in [t] in `O(log N)` time using subtree sizes.
 local avl_count_le(t: AvlArena, bound: int) -> int {
-  res = loop step {
-    initial .cur = t.root;
-    initial .count = 0;
-    while cur != NIL_NODE && step < MAX_TREE_DEPTH;
-    ck = i_at(t.keys, cur);
-    if bound < ck {
-      cur' = i_at(t.left, cur);
-    } else {
-      l = i_at(t.left, cur);
-      lsz = i_at(t.sz, l);
-      count' = count + lsz + 1;
-      cur' = i_at(t.right, cur);
+    res = loop step {
+        initial .cur = t.root;
+        initial .count = 0;
+        while cur != NIL_NODE && step < MAX_TREE_DEPTH;
+        ck = i_at(t.keys, cur);
+        if bound < ck {
+            cur' = i_at(t.left, cur);
+        } else {
+            l = i_at(t.left, cur);
+            lsz = i_at(t.sz, l);
+            count' = count + lsz + 1;
+            cur' = i_at(t.right, cur);
+        };
     };
-  };
-  res.count
+    res.count
 }
 
 /// Counts keys in `[lo, hi]` in [t] in `O(log N)` time.
 local avl_range_count(t: AvlArena, lo: int, hi: int) -> int = if hi < lo then 0 else avl_count_le(t, hi)
-  - avl_count_le(t, lo - 1);
+    - avl_count_le(t, lo - 1);
 
 /// Runs [total_ops] interleaved insert, membership, and range-count operations.
 local run_workload(total_ops: OpCount) = loop i {
-  initial .tree: AvlArena = new_avl();
-  initial .rng: U31 = LCG_SEED;
-  initial .found = 0;
-  initial .range_sum: U56 = 0;
-  initial .chk: U56 = 0;
-  while i < total_ops;
-  s = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
-  op_kind = shr(s, OP_SHIFT) mod OP_MOD;
-  key = shr(s, KEY_SHIFT) mod KEY_DOMAIN;
-  rng' = s;
-  if op_kind == OP_CONTAINS {
-    res = avl_contains(tree, key);
-    found' = found + res;
-    chk' = bitAnd(chk * CHK_MULT + res + op_kind * OP_CHK_WEIGHT, MASK56);
-  } else if op_kind == OP_RANGE {
-    span = shr(s, SPAN_SHIFT) mod SPAN_MOD + 1;
-    res = avl_range_count(tree, key, key + span);
-    range_sum' = bitAnd(range_sum + res, MASK56);
-    chk' = bitAnd(chk * CHK_MULT + res + op_kind * OP_CHK_WEIGHT, MASK56);
-  } else {
-    (next_tree, ins) = avl_insert(tree, key);
-    tree' = next_tree;
-    chk' = bitAnd(chk * CHK_MULT + ins + op_kind * OP_CHK_WEIGHT, MASK56);
-  };
+    initial .tree: AvlArena = new_avl();
+    initial .rng: U31 = LCG_SEED;
+    initial .found = 0;
+    initial .range_sum: U56 = 0;
+    initial .chk: U56 = 0;
+    while i < total_ops;
+    s = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+    op_kind = shr(s, OP_SHIFT) mod OP_MOD;
+    key = shr(s, KEY_SHIFT) mod KEY_DOMAIN;
+    rng' = s;
+    if op_kind == OP_CONTAINS {
+        res = avl_contains(tree, key);
+        found' = found + res;
+        chk' = bitAnd(chk * CHK_MULT + res + op_kind * OP_CHK_WEIGHT, MASK56);
+    } else if op_kind == OP_RANGE {
+        span = shr(s, SPAN_SHIFT) mod SPAN_MOD + 1;
+        res = avl_range_count(tree, key, key + span);
+        range_sum' = bitAnd(range_sum + res, MASK56);
+        chk' = bitAnd(chk * CHK_MULT + res + op_kind * OP_CHK_WEIGHT, MASK56);
+    } else {
+        (next_tree, ins) = avl_insert(tree, key);
+        tree' = next_tree;
+        chk' = bitAnd(chk * CHK_MULT + ins + op_kind * OP_CHK_WEIGHT, MASK56);
+    };
 };
 
 /// Executes `b_tree_ordered_set` for [total_ops] operations and formats the canonical digest line.
 run_bench(total_ops: OpCount) -> Utf8String {
-  st = run_workload(total_ops);
-  final_size = i_at(st.tree.sz, st.tree.root);
-  "ops="
-    ++ fmt_nonneg(total_ops)
-    ++ " size="
-    ++ fmt_nonneg(max(final_size, 0))
-    ++ " found="
-    ++ fmt_nonneg(max(st.found, 0))
-    ++ " range_sum="
-    ++ fmt_nonneg(st.range_sum)
-    ++ " chk="
-    ++ fmt_hex14(st.chk, HEX_DIGITS, "")
-    ++ "\n"
+    st = run_workload(total_ops);
+    final_size = i_at(st.tree.sz, st.tree.root);
+    "ops="
+        ++ fmt_nonneg(total_ops)
+        ++ " size="
+        ++ fmt_nonneg(max(final_size, 0))
+        ++ " found="
+        ++ fmt_nonneg(max(st.found, 0))
+        ++ " range_sum="
+        ++ fmt_nonneg(st.range_sum)
+        ++ " chk="
+        ++ fmt_hex14(st.chk, HEX_DIGITS, "")
+        ++ "\n"
 }
 
 /// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = if m.args.len > ARGV_OPS { m.args[ARGV_OPS] } else { "65536" };
-  n = parse_ops(raw, DEFAULT_OPS);
-  m.stdout <- run_bench(n);
+    raw = if m.args.len > ARGV_OPS { m.args[ARGV_OPS] } else { "65536" };
+    n = parse_ops(raw, DEFAULT_OPS);
+    m.stdout <- run_bench(n);
 }

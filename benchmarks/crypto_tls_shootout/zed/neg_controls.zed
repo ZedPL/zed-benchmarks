@@ -6,38 +6,38 @@
 import util.{fmt_nonneg, parse_uint};
 
 local run_quad(n: int) -> int = loop i {
-  initial .acc = 0;
-  while i < n;
-  inner = loop j {
-    initial .s = 0;
-    while j < n;
-    s' = s + bitXor(i * 31 + j, 17);
-  };
-  acc' = acc + inner.s;
+    initial .acc = 0;
+    while i < n;
+    inner = loop j {
+        initial .s = 0;
+        while j < n;
+        s' = s + bitXor(i * 31 + j, 17);
+    };
+    acc' = acc + inner.s;
 }.acc;
 
 local run_alloc(n: int) -> int = loop step {
-  initial .acc = 0;
-  while step < n;
-  buf = loop k {
-    initial out: [int] = [];
-    while k < n;
-    out' = out.push((step + k) mod 251);
-    out'
-  };
-  sum = loop k {
-    initial .tot = 0;
-    while k < n;
-    tot' = tot + if k < buf.len { buf[k] } else { 0 };
-  };
-  acc' = acc + sum.tot;
+    initial .acc = 0;
+    while step < n;
+    buf = loop k {
+        initial out: [int] = [];
+        while k < n;
+        out' = out.push((step + k) mod 251);
+        out'
+    };
+    sum = loop k {
+        initial .tot = 0;
+        while k < n;
+        tot' = tot + if k < buf.len { buf[k] } else { 0 };
+    };
+    acc' = acc + sum.tot;
 }.acc;
 
 main(m: MainArgs) {
-  mode = if m.args.len > 1 { m.args[1] } else { "quad" };
-  arg_n = if m.args.len > 2 { m.args[2] } else { "128" };
-  n = parse_uint(arg_n, 128);
-  v = if mode == "alloc" { run_alloc(n) } else { run_quad(n) };
-  safe_v: int[0..] = if v < 0 { 0 } else { v };
-  m.stdout <- "mode=" ++ mode ++ " n=" ++ fmt_nonneg(n) ++ " val=" ++ fmt_nonneg(safe_v) ++ "\n";
+    mode = if m.args.len > 1 { m.args[1] } else { "quad" };
+    arg_n = if m.args.len > 2 { m.args[2] } else { "128" };
+    n = parse_uint(arg_n, 128);
+    v = if mode == "alloc" { run_alloc(n) } else { run_quad(n) };
+    safe_v: int[0..] = if v < 0 { 0 } else { v };
+    m.stdout <- "mode=" ++ mode ++ " n=" ++ fmt_nonneg(n) ++ " val=" ++ fmt_nonneg(safe_v) ++ "\n";
 }
