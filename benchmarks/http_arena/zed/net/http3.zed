@@ -134,7 +134,7 @@ h3_decode_settings(payload: [int]) -> H3Settings | #h3SettingsError {
                     bad' = true;
                 },
                 vv -> {
-                    dup = seen.get(iv.value) else #notFound -> @sentinel false;
+                    dup = seen.contains(iv.value);
                     if iv.value is int[0x02..=0x05] || dup {
                         bad' = true;
                     } else {

@@ -1,5 +1,5 @@
-// Publication-grade pure-Zed SVG dashboard generator for the 14-workload Zed AOT vs. Naive C11 -O3 C-Parity
-// Shootout & Tiny-Binary Tracker.
+//! Publication-grade pure-Zed SVG dashboard generator for the 14-workload Zed AOT vs. Naive C11 -O3 C-Parity
+//! Shootout & Tiny-Binary Tracker.
 
 CANVAS_W = 1240;
 
@@ -31,28 +31,22 @@ FONT_SANS: Utf8String = "Inter,system-ui,-apple-system,sans-serif";
 
 FONT_MONO: Utf8String = "ui-monospace,SFMono-Regular,Menlo,monospace";
 
-/// Converts a single decimal digit `0..=9` to its ASCII character.
-local digit_str(d: int) -> Utf8String = match d {
-    0 -> "0",
-    1 -> "1",
-    2 -> "2",
-    3 -> "3",
-    4 -> "4",
-    5 -> "5",
-    6 -> "6",
-    7 -> "7",
-    8 -> "8",
-    _ -> "9",
-};
+/// Converts a single decimal digit `0..=9` to its ASCII character (statically total).
+local digit_str(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
-/// Formats a non-negative integer into decimal ASCII.
-local fmt_i_pos(n: int, acc: Utf8String) -> Utf8String = if n <= 0 { acc } else {
-    fmt_i_pos(n div 10, digit_str(n mod 10) ++ acc)
+/// Formats a positive integer into decimal ASCII iteratively.
+local fmt_i_pos(n: int) -> Utf8String = loop {
+    initial cur = n;
+    initial acc = "";
+    while cur > 0;
+    acc' = digit_str(cur mod 10) ++ acc;
+    cur' = cur div 10;
+    acc'
 };
 
 /// Formats any integer into decimal ASCII.
-local fmt_i(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_i_pos(-n, "") } else {
-    fmt_i_pos(n, "")
+local fmt_i(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_i_pos(-n) } else {
+    fmt_i_pos(n)
 };
 
 /// Formats a fixed-point milli-ratio (e.g. 464 -> "0.46x").
