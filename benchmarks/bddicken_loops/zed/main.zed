@@ -31,7 +31,7 @@ local parse_pos_int(s: Utf8String, fallback: int[1..=10000]) -> int[1..=10000] {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= DIM then next else DIM;
@@ -60,12 +60,12 @@ local run_loops(u: int[1..=10000]) -> int {
     };
     arr' = arr.push(s + r);
   }.arr;
-  a[r] else #outOfBounds -> 0
+  if r >= 0 && r < a.len { a[r] } else { 0 }
 }
 
 /// CLI entry point reading `u` from `m.args[1]` (default `40`) and writing `a[r]` to `m.stdout`.
 main(m: MainArgs) {
-  raw_u = m.args[1] else #outOfBounds -> "40";
+  raw_u = if 1 < m.args.len { m.args[1] } else { "40" };
   u = parse_pos_int(raw_u, 40);
   res = run_loops(u);
   m.stdout <- fmt_nonneg(max(res, 0)) ++ "\n";

@@ -54,7 +54,7 @@ local max_core_count(cores: [int]) -> int = loop {
   initial i = IDX_ZERO;
   initial .mx = STEP_ONE;
   while i < cores.len;
-  c = cores[i] else #outOfBounds -> STEP_ONE;
+  c = if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE };
   mx' = if c > mx { c } else { mx };
   i' = i + STEP_ONE;
 }.mx;
@@ -104,7 +104,7 @@ render_multicore_csv(root: JsonVal) -> Utf8String {
     initial bi = IDX_ZERO;
     initial .acc = rows;
     while bi < benches.len;
-    b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
+    b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
     cmap = bench_core_map(b.val);
     pts = cmap.obj_v;
     base_ms = point_wall_ms(json_obj_or(cmap, "1"));
@@ -124,7 +124,7 @@ local append_csv_points(
   initial i = IDX_ZERO;
   initial .out = acc;
   while i < pts.len;
-  pt = pts[i] else #outOfBounds -> JsonField(key: "", val: j_null());
+  pt = if i >= 0 && i < pts.len { pts[i] } else { JsonField(key: "", val: j_null()) };
   ms = point_wall_ms(pt.val);
   c_num = json_int_or(pt.val, "cores", STEP_ONE);
   spd = if ms > 0.0 && base_ms > 0.0 { base_ms / ms } else { 0.0 };
@@ -156,7 +156,7 @@ local append_all(a: [Utf8String], b: [Utf8String]) -> [Utf8String] = loop {
   initial i = IDX_ZERO;
   initial .out = a;
   while i < b.len;
-  out' = out.push(b[i] else #outOfBounds -> "");
+  out' = out.push(if i >= 0 && i < b.len { b[i] } else { "" });
   i' = i + STEP_ONE;
 }.out;
 
@@ -165,7 +165,7 @@ local extract_core_list(xs: [JsonVal]) -> [int] = loop {
   initial i = IDX_ZERO;
   initial .out: [int] = [];
   while i < xs.len;
-  v = xs[i] else #outOfBounds -> j_null();
+  v = if i >= 0 && i < xs.len { xs[i] } else { j_null() };
   n = json_int_or(
     JsonVal(
       kind: #jObj,
@@ -188,7 +188,7 @@ local format_int_list(xs: [int]) -> Utf8String {
     initial i = IDX_ZERO;
     initial .out: [Utf8String] = [];
     while i < xs.len;
-    out' = out.push(show(xs[i] else #outOfBounds -> IDX_ZERO));
+    out' = out.push(show(if i >= 0 && i < xs.len { xs[i] } else { IDX_ZERO }));
     i' = i + STEP_ONE;
   }.out;
   str_join(parts, ", ")
@@ -206,7 +206,7 @@ local render_speedup_matrix(benches: [JsonField], cores: [int]) -> [Utf8String] 
     initial i = IDX_ZERO;
     initial .c: [Utf8String] = ["Benchmark", "1c (ms)"];
     while i < cores.len;
-    c' = c.push(show(cores[i] else #outOfBounds -> STEP_ONE) ++ "c");
+    c' = c.push(show(if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE }) ++ "c");
     i' = i + STEP_ONE;
   }.c;
   sep_cols = loop {
@@ -226,14 +226,14 @@ local render_speedup_matrix(benches: [JsonField], cores: [int]) -> [Utf8String] 
     initial bi = IDX_ZERO;
     initial .out = base;
     while bi < benches.len;
-    b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
+    b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
     c_obj = bench_core_map(b.val);
     base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
     cells = loop {
       initial ci = IDX_ZERO;
       initial .c: [Utf8String] = ["`" ++ b.key ++ "`", fmt_fixed(base_ms, DEC_MS)];
       while ci < cores.len;
-      ck = show(cores[ci] else #outOfBounds -> STEP_ONE);
+      ck = show(if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE });
       ms = point_wall_ms(json_obj_or(c_obj, ck));
       spd = if ms > 0.0 && base_ms > 0.0 { fmt_fixed(base_ms / ms, DEC_SPD) ++ "x" } else { "—" };
       c' = c.push(spd);
@@ -263,14 +263,14 @@ local render_mermaid_chart(benches: [JsonField], cores: [int]) -> [Utf8String] =
     initial bi = IDX_ZERO;
     initial .out = base;
     while bi < benches.len;
-    b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
+    b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
     c_obj = bench_core_map(b.val);
     base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
     pts = loop {
       initial ci = IDX_ZERO;
       initial .p: [Utf8String] = [];
       while ci < cores.len;
-      ck = show(cores[ci] else #outOfBounds -> STEP_ONE);
+      ck = show(if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE });
       ms = point_wall_ms(json_obj_or(c_obj, ck));
       v = if ms > 0.0 && base_ms > 0.0 { fmt_fixed(base_ms / ms, DEC_SPD) } else { "0.00" };
       p' = p.push(v);
@@ -292,7 +292,7 @@ local render_ascii_efficiency(benches: [JsonField], cores: [int]) -> [Utf8String
     initial bi = IDX_ZERO;
     initial .out = base;
     while bi < benches.len;
-    b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
+    b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
     c_obj = bench_core_map(b.val);
     base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
     top_ms = point_wall_ms(json_obj_or(c_obj, max_key));

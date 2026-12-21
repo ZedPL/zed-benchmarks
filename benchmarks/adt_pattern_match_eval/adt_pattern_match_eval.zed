@@ -132,7 +132,7 @@ local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 local wrap_val(v: int) -> int = v mod VAL_MOD;
 
 /// Performs Euclidean division guarded against zero divisors via single-`else` `#divByZero`.
-local safe_div(lhs: int, rhs: int) -> int = lhs div rhs else #divByZero -> DIV_ZERO_FALLBACK;
+local safe_div(lhs: int, rhs: int) -> int = if rhs != 0 { lhs div rhs } else { DIV_ZERO_FALLBACK };
 
 /// Folds one integer value into the 32-bit FNV-1a rolling digest.
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
@@ -141,11 +141,12 @@ local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK))
 local mk_node(tag: ExprTag, a: int, b: int, c: int) -> ExprNode = { tag: tag, a: a, b: b, c: c };
 
 /// Reads an arena node by index with fail-closed `#outOfBounds` fallback.
-local get_node(nodes: [ExprNode], idx: int) -> ExprNode = nodes[idx]
-  else #outOfBounds -> mk_node(#const, 0, 0, 0);
+local get_node(nodes: [ExprNode], idx: int) -> ExprNode = if idx >= 0 && idx < nodes.len { nodes[idx] } else {
+  mk_node(#const, 0, 0, 0)
+};
 
 /// Reads an evaluated node value by index with fail-closed `#outOfBounds` fallback.
-local get_val(vals: [int], idx: int) -> int = vals[idx] else #outOfBounds -> 0;
+local get_val(vals: [int], idx: int) -> int = if idx >= 0 && idx < vals.len { vals[idx] } else { 0 };
 
 /// Synthesizes one deterministic AST node at topological index [idx] (`>= 1`).
 local synth_node(idx: int[1..], s0: int) -> (ExprNode, int) {
@@ -374,7 +375,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_RADIX + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -415,7 +416,7 @@ run_bench(n: int[0..=1000000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "4096";
+  raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   out = run_bench(n);
   m.stdout <- out;

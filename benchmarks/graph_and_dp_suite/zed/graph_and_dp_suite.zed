@@ -41,29 +41,33 @@ local make_filled(n: int, fill_val: int) -> [int] = loop {
 };
 
 /// Relaxes one DAG edge `(u -> v)` with weight `w`, updating `(best, ways)`.
+local get_i(xs: [int], idx: int, dflt: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { dflt };
+
+local set_i(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
+  xs
+};
+
 local relax_dag_edge(best: [int], ways: [int], v: int, cand: int, wu: int, n: int) -> ([int], [int]) = if v
   < n {
-  bv = best[v] else #outOfBounds -> 0;
-  if cand > bv {
-    (best.set(v, cand) else #outOfBounds -> [], ways.set(v, wu) else #outOfBounds -> [])
-  } else if cand == bv {
-    wv = ways[v] else #outOfBounds -> 0;
+  bv = get_i(best, v, 0);
+  if cand > bv { (set_i(best, v, cand), set_i(ways, v, wu)) } else if cand == bv {
+    wv = get_i(ways, v, 0);
     nw = (wv + wu) mod MOD_P;
-    (best, ways.set(v, nw) else #outOfBounds -> [])
+    (best, set_i(ways, v, nw))
   } else { (best, ways) }
 } else { (best, ways) };
 
 /// Kernel 1: DAG longest-path weight and path count modulo `MOD_P`.
 local run_dag_dp(n: int) -> (int, int) {
   best0 = make_filled(n, 0);
-  ways0 = make_filled(n, 0).set(0, 1) else #outOfBounds -> make_filled(n, 0);
+  ways0 = set_i(make_filled(n, 0), 0, 1);
   res = loop {
     initial .u = 0;
     initial .best = best0;
     initial .ways = ways0;
     while u < n;
-    bu = best[u] else #outOfBounds -> 0;
-    wu = ways[u] else #outOfBounds -> 0;
+    bu = get_i(best, u, 0);
+    wu = get_i(ways, u, 0);
     (b1, w1) = relax_dag_edge(best, ways, u + 1, bu + edge_weight(u, 0), wu, n);
     (b2, w2) = relax_dag_edge(b1, w1, u + 2, bu + edge_weight(u, 1), wu, n);
     (b3, w3) = relax_dag_edge(b2, w2, u + 5, bu + edge_weight(u, 2), wu, n);
@@ -71,20 +75,20 @@ local run_dag_dp(n: int) -> (int, int) {
     ways' = w3;
     u' = u + 1;
   };
-  final_best = res.best[n - 1] else #outOfBounds -> 0;
-  final_ways = res.ways[n - 1] else #outOfBounds -> 0;
+  final_best = get_i(res.best, n - 1, 0);
+  final_ways = get_i(res.ways, n - 1, 0);
   (final_best, final_ways)
 }
 
 /// Relaxes one Bellman-Ford edge `(-> v)` if `cand < dist[v]`.
 local relax_bf_edge(dist: [int], v: int, cand: int) -> [int] {
-  dv = dist[v] else #outOfBounds -> INF_DIST;
-  if cand < dv { dist.set(v, cand) else #outOfBounds -> [] } else { dist }
+  dv = get_i(dist, v, INF_DIST);
+  if cand < dv { set_i(dist, v, cand) } else { dist }
 }
 
 /// Kernel 2: `BF_ROUNDS` rounds of Bellman-Ford relaxation over `~3N` sparse edges.
 local run_bellman_ford(n: int) -> int {
-  dist0 = make_filled(n, INF_DIST).set(0, 0) else #outOfBounds -> make_filled(n, INF_DIST);
+  dist0 = set_i(make_filled(n, INF_DIST), 0, 0);
   final_dist = loop {
     initial r = 0;
     initial dist = dist0;
@@ -93,7 +97,7 @@ local run_bellman_ford(n: int) -> int {
       initial u = 0;
       initial d = dist;
       while u < n;
-      du = d[u] else #outOfBounds -> INF_DIST;
+      du = get_i(d, u, INF_DIST);
       d1 = if du < INF_DIST && u + 1 < n { relax_bf_edge(d, u + 1, du + edge_weight(u, 0)) } else { d };
       d2 = if du < INF_DIST && u + 3 < n { relax_bf_edge(d1, u + 3, du + edge_weight(u, 1) + 2) } else { d1 };
       d3 = if du < INF_DIST && u >= 2 { relax_bf_edge(d2, u - 2, du + edge_weight(u, 2) + 4) } else { d2 };
@@ -108,7 +112,7 @@ local run_bellman_ford(n: int) -> int {
     initial i = 0;
     initial acc = 0;
     while i < n;
-    di = final_dist[i] else #outOfBounds -> 0;
+    di = get_i(final_dist, i, 0);
     acc' = (acc + di) mod MOD_P;
     i' = i + 1;
     acc'
@@ -136,15 +140,15 @@ local run_weighted_intervals(n: int) -> int {
     start_i = if end_i > dur_i { end_i - dur_i } else { 0 };
     w_i = 10 + (i * 37 + 13) mod 97;
     pred = find_pred(i, start_i);
-    prev_val = arr[pred + 1] else #outOfBounds -> 0;
-    skip = arr[i] else #outOfBounds -> 0;
+    prev_val = get_i(arr, pred + 1, 0);
+    skip = get_i(arr, i, 0);
     take = w_i + prev_val;
     best = if take > skip { take } else { skip };
     arr' = arr.push(best);
     i' = i + 1;
     arr'
   };
-  dp[n] else #outOfBounds -> 0
+  get_i(dp, n, 0)
 }
 
 /// Computes one row of the W=8 banded edit-distance table from [prev].
@@ -158,9 +162,9 @@ local banded_row(prev: [int], i: int, n: int) -> [int] {
     val = if j < 0 || j > n { INF_DIST } else if j == 0 { i } else {
       b = (j * 17 + 3) mod 8;
       cost = if a == b { 0 } else { 1 };
-      sub = (prev[k] else #outOfBounds -> INF_DIST) + cost;
-      del = if k + 1 < BAND_LEN { (prev[k + 1] else #outOfBounds -> INF_DIST) + 1 } else { INF_DIST };
-      ins = if k > 0 { (curr[k - 1] else #outOfBounds -> INF_DIST) + 1 } else { INF_DIST };
+      sub = get_i(prev, k, INF_DIST) + cost;
+      del = if k + 1 < BAND_LEN { get_i(prev, k + 1, INF_DIST) + 1 } else { INF_DIST };
+      ins = if k > 0 { get_i(curr, k - 1, INF_DIST) + 1 } else { INF_DIST };
       min(min(sub, del), ins)
     };
     curr' = curr.push(val);
@@ -189,7 +193,7 @@ local run_banded_edit(n: int) -> int {
     i' = i + 1;
     prev'
   };
-  final_row[BAND_W] else #outOfBounds -> INF_DIST
+  get_i(final_row, BAND_W, INF_DIST)
 }
 
 /// Runs all 4 kernels and returns the combined parity record.
@@ -241,7 +245,7 @@ local parse_n(s: Utf8String) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -267,7 +271,7 @@ local run_tests() -> Utf8String {
 
 /// CLI entry point: `graph_and_dp_suite_zed [--test | N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "";
+  arg1 = if 1 < m.args.len { m.args[1] } else { "" };
   if arg1 == "--test" {
     m.stdout <- run_tests();
   } else {

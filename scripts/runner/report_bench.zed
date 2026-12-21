@@ -40,14 +40,16 @@ render_bench_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
   b_arr = json_obj_or(root, "benchmarks").obj_v;
   benches = if b_arr.len > IDX_ZERO { b_arr } else { json_obj_or(root, "results").obj_v };
   first_l = json_obj_or(
-    (benches[IDX_ZERO] else #outOfBounds -> JsonField(key: "", val: j_null())).val,
+    if IDX_ZERO < benches.len { benches[IDX_ZERO] } else { JsonField(key: "", val: j_null()) }.val,
     "languages",
   ).obj_v;
   langs = loop {
     initial i = IDX_ZERO;
     initial .out: [Utf8String] = [];
     while i < first_l.len;
-    out' = out.push((first_l[i] else #outOfBounds -> JsonField(key: "", val: j_null())).key);
+    out' = out.push(
+      if i >= 0 && i < first_l.len { first_l[i] } else { JsonField(key: "", val: j_null()) }.key,
+    );
     i' = i + STEP_ONE;
   }.out;
   chart_blk = if charts_dir != "" {
@@ -79,12 +81,13 @@ local render_geomean(benches: [JsonField], langs: [Utf8String]) -> Utf8String = 
   initial .out = "## Geometric-Mean Summary (Relative to Zed)\n\n"
     ++ "| Language | Shared | Geomean vs Zed |\n| :--- | ---: | ---: |\n";
   while li < langs.len;
-  lang = langs[li] else #outOfBounds -> "";
+  lang = if li >= 0 && li < langs.len { langs[li] } else { "" };
   rs = loop {
     initial i = IDX_ZERO;
     initial .acc: [f64] = [];
     while i < benches.len;
-    lobj = json_obj_or((benches[i] else #outOfBounds -> JsonField(key: "", val: j_null())).val, "languages");
+    b_i = if i >= 0 && i < benches.len { benches[i] } else { JsonField(key: "", val: j_null()) };
+    lobj = json_obj_or(b_i.val, "languages");
     z_ms = wall_ms(json_obj_or(lobj, "zed"));
     o_ms = wall_ms(json_obj_or(lobj, lang));
     acc' = if is_finite_f64(z_ms) && is_finite_f64(o_ms) && z_ms > 0.0 && o_ms > 0.0 {
@@ -107,7 +110,7 @@ local render_rows(benches: [JsonField], langs: [Utf8String]) -> Utf8String {
     initial bi = IDX_ZERO;
     initial .out = hdr;
     while bi < benches.len;
-    b = benches[bi] else #outOfBounds -> JsonField(key: "", val: j_null());
+    b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
     lobj = json_obj_or(b.val, "languages");
     z_ent = json_obj_or(lobj, "zed");
     z_ms = wall_ms(z_ent);

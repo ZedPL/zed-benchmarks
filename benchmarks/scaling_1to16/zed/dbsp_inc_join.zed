@@ -99,7 +99,7 @@ local parse_batches(s: Utf8String, fallback: BatchCount) -> BatchCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_BATCHES then next else MAX_BATCHES;
@@ -125,8 +125,8 @@ local make_zeros(len: int[0..=32]) -> [int] = loop i {
 local compute_snapshot(rw: [int], sw: [int]) -> int = loop k {
   initial .snap = 0;
   while k < KEYS_PER_SHARD;
-  rk = rw[k] else #outOfBounds -> 0;
-  sk = sw[k] else #outOfBounds -> 0;
+  rk = if k < rw.len { rw[k] } else { 0 };
+  sk = if k < sw.len { sw[k] } else { 0 };
   snap' = snap + (k + 1) * (rk * SNAP_WEIGHT + sk);
 }.snap;
 
@@ -147,14 +147,14 @@ local run_join_shard(shard_id: int, batches: BatchCount) -> JoinShardDigest {
     s2 = (s1 * LCG_MULT + LCG_INC) mod LCG_MOD;
     ds = s2 div DELTA_DIV mod DELTA_SPAN - DELTA_BIAS;
 
-    old_r = rw[k] else #outOfBounds -> 0;
-    old_s = sw[k] else #outOfBounds -> 0;
+    old_r = if k >= 0 && k < rw.len { rw[k] } else { 0 };
+    old_s = if k >= 0 && k < sw.len { sw[k] } else { 0 };
     dj = dr * old_s + old_r * ds + dr * ds;
     nj = join_total + dj;
     mag = if nj < 0 { 0 - nj } else { nj };
 
-    rw' = rw.set(k, old_r + dr) else #outOfBounds -> [];
-    sw' = sw.set(k, old_s + ds) else #outOfBounds -> [];
+    rw' = if k >= 0 && k < rw.len { rw.set(k, old_r + dr) } else { rw };
+    sw' = if k >= 0 && k < sw.len { sw.set(k, old_s + ds) } else { sw };
     join_total' = nj;
     chk' = bitAnd(chk * CHK_MULT + mag, MASK56);
     seed' = s2;
@@ -201,7 +201,7 @@ run_bench(batches: BatchCount) -> Utf8String {
 
 /// CLI entry point: `dbsp_inc_join [--test | BATCHES]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "8192";
+  arg1 = if 1 < m.args.len { m.args[1] } else { "8192" };
   n: BatchCount = if arg1 == "--test" { TEST_BATCHES } else { parse_batches(arg1, DEFAULT_BATCHES) };
   m.stdout <- run_bench(n);
 }

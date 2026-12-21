@@ -68,6 +68,11 @@ local run_ws_batch(fx: WsFixture, acc: FnvAcc, steps: int) -> (WsFixture, FnvAcc
 }
 
 /// Runs 10 monotonic-timed WebSocket batches using linear `Clock` threading.
+local now_or(fallback: int) -> int {
+  r = now();
+  if r is int { r } else { fallback }
+}
+
 local run_ws_timed(fx: WsFixture, iters: int) -> TimedOut {
   if iters <= 0 { TimedOut() } else {
     base = iters div 10;
@@ -82,27 +87,27 @@ local run_ws_timed(fx: WsFixture, iters: int) -> TimedOut {
     s7 = base + (if 7 < rem then 1 else 0);
     s8 = base + (if 8 < rem then 1 else 0);
     s9 = base + (if 9 < rem then 1 else 0);
-    t0 = now() else _ -> 0;
+    t0 = now_or(0);
     (f1, a1) = run_ws_batch(fx, FnvAcc(), s0);
-    t1 = now() else _ -> t0;
+    t1 = now_or(t0);
     (f2, a2) = run_ws_batch(f1, a1, s1);
-    t2 = now() else _ -> t1;
+    t2 = now_or(t1);
     (f3, a3) = run_ws_batch(f2, a2, s2);
-    t3 = now() else _ -> t2;
+    t3 = now_or(t2);
     (f4, a4) = run_ws_batch(f3, a3, s3);
-    t4 = now() else _ -> t3;
+    t4 = now_or(t3);
     (f5, a5) = run_ws_batch(f4, a4, s4);
-    t5 = now() else _ -> t4;
+    t5 = now_or(t4);
     (f6, a6) = run_ws_batch(f5, a5, s5);
-    t6 = now() else _ -> t5;
+    t6 = now_or(t5);
     (f7, a7) = run_ws_batch(f6, a6, s6);
-    t7 = now() else _ -> t6;
+    t7 = now_or(t6);
     (f8, a8) = run_ws_batch(f7, a7, s7);
-    t8 = now() else _ -> t7;
+    t8 = now_or(t7);
     (f9, a9) = run_ws_batch(f8, a8, s8);
-    t9 = now() else _ -> t8;
+    t9 = now_or(t8);
     (_f10, a10) = run_ws_batch(f9, a9, s9);
-    t10 = now() else _ -> t9;
+    t10 = now_or(t9);
     raw = [
       per_req_ns(t1 - t0, s0, 5),
       per_req_ns(t2 - t1, s1, 5),

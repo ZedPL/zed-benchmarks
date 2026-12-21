@@ -69,7 +69,7 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
         initial out: [Utf8String] = [];
         while i * 2 < n;
         idx = i * 2;
-        left = acc[idx] else #outOfBounds -> "";
+        left = if idx < acc.len { acc[idx] } else { "" };
         merged = if idx + 1 < n {
           right = acc[idx + 1];
           left ++ right
@@ -80,7 +80,7 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
       acc' = next;
       acc'
     };
-    cur[0] else #outOfBounds -> ""
+    if 0 < cur.len { cur[0] } else { "" }
   }
 }
 
@@ -123,11 +123,11 @@ local unescape_json_strings(raw: Utf8String) -> Utf8String {
     initial .seg = "";
     initial .out: [Utf8String] = [];
     while pos < len;
-    b0 = raw.byte_at(pos) else #outOfBounds -> 0;
+    b0 = match raw.byte_at(pos) { #outOfBounds -> 0, v -> v };
     b: int[0..=255] = bitAnd(b0, BYTE_MASK);
     is_esc = b == ASCII_BSLASH && pos + 1 < len;
     ch = if is_esc {
-      n0 = raw.byte_at(pos + 1) else #outOfBounds -> 0;
+      n0 = match raw.byte_at(pos + 1) { #outOfBounds -> 0, v -> v };
       nxt: int[0..=255] = bitAnd(n0, BYTE_MASK);
       decode_escape_char(nxt)
     } else { from_codepoint(b) };
@@ -164,7 +164,7 @@ local parse_line_score(line: Utf8String) -> int {
     initial .done = false;
     initial .acc = 0;
     while i < len && !done;
-    b = line.byte_at(i) else #outOfBounds -> 0;
+    b = match line.byte_at(i) { #outOfBounds -> 0, v -> v };
     if !in_num {
       if b == ASCII_COLON {
         in_num' = true;
@@ -210,7 +210,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -247,7 +247,7 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "4096";
+  raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

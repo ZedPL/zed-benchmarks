@@ -46,7 +46,11 @@ local ASCII_HEX_A_OFF = 87;
 struct DijkstraDigest { reachable: int, dist_sum: int, max_dist: int, chk: U56 }
 
 /// Updates `xs[idx] = val` in-place (`RC == 1`), returning `[]` on out-of-bounds.
-local set_int(xs: [int], idx: int, val: int) -> [int] = xs.set(idx, val) else #outOfBounds -> [];
+local get_int(xs: [int], idx: int, dflt: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { dflt };
+
+local set_int(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len {
+  xs.set(idx, val)
+} else { xs };
 
 /// Maps decimal digit `0..=9` to ASCII.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
@@ -76,7 +80,7 @@ local parse_nodes(s: Utf8String, fallback: NodeCount) -> NodeCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_NODES then next else MAX_NODES;
@@ -109,13 +113,13 @@ local heap_push(hn: [int], hd: [int], hlen: int, u: int, d: int) -> ([int], [int
     initial done = false;
     while i > 0 && !done;
     p = (i - 1) div 2;
-    dp = ds[p] else #outOfBounds -> 0;
-    di = ds[i] else #outOfBounds -> 0;
+    dp = get_int(ds, p, 0);
+    di = get_int(ds, i, 0);
     if dp <= di {
       done' = true;
     } else {
-      np = ns[p] else #outOfBounds -> 0;
-      ni = ns[i] else #outOfBounds -> 0;
+      np = get_int(ns, p, 0);
+      ni = get_int(ns, i, 0);
       ns' = set_int(set_int(ns, p, ni), i, np);
       ds' = set_int(set_int(ds, p, di), i, dp);
       i' = p;
@@ -126,12 +130,12 @@ local heap_push(hn: [int], hd: [int], hlen: int, u: int, d: int) -> ([int], [int
 
 /// Pops the minimum `(u, d)` from non-empty binary min-heap `(hn, hd, hlen)` with `RC == 1` sift-down.
 local heap_pop(hn: [int], hd: [int], hlen: int) -> ([int], [int], int, int, int) {
-  out_u = hn[0] else #outOfBounds -> 0;
-  out_d = hd[0] else #outOfBounds -> 0;
+  out_u = get_int(hn, 0, 0);
+  out_d = get_int(hd, 0, 0);
   n = hlen - 1;
   if n <= 0 { (hn, hd, 0, out_u, out_d) } else {
-    last_u = hn[n] else #outOfBounds -> 0;
-    last_d = hd[n] else #outOfBounds -> 0;
+    last_u = get_int(hn, n, 0);
+    last_d = get_int(hd, n, 0);
     ns0 = set_int(hn, 0, last_u);
     ds0 = set_int(hd, 0, last_d);
     st = loop {
@@ -142,18 +146,18 @@ local heap_pop(hn: [int], hd: [int], hlen: int) -> ([int], [int], int, int, int)
       while !done;
       l = i * 2 + 1;
       r = l + 1;
-      di = ds[i] else #outOfBounds -> INF_DIST;
-      dl = if l < n { ds[l] else #outOfBounds -> INF_DIST } else { INF_DIST };
-      dr = if r < n { ds[r] else #outOfBounds -> INF_DIST } else { INF_DIST };
+      di = get_int(ds, i, INF_DIST);
+      dl = if l < n { get_int(ds, l, INF_DIST) } else { INF_DIST };
+      dr = if r < n { get_int(ds, r, INF_DIST) } else { INF_DIST };
       sm = if l < n && dl < di { if r < n && dr < dl { r } else { l } } else if r < n && dr < di { r } else {
         i
       };
       if sm == i {
         done' = true;
       } else {
-        ni = ns[i] else #outOfBounds -> 0;
-        nsm = ns[sm] else #outOfBounds -> 0;
-        dsm = ds[sm] else #outOfBounds -> 0;
+        ni = get_int(ns, i, 0);
+        nsm = get_int(ns, sm, 0);
+        dsm = get_int(ds, sm, 0);
         ns' = set_int(set_int(ns, i, nsm), sm, ni);
         ds' = set_int(set_int(ds, i, dsm), sm, di);
         i' = sm;
@@ -170,7 +174,7 @@ local relax_edge(dist: [int], hn: [int], hd: [int], hlen: int, v: int, nd: int) 
   [int],
   int,
 ) {
-  dv = dist[v] else #outOfBounds -> INF_DIST;
+  dv = get_int(dist, v, INF_DIST);
   if nd < dv {
     (hn1, hd1, hl1) = heap_push(hn, hd, hlen, v, nd);
     (set_int(dist, v, nd), hn1, hd1, hl1)
@@ -188,7 +192,7 @@ local run_shard(sid: int, n: NodeCount) -> DijkstraDigest {
     initial hl = hl0;
     while hl > 0;
     (hn1, hd1, hl1, u, du) = heap_pop(hn, hd, hl);
-    if du > (dist[u] else #outOfBounds -> INF_DIST) {
+    if du > get_int(dist, u, INF_DIST) {
       hn' = hn1;
       hd' = hd1;
       hl' = hl1;
@@ -217,7 +221,7 @@ local run_shard(sid: int, n: NodeCount) -> DijkstraDigest {
     initial .mdist = 0;
     initial .chk: U56 = 0;
     while i < n;
-    di = fin.dist[i] else #outOfBounds -> INF_DIST;
+    di = get_int(fin.dist, i, INF_DIST);
     if di < INF_DIST {
       reach' = reach + 1;
       dsum' = dsum + di;
@@ -270,7 +274,7 @@ run_dijkstra(nodes: NodeCount) -> Utf8String {
 
 /// CLI entry point: `par_dijkstra [--test | NODES_PER_SHARD]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "2048";
+  arg1 = if 1 < m.args.len { m.args[1] } else { "2048" };
   n: NodeCount = if arg1 == "--test" { TEST_NODES } else { parse_nodes(arg1, DEFAULT_NODES) };
   m.stdout <- run_dijkstra(n);
 }

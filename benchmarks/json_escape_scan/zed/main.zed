@@ -90,7 +90,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=100000000]) -> int[0..=1
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= 100000000 then next else 100000000;
@@ -159,7 +159,7 @@ local build_pool() -> ([U56], [SpanWord]) {
       initial .pchunks: [U56] = chunks;
       initial .pcur: ChunkPos = c_cur;
       while pos < rlen;
-      b = rec_raw[pos] else #outOfBounds -> 0;
+      b = if pos < rec_raw.len { rec_raw[pos] } else { 0 };
       cand = chunk + b * bmul;
       nchunk = if cand <= MASK56 then cand else chunk;
       if cnt == 6 {
@@ -200,11 +200,12 @@ local scan_all_records(raw_n: RecIdx, pl: [U56], sp: [SpanWord]) = loop i {
   initial .tv: TotSum = 0;
   initial .ck: U56 = 0;
   while i < raw_n;
-  sword = sp[bitAnd(i * 131 + shr(i, 4), 2047)] else #outOfBounds -> 0;
+  sidx = bitAnd(i * 131 + shr(i, 4), 2047);
+  sword = if sidx >= 0 && sidx < sp.len { sp[sidx] } else { 0 };
   c0: ChunkPos = min(shr(sword, 8), 30000);
   rec = loop step {
     initial .cp: ChunkPos = min(c0 + 1, 30000);
-    initial .ch: U56 = pl[c0] else #outOfBounds -> 0;
+    initial .ch: U56 = if c0 < pl.len { pl[c0] } else { 0 };
     initial .rc: int[1..=7] = 7;
     initial .m: ScanMode = 0;
     initial .na: NumAcc = 0;
@@ -217,7 +218,7 @@ local scan_all_records(raw_n: RecIdx, pl: [U56], sp: [SpanWord]) = loop i {
     while step < bitAnd(sword, SPAN_MASK);
     b = bitAnd(ch, 255);
     if rc <= 1 {
-      ch' = pl[cp] else #outOfBounds -> 0;
+      ch' = if cp < pl.len { pl[cp] } else { 0 };
       cp' = min(cp + 1, 30000);
       rc' = 7;
     } else {
@@ -305,7 +306,7 @@ run_bench(raw_n: int[0..=100000000]) -> Utf8String {
 /// ## Params
 /// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "50000";
+  raw_n = if 1 < m.args.len { m.args[1] } else { "50000" };
   n = parse_nonneg_int(raw_n, 50000);
   out = run_bench(n);
   m.stdout <- out;

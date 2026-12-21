@@ -58,7 +58,7 @@ local parse_n(s: Utf8String, fallback: ElemCount) -> ElemCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -89,6 +89,12 @@ local gen_chunk(cid: int, clen: int[1..]) -> ([int], [int]) {
   (st.src, st.dst)
 }
 
+local get_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+
+local set_i(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
+  xs
+};
+
 /// Merges two adjacent sorted runs `[lo..mid)` and `[mid..hi)` from [src] into [dst0] (`RC == 1`).
 local merge_run(src: [int], dst0: [int], lo: int, mid: int, hi: int) -> [int] = loop {
   initial i = lo;
@@ -96,16 +102,14 @@ local merge_run(src: [int], dst0: [int], lo: int, mid: int, hi: int) -> [int] = 
   initial k = lo;
   initial .dst = dst0;
   while k < hi;
-  take_left = if i >= mid { false } else if j >= hi { true } else {
-    (src[i] else #outOfBounds -> 0) <= (src[j] else #outOfBounds -> 0)
-  };
+  take_left = if i >= mid { false } else if j >= hi { true } else { get_i(src, i) <= get_i(src, j) };
   if take_left {
-    v = src[i] else #outOfBounds -> 0;
-    dst' = dst.set(k, v) else #outOfBounds -> [];
+    v = get_i(src, i);
+    dst' = set_i(dst, k, v);
     i' = i + 1;
   } else {
-    v = src[j] else #outOfBounds -> 0;
-    dst' = dst.set(k, v) else #outOfBounds -> [];
+    v = get_i(src, j);
+    dst' = set_i(dst, k, v);
     j' = j + 1;
   };
   k' = k + 1;
@@ -139,18 +143,13 @@ local sort_chunk(cid: int, clen: int[1..]) -> ChunkDigest {
     initial .ok = 1;
     initial .dig = 0;
     while i < clen;
-    cur = sorted[i] else #outOfBounds -> 0;
-    if i > 0 && (sorted[i - 1] else #outOfBounds -> 0) > cur {
+    cur = get_i(sorted, i);
+    if i > 0 && get_i(sorted, i - 1) > cur {
       ok' = 0;
     };
     dig' = (dig + (i + 1) * cur) mod HASH_MOD;
   };
-  ChunkDigest(
-    min_v: sorted[0] else #outOfBounds -> 0,
-    max_v: sorted[clen - 1] else #outOfBounds -> 0,
-    digest: chk.dig,
-    sorted_ok: chk.ok,
-  )
+  ChunkDigest(min_v: get_i(sorted, 0), max_v: get_i(sorted, clen - 1), digest: chk.dig, sorted_ok: chk.ok)
 }
 
 /// Builds `[0, 1, ..., NUM_CHUNKS - 1]` for parallel chunk sort dispatch.
@@ -197,7 +196,7 @@ run_mergesort(n: ElemCount) -> Utf8String {
 
 /// CLI entry point: `par_mergesort [--test | N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "131072";
+  arg1 = if 1 < m.args.len { m.args[1] } else { "131072" };
   n: ElemCount = if arg1 == "--test" { TEST_N } else { parse_n(arg1, DEFAULT_N) };
   m.stdout <- run_mergesort(n);
 }

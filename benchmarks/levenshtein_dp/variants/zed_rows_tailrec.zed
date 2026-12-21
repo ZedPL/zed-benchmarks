@@ -45,7 +45,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=100000]) -> int[0..=1000
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -88,10 +88,11 @@ local row_pass(
   left: Cost,
   diag: Cost,
 ) -> [Cost] = if j > n { row } else {
-  up = row[j] else #outOfBounds -> 0;
-  bj = b[j - 1] else #outOfBounds -> 0;
+  up = if j < row.len { row[j] } else { 0 };
+  jm1 = j - 1;
+  bj = if jm1 >= 0 && jm1 < b.len { b[jm1] } else { 0 };
   v = min(min(min(up, left) + 1, diag + (if ai == bj then 0 else 1)), MAX_N);
-  row2 = row.set(j, v) else #outOfBounds -> [];
+  row2 = if j < row.len { row.set(j, v) } else { row };
   row_pass(ai, b, row2, min(j + 1, 100001), n, v, up)
 };
 
@@ -114,12 +115,12 @@ local all_rows(
   n: int[0..=100000],
   col_chk: U56,
 ) -> ([Cost], U56) = if i >= m { (row, col_chk) } else {
-  ai = a[i] else #outOfBounds -> 0;
+  ai = if i < a.len { a[i] } else { 0 };
   first = min(i + 1, MAX_N);
-  diag = row[0] else #outOfBounds -> 0;
-  r1 = row.set(0, first) else #outOfBounds -> [];
+  diag = if 0 < row.len { row[0] } else { 0 };
+  r1 = if 0 < row.len { row.set(0, first) } else { row };
   r2 = row_pass(ai, b, r1, 1, n, first, diag);
-  last = r2[n] else #outOfBounds -> 0;
+  last = if n < r2.len { r2[n] } else { 0 };
   all_rows(a, b, r2, min(i + 1, MAX_N), m, n, bitAnd(col_chk * 31 + last, MASK56))
 };
 
@@ -150,7 +151,7 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
     out' = out.push(min(j, MAX_N));
   }.out;
   (row, col_chk) = all_rows(sa.syms, sb.syms, row0, 0, m, n, n);
-  dist = row[n] else #outOfBounds -> 0;
+  dist = if n < row.len { row[n] } else { 0 };
   "m="
     ++ fmt_nonneg(m)
     ++ " n="
@@ -169,7 +170,7 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
 /// ## Params
 /// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "1000";
+  raw_n = if 1 < m.args.len { m.args[1] } else { "1000" };
   n = parse_nonneg_int(raw_n, 1000);
   out = run_bench(n);
   m.stdout <- out;

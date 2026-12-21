@@ -79,10 +79,12 @@ local measure_redos(fd: int, scale: Pos, iters: int) -> [int] {
   [ins, h1 - h0]
 }
 
+local get_i(xs: [int], idx: int, dflt: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { dflt };
+
 local fmt_line(name: Utf8String, m1: [int], m8: [int], ok: bool) -> Utf8String {
-  i1 = m1[0] else #outOfBounds -> 0;
-  i8 = m8[0] else #outOfBounds -> 0;
-  hb = (m1[1] else #outOfBounds -> 0) + (m8[1] else #outOfBounds -> 0);
+  i1 = get_i(m1, 0, 0);
+  i8 = get_i(m8, 0, 0);
+  hb = get_i(m1, 1, 0) + get_i(m8, 1, 0);
   "PMU_SCALE\t"
     ++ name
     ++ "\t1x="
@@ -107,17 +109,17 @@ main(m: MainArgs) -> int {
   r1 = measure_redos(fd, 1, 20);
   r8 = measure_redos(fd, 8, 20);
   _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> () } else { () };
-  li1 = l1[0] else #outOfBounds -> 0;
-  li8 = l8[0] else #outOfBounds -> 0;
-  lh = (l1[1] else #outOfBounds -> 1) + (l8[1] else #outOfBounds -> 1);
+  li1 = get_i(l1, 0, 0);
+  li8 = get_i(l8, 0, 0);
+  lh = get_i(l1, 1, 1) + get_i(l8, 1, 1);
   ok_l = li1 > 0 && li8 * 10 <= li1 * 105 && lh == 0;
-  ei1 = e1[0] else #outOfBounds -> 0;
-  ei8 = e8[0] else #outOfBounds -> 0;
-  eh = (e1[1] else #outOfBounds -> 1) + (e8[1] else #outOfBounds -> 1);
+  ei1 = get_i(e1, 0, 0);
+  ei8 = get_i(e8, 0, 0);
+  eh = get_i(e1, 1, 1) + get_i(e8, 1, 1);
   ok_e = ei1 > 0 && ei8 * 10 <= ei1 * 105 && eh == 0;
-  ri1 = r1[0] else #outOfBounds -> 0;
-  ri8 = r8[0] else #outOfBounds -> 0;
-  rh = (r1[1] else #outOfBounds -> 1) + (r8[1] else #outOfBounds -> 1);
+  ri1 = get_i(r1, 0, 0);
+  ri8 = get_i(r8, 0, 0);
+  rh = get_i(r1, 1, 1) + get_i(r8, 1, 1);
   ok_r = ri1 > 0 && ri8 * 10 <= ri1 * 105 && rh == 0;
   m.stdout <- fmt_line("log_parse_linear", l1, l8, ok_l);
   m.stdout <- fmt_line("email_url_linear", e1, e8, ok_e);

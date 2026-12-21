@@ -73,10 +73,12 @@ local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
 
 /// Reads an `f64` element from [xs] with fail-closed `#outOfBounds` fallback.
-local get_f(xs: [f64], idx: int) -> f64 = xs[idx] else #outOfBounds -> 0.0;
+local get_f(xs: [f64], idx: int) -> f64 = if idx >= 0 && idx < xs.len { xs[idx] } else { 0.0 };
 
 /// Writes an `f64` element into [xs] in place when `RC == 1` (`[]` fallback avoids receiver capture).
-local set_f(xs: [f64], idx: int, v: f64) -> [f64] = xs.set(idx, v) else #outOfBounds -> [];
+local set_f(xs: [f64], idx: int, v: f64) -> [f64] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
+  xs
+};
 
 /// Evaluates `sin(t)` on `|t| <= pi/4` via degree-13 Horner polynomial (`< 2e-14` max error).
 local sin_oct(t: f64) -> f64 {
@@ -379,7 +381,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_RADIX + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -421,7 +423,7 @@ run_bench(raw_n: int) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "65536";
+  raw_n = if 1 < m.args.len { m.args[1] } else { "65536" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

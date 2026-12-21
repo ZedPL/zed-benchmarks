@@ -147,12 +147,16 @@ j_obj(fs: [JsonField]) -> JsonVal = JsonVal(
 local struct ParseStep { pos: int, val: JsonVal }
 
 /// Advances `pos` past JSON whitespace (`space`, `\t`, `\r`, `\n`).
+local s_byte(s: Utf8String, i: int) -> int = match s.byte_at(i) { #outOfBounds -> IDX_ZERO, v -> v };
+
+local s_byte_or(s: Utf8String, i: int, d: int) -> int = match s.byte_at(i) { #outOfBounds -> d, v -> v };
+
 local skip_ws(src: Utf8String, pos: int) -> int {
   n = src.byte_len;
   loop {
     initial .i = pos;
     while i < n;
-    b = src.byte_at(i) else #outOfBounds -> IDX_ZERO;
+    b = s_byte(src, i);
     if b == BYTE_SPACE || b == BYTE_TAB || b == BYTE_LF || b == BYTE_CR {
       i' = i + STEP_ONE;
     } else {
@@ -186,10 +190,10 @@ SURR_SHIFT = 1024;
 local parse_hex4(src: Utf8String, pos: int) -> int | #jsonError = if pos + LIT_LEN_4 > src.byte_len {
   #jsonError
 } else {
-  d0 = hex_val(src.byte_at(pos) else #outOfBounds -> -1);
-  d1 = hex_val(src.byte_at(pos + STEP_ONE) else #outOfBounds -> -1);
-  d2 = hex_val(src.byte_at(pos + 2) else #outOfBounds -> -1);
-  d3 = hex_val(src.byte_at(pos + 3) else #outOfBounds -> -1);
+  d0 = hex_val(s_byte_or(src, pos, -1));
+  d1 = hex_val(s_byte_or(src, pos + STEP_ONE, -1));
+  d2 = hex_val(s_byte_or(src, pos + 2, -1));
+  d3 = hex_val(s_byte_or(src, pos + 3, -1));
   if d0 < IDX_ZERO || d1 < IDX_ZERO || d2 < IDX_ZERO || d3 < IDX_ZERO { #jsonError } else {
     ((d0 * HEX_BASE + d1) * HEX_BASE + d2) * HEX_BASE + d3
   }
@@ -203,8 +207,8 @@ local parse_unicode_esc(src: Utf8String, pos: int) -> (int, Utf8String) | #jsonE
   #jsonError -> #jsonError,
   cp -> if cp >= HIGH_SURR_MIN && cp <= HIGH_SURR_MAX {
     p2 = pos + LIT_LEN_4;
-    b0 = src.byte_at(p2) else #outOfBounds -> IDX_ZERO;
-    b1 = src.byte_at(p2 + STEP_ONE) else #outOfBounds -> IDX_ZERO;
+    b0 = s_byte(src, p2);
+    b1 = s_byte(src, p2 + STEP_ONE);
     if p2 + 2 > src.byte_len || b0 != BYTE_BSLASH || b1 != BYTE_U { #jsonError } else {
       match parse_hex4(src, p2 + 2) {
         #jsonError -> #jsonError,
@@ -231,7 +235,7 @@ local parse_str_raw(src: Utf8String, pos: int) -> (int, Utf8String) | #jsonError
     initial .done = false;
     initial .err = false;
     while i < n && !done && !err;
-    b = src.byte_at(i) else #outOfBounds -> IDX_ZERO;
+    b = s_byte(src, i);
     if b == BYTE_DQUOTE {
       parts' = if i > seg_start { parts.push(str_byte_slice(src, seg_start, i)) } else { parts };
       i' = i + STEP_ONE;
@@ -241,7 +245,7 @@ local parse_str_raw(src: Utf8String, pos: int) -> (int, Utf8String) | #jsonError
       if i + STEP_ONE >= n {
         err' = true;
       } else {
-        eb = src.byte_at(i + STEP_ONE) else #outOfBounds -> IDX_ZERO;
+        eb = s_byte(src, i + STEP_ONE);
         if eb == BYTE_U {
           match parse_unicode_esc(src, i + 2) {
             #jsonError -> {
@@ -286,7 +290,7 @@ local skip_digits(src: Utf8String, pos: int) -> int {
   n = src.byte_len;
   loop {
     initial .i = pos;
-    while i < n && is_ascii_digit(src.byte_at(i) else #outOfBounds -> IDX_ZERO);
+    while i < n && is_ascii_digit(s_byte(src, i));
     i' = i + STEP_ONE;
   }.i
 }
@@ -294,26 +298,24 @@ local skip_digits(src: Utf8String, pos: int) -> int {
 /// Parses a strict RFC 8259 §6 JSON number token starting at `pos`.
 local parse_num_val(src: Utf8String, pos: int) -> ParseStep | #jsonError {
   n = src.byte_len;
-  p0 = if pos < n && (src.byte_at(pos) else #outOfBounds -> IDX_ZERO) == BYTE_MINUS { pos + STEP_ONE } else {
-    pos
-  };
+  p0 = if pos < n && s_byte(src, pos) == BYTE_MINUS { pos + STEP_ONE } else { pos };
   if p0 >= n { #jsonError } else {
-    b0 = src.byte_at(p0) else #outOfBounds -> IDX_ZERO;
+    b0 = s_byte(src, p0);
     p1 = if b0 == BYTE_ZERO { p0 + STEP_ONE } else if is_ascii_digit(b0) {
       skip_digits(src, p0 + STEP_ONE)
     } else { -1 };
     if p1 < IDX_ZERO { #jsonError } else {
-      b_after = if p1 < n { src.byte_at(p1) else #outOfBounds -> IDX_ZERO } else { IDX_ZERO };
+      b_after = if p1 < n { s_byte(src, p1) } else { IDX_ZERO };
       if b0 == BYTE_ZERO && is_ascii_digit(b_after) { #jsonError } else {
-        p2 = if p1 < n && (src.byte_at(p1) else #outOfBounds -> IDX_ZERO) == BYTE_DOT {
+        p2 = if p1 < n && s_byte(src, p1) == BYTE_DOT {
           d_end = skip_digits(src, p1 + STEP_ONE);
           if d_end == p1 + STEP_ONE { -1 } else { d_end }
         } else { p1 };
         if p2 < IDX_ZERO { #jsonError } else {
-          be = if p2 < n { src.byte_at(p2) else #outOfBounds -> IDX_ZERO } else { IDX_ZERO };
+          be = if p2 < n { s_byte(src, p2) } else { IDX_ZERO };
           p3 = if p2 < n && (be == BYTE_LOWER_E || be == BYTE_UPPER_E) {
             es0 = p2 + STEP_ONE;
-            eb = if es0 < n { src.byte_at(es0) else #outOfBounds -> IDX_ZERO } else { IDX_ZERO };
+            eb = if es0 < n { s_byte(src, es0) } else { IDX_ZERO };
             es1 = if es0 < n && (eb == BYTE_PLUS || eb == BYTE_MINUS) { es0 + STEP_ONE } else { es0 };
             e_end = skip_digits(src, es1);
             if e_end == es1 { -1 } else { e_end }
@@ -330,7 +332,7 @@ local parse_num_val(src: Utf8String, pos: int) -> ParseStep | #jsonError {
 /// Parses a JSON array starting at `'['` at `pos`.
 local parse_array(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonError {
   p0 = skip_ws(src, pos + STEP_ONE);
-  if p0 < src.byte_len && (src.byte_at(p0) else #outOfBounds -> IDX_ZERO) == BYTE_RBRACK {
+  if p0 < src.byte_len && s_byte(src, p0) == BYTE_RBRACK {
     ParseStep(pos: p0 + STEP_ONE, val: j_arr([]))
   } else {
     res = loop {
@@ -346,7 +348,7 @@ local parse_array(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonErr
         step -> {
           items' = items.push(step.val);
           nxt = skip_ws(src, step.pos);
-          b = src.byte_at(nxt) else #outOfBounds -> IDX_ZERO;
+          b = s_byte(src, nxt);
           if b == BYTE_COMMA {
             cur' = skip_ws(src, nxt + STEP_ONE);
           } else if b == BYTE_RBRACK {
@@ -365,7 +367,7 @@ local parse_array(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonErr
 /// Parses a JSON object starting at `'{'` at `pos`.
 local parse_object(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonError {
   p0 = skip_ws(src, pos + STEP_ONE);
-  if p0 < src.byte_len && (src.byte_at(p0) else #outOfBounds -> IDX_ZERO) == BYTE_RBRACE {
+  if p0 < src.byte_len && s_byte(src, p0) == BYTE_RBRACE {
     ParseStep(pos: p0 + STEP_ONE, val: j_obj([]))
   } else {
     res = loop {
@@ -374,7 +376,7 @@ local parse_object(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonEr
       initial .done = false;
       initial .err = false;
       while !done && !err;
-      if cur >= src.byte_len || (src.byte_at(cur) else #outOfBounds -> IDX_ZERO) != BYTE_DQUOTE {
+      if cur >= src.byte_len || s_byte(src, cur) != BYTE_DQUOTE {
         err' = true;
       } else {
         match parse_str_raw(src, cur) {
@@ -383,7 +385,7 @@ local parse_object(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonEr
           },
           k_res -> {
             after_k = skip_ws(src, k_res[IDX_ZERO]);
-            if (src.byte_at(after_k) else #outOfBounds -> IDX_ZERO) != BYTE_COLON {
+            if s_byte(src, after_k) != BYTE_COLON {
               err' = true;
             } else {
               v_start = skip_ws(src, after_k + STEP_ONE);
@@ -394,7 +396,7 @@ local parse_object(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonEr
                 v_step -> {
                   fields' = fields.push(JsonField(key: k_res[STEP_ONE], val: v_step.val));
                   nxt = skip_ws(src, v_step.pos);
-                  b = src.byte_at(nxt) else #outOfBounds -> IDX_ZERO;
+                  b = s_byte(src, nxt);
                   if b == BYTE_COMMA {
                     cur' = skip_ws(src, nxt + STEP_ONE);
                   } else if b == BYTE_RBRACE {
@@ -419,7 +421,7 @@ local parse_value(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonErr
   p = skip_ws(src, pos);
   n = src.byte_len;
   if depth > MAX_JSON_DEPTH || p >= n { #jsonError } else {
-    b = src.byte_at(p) else #outOfBounds -> IDX_ZERO;
+    b = s_byte(src, p);
     if b == BYTE_LBRACE { parse_object(src, p, depth) } else if b == BYTE_LBRACK {
       parse_array(src, p, depth)
     } else if b == BYTE_DQUOTE {
@@ -450,12 +452,12 @@ json_get(v: JsonVal, key: Utf8String) -> JsonVal | #missing = match v.kind {
       initial i = IDX_ZERO;
       initial .found = -1;
       while i < v.obj_v.len && found < IDX_ZERO;
-      f = v.obj_v[i] else #outOfBounds -> JsonField(key: "", val: j_null());
+      f = if i >= 0 && i < v.obj_v.len { v.obj_v[i] } else { JsonField(key: "", val: j_null()) };
       found' = if f.key == key { i } else { found };
       i' = i + STEP_ONE;
     }.found;
     if idx < IDX_ZERO { #missing } else {
-      (v.obj_v[idx] else #outOfBounds -> JsonField(key: "", val: j_null())).val
+      if idx >= 0 && idx < v.obj_v.len { v.obj_v[idx].val } else { j_null() }
     }
   },
   _ -> #missing,

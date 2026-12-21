@@ -31,7 +31,7 @@ local set_u16_le(buf: [int], off: int, v: int) -> [int] = loop {
   initial .out: [int] = [];
   while i < buf.len;
   b = if i == off { bitAnd(v, 255) } else if i == off + STEP_ONE { bitAnd(shr(v, 8), 255) } else {
-    buf[i] else #outOfBounds -> IDX_ZERO
+    if i >= 0 && i < buf.len { buf[i] } else { IDX_ZERO }
   };
   out' = out.push(b);
   i' = i + STEP_ONE;
@@ -63,9 +63,9 @@ local write_ascii(buf: [int], off: int, s: Utf8String) -> [int] = loop {
   initial i = IDX_ZERO;
   initial .out: [int] = [];
   while i < buf.len;
-  b = if i >= off && i < off + s.byte_len { s.byte_at(i - off) else #outOfBounds -> IDX_ZERO } else {
-    buf[i] else #outOfBounds -> IDX_ZERO
-  };
+  b = if i >= off && i < off + s.byte_len {
+    match s.byte_at(i - off) { #outOfBounds -> IDX_ZERO, v -> v }
+  } else { if i >= 0 && i < buf.len { buf[i] } else { IDX_ZERO } };
   out' = out.push(b);
   i' = i + STEP_ONE;
 }.out;

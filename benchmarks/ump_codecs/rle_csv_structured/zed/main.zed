@@ -55,7 +55,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         initial out: [Bytes] = [];
         while i * 2 < n;
         idx = i * 2;
-        left = acc[idx] else #outOfBounds -> Bytes();
+        left = if idx < acc.len { acc[idx] } else { Bytes() };
         merged = if idx + 1 < n {
           right = acc[idx + 1];
           left.concat(right)
@@ -66,7 +66,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
       acc' = next;
       acc'
     };
-    cur[0] else #outOfBounds -> Bytes()
+    if 0 < cur.len { cur[0] } else { Bytes() }
   }
 }
 
@@ -106,8 +106,10 @@ local rle_expand(compressed: Bytes) -> Bytes {
   chunks = loop i {
     initial out: [Bytes] = [];
     while i < pairs;
-    cnt = compressed[i * 2] else #outOfBounds -> 0;
-    raw_b = compressed[i * 2 + 1] else #outOfBounds -> 0;
+    i0 = i * 2;
+    cnt = if i0 < compressed.len { compressed[i0] } else { 0 };
+    i1 = i * 2 + 1;
+    raw_b = if i1 < compressed.len { compressed[i1] } else { 0 };
     b: int[0..=255] = if raw_b is int[0..=255] { raw_b } else { 0 };
     out' = out.push(repeat_byte(cnt, b));
     out'
@@ -178,7 +180,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -215,7 +217,7 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "4096";
+  raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

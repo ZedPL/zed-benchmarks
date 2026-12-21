@@ -40,7 +40,7 @@ local parse_clamped(s: Utf8String, fallback: int[1..=100000]) -> int[1..=100000]
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -85,8 +85,8 @@ run_control(kind: #quad | #nonO1, n: int[1..=100000]) -> Utf8String {
 
 /// CLI entry point: `neg_controls [quad|non_o1] [N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "quad";
-  arg2 = m.args[2] else #outOfBounds -> "512";
+  arg1 = if 1 < m.args.len { m.args[1] } else { "quad" };
+  arg2 = if 2 < m.args.len { m.args[2] } else { "512" };
   kind: #quad | #nonO1 = if arg1 == "non_o1" { #nonO1 } else { #quad };
   n = parse_clamped(arg2, DEFAULT_N);
   m.stdout <- run_control(kind, n);

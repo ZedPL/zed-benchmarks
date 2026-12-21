@@ -57,11 +57,11 @@ struct Q4Matrix { rows: int, cols: int, scales: [f64], qs: [int] }
 /// Activation quantized to GGUF Q8_0 (`[n / 32]` block scales + `[n]` signed integers in `-127..=127`).
 struct Q8Vec { scales: [f64], qs: [int] }
 
-local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
+local get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
 
-local get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> 0;
+local get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
 
-local set_f(xs: [f64], i: int, v: f64) -> [f64] = xs.set(i, v) else #outOfBounds -> [];
+local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 local fill_f(n: int, v: f64) -> [f64] = loop i {
   initial .out: [f64] = [];
@@ -380,7 +380,7 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .ok = true;
       while i < s.byte_len && ok;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         acc' = acc * 10 + (b - 48);
       } else {

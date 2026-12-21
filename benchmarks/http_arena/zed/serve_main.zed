@@ -50,7 +50,7 @@ local cli_flag_str(args: [Utf8String], flag: Utf8String, fallback: Utf8String) -
 
 /// Extracts header [name] value bytes from [wire]/[req], returning empty if absent.
 local hdr_bytes(wire: [int], req: HttpRequestView, name: Utf8String) -> [int] {
-  sp = http1_find_header(wire, req, name) else #notFound -> ByteSpan();
+  sp = match http1_find_header(wire, req, name) { #notFound -> ByteSpan(), v -> v };
   wire.slice(sp.off, sp.off + sp.len)
 }
 
@@ -184,11 +184,15 @@ local handle_live_buf(files: [StaticEntry], db: ArenaDb, wire: [int], lim: HttpL
 /// Tail-recursively serves persistent HTTP/1.1 keep-alive requests on socket [cli] until EOF or close.
 local serve_conn_loop(cli: int, files: [StaticEntry], db: ArenaDb, lim: HttpLimits, n: int) -> int {
   if n >= 1024 { n } else {
-    raw = netTcpRecvBytes(cli, 65536) else _ -> Bytes();
+    raw_r = netTcpRecvBytes(cli, 65536);
+    raw = if raw_r is Bytes { raw_r } else { Bytes() };
     if raw.len == 0 { n } else {
       (out_b, ka) = handle_live_buf(files, db, bytes_to_ints(raw), lim);
       out_raw = ints_to_bytes(out_b);
-      sent = if out_raw.len > 0 then (netTcpSendBytes(cli, out_raw) else _ -> -1) else 0;
+      sent = if out_raw.len > 0 {
+        sr = netTcpSendBytes(cli, out_raw);
+        if sr is int { sr } else { -1 }
+      } else { 0 };
       if !ka || sent <= 0 { n + 1 } else { serve_conn_loop(cli, files, db, lim, n + 1) }
     }
   }
@@ -204,10 +208,11 @@ local accept_loop(
   max_conns: int,
 ) -> int {
   if max_conns > 0 && served >= max_conns { served } else {
-    cli = netTcpAccept(lis) else _ -> -1;
+    cli_r = netTcpAccept(lis);
+    cli = if cli_r is int { cli_r } else { -1 };
     if cli < 0 { served } else {
       _r = serve_conn_loop(cli, files, db, lim, 0);
-      _k = netClose(cli) else _ -> #ok;
+      _k = match netClose(cli) { _ -> #ok };
       accept_loop(lis, files, db, lim, served + 1, max_conns)
     }
   }
@@ -219,11 +224,13 @@ main(m: MainArgs) {
   mc_s = cli_flag_str(m.args, "--max-conns", "2");
   max_conns = http_parse_int_bytes(http_str_bytes(mc_s)) else #badRequest -> 2;
   addr_req = "127.0.0.1:" ++ port_s;
-  lis = netTcpListen(addr_req) else _ -> -1;
+  lis_r = netTcpListen(addr_req);
+  lis = if lis_r is int { lis_r } else { -1 };
   if lis < 0 {
     m.stderr <- "ERROR: netTcpListen failed on " ++ addr_req ++ "\n";
   } else {
-    bound = netLocalAddr(lis) else _ -> addr_req;
+    bound_r = netLocalAddr(lis);
+    bound = if bound_r is Utf8String { bound_r } else { addr_req };
     m.stdout <- "LISTENING " ++ bound ++ "\n";
     _served = accept_loop(
       lis,
@@ -233,6 +240,6 @@ main(m: MainArgs) {
       0,
       max_conns,
     );
-    _cl = netClose(lis) else _ -> #ok;
+    _cl = match netClose(lis) { _ -> #ok };
   };
 }

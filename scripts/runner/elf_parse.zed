@@ -99,7 +99,10 @@ local elf_err(msg: Utf8String) -> Elf64Audit = Elf64Audit(
 );
 
 /// Reads one unsigned byte from `buf` at `off`, returning `0` if out of bounds.
-local u8_at(buf: [int], off: int) -> int = bitAnd(buf[off] else #outOfBounds -> IDX_ZERO, MASK_U8);
+local u8_at(buf: [int], off: int) -> int = bitAnd(
+  if off >= 0 && off < buf.len { buf[off] } else { IDX_ZERO },
+  MASK_U8,
+);
 
 /// Reads a little-endian 16-bit unsigned integer from `buf` at `off`.
 local read_u16_le(buf: [int], off: int) -> int = bitOr(

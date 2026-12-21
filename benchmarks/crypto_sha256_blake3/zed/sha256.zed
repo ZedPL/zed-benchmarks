@@ -93,21 +93,25 @@ rotr32(v: int, r: int[1..=31], l: int[1..=31]) -> int = bitAnd(bitOr(shr(v, r), 
 
 /// Loads one big-endian 32-bit word from [buf] at byte offset [i].
 @cryptosafe
+@cryptosafe
+local get_byte(buf: [int], idx: int) -> int = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+
+@cryptosafe
 local load_be32(buf: [int], i: int) -> int {
-  b0 = buf[i] else #outOfBounds -> 0;
-  b1 = buf[i + 1] else #outOfBounds -> 0;
-  b2 = buf[i + 2] else #outOfBounds -> 0;
-  b3 = buf[i + 3] else #outOfBounds -> 0;
+  b0 = get_byte(buf, i);
+  b1 = get_byte(buf, i + 1);
+  b2 = get_byte(buf, i + 2);
+  b3 = get_byte(buf, i + 3);
   bitOr(bitOr(shl(b0, 24), shl(b1, 16)), bitOr(shl(b2, 8), b3))
 }
 
 /// Loads one little-endian 32-bit word from [buf] at [i], zero-padding bytes at or past [end].
 @cryptosafe
 load_le32_pad(buf: [int], i: int, end: int) -> int {
-  b0 = if i < end { buf[i] else #outOfBounds -> 0 } else { 0 };
-  b1 = if i + 1 < end { buf[i + 1] else #outOfBounds -> 0 } else { 0 };
-  b2 = if i + 2 < end { buf[i + 2] else #outOfBounds -> 0 } else { 0 };
-  b3 = if i + 3 < end { buf[i + 3] else #outOfBounds -> 0 } else { 0 };
+  b0 = if i < end { get_byte(buf, i) } else { 0 };
+  b1 = if i + 1 < end { get_byte(buf, i + 1) } else { 0 };
+  b2 = if i + 2 < end { get_byte(buf, i + 2) } else { 0 };
+  b3 = if i + 3 < end { get_byte(buf, i + 3) } else { 0 };
   bitOr(bitOr(b0, shl(b1, 8)), bitOr(shl(b2, 16), shl(b3, 24)))
 }
 
@@ -142,7 +146,7 @@ local sha256_compress(st: Hash8, buf: [int], off: int) -> Hash8 {
     while r < BLOCK_LEN;
     s1_e = bitXor(bitXor(rotr32(e, 6, 26), rotr32(e, 11, 21)), rotr32(e, 25, 7));
     ch = bitXor(g, bitAnd(e, bitXor(f, g)));
-    kr = SHA256_K[r] else #outOfBounds -> 0;
+    kr = if r >= 0 && r < SHA256_K.len { SHA256_K[r] } else { 0 };
     t1 = bitAnd(hh + s1_e + ch + kr + w0, MASK32);
     s0_a = bitXor(bitXor(rotr32(a, 2, 30), rotr32(a, 13, 19)), rotr32(a, 22, 10));
     maj = bitOr(bitAnd(a, b), bitAnd(c, bitOr(a, b)));
@@ -198,7 +202,7 @@ local build_sha_tail(
 ) -> [int] = loop i {
   initial .out: [int] = [];
   while i < BLOCK_LEN;
-  b = if i < rem { buf[pos + i] else #outOfBounds -> 0 } else if put_mark && i == rem { 128 } else if put_len
+  b = if i < rem { get_byte(buf, pos + i) } else if put_mark && i == rem { 128 } else if put_len
     && i >= 56
     && i <= 63 { bitAnd(shr(bit_len, (63 - i) * 8), 255) } else { 0 };
   out' = out.push(b);

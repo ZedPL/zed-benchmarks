@@ -134,6 +134,8 @@ local exp_f(x: f64) -> f64 {
 local sigmoid_f(x: f64) -> f64 = 1.0 / (1.0 + exp_f(0.0 - x));
 
 /// Forward linear layer `Y[b, o] = b[o] + sum_k X[b, k] * W[o, k]`.
+local get_f(xs: [f64], idx: int) -> f64 = if idx >= 0 && idx < xs.len { xs[idx] } else { 0.0 };
+
 local linear_fwd(
   x: [f64],
   w: [f64],
@@ -150,9 +152,9 @@ local linear_fwd(
     while o < out_d;
     w_off = o * in_d;
     acc = loop k {
-      initial .s = bias[o] else #outOfBounds -> 0.0;
+      initial .s = get_f(bias, o);
       while k < in_d;
-      s' = s + (x[x_off + k] else #outOfBounds -> 0.0) * (w[w_off + k] else #outOfBounds -> 0.0);
+      s' = s + get_f(x, x_off + k) * get_f(w, w_off + k);
     }.s;
     cur' = cur.push(acc);
   }.cur;
@@ -168,7 +170,7 @@ local linear_dw(x: [f64], dy: [f64], rows: int, in_d: int[1..], out_d: int[1..])
     acc = loop b {
       initial .s = 0.0;
       while b < rows;
-      s' = s + (dy[b * out_d + o] else #outOfBounds -> 0.0) * (x[b * in_d + k] else #outOfBounds -> 0.0);
+      s' = s + get_f(dy, b * out_d + o) * get_f(x, b * in_d + k);
     }.s;
     cur' = cur.push(acc);
   }.cur;
@@ -181,7 +183,7 @@ local linear_db(dy: [f64], rows: int, out_d: int) -> [f64] = loop o {
   acc = loop b {
     initial .s = 0.0;
     while b < rows;
-    s' = s + (dy[b * out_d + o] else #outOfBounds -> 0.0);
+    s' = s + get_f(dy, b * out_d + o);
   }.s;
   out' = out.push(acc);
 }.out;
@@ -197,7 +199,7 @@ local linear_dx(dy: [f64], w: [f64], rows: int, in_d: int[1..], out_d: int[1..])
     acc = loop o {
       initial .s = 0.0;
       while o < out_d;
-      s' = s + (dy[dy_off + o] else #outOfBounds -> 0.0) * (w[o * in_d + k] else #outOfBounds -> 0.0);
+      s' = s + get_f(dy, dy_off + o) * get_f(w, o * in_d + k);
     }.s;
     cur' = cur.push(acc);
   }.cur;
@@ -217,9 +219,9 @@ local adamw_update(po: ParamOpt, grad: [f64], step: int) -> ParamOpt {
     initial .nm: [f64] = [];
     initial .nv: [f64] = [];
     while i < n;
-    g = grad[i] else #outOfBounds -> 0.0;
-    m1 = BETA1 * (pm[i] else #outOfBounds -> 0.0) + (1.0 - BETA1) * g;
-    v1 = BETA2 * (pv[i] else #outOfBounds -> 0.0) + (1.0 - BETA2) * g * g;
+    g = get_f(grad, i);
+    m1 = BETA1 * get_f(pm, i) + (1.0 - BETA1) * g;
+    v1 = BETA2 * get_f(pv, i) + (1.0 - BETA2) * g * g;
     mh = m1 / bc1;
     vh = v1 / bc2;
     w1 = pw[i] * decay - LR * mh / (sqrt(vh) + EPS);
@@ -278,7 +280,7 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .ok = true;
       while i < s.byte_len && ok;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         acc' = acc * 10 + (b - 48);
       } else {
@@ -337,7 +339,7 @@ main(m: MainArgs) {
       initial .a1: [f64] = [];
       initial .sig1: [f64] = [];
       while i < BATCH * D_H;
-      v = h1[i] else #outOfBounds -> 0.0;
+      v = get_f(h1, i);
       sg = sigmoid_f(v);
       a1' = a1.push(v * sg);
       sig1' = sig1.push(sg);
@@ -347,7 +349,7 @@ main(m: MainArgs) {
       initial .l = 0.0;
       initial .dl: [f64] = [];
       while i < BATCH * D_OUT;
-      diff = (logits[i] else #outOfBounds -> 0.0) - (target[i] else #outOfBounds -> 0.0);
+      diff = get_f(logits, i) - get_f(target, i);
       l' = l + diff * diff;
       dl' = dl.push(2.0 * diff * inv_n);
     };
@@ -358,10 +360,10 @@ main(m: MainArgs) {
     dh1 = loop i {
       initial .o: [f64] = [];
       while i < BATCH * D_H;
-      v = h1[i] else #outOfBounds -> 0.0;
-      sg = silu.sig1[i] else #outOfBounds -> 0.0;
+      v = get_f(h1, i);
+      sg = get_f(silu.sig1, i);
       deriv = sg * (1.0 + v * (1.0 - sg));
-      o' = o.push((da1[i] else #outOfBounds -> 0.0) * deriv);
+      o' = o.push(get_f(da1, i) * deriv);
     }.o;
     dw1 = linear_dw(x_in, dh1, BATCH, D_IN, D_H);
     db1 = linear_db(dh1, BATCH, D_H);

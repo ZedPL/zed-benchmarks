@@ -66,6 +66,16 @@ local BIT_F_52 = 4503599627370496.0;
 local BIT_I_52 = 4503599627370496;
 
 /// Advances the deterministic 31-bit LCG state by one step.
+local get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+
+local get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+
+local get_ptr(xs: [int[0..=100000]], i: int) -> int[0..=100000] = if i >= 0 && i < xs.len { xs[i] } else {
+  0
+};
+
+local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
+
 local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 
 /// Folds one integer value into the 32-bit FNV-1a rolling digest.
@@ -118,9 +128,9 @@ local csr_row_dot(
   x: [f64],
   s: f64,
 ) -> f64 = if k < end {
-  v = values[k] else #outOfBounds -> 0.0;
-  c = col_idx[k] else #outOfBounds -> 0;
-  xv = x[c] else #outOfBounds -> 0.0;
+  v = get_f(values, k);
+  c = get_i(col_idx, k);
+  xv = get_f(x, c);
   csr_row_dot(min(k + 1, MAX_NNZ), end, col_idx, values, x, s + v * xv)
 } else { s };
 
@@ -139,45 +149,45 @@ local csr_spmv_dot_tco(
   acc: f64,
   p_ap: f64,
 ) -> ([f64], f64) = if k + 5 <= end {
-  v0 = values[k] else #outOfBounds -> 0.0;
-  c0 = col_idx[k] else #outOfBounds -> 0;
-  p0 = p[c0] else #outOfBounds -> 0.0;
-  v1 = values[k + 1] else #outOfBounds -> 0.0;
-  c1 = col_idx[k + 1] else #outOfBounds -> 0;
-  p1 = p[c1] else #outOfBounds -> 0.0;
-  v2 = values[k + 2] else #outOfBounds -> 0.0;
-  c2 = col_idx[k + 2] else #outOfBounds -> 0;
-  p2 = p[c2] else #outOfBounds -> 0.0;
-  v3 = values[k + 3] else #outOfBounds -> 0.0;
-  c3 = col_idx[k + 3] else #outOfBounds -> 0;
-  p3 = p[c3] else #outOfBounds -> 0.0;
-  v4 = values[k + 4] else #outOfBounds -> 0.0;
-  c4 = col_idx[k + 4] else #outOfBounds -> 0;
-  p4 = p[c4] else #outOfBounds -> 0.0;
+  v0 = get_f(values, k);
+  c0 = get_i(col_idx, k);
+  p0 = get_f(p, c0);
+  v1 = get_f(values, k + 1);
+  c1 = get_i(col_idx, k + 1);
+  p1 = get_f(p, c1);
+  v2 = get_f(values, k + 2);
+  c2 = get_i(col_idx, k + 2);
+  p2 = get_f(p, c2);
+  v3 = get_f(values, k + 3);
+  c3 = get_i(col_idx, k + 3);
+  p3 = get_f(p, c3);
+  v4 = get_f(values, k + 4);
+  c4 = get_i(col_idx, k + 4);
+  p4 = get_f(p, c4);
   na = acc + v0 * p0 + v1 * p1 + v2 * p2 + v3 * p3 + v4 * p4;
   nk = min(k + 5, MAX_NNZ);
   if nk == end {
-    pi = p[i] else #outOfBounds -> 0.0;
-    ap1: [f64] = ap.set(i, na) else #outOfBounds -> [];
+    pi = get_f(p, i);
+    ap1: [f64] = set_f(ap, i, na);
     ni = min(i + 1, MAX_N);
     npap = p_ap + pi * na;
     if ni >= n { (ap1, npap) } else {
-      nend = row_ptr[ni + 1] else #outOfBounds -> 0;
+      nend = get_ptr(row_ptr, ni + 1);
       csr_spmv_dot_tco(ni, n, end, nend, row_ptr, col_idx, values, p, ap1, 0.0, npap)
     }
   } else { csr_spmv_dot_tco(i, n, nk, end, row_ptr, col_idx, values, p, ap, na, p_ap) }
 } else if k < end {
-  v = values[k] else #outOfBounds -> 0.0;
-  c = col_idx[k] else #outOfBounds -> 0;
-  pv = p[c] else #outOfBounds -> 0.0;
+  v = get_f(values, k);
+  c = get_i(col_idx, k);
+  pv = get_f(p, c);
   csr_spmv_dot_tco(i, n, min(k + 1, MAX_NNZ), end, row_ptr, col_idx, values, p, ap, acc + v * pv, p_ap)
 } else {
-  pi = p[i] else #outOfBounds -> 0.0;
-  ap1: [f64] = ap.set(i, acc) else #outOfBounds -> [];
+  pi = get_f(p, i);
+  ap1: [f64] = set_f(ap, i, acc);
   ni = min(i + 1, MAX_N);
   npap = p_ap + pi * acc;
   if ni >= n { (ap1, npap) } else {
-    nend = row_ptr[ni + 1] else #outOfBounds -> 0;
+    nend = get_ptr(row_ptr, ni + 1);
     csr_spmv_dot_tco(ni, n, end, nend, row_ptr, col_idx, values, p, ap1, 0.0, npap)
   }
 };
@@ -193,9 +203,9 @@ local csr_spmv_tco(
   x: [f64],
   y: [f64],
 ) -> [f64] = if i >= n { y } else {
-  end = row_ptr[i + 1] else #outOfBounds -> 0;
+  end = get_ptr(row_ptr, i + 1);
   acc = csr_row_dot(start, end, col_idx, values, x, 0.0);
-  y1 = y.set(i, acc) else #outOfBounds -> [];
+  y1 = set_f(y, i, acc);
   csr_spmv_tco(min(i + 1, MAX_N), n, end, row_ptr, col_idx, values, x, y1)
 };
 
@@ -211,46 +221,46 @@ local cg_update_xr_tco(
   alpha: f64,
   rs: f64,
 ) -> ([f64], [f64], f64) = if i + 4 <= n {
-  r0 = (r[i] else #outOfBounds -> 0.0) - alpha * (ap[i] else #outOfBounds -> 0.0);
-  r1 = (r[i + 1] else #outOfBounds -> 0.0) - alpha * (ap[i + 1] else #outOfBounds -> 0.0);
-  r2 = (r[i + 2] else #outOfBounds -> 0.0) - alpha * (ap[i + 2] else #outOfBounds -> 0.0);
-  r3 = (r[i + 3] else #outOfBounds -> 0.0) - alpha * (ap[i + 3] else #outOfBounds -> 0.0);
-  x0 = (x[i] else #outOfBounds -> 0.0) + alpha * (p[i] else #outOfBounds -> 0.0);
-  x1 = (x[i + 1] else #outOfBounds -> 0.0) + alpha * (p[i + 1] else #outOfBounds -> 0.0);
-  x2 = (x[i + 2] else #outOfBounds -> 0.0) + alpha * (p[i + 2] else #outOfBounds -> 0.0);
-  x3 = (x[i + 3] else #outOfBounds -> 0.0) + alpha * (p[i + 3] else #outOfBounds -> 0.0);
-  xa: [f64] = x.set(i, x0) else #outOfBounds -> [];
-  xb: [f64] = xa.set(i + 1, x1) else #outOfBounds -> [];
-  xc: [f64] = xb.set(i + 2, x2) else #outOfBounds -> [];
-  xd: [f64] = xc.set(i + 3, x3) else #outOfBounds -> [];
-  ra: [f64] = r.set(i, r0) else #outOfBounds -> [];
-  rb: [f64] = ra.set(i + 1, r1) else #outOfBounds -> [];
-  rc: [f64] = rb.set(i + 2, r2) else #outOfBounds -> [];
-  rd: [f64] = rc.set(i + 3, r3) else #outOfBounds -> [];
+  r0 = get_f(r, i) - alpha * get_f(ap, i);
+  r1 = get_f(r, i + 1) - alpha * get_f(ap, i + 1);
+  r2 = get_f(r, i + 2) - alpha * get_f(ap, i + 2);
+  r3 = get_f(r, i + 3) - alpha * get_f(ap, i + 3);
+  x0 = get_f(x, i) + alpha * get_f(p, i);
+  x1 = get_f(x, i + 1) + alpha * get_f(p, i + 1);
+  x2 = get_f(x, i + 2) + alpha * get_f(p, i + 2);
+  x3 = get_f(x, i + 3) + alpha * get_f(p, i + 3);
+  xa: [f64] = set_f(x, i, x0);
+  xb: [f64] = set_f(xa, i + 1, x1);
+  xc: [f64] = set_f(xb, i + 2, x2);
+  xd: [f64] = set_f(xc, i + 3, x3);
+  ra: [f64] = set_f(r, i, r0);
+  rb: [f64] = set_f(ra, i + 1, r1);
+  rc: [f64] = set_f(rb, i + 2, r2);
+  rd: [f64] = set_f(rc, i + 3, r3);
   nrs = rs + r0 * r0 + r1 * r1 + r2 * r2 + r3 * r3;
   cg_update_xr_tco(min(i + 4, MAX_N), n, xd, rd, p, ap, alpha, nrs)
 } else if i < n {
-  ri = (r[i] else #outOfBounds -> 0.0) - alpha * (ap[i] else #outOfBounds -> 0.0);
-  xi = (x[i] else #outOfBounds -> 0.0) + alpha * (p[i] else #outOfBounds -> 0.0);
-  nx = x.set(i, xi) else #outOfBounds -> [];
-  nr = r.set(i, ri) else #outOfBounds -> [];
+  ri = get_f(r, i) - alpha * get_f(ap, i);
+  xi = get_f(x, i) + alpha * get_f(p, i);
+  nx = set_f(x, i, xi);
+  nr = set_f(r, i, ri);
   cg_update_xr_tco(min(i + 1, MAX_N), n, nx, nr, p, ap, alpha, rs + ri * ri)
 } else { (x, r, rs) };
 
 /// Tail-recursive 4x-unrolled `p[i] = r[i] + beta * p[i]` in place (`RC == 1`).
 local xpay_tco(i: int[0..=16384], n: int[1..=16384], p: [f64], r: [f64], beta: f64) -> [f64] = if i + 4 <= n {
-  v0 = (r[i] else #outOfBounds -> 0.0) + beta * (p[i] else #outOfBounds -> 0.0);
-  v1 = (r[i + 1] else #outOfBounds -> 0.0) + beta * (p[i + 1] else #outOfBounds -> 0.0);
-  v2 = (r[i + 2] else #outOfBounds -> 0.0) + beta * (p[i + 2] else #outOfBounds -> 0.0);
-  v3 = (r[i + 3] else #outOfBounds -> 0.0) + beta * (p[i + 3] else #outOfBounds -> 0.0);
-  pa: [f64] = p.set(i, v0) else #outOfBounds -> [];
-  pb: [f64] = pa.set(i + 1, v1) else #outOfBounds -> [];
-  pc: [f64] = pb.set(i + 2, v2) else #outOfBounds -> [];
-  pd: [f64] = pc.set(i + 3, v3) else #outOfBounds -> [];
+  v0 = get_f(r, i) + beta * get_f(p, i);
+  v1 = get_f(r, i + 1) + beta * get_f(p, i + 1);
+  v2 = get_f(r, i + 2) + beta * get_f(p, i + 2);
+  v3 = get_f(r, i + 3) + beta * get_f(p, i + 3);
+  pa: [f64] = set_f(p, i, v0);
+  pb: [f64] = set_f(pa, i + 1, v1);
+  pc: [f64] = set_f(pb, i + 2, v2);
+  pd: [f64] = set_f(pc, i + 3, v3);
   xpay_tco(min(i + 4, MAX_N), n, pd, r, beta)
 } else if i < n {
-  vi = (r[i] else #outOfBounds -> 0.0) + beta * (p[i] else #outOfBounds -> 0.0);
-  np = p.set(i, vi) else #outOfBounds -> [];
+  vi = get_f(r, i) + beta * get_f(p, i);
+  np = set_f(p, i, vi);
   xpay_tco(min(i + 1, MAX_N), n, np, r, beta)
 } else { p };
 
@@ -320,7 +330,7 @@ local run_cg_solver(m: int[2..=128]) -> (int, int, int, int, int, f64, int) {
     initial .rs_old = b_norm_sq;
     initial .iters: int[0..=2000] = 0;
     while iters < MAX_ITERS && rs_old > tol_sq;
-    end0 = row_ptr[1] else #outOfBounds -> 0;
+    end0 = get_ptr(row_ptr, 1);
     (ap1, p_ap) = csr_spmv_dot_tco(0, n, 0, end0, row_ptr, col_idx, values, p, ap, 0.0, 0.0);
     alpha = rs_old / p_ap;
     (x1, r1, rs_new) = cg_update_xr_tco(0, n, x, r, p, ap1, alpha, 0.0);
@@ -337,10 +347,10 @@ local run_cg_solver(m: int[2..=128]) -> (int, int, int, int, int, f64, int) {
     initial .res2 = 0.0;
     initial .xn2 = 0.0;
     while i < n;
-    bi = b[i] else #outOfBounds -> 0.0;
-    axi = ax[i] else #outOfBounds -> 0.0;
+    bi = get_f(b, i);
+    axi = get_f(ax, i);
     d = bi - axi;
-    xi = solved.x[i] else #outOfBounds -> 0.0;
+    xi = get_f(solved.x, i);
     res2' = res2 + d * d;
     xn2' = xn2 + xi * xi;
     i' = min(i + 1, MAX_N);
@@ -351,7 +361,7 @@ local run_cg_solver(m: int[2..=128]) -> (int, int, int, int, int, f64, int) {
   chk = loop s {
     initial .h = FNV1A_OFFSET_32;
     while s < 16;
-    xs = solved.x[s * step] else #outOfBounds -> 0.0;
+    xs = get_f(solved.x, s * step);
     h' = fnv1a_step(h, round_half_away(xs * 1000.0));
   }.h;
   res_ok = if true_rel_res <= REL_TOL * 10.0 then 1 else 0;
@@ -406,7 +416,7 @@ local parse_grid_m(s: Utf8String, fallback: int[2..=128]) -> int[2..=128] {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_RADIX + (b - ASCII_ZERO);
           acc' = if next <= MAX_M then next else MAX_M;
@@ -453,7 +463,7 @@ run_bench(m: int[2..=128]) -> Utf8String {
 
 /// CLI entry point reading grid side `M` from `m.args[1]` (default `128`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_m = m.args[1] else #outOfBounds -> "128";
+  raw_m = if 1 < m.args.len { m.args[1] } else { "128" };
   side = parse_grid_m(raw_m, DEFAULT_M);
   m.stdout <- run_bench(side);
 }

@@ -32,7 +32,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000]) -> int[0..=20000
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -87,8 +87,8 @@ run_bench(raw_n: int[0..=20000]) -> Utf8String {
   r: int[0..=20000] = bitAnd(42 * 1103515245 + 12345, 2147483647) mod n;
   a = run_classic_loops(n, U_MOD, r);
   b = run_dependent_loops(n, U_MOD, r);
-  classic_val = max(a[r] else #outOfBounds -> 0, 0);
-  dep_val = max(b[r] else #outOfBounds -> 0, 0);
+  classic_val = max(if r < a.len { a[r] } else { 0 }, 0);
+  dep_val = max(if r < b.len { b[r] } else { 0 }, 0);
   sum_a = sum_mask56(a);
   sum_b = sum_mask56(b);
   chk = bitAnd(sum_a * 31 + sum_b, MASK56);
@@ -109,7 +109,7 @@ run_bench(raw_n: int[0..=20000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `10000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "10000";
+  raw_n = if 1 < m.args.len { m.args[1] } else { "10000" };
   n = parse_nonneg_int(raw_n, 10000);
   out = run_bench(n);
   m.stdout <- out;

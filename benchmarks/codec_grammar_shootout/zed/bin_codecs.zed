@@ -81,7 +81,7 @@ local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -228,8 +228,8 @@ local run_w4_zip(n: Cnt) -> Utf8String {
 }
 
 main(m: MainArgs) {
-  mode = m.args[1] else #outOfBounds -> "all";
-  arg2 = m.args[2] else #outOfBounds -> "";
+  mode = if 1 < m.args.len { m.args[1] } else { "all" };
+  arg2 = if 2 < m.args.len { m.args[2] } else { "" };
   out = if mode == "--test" { run_w3_h2(128) ++ run_w4_zip(128) } else if mode == "w3" {
     run_w3_h2(parse_uint(arg2, 65536))
   } else if mode == "w4" { run_w4_zip(parse_uint(arg2, 32768)) } else {
