@@ -25,17 +25,21 @@ local struct MpPartHdrs {
   ok: bool = false,
 }
 
+local mp_byte(buf: [int], idx: int, fallback: int) -> int = if idx >= 0 && idx < buf.len { buf[idx] } else {
+  fallback
+};
+
 /// Parses a quoted parameter `key="value"` inside a part header line `[start, end)`.
 local mp_extract_quoted(buf: [int], start: int, end: int, key_eq: [int]) -> [int] {
   idx0 = http_kmp_find(buf, ByteSpan(off: start, len: end - start), key_eq);
-  idx = if idx0 > start && !((buf[idx0 - 1] else #outOfBounds -> 0) is int[9, 32, 59]) {
+  idx = if idx0 > start && !(mp_byte(buf, idx0 - 1, 0) is int[9, 32, 59]) {
     http_kmp_find(buf, ByteSpan(off: idx0 + 1, len: end - idx0 - 1), key_eq)
   } else { idx0 };
-  if idx < 0 || idx > start && !((buf[idx - 1] else #outOfBounds -> 0) is int[9, 32, 59]) { [] } else {
+  if idx < 0 || idx > start && !(mp_byte(buf, idx - 1, 0) is int[9, 32, 59]) { [] } else {
     s = idx + key_eq.len;
     e = loop {
       initial .p = s;
-      while p < end && (buf[p] else #outOfBounds -> 0) != 34;
+      while p < end && mp_byte(buf, p, 0) != 34;
       p' = p + 1;
     }.p;
     if e >= end then [] else buf.slice(s, e)
@@ -61,7 +65,7 @@ local mp_parse_part_headers(body: [int], start: int) -> MpPartHdrs {
     } else {
       col = loop {
         initial .p = hp;
-        while p < le && (body[p] else #outOfBounds -> 0) != 58;
+        while p < le && mp_byte(body, p, 0) != 58;
         p' = p + 1;
       }.p;
       nsp = ByteSpan(off: hp, len: col - hp);
@@ -96,13 +100,12 @@ http1_extract_boundary(raw: [int], ct: ByteSpan) -> [int] | #badRequest {
     idx = http_kmp_find(raw, ct, key);
     if idx < 0 { #badRequest } else {
       vs = idx + key.len;
-      quoted = vs < end && (raw[vs] else #outOfBounds -> 0) == 34;
+      quoted = vs < end && mp_byte(raw, vs, 0) == 34;
       s = if quoted then vs + 1 else vs;
       ve = loop {
         initial .p = s;
         while p < end
-          && (if quoted then (raw[p] else #outOfBounds -> 0) != 34 else !((raw[p]
-            else #outOfBounds -> 0) is int[9, 32, 59]));
+          && (if quoted then mp_byte(raw, p, 0) != 34 else !(mp_byte(raw, p, 0) is int[9, 32, 59]));
         p' = p + 1;
       }.p;
       blen = ve - s;
@@ -125,8 +128,8 @@ http1_parse_multipart(body: [int], boundary: [int], max_parts: int) -> [Multipar
       initial .done = false;
       initial .err = 0;
       while !done && err == 0;
-      b0 = body[pos] else #outOfBounds -> -1;
-      b1 = body[pos + 1] else #outOfBounds -> -1;
+      b0 = mp_byte(body, pos, -1);
+      b1 = mp_byte(body, pos + 1, -1);
       if b0 == 45 && b1 == 45 {
         done' = true;
       } else if b0 != 13 || b1 != 10 {
@@ -181,7 +184,7 @@ http1_stream_upload_stats(body: [int], parts: [MultipartPart]) -> HttpUploadStat
       p_sum = loop j {
         initial .s = 0;
         while j < pt.body_len;
-        s' = s + bitAnd(body[pt.body_off + j] else #outOfBounds -> 0, 0xFF);
+        s' = s + bitAnd(mp_byte(body, pt.body_off + j, 0), 0xFF);
       }.s;
       tot' = tot + pt.body_len;
       sum' = sum + p_sum;

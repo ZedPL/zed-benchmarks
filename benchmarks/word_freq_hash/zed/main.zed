@@ -49,7 +49,7 @@ local parse_nonneg_int(s: Utf8String, fallback: WordCnt) -> WordCnt {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= 100000000 then next else 100000000;
@@ -187,7 +187,7 @@ local scan_bytes(
   uq: UniqueCnt,
 ) -> ([EntryWord], WordCnt, UniqueCnt) = if cc == 0 {
   if wi < nc {
-    c = buf[wi] else #outOfBounds -> 0;
+    c = if wi >= 0 && wi < buf.len { buf[wi] } else { 0 };
     nwi = min(wi + 1, 30000000);
     if ck == 0 {
       if c <= 64 { scan_bytes(buf, nwi, nc, 0, 0, ht, tw, uq) } else {
@@ -263,21 +263,23 @@ local probe_slot(
   tw: WordCnt,
   uq: UniqueCnt,
 ) -> ([EntryWord], WordCnt, UniqueCnt) {
-  ew = ht[sl] else #outOfBounds -> 0;
-  cur = ew div CNT_SHIFT;
-  if cur == ck {
-    cnt = bitAnd(ew, CNT_MASK);
-    new_ew = if cnt < CNT_MASK then bitAnd(ew + 1, 4611686018427387903) else ew;
-    ht2 = ht.set(sl, new_ew) else #outOfBounds -> [];
-    scan_bytes(buf, wi, nc, cc, 0, ht2, tw, uq)
-  } else if ew == 0 {
-    new_ew = min(ck * CNT_SHIFT + 1, 4611686018427387903);
-    ht2 = ht.set(sl, new_ew) else #outOfBounds -> [];
-    scan_bytes(buf, wi, nc, cc, 0, ht2, tw, min(uq + 1, TABLE_SIZE))
-  } else {
-    ns = bitAnd(sl + 1, TABLE_MASK);
-    probe_slot(buf, wi, nc, cc, ck, ns, ht, tw, uq)
-  }
+  if sl < ht.len {
+    ew = ht[sl];
+    cur = ew div CNT_SHIFT;
+    if cur == ck {
+      cnt = bitAnd(ew, CNT_MASK);
+      new_ew = if cnt < CNT_MASK then bitAnd(ew + 1, 4611686018427387903) else ew;
+      ht2 = ht.set(sl, new_ew);
+      scan_bytes(buf, wi, nc, cc, 0, ht2, tw, uq)
+    } else if ew == 0 {
+      new_ew = min(ck * CNT_SHIFT + 1, 4611686018427387903);
+      ht2 = ht.set(sl, new_ew);
+      scan_bytes(buf, wi, nc, cc, 0, ht2, tw, min(uq + 1, TABLE_SIZE))
+    } else {
+      ns = bitAnd(sl + 1, TABLE_MASK);
+      probe_slot(buf, wi, nc, cc, ck, ns, ht, tw, uq)
+    }
+  } else { (ht, tw, uq) }
 }
 
 local align_key(k: WordKey) -> WordKey = if k == 0 || k >= TOP_SLOT_DIV { k } else {
@@ -290,14 +292,16 @@ local insert_top10(pos: int[0..=9], ak: WordKey, c: WordCnt, tk: [WordKey], tc: 
   [WordKey],
   [WordCnt],
 ) {
-  cur_c = tc[pos] else #outOfBounds -> 0;
-  cur_k = tk[pos] else #outOfBounds -> 0;
-  better = c > cur_c || c == cur_c && (cur_c == 0 || ak < cur_k);
-  if better {
-    tk1: [WordKey] = tk.set(pos, ak) else #outOfBounds -> [];
-    tc1: [WordCnt] = tc.set(pos, c) else #outOfBounds -> [];
-    if pos == 9 || cur_c == 0 { (tk1, tc1) } else { insert_top10(pos + 1, cur_k, cur_c, tk1, tc1) }
-  } else if pos == 9 { (tk, tc) } else { insert_top10(pos + 1, ak, c, tk, tc) }
+  if pos < tc.len && pos < tk.len {
+    cur_c = tc[pos];
+    cur_k = tk[pos];
+    better = c > cur_c || c == cur_c && (cur_c == 0 || ak < cur_k);
+    if better {
+      tk1: [WordKey] = tk.set(pos, ak);
+      tc1: [WordCnt] = tc.set(pos, c);
+      if pos == 9 || cur_c == 0 { (tk1, tc1) } else { insert_top10(pos + 1, cur_k, cur_c, tk1, tc1) }
+    } else if pos == 9 { (tk, tc) } else { insert_top10(pos + 1, ak, c, tk, tc) }
+  } else { (tk, tc) }
 }
 
 /// Phase 3: Single-pass streaming top-10 selection with `min_c` threshold rejection.
@@ -309,7 +313,7 @@ local collect_top10(ht: [EntryWord]) -> ([WordKey], [WordCnt]) {
     initial .tc: [WordCnt] = tc0;
     initial .min_c: WordCnt = 0;
     while slot < TABLE_SIZE;
-    ew = ht[slot] else #outOfBounds -> 0;
+    ew = if slot < ht.len { ht[slot] } else { 0 };
     if ew != 0 {
       c = bitAnd(ew, CNT_MASK);
       if c >= min_c {
@@ -317,7 +321,7 @@ local collect_top10(ht: [EntryWord]) -> ([WordKey], [WordCnt]) {
         (tk2, tc2) = insert_top10(0, align_key(k), c, tk, tc);
         tk' = tk2;
         tc' = tc2;
-        min_c' = tc2[9] else #outOfBounds -> 0;
+        min_c' = if tc2.len > 9 { tc2[9] } else { 0 };
       };
     };
   };
@@ -341,8 +345,8 @@ local format_top(
   tc: [WordCnt],
   acc: Utf8String,
 ) -> Utf8String = if i >= limit { acc } else {
-  k = tk[i] else #outOfBounds -> 0;
-  c = tc[i] else #outOfBounds -> 0;
+  k = if i < tk.len { tk[i] } else { 0 };
+  c = if i < tc.len { tc[i] } else { 0 };
   line = fmt_nonneg(i + 1) ++ ":" ++ unpack_word(k, "") ++ "=" ++ fmt_nonneg(c) ++ "\n";
   format_top(i + 1, limit, tk, tc, acc ++ line)
 };
@@ -359,7 +363,7 @@ run_bench(raw_n: WordCnt) -> Utf8String {
 }
 
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "50000";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "50000" };
   n = parse_nonneg_int(raw_n, 50000);
   out = run_bench(n);
   m.stdout <- out;

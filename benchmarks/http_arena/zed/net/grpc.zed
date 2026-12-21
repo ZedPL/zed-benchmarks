@@ -266,7 +266,8 @@ grpc_parse_route(path: [int]) -> GrpcRoute | #grpcUnimplemented {
       loop i {
         initial .found = false;
         while sl + 1 + i < path.len && !found;
-        found' = (path[sl + 1 + i] else #outOfBounds -> 0) == 47;
+        idx = sl + 1 + i;
+        found' = if idx >= 0 && idx < path.len { path[idx] } else { 0 } == 47;
       }.found
     };
     if sl <= 1 || sl + 1 >= path.len || extra_sl { #grpcUnimplemented } else {
@@ -287,7 +288,7 @@ grpc_validate_headers(headers: [HttpHeader]) -> GrpcRoute | #grpcInvalidArgument
       is_post' = http_bytes_eq_str(h.value, "POST", false);
     } else if http_bytes_eq_str(h.name, "content-type", true) {
       is_grpc' = http_bytes_starts_with(h.value, "application/grpc", true)
-        && (h.value.len == 16 || (h.value[16] else #outOfBounds -> 0) is int[43, 59]);
+        && (h.value.len == 16 || if h.value.len > 16 { h.value[16] } else { 0 } is int[43, 59]);
     } else if http_bytes_eq_str(h.name, ":path", false) {
       path' = h.value;
     };
@@ -344,7 +345,7 @@ grpc_dispatch(route: GrpcRoute, msgs: [GrpcMessage]) -> GrpcDispatchOut {
   if !http_bytes_eq_str(route.service, "ArenaService", false) {
     GrpcDispatchOut(status: GRPC_UNIMPLEMENTED, message: http_str_bytes("unknown service"))
   } else if http_bytes_eq_str(route.method, "Baseline", false) {
-    m0 = msgs[0] else #outOfBounds -> GrpcMessage();
+    m0 = if msgs.len > 0 { msgs[0] } else { GrpcMessage() };
     match grpc_pb_decode_fields(m0.payload) {
       (#protoTruncated | #protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> GrpcDispatchOut(
         status: GRPC_INVALID_ARGUMENT,
@@ -369,7 +370,7 @@ grpc_dispatch(route: GrpcRoute, msgs: [GrpcMessage]) -> GrpcDispatchOut {
       },
     }
   } else if http_bytes_eq_str(route.method, "Echo", false) {
-    m0 = msgs[0] else #outOfBounds -> GrpcMessage();
+    m0 = if msgs.len > 0 { msgs[0] } else { GrpcMessage() };
     resp = http_append_bytes(pb_bs(1, m0.payload), pb_vi(2, m0.payload.len));
     GrpcDispatchOut(status: GRPC_OK, responses: [resp])
   } else if http_bytes_eq_str(route.method, "Sum", false)
@@ -378,7 +379,7 @@ grpc_dispatch(route: GrpcRoute, msgs: [GrpcMessage]) -> GrpcDispatchOut {
     "ServerStream",
     false,
   ) {
-    m0 = msgs[0] else #outOfBounds -> GrpcMessage();
+    m0 = if msgs.len > 0 { msgs[0] } else { GrpcMessage() };
     match grpc_pb_decode_fields(m0.payload) {
       (#protoTruncated | #protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> GrpcDispatchOut(
         status: GRPC_INVALID_ARGUMENT,

@@ -68,7 +68,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[1..=100000]) -> int[0..=1000
     initial .saw: bool = false;
     initial done: bool = false;
     while !done && idx < s.len();
-    b = s.byte_at(idx) else #outOfBounds -> 0;
+    b = match s.byte_at(idx) { #outOfBounds -> 0, v -> v };
     if b is int[48..=57] {
       next_acc = acc * 10 + (b - 48);
       acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
@@ -208,7 +208,7 @@ local exact_binom(n: int[1..=1000], k: int[0..=34]) -> int {
     nacc1: U54 = if g3 == 1 { num_acc } else { num_acc div g3 };
     den2: int[0..=35] = if g3 == 1 { den1 } else { den1 div g3 };
     if nacc1 > BINOM_FLUSH || dacc1 > BINOM_FLUSH {
-      cur' = if dacc1 == 1 { cur * nacc1 } else { cur * nacc1 div dacc1 else #divByZero -> cur };
+      cur' = if dacc1 == 1 { cur * nacc1 } else if dacc1 != 0 { cur * nacc1 div dacc1 } else { cur };
       num_acc' = num2;
       den_acc' = den2;
     } else {
@@ -219,9 +219,9 @@ local exact_binom(n: int[1..=1000], k: int[0..=34]) -> int {
     };
     i' = if i < 34 { i + 1 } else { 34 };
   };
-  if fin.den_acc == 1 { fin.cur * fin.num_acc } else {
-    fin.cur * fin.num_acc div fin.den_acc else #divByZero -> fin.cur
-  }
+  if fin.den_acc == 1 { fin.cur * fin.num_acc } else if fin.den_acc != 0 {
+    fin.cur * fin.num_acc div fin.den_acc
+  } else { fin.cur }
 }
 
 /// Accumulates [n] fixed-bitwidth exact arbitrary-precision batches into a single `int` total.
@@ -257,7 +257,7 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `2000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "2000";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "2000" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   out = run_bench(n);
   m.stdout <- out;

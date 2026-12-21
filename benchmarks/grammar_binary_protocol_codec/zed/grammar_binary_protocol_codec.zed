@@ -84,7 +84,7 @@ local parse_uint(s: Utf8String, fallback: FrameCnt) -> FrameCnt {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -139,7 +139,7 @@ local run_roundtrip(n: FrameCnt) -> (int[0..], int[0..], HashVal) {
 
 /// CLI entry point: `grammar_codec_zed [--test | N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "65536";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "65536" };
   n = if arg1 == "--test" { TEST_N } else { parse_uint(arg1, DEFAULT_N) };
   trunc_err = check_truncated_reject();
   (valid, bad, hash) = run_roundtrip(n);

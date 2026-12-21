@@ -21,29 +21,31 @@ lev_antidiag(a_in: [int], b_in: [int]) -> int {
       while d <= tot_d;
       j_lo = if d > m then d - m else 0;
       j_hi = if d < n then d else n;
-      c_lo: [int] = if j_lo == 0 { diag0.set(0, d) else #outOfBounds -> [] } else { diag0 };
-      c_hi: [int] = if d <= n { c_lo.set(d, d) else #outOfBounds -> [] } else { c_lo };
+      c_lo: [int] = if j_lo == 0 && diag0.len > 0 { diag0.set(0, d) } else { diag0 };
+      c_hi: [int] = if d <= n && d >= 0 && d < c_lo.len { c_lo.set(d, d) } else { c_lo };
       in_lo = if j_lo == 0 then 1 else j_lo;
       in_hi = if d <= n then d - 1 else j_hi;
       next_d = loop step {
         initial .cur = c_hi;
         while in_lo + step <= in_hi;
         j = in_lo + step;
+        jm1 = j - 1;
         i = d - j;
-        up = diag1[j] else #outOfBounds -> 0;
-        left = diag1[j - 1] else #outOfBounds -> 0;
-        diag = diag2[j - 1] else #outOfBounds -> 0;
-        ai = a[i - 1] else #outOfBounds -> 0;
-        bj = b[j - 1] else #outOfBounds -> 0;
+        im1 = i - 1;
+        up = if j >= 0 && j < diag1.len { diag1[j] } else { 0 };
+        left = if jm1 >= 0 && jm1 < diag1.len { diag1[jm1] } else { 0 };
+        diag = if jm1 >= 0 && jm1 < diag2.len { diag2[jm1] } else { 0 };
+        ai = if im1 >= 0 && im1 < a.len { a[im1] } else { 0 };
+        bj = if jm1 >= 0 && jm1 < b.len { b[jm1] } else { 0 };
         sub = diag + (if ai == bj then 0 else 1);
         ins_del = (if up < left then up else left) + 1;
         best = if sub < ins_del then sub else ins_del;
-        cur' = cur.set(j, best) else #outOfBounds -> [];
+        cur' = if j >= 0 && j < cur.len { cur.set(j, best) } else { cur };
       }.cur;
       diag2' = diag1;
       diag1' = next_d;
       diag0' = diag2;
     };
-    res.diag1[n] else #outOfBounds -> 0
+    if n >= 0 && n < res.diag1.len { res.diag1[n] } else { 0 }
   }
 }

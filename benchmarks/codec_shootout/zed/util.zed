@@ -51,7 +51,9 @@ local fmt_nonneg(v: int[0..]) -> Utf8String {
     fwd = loop i {
       initial .out: [Utf8String] = [];
       while i < n;
-      out' = out.push(rev[n - 1 - i] else #outOfBounds -> "0");
+      idx = n - 1 - i;
+      ch = if idx >= 0 && idx < rev.len { rev[idx] } else { "0" };
+      out' = out.push(ch);
     }.out;
     fwd.concat("")
   }
@@ -84,7 +86,7 @@ parse_uint(s: Utf8String, fallback: int) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           acc' = acc * DEC_BASE + (b - ASCII_ZERO);
           saw' = true;

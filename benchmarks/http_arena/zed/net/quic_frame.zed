@@ -92,6 +92,8 @@ quic_append_varint(dst: [int], val: int) -> [int] | #quicVarintOverflow {
   }
 }
 
+local q_byte(buf: [int], idx: int) -> int = if idx >= 0 && idx < buf.len { bitAnd(buf[idx], 255) } else { 0 };
+
 /// Decodes an RFC 9000 §16 variable-length integer starting at [off] in [buf].
 quic_decode_varint(buf: [int], off: int) -> QuicVarintOut | #incomplete {
   if off < 0 || off >= buf.len { #incomplete } else {
@@ -102,7 +104,7 @@ quic_decode_varint(buf: [int], off: int) -> QuicVarintOut | #incomplete {
       val = loop i {
         initial .acc = bitAnd(b0, 63);
         while i + 1 < nbytes;
-        acc' = shl(acc, 8) + bitAnd(buf[off + 1 + i] else #outOfBounds -> 0, 255);
+        acc' = shl(acc, 8) + q_byte(buf, off + 1 + i);
       }.acc;
       QuicVarintOut(value: val, next_off: off + nbytes)
     }
@@ -127,7 +129,7 @@ local q_append_pn(dst: [int], pn: int, plen: int[1..=4]) -> [int] = loop i {
 local q_read_be(buf: [int], off: int, nbytes: int[1..=4]) -> int = loop i {
   initial .v = 0;
   while i < nbytes;
-  v' = shl(v, 8) + bitAnd(buf[off + i] else #outOfBounds -> 0, 255);
+  v' = shl(v, 8) + q_byte(buf, off + i);
 }.v;
 
 /// Encodes an RFC 9000 §17.2 Long Header QUIC packet (`Initial`, `0-RTT`, `Handshake`, or `Retry`).
@@ -184,11 +186,11 @@ local q_decode_long(buf: [int], off: int, b0: int) -> QuicPacketOut | #incomplet
     pt = bitAnd(shr(b0, 4), 3);
     pn_len: int[1..=4] = match bitAnd(b0, 3) { 0 -> 1, 1 -> 2, 2 -> 3, _ -> 4 };
     ver = q_read_be(buf, off + 1, 4);
-    dlen = bitAnd(buf[off + 5] else #outOfBounds -> 0, 255);
+    dlen = q_byte(buf, off + 5);
     if dlen > 20 || off + 7 + dlen > buf.len { #quicProtocolError } else {
       dcid = buf.slice(off + 6, off + 6 + dlen);
       slen_off = off + 6 + dlen;
-      slen = bitAnd(buf[slen_off] else #outOfBounds -> 0, 255);
+      slen = q_byte(buf, slen_off);
       p_after_id = slen_off + 1 + slen;
       if slen > 20 || p_after_id > buf.len { #quicProtocolError } else {
         scid = buf.slice(slen_off + 1, p_after_id);

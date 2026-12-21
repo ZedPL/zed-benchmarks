@@ -25,7 +25,7 @@ local parse_count(s: Utf8String, fallback: int[2..=72]) -> int[2..=72] {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= MAX_WORDS then next else MAX_WORDS;
@@ -211,9 +211,13 @@ local load_words(count: int[2..=72]) -> [Utf8String] {
   loop i {
     initial .out: [Utf8String] = [];
     while i < count;
-    w = if i < 36 { p0[i] else #outOfBounds -> "" } else if i < 66 {
-      p1[i - 36] else #outOfBounds -> ""
-    } else { p2[i - 66] else #outOfBounds -> "" };
+    w = if i < 36 { if i < p0.len { p0[i] } else { "" } } else if i < 66 {
+      k1 = i - 36;
+      if k1 < p1.len { p1[k1] } else { "" }
+    } else {
+      k2 = i - 66;
+      if k2 < p2.len { p2[k2] } else { "" }
+    };
     out' = out.push(w);
   }.out
 }
@@ -248,10 +252,10 @@ local pack_bytes4(s: Utf8String, n: Cost) -> [Pack4B] {
     initial .acc: [Pack4B] = [];
     while w < wcnt;
     base = w * 4;
-    b0 = s.byte_at(base) else #outOfBounds -> 0;
-    b1 = if base + 1 < n { s.byte_at(base + 1) else #outOfBounds -> 0 } else { 0 };
-    b2 = if base + 2 < n { s.byte_at(base + 2) else #outOfBounds -> 0 } else { 0 };
-    b3 = if base + 3 < n { s.byte_at(base + 3) else #outOfBounds -> 0 } else { 0 };
+    b0 = match s.byte_at(base) { #outOfBounds -> 0, v -> v };
+    b1 = if base + 1 < n { match s.byte_at(base + 1) { #outOfBounds -> 0, v -> v } } else { 0 };
+    b2 = if base + 2 < n { match s.byte_at(base + 2) { #outOfBounds -> 0, v -> v } } else { 0 };
+    b3 = if base + 3 < n { match s.byte_at(base + 3) { #outOfBounds -> 0, v -> v } } else { 0 };
     acc' = acc.push(b0 + b1 * 256 + b2 * 65536 + b3 * 16777216);
   }.acc
 }
@@ -284,8 +288,8 @@ local step_row4(sb4: [Pack4B], wcnt: Cost, cb: Byte, row_idx: Cost, row: [Pack4C
   initial .prev_diag: Cell = row_idx;
   initial .left: Cell = row_idx + 1;
   while w < wcnt;
-  rw = r[w] else #outOfBounds -> 0;
-  sw = sb4[w] else #outOfBounds -> 0;
+  rw = if w < r.len { r[w] } else { 0 };
+  sw = if w < sb4.len { sb4[w] } else { 0 };
   u0: Cell = bitAnd(rw, C_MASK);
   u1: Cell = bitAnd(shr(rw, 14), C_MASK);
   u2: Cell = bitAnd(shr(rw, 28), C_MASK);
@@ -295,7 +299,7 @@ local step_row4(sb4: [Pack4B], wcnt: Cost, cb: Byte, row_idx: Cost, row: [Pack4C
   d2 = wf_cell(bitAnd(shr(sw, 16), 255), cb, u2, d1, u1);
   d3 = wf_cell(bitAnd(shr(sw, 24), 255), cb, u3, d2, u2);
   nrw = d0 + d1 * C_S1 + d2 * C_S2 + d3 * C_S3;
-  r' = r.set(w, nrw) else #outOfBounds -> [];
+  r' = if w < r.len { r.set(w, nrw) } else { r };
   prev_diag' = u3;
   left' = d3;
 }.r;
@@ -314,8 +318,8 @@ local step_4rows4(sb4: [Pack4B], wcnt: Cost, lw: Pack4B, i0: Cost, row: [Pack4C]
     initial .l2: Cell = i0 + 3;
     initial .l3: Cell = i0 + 4;
     while w < wcnt;
-    rw = r[w] else #outOfBounds -> 0;
-    sw = sb4[w] else #outOfBounds -> 0;
+    rw = if w < r.len { r[w] } else { 0 };
+    sw = if w < sb4.len { sb4[w] } else { 0 };
     c0 = bitAnd(sw, 255);
     c1 = bitAnd(shr(sw, 8), 255);
     c2 = bitAnd(shr(sw, 16), 255);
@@ -341,7 +345,7 @@ local step_4rows4(sb4: [Pack4B], wcnt: Cost, lw: Pack4B, i0: Cost, row: [Pack4C]
     f2 = wf_cell(c2, cb3, e2, f1, e1);
     f3 = wf_cell(c3, cb3, e3, f2, e2);
     nrw = f0 + f1 * C_S1 + f2 * C_S2 + f3 * C_S3;
-    r' = r.set(w, nrw) else #outOfBounds -> [];
+    r' = if w < r.len { r.set(w, nrw) } else { r };
     pd0' = u3;
     l0' = a3;
     l1' = b3;
@@ -366,7 +370,7 @@ local distance(s1: Utf8String, s2: Utf8String) -> Cost {
     fin = loop wi {
       initial .row: [Pack4C] = init_row4(m);
       while wi < lwcnt;
-      lw = lb4[wi] else #outOfBounds -> 0;
+      lw = if wi < lb4.len { lb4[wi] } else { 0 };
       i0: Cost = min(wi * 4, 4096);
       row' = if i0 + 3 < n { step_4rows4(sb4, wcnt, lw, i0, row) } else {
         r1 = step_row4(sb4, wcnt, bitAnd(lw, 255), i0, row);
@@ -378,7 +382,7 @@ local distance(s1: Utf8String, s2: Utf8String) -> Cost {
     };
     last_w = (m - 1) div 4;
     lane = (m - 1) mod 4;
-    rw_end = fin.row[last_w] else #outOfBounds -> 0;
+    rw_end = if last_w >= 0 && last_w < fin.row.len { fin.row[last_w] } else { 0 };
     raw = if lane == 0 { bitAnd(rw_end, C_MASK) } else if lane == 1 {
       bitAnd(shr(rw_end, 14), C_MASK)
     } else if lane == 2 { bitAnd(shr(rw_end, 28), C_MASK) } else { bitAnd(shr(rw_end, 42), C_MASK) };
@@ -396,7 +400,8 @@ local distances(words: [Utf8String]) -> [int] {
     row_acc = loop j {
       initial .out: [int] = acc;
       while j + i + 1 < cnt;
-      wj = words[j + i + 1] else #outOfBounds -> "";
+      jidx = j + i + 1;
+      wj = if jidx < words.len { words[jidx] } else { "" };
       out' = out.push(distance(wi, wj));
     }.out;
     acc' = row_acc;
@@ -414,7 +419,7 @@ local sum_distances(ds: [int]) -> int {
 
 /// CLI entry point reading word count `N` from `m.args[1]` (default `72` -> `554324`).
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "72";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "72" };
   n = parse_count(raw_n, 72);
   words = load_words(n);
   ds = distances(words);

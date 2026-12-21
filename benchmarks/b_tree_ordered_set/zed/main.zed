@@ -103,7 +103,7 @@ local parse_ops(s: Utf8String, fallback: OpCount) -> OpCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_OPS then next else MAX_OPS;
@@ -118,28 +118,30 @@ local parse_ops(s: Utf8String, fallback: OpCount) -> OpCount {
   }
 }
 
+local i_at(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+
 /// Creates an empty arena AVL tree with sentinel node `0` (`height = 0, sz = 0`).
 local new_avl() -> AvlArena = { keys: [0], left: [0], right: [0], height: [0], sz: [0], root: NIL_NODE };
 
 /// Recomputes `height[u]` and `sz[u]` from children of node [u].
 local update_node(t: AvlArena, u: int) -> AvlArena {
-  l = t.left[u] else #outOfBounds -> 0;
-  r = t.right[u] else #outOfBounds -> 0;
-  hl = t.height[l] else #outOfBounds -> 0;
-  hr = t.height[r] else #outOfBounds -> 0;
-  sl = t.sz[l] else #outOfBounds -> 0;
-  sr = t.sz[r] else #outOfBounds -> 0;
-  nh = t.height.set(u, 1 + max(hl, hr)) else #outOfBounds -> [];
-  ns = t.sz.set(u, 1 + sl + sr) else #outOfBounds -> [];
+  l = i_at(t.left, u);
+  r = i_at(t.right, u);
+  hl = i_at(t.height, l);
+  hr = i_at(t.height, r);
+  sl = i_at(t.sz, l);
+  sr = i_at(t.sz, r);
+  nh = if u >= 0 && u < t.height.len { t.height.set(u, 1 + max(hl, hr)) } else { t.height };
+  ns = if u >= 0 && u < t.sz.len { t.sz.set(u, 1 + sl + sr) } else { t.sz };
   { keys: t.keys, left: t.left, right: t.right, height: nh, sz: ns, root: t.root }
 }
 
 /// Right-rotates around node [y], returning `(updated_arena, new_subtree_root)`.
 local rotate_right(t: AvlArena, y: int) -> (AvlArena, int) {
-  x = t.left[y] else #outOfBounds -> 0;
-  t2 = t.right[x] else #outOfBounds -> 0;
-  nl = t.left.set(y, t2) else #outOfBounds -> [];
-  nr = t.right.set(x, y) else #outOfBounds -> [];
+  x = i_at(t.left, y);
+  t2 = i_at(t.right, x);
+  nl = if y >= 0 && y < t.left.len { t.left.set(y, t2) } else { t.left };
+  nr = if x >= 0 && x < t.right.len { t.right.set(x, y) } else { t.right };
   t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
   t_y = update_node(t_rot, y);
   (update_node(t_y, x), x)
@@ -147,10 +149,10 @@ local rotate_right(t: AvlArena, y: int) -> (AvlArena, int) {
 
 /// Left-rotates around node [x], returning `(updated_arena, new_subtree_root)`.
 local rotate_left(t: AvlArena, x: int) -> (AvlArena, int) {
-  y = t.right[x] else #outOfBounds -> 0;
-  t2 = t.left[y] else #outOfBounds -> 0;
-  nr = t.right.set(x, t2) else #outOfBounds -> [];
-  nl = t.left.set(y, x) else #outOfBounds -> [];
+  y = i_at(t.right, x);
+  t2 = i_at(t.left, y);
+  nr = if x >= 0 && x < t.right.len { t.right.set(x, t2) } else { t.right };
+  nl = if y >= 0 && y < t.left.len { t.left.set(y, x) } else { t.left };
   t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
   t_x = update_node(t_rot, x);
   (update_node(t_x, y), y)
@@ -159,19 +161,19 @@ local rotate_left(t: AvlArena, x: int) -> (AvlArena, int) {
 /// Rebalances node [u] after child modification, returning `(updated_arena, new_subtree_root)`.
 local rebalance_node(t0: AvlArena, u: int) -> (AvlArena, int) {
   t = update_node(t0, u);
-  l = t.left[u] else #outOfBounds -> 0;
-  r = t.right[u] else #outOfBounds -> 0;
-  hl = t.height[l] else #outOfBounds -> 0;
-  hr = t.height[r] else #outOfBounds -> 0;
+  l = i_at(t.left, u);
+  r = i_at(t.right, u);
+  hl = i_at(t.height, l);
+  hr = i_at(t.height, r);
   bf = hl - hr;
   if bf > 1 {
-    ll = t.left[l] else #outOfBounds -> 0;
-    lr = t.right[l] else #outOfBounds -> 0;
-    hll = t.height[ll] else #outOfBounds -> 0;
-    hlr = t.height[lr] else #outOfBounds -> 0;
+    ll = i_at(t.left, l);
+    lr = i_at(t.right, l);
+    hll = i_at(t.height, ll);
+    hlr = i_at(t.height, lr);
     if hlr > hll {
       (t1, nl_root) = rotate_left(t, l);
-      nl_arr = t1.left.set(u, nl_root) else #outOfBounds -> [];
+      nl_arr = if u >= 0 && u < t1.left.len { t1.left.set(u, nl_root) } else { t1.left };
       t2: AvlArena = {
         keys: t1.keys,
         left: nl_arr,
@@ -183,13 +185,13 @@ local rebalance_node(t0: AvlArena, u: int) -> (AvlArena, int) {
       rotate_right(t2, u)
     } else { rotate_right(t, u) }
   } else if bf < -1 {
-    rl = t.left[r] else #outOfBounds -> 0;
-    rr = t.right[r] else #outOfBounds -> 0;
-    hrl = t.height[rl] else #outOfBounds -> 0;
-    hrr = t.height[rr] else #outOfBounds -> 0;
+    rl = i_at(t.left, r);
+    rr = i_at(t.right, r);
+    hrl = i_at(t.height, rl);
+    hrr = i_at(t.height, rr);
     if hrl > hrr {
       (t1, nr_root) = rotate_right(t, r);
-      nr_arr = t1.right.set(u, nr_root) else #outOfBounds -> [];
+      nr_arr = if u >= 0 && u < t1.right.len { t1.right.set(u, nr_root) } else { t1.right };
       t2: AvlArena = {
         keys: t1.keys,
         left: t1.left,
@@ -211,15 +213,15 @@ local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
     initial .dirs: [int] = [];
     initial .dup = false;
     while cur != NIL_NODE && !dup && step < MAX_TREE_DEPTH;
-    ck = t.keys[cur] else #outOfBounds -> 0;
+    ck = i_at(t.keys, cur);
     if key < ck {
       path' = path.push(cur);
       dirs' = dirs.push(DIR_LEFT);
-      cur' = t.left[cur] else #outOfBounds -> 0;
+      cur' = i_at(t.left, cur);
     } else if key > ck {
       path' = path.push(cur);
       dirs' = dirs.push(DIR_RIGHT);
-      cur' = t.right[cur] else #outOfBounds -> 0;
+      cur' = i_at(t.right, cur);
     } else {
       dup' = true;
     };
@@ -240,10 +242,10 @@ local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
       initial .child = nid;
       while k < depth;
       idx = depth - 1 - k;
-      parent = walk.path[idx] else #outOfBounds -> 0;
-      dir = walk.dirs[idx] else #outOfBounds -> 0;
+      parent = i_at(walk.path, idx);
+      dir = i_at(walk.dirs, idx);
       linked: AvlArena = if dir == DIR_LEFT {
-        nl = arena.left.set(parent, child) else #outOfBounds -> [];
+        nl = if parent >= 0 && parent < arena.left.len { arena.left.set(parent, child) } else { arena.left };
         {
           keys: arena.keys,
           left: nl,
@@ -253,7 +255,9 @@ local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
           root: arena.root,
         }
       } else {
-        nr = arena.right.set(parent, child) else #outOfBounds -> [];
+        nr = if parent >= 0 && parent < arena.right.len { arena.right.set(parent, child) } else {
+          arena.right
+        };
         {
           keys: arena.keys,
           left: arena.left,
@@ -285,11 +289,11 @@ local avl_contains(t: AvlArena, key: int) -> int {
     initial .cur = t.root;
     initial .hit = 0;
     while cur != NIL_NODE && hit == 0 && step < MAX_TREE_DEPTH;
-    ck = t.keys[cur] else #outOfBounds -> 0;
+    ck = i_at(t.keys, cur);
     if key < ck {
-      cur' = t.left[cur] else #outOfBounds -> 0;
+      cur' = i_at(t.left, cur);
     } else if key > ck {
-      cur' = t.right[cur] else #outOfBounds -> 0;
+      cur' = i_at(t.right, cur);
     } else {
       hit' = 1;
     };
@@ -303,14 +307,14 @@ local avl_count_le(t: AvlArena, bound: int) -> int {
     initial .cur = t.root;
     initial .count = 0;
     while cur != NIL_NODE && step < MAX_TREE_DEPTH;
-    ck = t.keys[cur] else #outOfBounds -> 0;
+    ck = i_at(t.keys, cur);
     if bound < ck {
-      cur' = t.left[cur] else #outOfBounds -> 0;
+      cur' = i_at(t.left, cur);
     } else {
-      l = t.left[cur] else #outOfBounds -> 0;
-      lsz = t.sz[l] else #outOfBounds -> 0;
+      l = i_at(t.left, cur);
+      lsz = i_at(t.sz, l);
       count' = count + lsz + 1;
-      cur' = t.right[cur] else #outOfBounds -> 0;
+      cur' = i_at(t.right, cur);
     };
   };
   res.count
@@ -351,7 +355,7 @@ local run_workload(total_ops: OpCount) = loop i {
 /// Executes `b_tree_ordered_set` for [total_ops] operations and formats the canonical digest line.
 run_bench(total_ops: OpCount) -> Utf8String {
   st = run_workload(total_ops);
-  final_size = st.tree.sz[st.tree.root] else #outOfBounds -> 0;
+  final_size = i_at(st.tree.sz, st.tree.root);
   "ops="
     ++ fmt_nonneg(total_ops)
     ++ " size="
@@ -367,7 +371,7 @@ run_bench(total_ops: OpCount) -> Utf8String {
 
 /// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw = m.args[ARGV_OPS] else #outOfBounds -> "65536";
+  raw = if m.args.len > ARGV_OPS { m.args[ARGV_OPS] } else { "65536" };
   n = parse_ops(raw, DEFAULT_OPS);
   m.stdout <- run_bench(n);
 }

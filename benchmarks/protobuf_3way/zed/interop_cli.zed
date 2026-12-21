@@ -83,8 +83,8 @@ local run_interop(mode: int, dir: Utf8String, inp: BenchInputs) -> Utf8String = 
 /// CLI entrypoint for `--dump-wire <dir>` and `--verify-wire <dir>`.
 main(m: MainArgs) -> int {
   inp = build_bench_inputs();
-  a1 = m.args[1] else #outOfBounds -> "";
-  a2 = m.args[2] else #outOfBounds -> "";
+  a1 = if m.args.len > 1 { m.args[1] } else { "" };
+  a2 = if m.args.len > 2 { m.args[2] } else { "" };
   mode = if a1 == "--dump-wire" { 0 } else if a1 == "--verify-wire" { 1 } else { -1 };
   if mode >= 0 && a2.byte_len > 0 {
     m.stdout <- run_interop(mode, a2, inp);

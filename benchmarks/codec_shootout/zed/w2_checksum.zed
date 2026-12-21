@@ -38,9 +38,9 @@ local compute_crc32(buf: [int], n: int, lut: [int]) -> int {
   raw = loop i {
     initial .crc = MASK32;
     while i < n;
-    b = buf[i] else #outOfBounds -> 0;
+    b = if i < buf.len { buf[i] } else { 0 };
     idx = bitAnd(bitXor(crc, b), BYTE_MASK);
-    t = lut[idx] else #outOfBounds -> 0;
+    t = if idx >= 0 && idx < lut.len { lut[idx] } else { 0 };
     crc' = bitXor(t, shr(crc, 8));
   }.crc;
   bitXor(raw, MASK32)
@@ -59,7 +59,8 @@ local compute_adler32(buf: [int], n: int) -> int {
       initial .a1 = s1;
       initial .a2 = s2;
       while j < chunk;
-      b = buf[pos + j] else #outOfBounds -> 0;
+      idx = pos + j;
+      b = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
       na1 = a1 + b;
       a1' = na1;
       a2' = a2 + na1;

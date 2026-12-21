@@ -60,7 +60,8 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
       initial i = IDX_ZERO;
       initial .out: [int] = [];
       while i < raw.len;
-      v = parse_int(raw[i] else #outOfBounds -> "0") else #invalidInt -> IDX_ZERO;
+      cell = if i >= IDX_ZERO && i < raw.len { raw[i] } else { "0" };
+      v = parse_int(cell) else #invalidInt -> IDX_ZERO;
       out' = if v > IDX_ZERO { out.push(v) } else { out };
       i' = i + STEP_ONE;
     }.out
@@ -78,7 +79,7 @@ local has_str(hay: [Utf8String], needle: Utf8String) -> bool = loop {
   initial i = IDX_ZERO;
   initial .ok = false;
   while i < hay.len && !ok;
-  ok' = (hay[i] else #outOfBounds -> "") == needle;
+  ok' = if i >= IDX_ZERO && i < hay.len { hay[i] } else { "" } == needle;
   i' = i + STEP_ONE;
 }.ok;
 
@@ -195,7 +196,7 @@ local sweep_one_bench(
         initial .base_sha = "";
         initial .ok = true;
         while i < cores.len;
-        k = cores[i] else #outOfBounds -> STEP_ONE;
+        k = if i >= IDX_ZERO && i < cores.len { cores[i] } else { STEP_ONE };
         bk = if i == IDX_ZERO { k } else { base_k };
         pt = measure_point(
           bf.key,
@@ -269,7 +270,7 @@ main(m: MainArgs) -> int {
           initial .log = "";
           initial .ok = true;
           while i < benches.len;
-          bf = benches[i] else #outOfBounds -> JsonField(key: "", val: j_null());
+          bf = if i >= IDX_ZERO && i < benches.len { benches[i] } else { JsonField(key: "", val: j_null()) };
           keep = sel.len == IDX_ZERO || has_str(sel, bf.key);
           one = if keep { sweep_one_bench(bf, mode, cores, max_cpu, warmup, samples, zbin, req_pmu) } else {
             ("", true, "", "")

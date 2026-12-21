@@ -159,47 +159,61 @@ local integrate_linear(w: WorldState, dt: f64) -> LinearIntegrateResult {
     initial .max_v = 0.0;
     initial .any_rot = false;
     while i < n;
-    st = sleep_t[i] else #outOfBounds -> 0;
-    if st < SLEEP_SKIP_TICKS {
-      cur_z = pz[i] else #outOfBounds -> 0.0;
-      hz_i = w_hz[i] else #outOfBounds -> 0.0;
-      ovx = vx[i] else #outOfBounds -> 0.0;
-      ovy = vy[i] else #outOfBounds -> 0.0;
-      ovz = vz[i] else #outOfBounds -> 0.0;
-      owx = w_wx[i] else #outOfBounds -> 0.0;
-      owy = wy[i] else #outOfBounds -> 0.0;
-      owz = w_wz[i] else #outOfBounds -> 0.0;
-      qy_i = w_qy[i] else #outOfBounds -> 0.0;
-      if can_sleep(cur_z, hz_i, has_plate, plate_top, ovx, ovy, ovz, owx, owy, owz, qy_i) {
-        sleep_t' = sleep_t.set(i, st + 1) else #outOfBounds -> [];
-      } else {
-        if has_plate {
-          prev_z' = prev_z.set(i, cur_z) else #outOfBounds -> [];
-        };
-        nvx = if ovx != 0.0 { ovx * LIN_DAMP } else { 0.0 };
-        nvy = if ovy != 0.0 { ovy * LIN_DAMP } else { 0.0 };
-        nvz = (ovz + g_dt) * LIN_DAMP;
-        tilt_wy = domino_tilt_wy(qy_i, owy, cur_z, hz_i, dt);
-        dom_vx = domino_vx(qy_i, tilt_wy, hz_i, nvx);
-        if !any_rot && (owx != 0.0 || tilt_wy != 0.0 || owz != 0.0) {
-          any_rot' = true;
-        };
-        if dom_vx != 0.0 || ovx != 0.0 {
-          px' = px.set(i, (px[i] else #outOfBounds -> 0.0) + dom_vx * dt) else #outOfBounds -> [];
-          vx' = vx.set(i, dom_vx) else #outOfBounds -> [];
-        };
-        if nvy != 0.0 || ovy != 0.0 {
-          py' = py.set(i, (py[i] else #outOfBounds -> 0.0) + nvy * dt) else #outOfBounds -> [];
-          vy' = vy.set(i, nvy) else #outOfBounds -> [];
-        };
-        pz' = pz.set(i, cur_z + nvz * dt) else #outOfBounds -> [];
-        vz' = vz.set(i, nvz) else #outOfBounds -> [];
-        if tilt_wy != owy {
-          wy' = wy.set(i, tilt_wy) else #outOfBounds -> [];
-        };
-        max_v' = fmax(max_v, fmax(fabs(dom_vx), fmax(fabs(nvy), fabs(nvz))));
-        if st != 0 {
-          sleep_t' = sleep_t.set(i, 0) else #outOfBounds -> [];
+    if i < sleep_t.len
+      && i < pz.len
+      && i < w_hz.len
+      && i < vx.len
+      && i < vy.len
+      && i < vz.len
+      && i < w_wx.len
+      && i < wy.len
+      && i < w_wz.len
+      && i < w_qy.len
+      && i < px.len
+      && i < py.len
+      && i < prev_z.len {
+      st = sleep_t[i];
+      if st < SLEEP_SKIP_TICKS {
+        cur_z = pz[i];
+        hz_i = w_hz[i];
+        ovx = vx[i];
+        ovy = vy[i];
+        ovz = vz[i];
+        owx = w_wx[i];
+        owy = wy[i];
+        owz = w_wz[i];
+        qy_i = w_qy[i];
+        if can_sleep(cur_z, hz_i, has_plate, plate_top, ovx, ovy, ovz, owx, owy, owz, qy_i) {
+          sleep_t' = sleep_t.set(i, st + 1);
+        } else {
+          if has_plate {
+            prev_z' = prev_z.set(i, cur_z);
+          };
+          nvx = if ovx != 0.0 { ovx * LIN_DAMP } else { 0.0 };
+          nvy = if ovy != 0.0 { ovy * LIN_DAMP } else { 0.0 };
+          nvz = (ovz + g_dt) * LIN_DAMP;
+          tilt_wy = domino_tilt_wy(qy_i, owy, cur_z, hz_i, dt);
+          dom_vx = domino_vx(qy_i, tilt_wy, hz_i, nvx);
+          if !any_rot && (owx != 0.0 || tilt_wy != 0.0 || owz != 0.0) {
+            any_rot' = true;
+          };
+          if dom_vx != 0.0 || ovx != 0.0 {
+            px' = px.set(i, px[i] + dom_vx * dt);
+            vx' = vx.set(i, dom_vx);
+          };
+          if nvy != 0.0 || ovy != 0.0 {
+            py' = py.set(i, py[i] + nvy * dt);
+            vy' = vy.set(i, nvy);
+          };
+          pz' = pz.set(i, cur_z + nvz * dt);
+          vz' = vz.set(i, nvz);
+          if tilt_wy != owy {
+            wy' = wy.set(i, tilt_wy);
+          };
+          max_v' = fmax(max_v, fmax(fabs(dom_vx), fmax(fabs(nvy), fabs(nvz))));
+          if st != 0 {
+            sleep_t' = sleep_t.set(i, 0);
+          };
         };
       };
     };
@@ -222,26 +236,35 @@ local integrate_quats(w: WorldState, dt: f64) -> WorldState {
     initial .wx = w.wx;
     initial .wz = w.wz;
     while i < n;
-    if (w_slp[i] else #outOfBounds -> 0) < SLEEP_SKIP_TICKS {
-      nwx = (wx[i] else #outOfBounds -> 0.0) * ANG_DAMP;
-      nwy = w_wy[i] else #outOfBounds -> 0.0;
-      nwz = (wz[i] else #outOfBounds -> 0.0) * ANG_DAMP;
-      if nwx != 0.0 || nwy != 0.0 || nwz != 0.0 {
-        qw_i = qw[i] else #outOfBounds -> 1.0;
-        qx_i = qx[i] else #outOfBounds -> 0.0;
-        qy_i = qy[i] else #outOfBounds -> 0.0;
-        qz_i = qz[i] else #outOfBounds -> 0.0;
-        rw = qw_i + (-qx_i * nwx - qy_i * nwy - qz_i * nwz) * hdt;
-        rx = qx_i + (qw_i * nwx + qy_i * nwz - qz_i * nwy) * hdt;
-        ry = qy_i + (qw_i * nwy - qx_i * nwz + qz_i * nwx) * hdt;
-        rz = qz_i + (qw_i * nwz + qx_i * nwy - qy_i * nwx) * hdt;
-        inv = fast_inv_sqrt_near1(rw * rw + rx * rx + ry * ry + rz * rz);
-        qw' = qw.set(i, rw * inv) else #outOfBounds -> [];
-        qx' = qx.set(i, rx * inv) else #outOfBounds -> [];
-        qy' = qy.set(i, ry * inv) else #outOfBounds -> [];
-        qz' = qz.set(i, rz * inv) else #outOfBounds -> [];
-        wx' = wx.set(i, nwx) else #outOfBounds -> [];
-        wz' = wz.set(i, nwz) else #outOfBounds -> [];
+    if i < w_slp.len
+      && i < wx.len
+      && i < w_wy.len
+      && i < wz.len
+      && i < qw.len
+      && i < qx.len
+      && i < qy.len
+      && i < qz.len {
+      if w_slp[i] < SLEEP_SKIP_TICKS {
+        nwx = wx[i] * ANG_DAMP;
+        nwy = w_wy[i];
+        nwz = wz[i] * ANG_DAMP;
+        if nwx != 0.0 || nwy != 0.0 || nwz != 0.0 {
+          qw_i = qw[i];
+          qx_i = qx[i];
+          qy_i = qy[i];
+          qz_i = qz[i];
+          rw = qw_i + (-qx_i * nwx - qy_i * nwy - qz_i * nwz) * hdt;
+          rx = qx_i + (qw_i * nwx + qy_i * nwz - qz_i * nwy) * hdt;
+          ry = qy_i + (qw_i * nwy - qx_i * nwz + qz_i * nwx) * hdt;
+          rz = qz_i + (qw_i * nwz + qx_i * nwy - qy_i * nwx) * hdt;
+          inv = fast_inv_sqrt_near1(rw * rw + rx * rx + ry * ry + rz * rz);
+          qw' = qw.set(i, rw * inv);
+          qx' = qx.set(i, rx * inv);
+          qy' = qy.set(i, ry * inv);
+          qz' = qz.set(i, rz * inv);
+          wx' = wx.set(i, nwx);
+          wz' = wz.set(i, nwz);
+        };
       };
     };
   };

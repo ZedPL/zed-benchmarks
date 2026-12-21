@@ -33,16 +33,17 @@ local run_alloc(n: int) -> int {
   }.acc;
   loop i {
     initial .sum = 0;
-    while i < chunks.len();
-    row = chunks[i] else #outOfBounds -> [];
+    while i < chunks.len;
+    row = chunks[i];
     sum' = sum + row.len();
   }.sum
 }
 
 /// CLI entry point: `neg_controls <quad|alloc> <N>`.
 main(m: MainArgs) {
-  mode = m.args[1] else #outOfBounds -> "quad";
-  n = parse_uint(m.args[2] else #outOfBounds -> "", 64);
+  mode = if m.args.len > 1 { m.args[1] } else { "quad" };
+  arg2 = if m.args.len > 2 { m.args[2] } else { "" };
+  n = parse_uint(arg2, 64);
   res = if mode == "alloc" { run_alloc(n) } else { run_quad(n) };
   m.stdout <- [mode, " n=", fmt_int(n), " res=", fmt_int(res), "\n"].concat("");
 }

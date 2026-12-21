@@ -46,7 +46,7 @@ local parse_uint(s: Utf8String, fallback: int) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -87,7 +87,7 @@ local hash_bytes(seed: int, s: Utf8String) -> int {
   loop i {
     initial .h = seed;
     while i < blen;
-    b = s.byte_at(i) else #outOfBounds -> 0;
+    b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
     h' = (h * HASH_MUL + b + 1) mod HASH_MOD;
   }.h
 }
@@ -119,7 +119,7 @@ local run_pipeline(n: int) -> (int, int, int) {
 
 /// CLI entry point: `text_rope_zed [--test | N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "8192";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "8192" };
   n = if arg1 == "--test" { TEST_N } else { parse_uint(arg1, DEFAULT_N) };
   (words, bytes, hash) = run_pipeline(n);
   safe_n: int[0..] = if n < 0 { 0 } else { n };

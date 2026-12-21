@@ -22,13 +22,13 @@ local LN2 = 0.6931471805599453;
 local INV_LN2 = 1.4426950408889634;
 
 /// Reads element [i] from `f64` array [xs], defaulting to `0.0` out of bounds.
-get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> 0.0;
+get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
 
 /// Reads element [i] from `int` array [xs], defaulting to `0` out of bounds.
-get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> 0;
+get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
 
 /// Updates element [i] of `f64` array [xs] in place when unique (`RC == 1`).
-set_f(xs: [f64], i: int, v: f64) -> [f64] = xs.set(i, v) else #outOfBounds -> [];
+set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { [] };
 
 /// Allocates a flat `f64` array of length [n] initialized to [v].
 fill_f(n: int, v: f64) -> [f64] = loop i {
@@ -129,7 +129,7 @@ parse_uint(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .ok = true;
       while i < s.byte_len && ok;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         acc' = acc * 10 + (b - 48);
       } else {

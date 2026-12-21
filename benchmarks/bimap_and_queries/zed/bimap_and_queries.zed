@@ -115,9 +115,9 @@ local count_mono_windows(xs: [int]) -> int {
     initial .acc = 0;
     while i < wins.len;
     w: [int] = wins[i];
-    a = w[0] else #outOfBounds -> 0;
-    b = w[1] else #outOfBounds -> 0;
-    c = w[2] else #outOfBounds -> 0;
+    a = if w.len > 0 { w[0] } else { 0 };
+    b = if w.len > 1 { w[1] } else { 0 };
+    c = if w.len > 2 { w[2] } else { 0 };
     acc' = if a < b && b < c { acc + 1 } else { acc };
   }.acc
 }
@@ -177,7 +177,7 @@ local parse_n(s: Utf8String) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -204,7 +204,7 @@ local run_tests() -> Utf8String {
 
 /// CLI entry point: `bimap_and_queries_zed [--test | N]`.
 main(m: MainArgs) {
-  arg1 = m.args[1] else #outOfBounds -> "";
+  arg1 = if m.args.len > 1 { m.args[1] } else { "" };
   if arg1 == "--test" {
     m.stdout <- run_tests();
   } else {

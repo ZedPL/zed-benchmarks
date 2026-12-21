@@ -64,7 +64,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         initial out: [Bytes] = [];
         while i * 2 < n;
         idx = i * 2;
-        left = acc[idx] else #outOfBounds -> Bytes();
+        left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
         merged = if idx + 1 < n {
           right = acc[idx + 1];
           left.concat(right)
@@ -75,7 +75,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
       acc' = next;
       acc'
     };
-    cur[0] else #outOfBounds -> Bytes()
+    if cur.len > 0 { cur[0] } else { Bytes() }
   }
 }
 
@@ -114,7 +114,7 @@ local decode_one_varint(raw: Bytes, pos: int) -> (int, int) {
     initial .cur = pos;
     initial .done = false;
     while k < VARINT_MAX_BYTES && cur < n && !done;
-    b = raw[cur] else #outOfBounds -> 0;
+    b = if cur >= 0 && cur < raw.len { raw[cur] } else { 0 };
     acc' = acc + bitAnd(b, VARINT_MASK) * mult;
     mult' = mult * VARINT_BASE;
     cur' = cur + 1;
@@ -143,8 +143,10 @@ local parse_pb_records(vals: [int]) -> [Metric] {
   loop i {
     initial out: [Metric] = [];
     while i < pairs;
-    tag = vals[i * 2] else #outOfBounds -> 0;
-    value = vals[i * 2 + 1] else #outOfBounds -> 0;
+    k0 = i * 2;
+    k1 = k0 + 1;
+    tag = if k0 >= 0 && k0 < vals.len { vals[k0] } else { 0 };
+    value = if k1 >= 0 && k1 < vals.len { vals[k1] } else { 0 };
     kind = tag div TAG_SHIFT;
     wire_type = tag mod TAG_SHIFT;
     out' = out.push(Metric(kind:, wire_type:, value:));
@@ -189,7 +191,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -226,7 +228,7 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "4096";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

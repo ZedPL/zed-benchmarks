@@ -21,7 +21,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=47]) -> int[0..=47] {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= 47 then next else 47;
@@ -40,7 +40,7 @@ local fibonacci(n: int[0..=47]) -> int = if n < 2 then n else fibonacci(n - 1) +
 
 /// CLI entry point reading `N` from `m.args[1]` (default `37`) and writing `fibonacci(N)` to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "37";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "37" };
   n = parse_nonneg_int(raw_n, 37);
   res = fibonacci(n);
   m.stdout <- fmt_nonneg(max(res, 0)) ++ "\n";

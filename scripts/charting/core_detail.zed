@@ -81,7 +81,7 @@ local detail_bar_panel(
     initial .acc = base;
     while i < langs.len;
     lk = langs[i];
-    v = vals[i] else #outOfBounds -> 0.0;
+    v = if i < vals.len { vals[i] } else { 0.0 };
     yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
     raw_bw = if v > 0.0 { scale_map(sc, v) - px } else { 4.0 };
     bw = if raw_bw > 4.0 { raw_bw } else { 4.0 };

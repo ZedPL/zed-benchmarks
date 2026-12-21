@@ -136,7 +136,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         initial out: [Bytes] = [];
         while i * 2 < n;
         idx = i * 2;
-        left = acc[idx] else #outOfBounds -> Bytes();
+        left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
         merged = if idx + 1 < n {
           right = acc[idx + 1];
           left.concat(right)
@@ -147,7 +147,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
       acc' = next;
       acc'
     };
-    cur[0] else #outOfBounds -> Bytes()
+    if cur.len > 0 { cur[0] } else { Bytes() }
   }
 }
 
@@ -193,6 +193,8 @@ local build_base64_frames(n: int) -> Bytes {
   concat_bytes_balanced(chunks)
 }
 
+local b_at(bs: Bytes, idx: int) -> int[0..=255] = if idx >= 0 && idx < bs.len { bs[idx] } else { 0 };
+
 /// Stage 1 (4-to-3 stateful decoder): decodes Base64 ASCII `Bytes` into binary `Bytes`.
 local decode_base64(raw: Bytes) -> Bytes {
   groups = raw.len div B64_IN_GROUP;
@@ -200,10 +202,10 @@ local decode_base64(raw: Bytes) -> Bytes {
     initial out: [Bytes] = [];
     while i < groups;
     base = i * B64_IN_GROUP;
-    v0 = b64_dec_val(raw[base] else #outOfBounds -> 0);
-    v1 = b64_dec_val(raw[base + 1] else #outOfBounds -> 0);
-    v2 = b64_dec_val(raw[base + 2] else #outOfBounds -> 0);
-    v3 = b64_dec_val(raw[base + 3] else #outOfBounds -> 0);
+    v0 = b64_dec_val(b_at(raw, base));
+    v1 = b64_dec_val(b_at(raw, base + 1));
+    v2 = b64_dec_val(b_at(raw, base + 2));
+    v3 = b64_dec_val(b_at(raw, base + 3));
     b0: int[0..=255] = bitAnd(v0 * SHIFT_2 + v1 div SHIFT_4, BYTE_MASK);
     b1: int[0..=255] = bitAnd(bitAnd(v1, SHIFT_4 - 1) * SHIFT_4 + v2 div SHIFT_2, BYTE_MASK);
     b2: int[0..=255] = bitAnd(bitAnd(v2, SHIFT_2 - 1) * SHIFT_6 + v3, BYTE_MASK);
@@ -220,12 +222,12 @@ local split_frames(bin: Bytes) -> [Packet] {
     initial out: [Packet] = [];
     while i < count;
     base = i * FRAME_BYTES;
-    b0 = bin[base] else #outOfBounds -> 0;
-    b1 = bin[base + 1] else #outOfBounds -> 0;
-    b2 = bin[base + 2] else #outOfBounds -> 0;
-    b3 = bin[base + 3] else #outOfBounds -> 0;
-    b4 = bin[base + 4] else #outOfBounds -> 0;
-    b5 = bin[base + 5] else #outOfBounds -> 0;
+    b0 = b_at(bin, base);
+    b1 = b_at(bin, base + 1);
+    b2 = b_at(bin, base + 2);
+    b3 = b_at(bin, base + 3);
+    b4 = b_at(bin, base + 4);
+    b5 = b_at(bin, base + 5);
     ok = b0 == SYNC_MAGIC && b5 == frame_crc8(b0, b1, b2, b3, b4);
     out' = out.push(Packet(channel: b1, payload: b2 * BYTE_SHIFT + b3, valid: ok));
     out'
@@ -269,7 +271,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -306,7 +308,7 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "4096";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

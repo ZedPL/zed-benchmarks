@@ -92,18 +92,18 @@ local w1_delta_tco(j: int[0..=64], d: int[1..=64], a: [int], b: [int], rng: int,
   ka_raw = bitAnd(r1 div 256, STATE_MASK);
   ka: int[0..=16383] = if ka_raw is int[0..=16383] then ka_raw else 0;
   da = r1 div 1048576 mod 5 - 2;
-  a_old = a[ka] else #outOfBounds -> 0;
-  b_old = b[ka] else #outOfBounds -> 0;
+  a_old = if ka < a.len { a[ka] } else { 0 };
+  b_old = if ka < b.len { b[ka] } else { 0 };
   dj1 = da * b_old;
-  a1: [int] = a.set(ka, a_old + da) else #outOfBounds -> [];
+  a1: [int] = if ka < a.len { a.set(ka, a_old + da) } else { a };
   r2 = next_rng(r1);
   kb_raw = bitAnd(r2 div 256, STATE_MASK);
   kb: int[0..=16383] = if kb_raw is int[0..=16383] then kb_raw else 0;
   db = r2 div 1048576 mod 5 - 2;
-  a_new = a1[kb] else #outOfBounds -> 0;
-  b_prev = b[kb] else #outOfBounds -> 0;
+  a_new = if kb < a1.len { a1[kb] } else { 0 };
+  b_prev = if kb < b.len { b[kb] } else { 0 };
   dj2 = a_new * db;
-  b1: [int] = b.set(kb, b_prev + db) else #outOfBounds -> [];
+  b1: [int] = if kb < b.len { b.set(kb, b_prev + db) } else { b };
   nsum = jsum + dj1 + dj2;
   nwsum = jwsum + dj1 * (ka + 1) + dj2 * (kb + 1);
   w1_delta_tco(min(j + 1, MAX_D), d, a1, b1, r2, nsum, nwsum)
@@ -161,12 +161,12 @@ local w2_delta_tco(j: int[0..=64], d: int[1..=64], wt: [int], rng: int, cnt: int
   k_raw = bitAnd(r1 div 256, STATE_MASK);
   k: int[0..=16383] = if k_raw is int[0..=16383] then k_raw else 0;
   dw = r1 div 1048576 mod 5 - 2;
-  w_old = wt[k] else #outOfBounds -> 0;
+  w_old = if k < wt.len { wt[k] } else { 0 };
   w_new = w_old + dw;
   d_old = if w_old > 0 then 1 else 0;
   d_new = if w_new > 0 then 1 else 0;
   dd = d_new - d_old;
-  wt1: [int] = wt.set(k, w_new) else #outOfBounds -> [];
+  wt1: [int] = if k < wt.len { wt.set(k, w_new) } else { wt };
   w2_delta_tco(min(j + 1, MAX_D), d, wt1, r1, cnt + dd, ksum + dd * (k + 1))
 };
 
@@ -220,13 +220,13 @@ local w3_delta_fill_tco(
   k: int[0..=16383] = if k_raw is int[0..=16383] then k_raw else 0;
   v = r1 div 65536 mod 21 - 10;
   w = if bitAnd(r1 div 16777216, 1) == 1 then 1 else -1;
-  rk1: [int[0..=16383]] = rk.set(slot, k) else #outOfBounds -> [];
-  rv1: [int] = rv.set(slot, v) else #outOfBounds -> [];
-  rw1: [int] = rw.set(slot, w) else #outOfBounds -> [];
-  w_cur = aw[k] else #outOfBounds -> 0;
+  rk1: [int[0..=16383]] = if slot < rk.len { rk.set(slot, k) } else { rk };
+  rv1: [int] = if slot < rv.len { rv.set(slot, v) } else { rv };
+  rw1: [int] = if slot < rw.len { rw.set(slot, w) } else { rw };
+  w_cur = if k < aw.len { aw[k] } else { 0 };
   w_nxt = w_cur + w;
   dd_in = (if w_nxt > 0 then 1 else 0) - (if w_cur > 0 then 1 else 0);
-  aw1: [int] = aw.set(k, w_nxt) else #outOfBounds -> [];
+  aw1: [int] = if k < aw.len { aw.set(k, w_nxt) } else { aw };
   w3_delta_fill_tco(min(j + 1, MAX_D), d, base, rk1, rv1, rw1, aw1, r1, vsum + v, act + dd_in)
 };
 
@@ -247,25 +247,25 @@ local w3_delta_slide_tco(
 } else {
   slot_raw = base + j;
   slot: int[0..=4095] = if slot_raw is int[0..=4095] then slot_raw else 0;
-  ok = rk[slot] else #outOfBounds -> 0;
-  ov = rv[slot] else #outOfBounds -> 0;
-  ow = rw[slot] else #outOfBounds -> 0;
-  w_prev = aw[ok] else #outOfBounds -> 0;
+  ok = if slot < rk.len { rk[slot] } else { 0 };
+  ov = if slot < rv.len { rv[slot] } else { 0 };
+  ow = if slot < rw.len { rw[slot] } else { 0 };
+  w_prev = if ok < aw.len { aw[ok] } else { 0 };
   w_after = w_prev - ow;
   dd_ev = (if w_after > 0 then 1 else 0) - (if w_prev > 0 then 1 else 0);
-  aw1: [int] = aw.set(ok, w_after) else #outOfBounds -> [];
+  aw1: [int] = if ok < aw.len { aw.set(ok, w_after) } else { aw };
   r1 = next_rng(rng);
   k_raw = bitAnd(r1 div 256, STATE_MASK);
   k: int[0..=16383] = if k_raw is int[0..=16383] then k_raw else 0;
   v = r1 div 65536 mod 21 - 10;
   w = if bitAnd(r1 div 16777216, 1) == 1 then 1 else -1;
-  rk1: [int[0..=16383]] = rk.set(slot, k) else #outOfBounds -> [];
-  rv1: [int] = rv.set(slot, v) else #outOfBounds -> [];
-  rw1: [int] = rw.set(slot, w) else #outOfBounds -> [];
-  w_cur = aw1[k] else #outOfBounds -> 0;
+  rk1: [int[0..=16383]] = if slot < rk.len { rk.set(slot, k) } else { rk };
+  rv1: [int] = if slot < rv.len { rv.set(slot, v) } else { rv };
+  rw1: [int] = if slot < rw.len { rw.set(slot, w) } else { rw };
+  w_cur = if k < aw1.len { aw1[k] } else { 0 };
   w_nxt = w_cur + w;
   dd_in = (if w_nxt > 0 then 1 else 0) - (if w_cur > 0 then 1 else 0);
-  aw2: [int] = aw1.set(k, w_nxt) else #outOfBounds -> [];
+  aw2: [int] = if k < aw1.len { aw1.set(k, w_nxt) } else { aw1 };
   w3_delta_slide_tco(min(j + 1, MAX_D), d, base, rk1, rv1, rw1, aw2, r1, vsum - ov + v, act + dd_ev + dd_in)
 };
 
@@ -422,7 +422,7 @@ local parse_d(s: Utf8String, fallback: int[1..=64]) -> int[1..=64] {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_RADIX + (b - ASCII_ZERO);
           acc' = if next <= MAX_D then next else MAX_D;
@@ -439,8 +439,8 @@ local parse_d(s: Utf8String, fallback: int[1..=64]) -> int[1..=64] {
 
 /// CLI entry point reading `D` (`m.args[1]`, default `16`) and mode (`m.args[2]`: `all|w1|w2|w3`).
 main(m: MainArgs) {
-  raw_d = m.args[1] else #outOfBounds -> "16";
-  mode = m.args[2] else #outOfBounds -> "all";
+  raw_d = if m.args.len > 1 { m.args[1] } else { "16" };
+  mode = if m.args.len > 2 { m.args[2] } else { "all" };
   d = parse_d(raw_d, DEFAULT_D);
   out = if mode == "w1" { fmt_w1(d) } else if mode == "w2" { fmt_w2(d) } else if mode == "w3" {
     fmt_w3(d)

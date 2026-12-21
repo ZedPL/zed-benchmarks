@@ -39,8 +39,8 @@ local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
       matched = loop j {
         initial .ok = true;
         while j < nn && ok;
-        hb = haystack.byte_at(i + j) else #outOfBounds -> -1;
-        nb = needle.byte_at(j) else #outOfBounds -> -2;
+        hb = match haystack.byte_at(i + j) { #outOfBounds -> -1, v -> v };
+        nb = match needle.byte_at(j) { #outOfBounds -> -2, v -> v };
         ok' = hb == nb;
       }.ok;
       found' = matched;
@@ -133,7 +133,7 @@ test_http_ml_multicore_generators_pass_audit() -> bool {
   mdoc = must_json(ML_FIXTURE);
   sdoc = must_json(SCALING_FIXTURE);
   bs = extract_ml_benches(mdoc);
-  b0 = bs[0] else #outOfBounds -> empty_ml_bench();
+  b0 = if bs.len > 0 { bs[0] } else { empty_ml_bench() };
   is_valid_v2_svg(render_http_throughput_svg(hdoc))
     && is_valid_v2_svg(render_http_latency_pmu_svg(hdoc))
     && is_valid_v2_svg(render_http_protocols_svg(hdoc))

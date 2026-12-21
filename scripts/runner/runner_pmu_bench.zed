@@ -41,60 +41,72 @@ local make_elf64_n_sections(n_sec: int) -> [int] {
   }.out
 }
 
+local open_pmu() -> int = match pmu_open() { #pmuUnavailable -> -1, fd -> fd };
+
+local start_pmu(fd: int) -> () = match pmu_start(fd) { #pmuUnavailable -> (), u -> u };
+
+local stop_pmu(fd: int) -> int = match pmu_stop_read(fd) {
+  #pmuUnavailable -> -1,
+  #pmuMultiplexed -> -1,
+  cnt -> cnt,
+};
+
+local close_pmu(fd: int) -> () = match pmu_close(fd) { #pmuUnavailable -> (), u -> u };
+
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `sha256_str_hex(payload)`.
 local pmu_sha256(payload: Utf8String) -> int {
-  fd = pmu_open() else _ -> -1;
+  fd = open_pmu();
   if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else _ -> ();
+    _ = start_pmu(fd);
     dig = sha256_str_hex(payload);
-    cnt = pmu_stop_read(fd) else _ -> -1;
-    _ = pmu_close(fd) else _ -> ();
+    cnt = stop_pmu(fd);
+    _ = close_pmu(fd);
     if dig.byte_len == 64 { cnt } else { -1 }
   }
 }
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `json_parse` + `json_stringify`.
 local pmu_json_roundtrip(doc: Utf8String) -> int {
-  fd = pmu_open() else _ -> -1;
+  fd = open_pmu();
   if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else _ -> ();
+    _ = start_pmu(fd);
     v = json_parse(doc) else #jsonError -> j_obj([]);
     out = json_stringify(v);
-    cnt = pmu_stop_read(fd) else _ -> -1;
-    _ = pmu_close(fd) else _ -> ();
+    cnt = stop_pmu(fd);
+    _ = close_pmu(fd);
     if out.byte_len > IDX_ZERO { cnt } else { -1 }
   }
 }
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `audit_elf64_bytes(buf)`.
 local pmu_elf_scan(buf: [int]) -> int {
-  fd = pmu_open() else _ -> -1;
+  fd = open_pmu();
   if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else _ -> ();
+    _ = start_pmu(fd);
     a = audit_elf64_bytes(buf);
-    cnt = pmu_stop_read(fd) else _ -> -1;
-    _ = pmu_close(fd) else _ -> ();
+    cnt = stop_pmu(fd);
+    _ = close_pmu(fd);
     if a.valid { cnt } else { -1 }
   }
 }
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `O(n log n)` `sort_f64(xs)`.
 local pmu_sort_f64(xs: [f64]) -> int {
-  fd = pmu_open() else _ -> -1;
+  fd = open_pmu();
   if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else _ -> ();
+    _ = start_pmu(fd);
     s = sort_f64(xs);
-    cnt = pmu_stop_read(fd) else _ -> -1;
-    _ = pmu_close(fd) else _ -> ();
+    cnt = stop_pmu(fd);
+    _ = close_pmu(fd);
     if s.len == xs.len { cnt } else { -1 }
   }
 }
 
 /// Intentional `O(n^2)` compute negative control (MUST exceed `10.5x`).
 local pmu_neg_quad_cpu(n: int) -> int {
-  fd = pmu_open() else _ -> -1;
+  fd = open_pmu();
   if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else _ -> ();
+    _ = start_pmu(fd);
     acc = loop {
       initial i = IDX_ZERO;
       initial .tot = IDX_ZERO;
@@ -109,17 +121,17 @@ local pmu_neg_quad_cpu(n: int) -> int {
       tot' = tot + sub;
       i' = i + STEP_ONE;
     }.tot;
-    cnt = pmu_stop_read(fd) else _ -> -1;
-    _ = pmu_close(fd) else _ -> ();
+    cnt = stop_pmu(fd);
+    _ = close_pmu(fd);
     if acc >= IDX_ZERO { cnt } else { -1 }
   }
 }
 
 /// Intentional `O(n^2)` unexpected-allocation negative control (rebuilds array each step).
 local pmu_neg_quad_alloc(n: int) -> int {
-  fd = pmu_open() else _ -> -1;
+  fd = open_pmu();
   if fd < IDX_ZERO { -1 } else {
-    _ = pmu_start(fd) else _ -> ();
+    _ = start_pmu(fd);
     arr = loop {
       initial i = IDX_ZERO;
       initial .cur: [int] = [];
@@ -128,14 +140,14 @@ local pmu_neg_quad_alloc(n: int) -> int {
         initial j = IDX_ZERO;
         initial .tmp: [int] = [];
         while j < cur.len;
-        tmp' = tmp.push(cur[j] else #outOfBounds -> IDX_ZERO);
+        tmp' = tmp.push(if j >= IDX_ZERO && j < cur.len { cur[j] } else { IDX_ZERO });
         j' = j + STEP_ONE;
       }.tmp;
       cur' = rebuilt.push(i);
       i' = i + STEP_ONE;
     }.cur;
-    cnt = pmu_stop_read(fd) else _ -> -1;
-    _ = pmu_close(fd) else _ -> ();
+    cnt = stop_pmu(fd);
+    _ = close_pmu(fd);
     if arr.len == n { cnt } else { -1 }
   }
 }

@@ -173,7 +173,7 @@ local run_neg_alloc(n: int) -> Utf8String {
     s = loop k {
       initial .tot = 0.0;
       while k < n;
-      tot' = tot + (tmp[k] else #outOfBounds -> 0.0);
+      tot' = tot + if k >= 0 && k < tmp.len { tmp[k] } else { 0.0 };
     };
     acc' = acc + s.tot;
   };
@@ -222,9 +222,9 @@ run_cli(scene_name: Utf8String, arg_n: int, arg_f: int) -> Utf8String {
 
 /// CLI entry point: `physika_zed [pile|dominoes|rain|glued|all|neg_quad|neg_alloc] [N] [frames]`.
 main(m: MainArgs) {
-  scene = m.args[1] else #outOfBounds -> "all";
-  arg_n_s = m.args[2] else #outOfBounds -> "0";
-  arg_f_s = m.args[3] else #outOfBounds -> "0";
+  scene = if m.args.len > 1 { m.args[1] } else { "all" };
+  arg_n_s = if m.args.len > 2 { m.args[2] } else { "0" };
+  arg_f_s = if m.args.len > 3 { m.args[3] } else { "0" };
   arg_n = parse_uint(arg_n_s, 0, MAX_N);
   arg_f = parse_uint(arg_f_s, 0, MAX_FRAMES);
   m.stdout <- run_cli(scene, arg_n, arg_f);

@@ -1,8 +1,8 @@
 //! `ump7_perceus_unique` — UMP-7 Static Perceus Unique Mutation Loops vs. Idiomatic C11 `-O3`.
 //!
 //! Exercises in-place `Unique` (`rc == 1`) mutation loops on `[int]` (`push`, `set`, `pop`) and
-//! `Map(int, int)` (`set` / update) without `RC=2` fallback traps (`else #outOfBounds -> []`), alongside a
-//! separate `Shared` (`rc == 2`) aliased caller proving persistent immutability.
+//! `Map(int, int)` (`set` / update) without `RC=2` fallback traps, alongside a separate `Shared` (`rc == 2`)
+//! aliased caller proving persistent immutability.
 
 /// Default iteration count when no CLI argument is supplied.
 local DEFAULT_N = 32768;
@@ -54,19 +54,21 @@ local make_seed_buf() -> [int] = loop i {
   out'
 };
 
-/// Mutates [xs] via `set`, `push`, and `pop` with zero `RC=2` fallback (`else #outOfBounds -> []`).
+/// Mutates [xs] via `set`, `push`, and `pop` with zero `RC=2` fallback.
 local mutate_unique_step(xs: [int], step: int) -> [int] {
   len = xs.len;
   if len <= 0 { xs.push(step mod PUSH_MOD) } else {
     idx = step mod len;
-    prev = xs[idx] else #outOfBounds -> 0;
-    next_val = (prev * MUT_MUL + step + 1) mod MUT_MOD;
-    updated: [int] = xs.set(idx, next_val) else #outOfBounds -> [];
-    pushed = updated.push((next_val + step) mod PUSH_MOD);
-    if step mod 2 == 1 {
-      (trimmed, _) = pushed.pop() else #empty -> ([], 0);
-      trimmed
-    } else { pushed }
+    if idx >= 0 && idx < xs.len {
+      prev = xs[idx];
+      next_val = (prev * MUT_MUL + step + 1) mod MUT_MOD;
+      updated: [int] = xs.set(idx, next_val);
+      pushed = updated.push((next_val + step) mod PUSH_MOD);
+      if step mod 2 == 1 && pushed.len > 0 {
+        (trimmed, _) = pushed.pop();
+        trimmed
+      } else { pushed }
+    } else { xs.push(step mod PUSH_MOD) }
   }
 }
 
@@ -95,7 +97,7 @@ local run_unique_map(n: int) -> int {
     initial m: Map(int, int) = {};
     while i < n;
     k = i mod MAP_BUCKETS * MAP_KEY_STRIDE + 1;
-    prev = m.get(k) else #notFound -> 0;
+    prev = match m.get(k) { #notFound -> 0, v -> v };
     next_v = (prev + i * MAP_VAL_MUL + 1) mod MAP_VAL_MOD;
     m' = m.set(k, next_v);
     m'
@@ -104,7 +106,7 @@ local run_unique_map(n: int) -> int {
     initial acc = 0;
     while b < MAP_BUCKETS;
     k = b * MAP_KEY_STRIDE + 1;
-    v = final_map.get(k) else #notFound -> 0;
+    v = match final_map.get(k) { #notFound -> 0, x -> x };
     acc' = acc + v * (b + 1);
     acc'
   }
@@ -147,7 +149,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };
@@ -194,7 +196,7 @@ run_bench(raw_n: int[0..=1000000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `32768`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "32768";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "32768" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

@@ -117,7 +117,7 @@ local parse_nonneg_int(s: Utf8String, fallback: VIdx) -> VIdx {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_VIDX then next else MAX_VIDX;
@@ -203,17 +203,17 @@ local pull_list(start: LinkIdx, base0: BaseDist, dist: [Dist], heads: [LinkIdx],
     initial .h = heads;
     initial .p = pool;
     while cur >= 0;
-    pw = p[cur] else #outOfBounds -> 0;
+    pw = if cur < p.len { p[cur] } else { 0 };
     u = pw div LINK_SHIFT;
     nxt: LinkIdx = bitAnd(pw, LINK_MASK) - 1;
-    d = dist[u] else #outOfBounds -> INF_DIST;
+    d = if u < dist.len { dist[u] } else { INF_DIST };
     cur' = nxt;
     if d >= base0 {
       slot = if d < base0 + BUCKET_BITS_1 then bitAnd(d, BUCKET_MASK) else bucket_slot_slow(d, base0);
-      old_h = h[slot] else #outOfBounds -> -1;
+      old_h = if slot < h.len { h[slot] } else { -1 };
       npw = u * LINK_SHIFT + (old_h + 1);
-      p' = p.set(cur, npw) else #outOfBounds -> [];
-      h' = h.set(slot, cur) else #outOfBounds -> [];
+      p' = if cur < p.len { p.set(cur, npw) } else { p };
+      h' = if slot < h.len { h.set(slot, cur) } else { h };
     };
   };
   (res.h, res.p)
@@ -224,7 +224,8 @@ local scan_nonempty(heads: [LinkIdx], off: int[0..=12288]) -> int[0..=4096] {
   res = loop idx {
     initial .found: int[0..=4096] = BUCKET_BITS_1;
     while found == BUCKET_BITS_1 && idx < BUCKET_BITS_1;
-    h = heads[off + idx] else #outOfBounds -> -1;
+    hi = off + idx;
+    h = if hi < heads.len { heads[hi] } else { -1 };
     if h >= 0 {
       found' = idx;
     };
@@ -238,10 +239,10 @@ local find_min_in_list(start: LinkIdx, min_allowed: BaseDist, dist: [Dist], pool
     initial .cur: LinkIdx = start;
     initial .best: BaseDist = INF_DIST;
     while cur >= 0;
-    pw = pool[cur] else #outOfBounds -> 0;
+    pw = if cur < pool.len { pool[cur] } else { 0 };
     u = pw div LINK_SHIFT;
     nxt: LinkIdx = bitAnd(pw, LINK_MASK) - 1;
-    d = dist[u] else #outOfBounds -> INF_DIST;
+    d = if u < dist.len { dist[u] } else { INF_DIST };
     cur' = nxt;
     if d >= min_allowed && d < best {
       best' = min(d, INF_DIST);
@@ -271,16 +272,16 @@ local dijk_drain_l0(
     initial .plen: PoolCount = pool_len;
     while pend > 0 && off < BUCKET_BITS_1;
     slot = bitAnd(base0 + off, BUCKET_MASK);
-    head = h[slot] else #outOfBounds -> -1;
+    head = if slot < h.len { h[slot] } else { -1 };
     if head < 0 {
       off' = off + 1;
     } else {
-      pw = p[head] else #outOfBounds -> 0;
+      pw = if head < p.len { p[head] } else { 0 };
       nxt = bitAnd(pw, LINK_MASK) - 1;
-      h0: [LinkIdx] = h.set(slot, nxt) else #outOfBounds -> [];
+      h0: [LinkIdx] = if slot < h.len { h.set(slot, nxt) } else { h };
       u = pw div LINK_SHIFT;
       cur_d = base0 + off;
-      du = d[u] else #outOfBounds -> INF_DIST;
+      du = if u < d.len { d[u] } else { INF_DIST };
       if cur_d > du {
         h' = h0;
         pend' = if pend > 0 then pend - 1 else 0;
@@ -293,16 +294,17 @@ local dijk_drain_l0(
           initial .rq: PoolCount = if pend > 0 then pend - 1 else 0;
           initial .rl: PoolCount = plen;
           while k < OUT_DEGREE;
-          pk = edges[base + k] else #outOfBounds -> 0;
+          ei = base + k;
+          pk = if ei < edges.len { edges[ei] } else { 0 };
           v = pk div WT_SHIFT;
           nd = cur_d + bitAnd(pk, WT_MASK);
-          dv = rd[v] else #outOfBounds -> INF_DIST;
+          dv = if v < rd.len { rd[v] } else { INF_DIST };
           if nd < dv {
-            rd' = rd.set(v, nd) else #outOfBounds -> [];
+            rd' = if v < rd.len { rd.set(v, nd) } else { rd };
             bs = if nd < lim0 then bitAnd(nd, BUCKET_MASK) else bucket_slot_slow(nd, base0);
-            oh = rh[bs] else #outOfBounds -> -1;
+            oh = if bs < rh.len { rh[bs] } else { -1 };
             rp' = rp.push(v * LINK_SHIFT + (oh + 1));
-            rh' = rh.set(bs, rl) else #outOfBounds -> [];
+            rh' = if bs < rh.len { rh.set(bs, rl) } else { rh };
             rq' = min(rq + 1, MAX_LINK);
             rl' = min(rl + 1, MAX_LINK);
           };
@@ -360,8 +362,8 @@ local dijk_outer(edges: [EdgeWord], dist0: [Dist], heads0: [LinkIdx]) -> [Dist] 
         going' = false;
       } else {
         min_d = min(base0 + BUCKET_BITS_1, INF_DIST);
-        lst = h1[bk] else #outOfBounds -> -1;
-        hc: [LinkIdx] = h1.set(bk, -1) else #outOfBounds -> [];
+        lst = if bk < h1.len { h1[bk] } else { -1 };
+        hc: [LinkIdx] = if bk < h1.len { h1.set(bk, -1) } else { h1 };
         new_base = find_min_in_list(lst, min_d, d1, p1);
         d' = d1;
         pend' = pend1;
@@ -389,7 +391,7 @@ local summarize_dist(n: int[3..=16000000], dist: [Dist]) -> (VIdx, Dist, DistSum
     initial .sum_dist: DistSum = 0;
     initial .chk: U56 = 0;
     while idx < n;
-    dv = dist[idx] else #outOfBounds -> INF_DIST;
+    dv = if idx < dist.len { dist[idx] } else { INF_DIST };
     chk' = bitAnd(chk * CHK_MUL + dv, MASK56);
     if dv < INF_DIST {
       max_dist' = if dv > max_dist then dv else max_dist;
@@ -426,7 +428,7 @@ run_bench(raw_n: VIdx) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `5000`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "5000";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "5000" };
   n = parse_nonneg_int(raw_n, DEFAULT_N);
   m.stdout <- run_bench(n);
 }

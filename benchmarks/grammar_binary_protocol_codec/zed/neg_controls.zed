@@ -29,7 +29,7 @@ local parse_uint(s: Utf8String, fallback: int) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = s.byte_at(i) else #outOfBounds -> 0;
+        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -68,15 +68,15 @@ local run_alloc(n: int) -> int = loop step {
   sum = loop k {
     initial .tot = 0;
     while k < n;
-    tot' = tot + (buf[k] else #outOfBounds -> 0);
+    tot' = tot + if k >= 0 && k < buf.len { buf[k] } else { 0 };
   };
   acc' = acc + sum.tot;
 }.acc;
 
 /// CLI entry point: `neg_controls_zed [quad|alloc] [N]`.
 main(m: MainArgs) {
-  mode = m.args[1] else #outOfBounds -> "quad";
-  arg_n = m.args[2] else #outOfBounds -> "128";
+  mode = if m.args.len > 1 { m.args[1] } else { "quad" };
+  arg_n = if m.args.len > 2 { m.args[2] } else { "128" };
   n = parse_uint(arg_n, 128);
   v = if mode == "alloc" { run_alloc(n) } else { run_quad(n) };
   safe_v: int[0..] = if v < 0 { 0 } else { v };

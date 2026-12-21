@@ -57,7 +57,7 @@ local parse_grid_arg(s: Utf8String, default_val: int[1..=100000]) -> int[1..=100
       initial .acc: int[0..=100000] = 0;
       initial .ok = true;
       while i < len;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b is int[48..=57] {
         next = acc * 10 + (b - 48);
         acc' = if next > 100000 then 100000 else next;
@@ -364,7 +364,7 @@ run_bench(n: int[1..=100000]) -> Utf8String {
 
 /// CLI entry point reading grid size `N` from `m.args[1]` (default `400`) and writing to `m.stdout`.
 main(m: MainArgs) {
-  raw_n = m.args[1] else #outOfBounds -> "400";
+  raw_n = if m.args.len > 1 { m.args[1] } else { "400" };
   n = parse_grid_arg(raw_n, 400);
   out = run_bench(n);
   m.stdout <- out;

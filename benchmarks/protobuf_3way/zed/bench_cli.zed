@@ -41,7 +41,7 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
       initial acc = 0;
       initial ok = true;
       while i < n && ok;
-      b = s.byte_at(i) else #outOfBounds -> 0;
+      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
       if b >= 48 && b <= 57 {
         acc' = acc * 10 + (b - 48);
       } else {
@@ -54,7 +54,13 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
 }
 
 /// Reads monotonic clock in nanoseconds (`0` on error).
-local now_ns() -> int = now() else _ -> 0;
+local now_ns() -> int = match now() {
+  #intOverflow -> 0,
+  #ioError -> 0,
+  #permissionDenied -> 0,
+  #timeout -> 0,
+  t -> t,
+};
 
 /// Reads cumulative heap bytes allocated (`0` if unavailable).
 local cur_heap_bytes() -> int = heap_alloc_bytes() else #pmuUnavailable -> 0;
@@ -406,7 +412,7 @@ local run_all_benches(iters: int, pmu_fd: int) -> Utf8String {
 
 /// CLI entrypoint for Core-0 PMU benchmarking across all 5 workloads.
 main(m: MainArgs) -> int {
-  a1 = m.args[1] else #outOfBounds -> "";
+  a1 = if m.args.len > 1 { m.args[1] } else { "" };
   iters = parse_pos_int(a1, 20000);
   pmu_fd = pmu_open() else #pmuUnavailable -> 0;
   m.stdout <- run_all_benches(iters, pmu_fd);
