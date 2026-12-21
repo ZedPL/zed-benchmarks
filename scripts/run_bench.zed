@@ -346,7 +346,7 @@ local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdi
       mpath = cli_str(a, "merge-from", "");
       mraw = if mpath != "" { read_text_or(mpath, "") } else { "" };
       merge_res = json_obj_or(
-        if mraw != "" { json_parse(mraw) else #jsonError -> j_obj([]) } else { j_obj([]) },
+        if mraw != "" { json_parse(mraw) else #jsonError -> @sentinel j_obj([]) } else { j_obj([]) },
         "results",
       );
       sel_b = cli_csv(a, "benches");
@@ -368,7 +368,9 @@ local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdi
         bi' = bi + STEP_ONE;
       };
       cpu_s = shell_line("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2", "cpu", "x86_64 Linux");
-      ncpu = show(max(parse_int(shell_line("nproc", "nproc", "1")) else #invalidInt -> STEP_ONE, STEP_ONE));
+      ncpu = show(
+        max(parse_int(shell_line("nproc", "nproc", "1")) else #invalidInt -> @sentinel STEP_ONE, STEP_ONE),
+      );
       ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "ts", "unknown");
       out_path = cli_str(
         a,

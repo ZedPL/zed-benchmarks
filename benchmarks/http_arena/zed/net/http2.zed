@@ -243,7 +243,7 @@ local h2_close_stream(conn: H2Conn, slot: int, st0: H2Stream) -> H2Conn {
 /// Opens or looks up client stream [sid] inside [conn], enforcing RFC 9113 odd monotonic IDs and concurrency
 /// cap.
 local h2_open_stream(conn: H2Conn, sid: int, enforce_client_id: bool) -> (H2Conn, int) | #h2ProtocolError {
-  existing = match conn.stream_idx.get(sid) { #notFound -> -1, v -> v };
+  existing = conn.stream_idx.get(sid) else #notFound -> @sentinel -1;
   if existing >= 0 { (conn, existing) } else if enforce_client_id
     && (sid <= conn.last_client_stream_id || bitAnd(sid, 1) == 0) {
     #h2ProtocolError
@@ -369,7 +369,7 @@ local h2_apply_data(conn: H2Conn, f: H2Frame) -> H2StepOut
   match h2_strip_pad_prio(f.payload, f.flags, false) {
     #h2ProtocolError -> #h2ProtocolError,
     data -> {
-      slot = match conn.stream_idx.get(f.stream_id) { #notFound -> -1, v -> v };
+      slot = conn.stream_idx.get(f.stream_id) else #notFound -> @sentinel -1;
       if slot < 0 { #h2StreamClosed } else {
         st0 = st_at(conn.streams, slot);
         flen = f.payload.len;
@@ -398,7 +398,7 @@ local h2_apply_window_update(conn: H2Conn, f: H2Frame) -> H2StepOut | #h2Protoco
       H2StepOut(conn: conn with { send_window = conn.send_window + inc })
     }
   } else {
-    slot = match conn.stream_idx.get(f.stream_id) { #notFound -> -1, v -> v };
+    slot = conn.stream_idx.get(f.stream_id) else #notFound -> @sentinel -1;
     if slot < 0 { #h2ProtocolError } else {
       st0 = st_at(conn.streams, slot);
       if st0.send_window + inc > 2147483647 { #h2FlowControlError } else {
@@ -433,7 +433,7 @@ h2_conn_step(conn: H2Conn, f: H2Frame) -> H2StepOut
         }
       },
       3 -> {
-        slot = match conn.stream_idx.get(f.stream_id) { #notFound -> -1, v -> v };
+        slot = conn.stream_idx.get(f.stream_id) else #notFound -> @sentinel -1;
         next_rst = conn.rst_count + 1;
         if slot < 0 || next_rst > conn.max_rst_streams { #h2ProtocolError } else {
           st0 = st_at(conn.streams, slot);
@@ -474,7 +474,7 @@ h2_encode_response(
   no_body_or_tr = body.len == 0 && trailers.len == 0;
   w0 = h2_append_hblock([], stream_id, enc_h.wire, no_body_or_tr, conn.max_frame_size);
   mfs = conn.max_frame_size;
-  slot = match conn.stream_idx.get(stream_id) { #notFound -> -1, v -> v };
+  slot = conn.stream_idx.get(stream_id) else #notFound -> @sentinel -1;
   st_win = if slot >= 0 { st_at(conn.streams, slot).send_window } else { conn.initial_window_size };
   avail = if conn.send_window < st_win then conn.send_window else st_win;
   (w1, sent) = h2_append_data_windowed(w0, stream_id, body, trailers.len > 0, mfs, avail);

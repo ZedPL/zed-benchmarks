@@ -96,9 +96,13 @@ str_join(parts: [Utf8String], sep: Utf8String) -> Utf8String = if parts.len == I
 };
 
 /// Recursively joins `parts[lo..hi]` in balanced tree order to keep rope depth `O(log n)`.
-local str_byte_or(s: Utf8String, i: int, d: int) -> int = match s.byte_at(i) { #outOfBounds -> d, b -> b };
+local str_byte_or(s: Utf8String, i: int, d: int) -> int = if i >= 0 && i < s.byte_len { s.byte_at(i) } else {
+  d
+};
 
-local str_byte_u8(s: Utf8String, i: int) -> int[0..=255] = match s.byte_at(i) { #outOfBounds -> 0, b -> b };
+local str_byte_u8(s: Utf8String, i: int) -> int[0..=255] = if i >= 0 && i < s.byte_len { s.byte_at(i) } else {
+  0
+};
 
 local join_range(parts: [Utf8String], sep: Utf8String, lo: int, hi: int) -> Utf8String = if hi - lo
   <= STEP_ONE { if lo >= 0 && lo < parts.len { parts[lo] } else { "" } } else {
@@ -328,7 +332,7 @@ fmt_fixed(v: f64, decimals: int) -> Utf8String {
     acc' = acc * RADIX_DEC;
     i' = i + STEP_ONE;
   }.acc;
-  scaled = int(mag * f64(scale_i) + ROUND_HALF) else #notFinite -> IDX_ZERO;
+  scaled = int(mag * f64(scale_i) + ROUND_HALF) else #notFinite -> @sentinel IDX_ZERO;
   whole = scaled div scale_i;
   frac = scaled mod scale_i;
   sign_str = if neg && scaled > IDX_ZERO { "-" } else { "" };

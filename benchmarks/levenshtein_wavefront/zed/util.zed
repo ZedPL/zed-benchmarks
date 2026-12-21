@@ -60,7 +60,7 @@ synth_pair(m: int, n: int, seed: int) -> ([int], [int]) {
 str_bytes(s: Utf8String) -> [int] = loop i {
   initial .out: [int] = [];
   while i < s.byte_len;
-  out' = out.push(match s.byte_at(i) { #outOfBounds -> 0, b -> b });
+  out' = out.push(s.byte_at(i));
 }.out;
 
 /// Mixes integer [v] into 56-bit FNV-1a accumulator [h].
@@ -81,7 +81,7 @@ parse_uint(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .ok = true;
       while i < s.byte_len && ok;
-      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+      b = s.byte_at(i);
       if b is int[48..=57] {
         acc' = acc * 10 + (b - 48);
       } else {

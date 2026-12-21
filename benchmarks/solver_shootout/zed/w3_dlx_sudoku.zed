@@ -228,7 +228,7 @@ local build_sudoku_dlx(puz: Utf8String) -> Dlx = loop cell {
   rr = cell div 9;
   cc = cell mod 9;
   box = rr div 3 * 3 + cc div 3;
-  ch = match puz.byte_at(cell) { #outOfBounds -> 48, v -> v };
+  ch = if cell < puz.byte_len { puz.byte_at(cell) } else { 48 };
   clue = ch - 48;
   d_start = if clue >= 1 && clue <= 9 { clue - 1 } else { 0 };
   d_end = if clue >= 1 && clue <= 9 { clue } else { 9 };

@@ -101,7 +101,7 @@ quantile_sorted(s: [f64], q: f64) -> f64 = if s.len == IDX_ZERO || !is_finite_f6
   == STEP_ONE { f64_at(s, IDX_ZERO) } else {
   qc = if q < 0.0 { 0.0 } else if q > 1.0 { 1.0 } else { q };
   pos = qc * f64(s.len - STEP_ONE);
-  lo = int(pos) else #notFinite -> IDX_ZERO;
+  lo = int(pos) else #notFinite -> @sentinel IDX_ZERO;
   hi = min(lo + STEP_ONE, s.len - STEP_ONE);
   frac = pos - f64(lo);
   v_lo = f64_at(s, lo);
@@ -178,7 +178,7 @@ ln_f64(x: f64) -> f64 = if !is_finite_f64(x) || x <= 0.0 { 0.0 } else {
 exp_f64(x: f64) -> f64 = if !is_finite_f64(x) { 0.0 } else {
   xc = if x > EXP_MAX_ARG { EXP_MAX_ARG } else if x < EXP_MIN_ARG { EXP_MIN_ARG } else { x };
   k_raw = xc / LN_2;
-  k = int(if k_raw >= 0.0 { k_raw + HALF } else { k_raw - HALF }) else #notFinite -> IDX_ZERO;
+  k = int(if k_raw >= 0.0 { k_raw + HALF } else { k_raw - HALF }) else #notFinite -> @sentinel IDX_ZERO;
   r = xc - f64(k) * LN_2;
   poly = loop {
     initial i = STEP_ONE;

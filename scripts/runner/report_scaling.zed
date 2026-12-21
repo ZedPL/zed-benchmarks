@@ -299,7 +299,7 @@ local render_ascii_efficiency(benches: [JsonField], cores: [int]) -> [Utf8String
     spd = if top_ms > 0.0 && base_ms > 0.0 { base_ms / top_ms } else { 0.0 };
     eff = if max_c > IDX_ZERO { spd / f64(max_c) * PCT_SCALE } else { 0.0 };
     bar_n = min(
-      max(int(eff / PCT_SCALE * f64(ASCII_BAR_WIDTH)) else #notFinite -> IDX_ZERO, IDX_ZERO),
+      max(int(eff / PCT_SCALE * f64(ASCII_BAR_WIDTH)) else #notFinite -> @sentinel IDX_ZERO, IDX_ZERO),
       ASCII_BAR_WIDTH,
     );
     bar = str_repeat("#", bar_n) ++ str_repeat(".", ASCII_BAR_WIDTH - bar_n);

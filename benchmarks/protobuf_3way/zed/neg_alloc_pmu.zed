@@ -15,9 +15,9 @@ local alloc_work(n: int) -> int {
 
 /// Exits non-zero (`1`) when heap bytes allocated exceed the `0 B` zero-alloc budget.
 main(m: MainArgs) -> int {
-  h0 = heap_alloc_bytes() else #pmuUnavailable -> 0;
+  h0 = heap_alloc_bytes() else #pmuUnavailable -> @sentinel 0;
   _ = alloc_work(256);
-  h1 = heap_alloc_bytes() else #pmuUnavailable -> 0;
+  h1 = heap_alloc_bytes() else #pmuUnavailable -> @sentinel 0;
   delta = max(h1 - h0, 0);
   pass = delta == 0;
   m.stdout <- "NEG_ALLOC\theap_bytes="

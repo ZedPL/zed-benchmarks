@@ -99,7 +99,7 @@ cli_str(a: CliArgs, key: Utf8String, fallback: Utf8String) -> Utf8String = loop 
 /// Returns the integer value supplied for flag `key`, or `fallback` if absent or non-integer.
 cli_int(a: CliArgs, key: Utf8String, fallback: int) -> int {
   raw = cli_str(a, key, "");
-  if raw == "" { fallback } else { parse_int(raw) else #invalidInt -> fallback }
+  if raw == "" { fallback } else { parse_int(raw) else #invalidInt -> @sentinel fallback }
 }
 
 /// Returns `true` iff boolean flag `key` was supplied and not explicitly `"false"`.

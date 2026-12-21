@@ -380,7 +380,7 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .ok = true;
       while i < s.byte_len && ok;
-      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+      b = s.byte_at(i);
       if b is int[48..=57] {
         acc' = acc * 10 + (b - 48);
       } else {

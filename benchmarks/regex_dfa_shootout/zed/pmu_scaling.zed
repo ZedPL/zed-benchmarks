@@ -21,12 +21,12 @@ local fmt_ratio(hi: int, lo: int) -> Utf8String {
   int_to_str(whole) ++ "." ++ fstr
 }
 
-local cur_heap() -> int = heap_alloc_bytes() else #pmuUnavailable -> 0;
+local cur_heap() -> int = heap_alloc_bytes() else #pmuUnavailable -> @sentinel 0;
 
-local pmu_go(fd: int) -> () = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> () } else { () };
+local pmu_go(fd: int) -> () = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
 
 local pmu_rd(fd: int) -> int = if fd > 0 {
-  pmu_stop_read(fd) else #pmuUnavailable -> 0, #pmuMultiplexed -> 0
+  pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
 } else { 0 };
 
 local measure_log(fd: int, scale: Pos, iters: int) -> [int] {
@@ -101,14 +101,14 @@ local fmt_line(name: Utf8String, m1: [int], m8: [int], ok: bool) -> Utf8String {
 }
 
 main(m: MainArgs) -> int {
-  fd = pmu_open() else #pmuUnavailable -> 0;
+  fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
   l1 = measure_log(fd, 1, 20);
   l8 = measure_log(fd, 8, 20);
   e1 = measure_eu(fd, 1, 20);
   e8 = measure_eu(fd, 8, 20);
   r1 = measure_redos(fd, 1, 20);
   r8 = measure_redos(fd, 8, 20);
-  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> () } else { () };
+  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   li1 = get_i(l1, 0, 0);
   li8 = get_i(l8, 0, 0);
   lh = get_i(l1, 1, 1) + get_i(l8, 1, 1);

@@ -97,7 +97,7 @@ local run_unique_map(n: int) -> int {
     initial m: Map(int, int) = {};
     while i < n;
     k = i mod MAP_BUCKETS * MAP_KEY_STRIDE + 1;
-    prev = match m.get(k) { #notFound -> 0, v -> v };
+    prev = m.get(k) else #notFound -> @sentinel 0;
     next_v = (prev + i * MAP_VAL_MUL + 1) mod MAP_VAL_MOD;
     m' = m.set(k, next_v);
     m'
@@ -106,7 +106,7 @@ local run_unique_map(n: int) -> int {
     initial acc = 0;
     while b < MAP_BUCKETS;
     k = b * MAP_KEY_STRIDE + 1;
-    v = match final_map.get(k) { #notFound -> 0, x -> x };
+    v = final_map.get(k) else #notFound -> @sentinel 0;
     acc' = acc + v * (b + 1);
     acc'
   }
@@ -149,7 +149,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

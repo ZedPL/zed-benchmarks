@@ -79,7 +79,7 @@ main() -> int {
   c2 = if sha256_str_hex("abc") == SHA256_ABC { STEP_ONE } else { IDX_ZERO };
   c3 = if fnv1a64_str("hello") == FNV_HELLO { STEP_ONE } else { IDX_ZERO };
   doc_s = build_synthetic_bench_json(4);
-  parsed = json_parse(doc_s) else #jsonError -> j_obj([]);
+  parsed = json_parse(doc_s) else #jsonError -> @sentinel j_obj([]);
   md = render_bench_report(parsed, "");
   c4 = if str_contains(md, "# Zed Cross-Language Benchmark Report") && str_contains(md, "`bench_3`") {
     STEP_ONE

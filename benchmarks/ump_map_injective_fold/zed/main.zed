@@ -61,7 +61,7 @@ local fold_score_map(m: Map(int, int)) -> (int, int, int) {
     initial .xor_kv = 0;
     while i < ks.len;
     k = ks[i];
-    v = match m.get(k) { #notFound -> 0, val -> val };
+    v = m.get(k) else #notFound -> @sentinel 0;
     sum_kv' = sum_kv + k * CHK_KEY_MUL + v * CHK_VAL_MUL;
     xor_kv' = bitXor(xor_kv, k * XOR_KEY_MUL + v);
   };
@@ -95,7 +95,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

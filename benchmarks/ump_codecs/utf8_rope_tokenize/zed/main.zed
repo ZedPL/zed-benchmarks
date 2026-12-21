@@ -109,7 +109,7 @@ local filter_tokens(tokens: [Utf8String]) -> Map(int[0..], Utf8String) = tokens.
 local fnv1a_step_str(h0: int, s: Utf8String) -> int = loop i {
   initial h = h0;
   while i < s.byte_len;
-  b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+  b = s.byte_at(i);
   h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
   h'
 };
@@ -160,7 +160,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

@@ -118,9 +118,9 @@ arena_parse_id_cnt(params: [QueryParam], p_id: int) -> (int, int) {
     while i < params.len;
     p = params[i];
     if http_bytes_eq_str(p.key, "id", false) {
-      id' = http_parse_int_bytes(p.value) else #badRequest -> id;
+      id' = http_parse_int_bytes(p.value) else #badRequest -> @sentinel id;
     } else if http_bytes_eq_str(p.key, "queries", false) {
-      cnt' = http_parse_int_bytes(p.value) else #badRequest -> 1;
+      cnt' = http_parse_int_bytes(p.value) else #badRequest -> @sentinel 1;
     };
   };
   (q.id, q.cnt)
@@ -161,10 +161,10 @@ local arena_handle_db(db: ArenaDb, rm: RouteMatch, query_raw: [int], keep_alive:
   multi = rm.handler_id == 6;
   ct_json = CT_JSON;
   params: [QueryParam] = http_parse_query(query_raw, ByteSpan(off: 0, len: query_raw.len))
-    else #badRequest -> [];
+    else #badRequest -> @sentinel [];
   p_id = if rm.params.len > 0 {
     p0 = rm.params[0];
-    http_parse_int_bytes(p0.value) else #badRequest -> 1
+    http_parse_int_bytes(p0.value) else #badRequest -> @sentinel 1
   } else { 1 };
   (qid, qcnt) = arena_parse_id_cnt(params, p_id);
   if !multi {
@@ -189,8 +189,8 @@ local arena_handle_db(db: ArenaDb, rm: RouteMatch, query_raw: [int], keep_alive:
 local arena_handle_user_post(rm: RouteMatch, keep_alive: bool) -> HttpResponse {
   p0 = if rm.params.len > 0 { rm.params[0] } else { RouteParam() };
   p1 = if rm.params.len > 1 { rm.params[1] } else { RouteParam() };
-  uid = http_parse_int_bytes(p0.value) else #badRequest -> 0;
-  pid = http_parse_int_bytes(p1.value) else #badRequest -> 0;
+  uid = http_parse_int_bytes(p0.value) else #badRequest -> @sentinel 0;
+  pid = http_parse_int_bytes(p1.value) else #badRequest -> @sentinel 0;
   j0 = json_append_kv_int([123], "user", uid, true);
   jb = json_append_kv_int(j0, "post", pid, false).push(125);
   arena_resp(200, keep_alive, CT_JSON, jb)

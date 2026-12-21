@@ -194,7 +194,7 @@ local heap_push(h0: [int], item: int) -> [int] {
 local heap_pop(h0: [int]) -> ([int], int) {
   emp: [int] = [];
   top = if h0.len > 0 { h0[0] } else { 0 };
-  (h1, last) = h0.pop() else #empty -> (emp, 0);
+  (h1, last) = h0.pop() else #empty -> @sentinel ((emp, 0));
   len = h1.len;
   if len == 0 { (h1, top) } else {
     res = loop {
@@ -313,7 +313,7 @@ local parse_n(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=2000000] {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= MD_C[#ascZero] && b <= MD_C[#ascNine] {
           next = acc * MD_C[#decBase] + (b - MD_C[#ascZero]);
           acc' = if next < 0 then 0 else if next <= 2000000 then next else 2000000;

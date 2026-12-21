@@ -90,7 +90,7 @@ local parse_items(s: Utf8String, fallback: ItemCount) -> ItemCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_ITEMS then next else MAX_ITEMS;
@@ -158,9 +158,9 @@ run_mapreduce(items: ItemCount) -> Utf8String {
   c_arr = for s in shards { s.total_cnt };
   s_arr = for s in shards { s.total_sum };
   m_arr = for s in shards { s.max_bucket };
-  tcnt = c_arr >< (+) else #empty -> 0;
-  tsum = s_arr >< (+) else #empty -> 0;
-  mb = m_arr >< max else #empty -> 0;
+  tcnt = c_arr >< (+) else #empty -> @sentinel 0;
+  tsum = s_arr >< (+) else #empty -> @sentinel 0;
+  mb = m_arr >< max else #empty -> @sentinel 0;
   chk = loop i {
     initial .acc: U56 = 0;
     while i < shards.len;

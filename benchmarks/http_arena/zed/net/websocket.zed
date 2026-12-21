@@ -224,10 +224,10 @@ local ws_valid_key(raw: [int], sp: ByteSpan) -> bool {
 /// Validates an RFC 6455 HTTP/1.1 Upgrade request [req] in [raw] and builds the `101` handshake response.
 ws_handshake_response(raw: [int], req: HttpRequestView) -> [int] | #badRequest {
   is_get = http_span_eq_str(raw, req.method, "GET", false);
-  upg = match http1_find_header(raw, req, "upgrade") { #notFound -> ByteSpan(), sp -> sp };
-  conn = match http1_find_header(raw, req, "connection") { #notFound -> ByteSpan(), sp -> sp };
-  ver = match http1_find_header(raw, req, "sec-websocket-version") { #notFound -> ByteSpan(), sp -> sp };
-  key = match http1_find_header(raw, req, "sec-websocket-key") { #notFound -> ByteSpan(), sp -> sp };
+  upg = http1_find_header(raw, req, "upgrade") else #notFound -> @sentinel ByteSpan();
+  conn = http1_find_header(raw, req, "connection") else #notFound -> @sentinel ByteSpan();
+  ver = http1_find_header(raw, req, "sec-websocket-version") else #notFound -> @sentinel ByteSpan();
+  key = http1_find_header(raw, req, "sec-websocket-key") else #notFound -> @sentinel ByteSpan();
   if !is_get
     || !ws_has_header_token(raw, upg, "websocket")
     || !ws_has_header_token(raw, conn, "upgrade")
@@ -353,7 +353,7 @@ ws_decode_frame(buf: [int], off: int, require_mask: bool, max_payload: int) -> W
 /// Builds an unmasked server RFC 6455 `CLOSE` frame with 16-bit status [code] and [reason].
 ws_make_close_frame(code: int, reason: [int]) -> [int] {
   pl = http_append_bytes([bitAnd(shr(code, 8), 255), bitAnd(code, 255)], reason);
-  ws_encode_frame(true, WS_CLOSE, false, [], pl) else #wsProtocolError -> []
+  ws_encode_frame(true, WS_CLOSE, false, [], pl) else #wsProtocolError -> @sentinel []
 }
 
 /// Inserts [client_id] into [room] maintaining canonical sorted order without duplicates.
@@ -396,7 +396,7 @@ ws_room_broadcast(
   payload: [int],
   include_sender: bool,
 ) -> WsBroadcastOut {
-  wire = ws_encode_frame(true, opcode, false, [], payload) else #wsProtocolError -> [];
+  wire = ws_encode_frame(true, opcode, false, [], payload) else #wsProtocolError -> @sentinel [];
   delivs = loop i {
     initial .out: [WsDelivery] = [];
     while i < room.member_ids.len;

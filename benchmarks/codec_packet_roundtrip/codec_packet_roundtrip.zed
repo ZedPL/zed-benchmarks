@@ -420,7 +420,7 @@ local parse_frame_cnt(s: Utf8String, fallback: FrameCnt) -> FrameCnt {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DECIMAL_BASE + (b - ASCII_ZERO);
           acc' = min(next, MAX_FRAMES);

@@ -20,7 +20,7 @@ arena_err_wire(status: int, msg: Utf8String) -> [int] = http1_serialize_response
   arena_resp(status, false, http_str_bytes("text/plain; charset=utf-8"), http_str_bytes(msg)),
   false,
 )
-  else #badRequest -> [];
+  else #badRequest -> @sentinel [];
 
 /// Extracts header [name] bytes from [wire] for parsed request [req], or `[]` if absent.
 local hdr_bytes(wire: [int], req: HttpRequestView, name: Utf8String) -> [int] {
@@ -89,7 +89,7 @@ local arena_exec_h1_req(
       req.keep_alive,
     )
   };
-  http1_serialize_response(resp, false) else #badRequest -> []
+  http1_serialize_response(resp, false) else #badRequest -> @sentinel []
 }
 
 /// Handles a single or pipelined HTTP/1.1 connection buffer [wire] under DoS limits [lim].

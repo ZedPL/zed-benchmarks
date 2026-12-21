@@ -61,7 +61,7 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
       initial .out: [int] = [];
       while i < raw.len;
       cell = if i >= IDX_ZERO && i < raw.len { raw[i] } else { "0" };
-      v = parse_int(cell) else #invalidInt -> IDX_ZERO;
+      v = parse_int(cell) else #invalidInt -> @sentinel IDX_ZERO;
       out' = if v > IDX_ZERO { out.push(v) } else { out };
       i' = i + STEP_ONE;
     }.out
@@ -258,7 +258,10 @@ main(m: MainArgs) -> int {
       #jsonError -> (EXIT_ERR, "error: cannot parse manifest.json\n"),
       manifest -> {
         zbin = resolve_zedc(cli_str(a, "zedc", ""));
-        max_cpu = max(parse_int(shell_line("nproc", "mc_n", "1")) else #invalidInt -> STEP_ONE, STEP_ONE);
+        max_cpu = max(
+          parse_int(shell_line("nproc", "mc_n", "1")) else #invalidInt -> @sentinel STEP_ONE,
+          STEP_ONE,
+        );
         samples = max(cli_int(a, "samples", DEFAULT_SAMPLES), STEP_ONE);
         warmup = max(cli_int(a, "warmup", DEFAULT_WARMUP), IDX_ZERO);
         req_pmu = cli_bool(a, "require-pmu") && !cli_bool(a, "allow-wall-fallback");

@@ -123,11 +123,11 @@ local unescape_json_strings(raw: Utf8String) -> Utf8String {
     initial .seg = "";
     initial .out: [Utf8String] = [];
     while pos < len;
-    b0 = match raw.byte_at(pos) { #outOfBounds -> 0, v -> v };
+    b0 = if pos >= 0 && pos < raw.byte_len { raw.byte_at(pos) } else { 0 };
     b: int[0..=255] = bitAnd(b0, BYTE_MASK);
     is_esc = b == ASCII_BSLASH && pos + 1 < len;
     ch = if is_esc {
-      n0 = match raw.byte_at(pos + 1) { #outOfBounds -> 0, v -> v };
+      n0 = if pos + 1 >= 0 && pos + 1 < raw.byte_len { raw.byte_at(pos + 1) } else { 0 };
       nxt: int[0..=255] = bitAnd(n0, BYTE_MASK);
       decode_escape_char(nxt)
     } else { from_codepoint(b) };
@@ -164,7 +164,7 @@ local parse_line_score(line: Utf8String) -> int {
     initial .done = false;
     initial .acc = 0;
     while i < len && !done;
-    b = match line.byte_at(i) { #outOfBounds -> 0, v -> v };
+    b = line.byte_at(i);
     if !in_num {
       if b == ASCII_COLON {
         in_num' = true;
@@ -210,7 +210,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

@@ -68,10 +68,10 @@ local build_config_updates(n: int) -> Map(int, int) {
 
 /// Consumer probing 4 fixed query keys (3 hits + 1 guaranteed `#notFound` miss).
 local query_hot_keys(m: Map(int, int)) -> (int, int, int, int, int) {
-  v0 = match m.get(QUERY_K0) { #notFound -> MISS_SENTINEL, v -> v };
-  v1 = match m.get(QUERY_K1) { #notFound -> MISS_SENTINEL, v -> v };
-  v2 = match m.get(QUERY_K2) { #notFound -> MISS_SENTINEL, v -> v };
-  v3 = match m.get(QUERY_K3) { #notFound -> MISS_SENTINEL, v -> v };
+  v0 = m.get(QUERY_K0) else #notFound -> @sentinel MISS_SENTINEL;
+  v1 = m.get(QUERY_K1) else #notFound -> @sentinel MISS_SENTINEL;
+  v2 = m.get(QUERY_K2) else #notFound -> @sentinel MISS_SENTINEL;
+  v3 = m.get(QUERY_K3) else #notFound -> @sentinel MISS_SENTINEL;
   (v0, v1, v2, v3, v0 + v1 + v2 + v3)
 }
 
@@ -102,7 +102,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

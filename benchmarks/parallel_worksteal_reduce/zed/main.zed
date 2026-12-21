@@ -55,7 +55,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[1..=5000000]) -> int[0..=500
     initial .saw: bool = false;
     initial done: bool = false;
     while !done && idx < s.len();
-    b = match s.byte_at(idx) { #outOfBounds -> 0, v -> v };
+    b = s.byte_at(idx);
     if b is int[48..=57] {
       next_acc = acc * DEC_BASE + (b - ASCII_ZERO);
       acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
@@ -95,7 +95,7 @@ local make_indices(n: int[0..]) -> [int] = loop i {
 /// Maps [collatz_item_work] over `0..n` and folds via associative parallel `>< (+)`.
 local reduce_items(n: int[0..]) -> int {
   mapped = for idx in make_indices(n) { collatz_item_work(idx) };
-  mapped >< (+) else #empty -> 0
+  mapped >< (+) else #empty -> @sentinel 0
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) over [n] independent map-reduce items.

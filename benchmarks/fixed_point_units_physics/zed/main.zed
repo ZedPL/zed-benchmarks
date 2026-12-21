@@ -100,7 +100,7 @@ local parse_steps(s: Utf8String, fallback: StepCount) -> StepCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> ZERO_INT, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_STEPS then next else MAX_STEPS;
@@ -116,7 +116,7 @@ local parse_steps(s: Utf8String, fallback: StepCount) -> StepCount {
 }
 
 /// Quantizes a dimensionless scalar [val] to micro-units (truncating toward zero).
-local quantize_micro(val: f64) -> int = int(val * QUANT_SCALE) else #notFinite -> ZERO_INT;
+local quantize_micro(val: f64) -> int = int(val * QUANT_SCALE) else #notFinite -> @sentinel ZERO_INT;
 
 /// Computes total mechanical energy (kinetic + potential) in Joules.
 local compute_energy(

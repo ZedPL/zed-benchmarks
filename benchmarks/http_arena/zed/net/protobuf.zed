@@ -115,10 +115,11 @@ proto_encode_len_field(field_num: int, payload: [int]) -> [int]
   | #protoInvalidTag
   | #protoInvalidWireType
   | #protoVarintOverflow {
-  tag = proto_make_tag(field_num, 2) else #protoInvalidTag -> -1, #protoInvalidWireType -> -2;
+  tag = proto_make_tag(field_num, 2)
+    else #protoInvalidTag -> @sentinel -1, #protoInvalidWireType -> @sentinel -2;
   if tag == -1 { #protoInvalidTag } else if tag == -2 { #protoInvalidWireType } else {
-    tb: [int] = proto_encode_varint(tag) else #protoVarintOverflow -> [];
-    lb: [int] = proto_encode_varint(payload.len()) else #protoVarintOverflow -> [];
+    tb: [int] = proto_encode_varint(tag) else #protoVarintOverflow -> @sentinel [];
+    lb: [int] = proto_encode_varint(payload.len()) else #protoVarintOverflow -> @sentinel [];
     if tb.len() == 0 || lb.len() == 0 { #protoVarintOverflow } else {
       proto_append(proto_append(tb, lb), payload)
     }
@@ -130,7 +131,8 @@ proto_encode_len_field(field_num: int, payload: [int]) -> [int]
 struct ProtoScanStep { next: int = 0, e: int = 0 }
 
 proto_decode_varint_tagged(buf: [int], off: int) -> ProtoVarint = proto_decode_varint(buf, off)
-  else #protoTruncated -> proto_varint_err(-1), #protoVarintOverflow -> proto_varint_err(-2);
+  else #protoTruncated -> @sentinel proto_varint_err(-1),
+    #protoVarintOverflow -> @sentinel proto_varint_err(-2);
 
 // Iteratively skips nested Protobuf groups (depth cap 64); returns `ProtoScanStep.e`:
 // `0=ok, 1=truncated, 2=invalid/mismatched tag, 3=bad wire type, 4=varint overflow, 5=depth exceeded`.
@@ -292,25 +294,26 @@ proto_bench_scan_linear(n: int) -> int {
     | #protoInvalidTag
     | #protoInvalidWireType
     | #protoVarintOverflow
-    | #protoDepthExceeded) -> 0
+    | #protoDepthExceeded) -> @sentinel 0
 }
 
 main() -> int {
-  v300: [int] = proto_encode_varint(300) else #protoVarintOverflow -> [];
-  dv300 = proto_decode_varint(v300, 0) else (#protoTruncated | #protoVarintOverflow) -> proto_varint_err(-1);
+  v300: [int] = proto_encode_varint(300) else #protoVarintOverflow -> @sentinel [];
+  dv300 = proto_decode_varint(v300, 0)
+    else (#protoTruncated | #protoVarintOverflow) -> @sentinel proto_varint_err(-1);
   f32 = proto_encode_fixed32(0x12345678);
-  df32 = proto_decode_fixed32(f32, 0) else #protoTruncated -> 0;
+  df32 = proto_decode_fixed32(f32, 0) else #protoTruncated -> @sentinel 0;
   f64 = proto_encode_fixed64(0x0102030405060708);
-  df64 = proto_decode_fixed64(f64, 0) else #protoTruncated -> 0;
+  df64 = proto_decode_fixed64(f64, 0) else #protoTruncated -> @sentinel 0;
   lf: [int] = proto_encode_len_field(2, [104, 105])
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
+    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
   msg = proto_append(proto_append([8], v300), lf);
   scanned = proto_scan_fields(msg)
     else (#protoTruncated
     | #protoInvalidTag
     | #protoInvalidWireType
     | #protoVarintOverflow
-    | #protoDepthExceeded) -> 0;
+    | #protoDepthExceeded) -> @sentinel 0;
   v300_0 = if v300.len > 0 { v300[0] } else { 0 };
   v300_1 = if v300.len > 1 { v300[1] } else { 0 };
   ok1 = if v300.len() == 2 && v300_0 == 0xac && v300_1 == 0x02 && dv300.value == 300 { 1 } else { 0 };

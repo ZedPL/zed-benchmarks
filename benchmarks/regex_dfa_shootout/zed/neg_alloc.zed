@@ -5,7 +5,7 @@
 
 import dfa_core.{Byte, ByteBuf, Pos, int_to_str};
 
-local cur_heap() -> int = heap_alloc_bytes() else #pmuUnavailable -> 0;
+local cur_heap() -> int = heap_alloc_bytes() else #pmuUnavailable -> @sentinel 0;
 
 local bad_alloc_scan(n: Pos) -> int {
   buf = loop i {

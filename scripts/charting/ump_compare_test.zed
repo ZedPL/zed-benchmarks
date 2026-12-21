@@ -43,8 +43,8 @@ local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
       matched = loop j {
         initial .ok = true;
         while j < nn && ok;
-        hb = match haystack.byte_at(i + j) { #outOfBounds -> -1, v -> v };
-        nb = match needle.byte_at(j) { #outOfBounds -> -2, v -> v };
+        hb = if i + j >= 0 && i + j < haystack.byte_len { haystack.byte_at(i + j) } else { -1 };
+        nb = needle.byte_at(j);
         ok' = hb == nb;
       }.ok;
       found' = matched;

@@ -50,7 +50,7 @@ local cli_flag_str(args: [Utf8String], flag: Utf8String, fallback: Utf8String) -
 
 /// Extracts header [name] value bytes from [wire]/[req], returning empty if absent.
 local hdr_bytes(wire: [int], req: HttpRequestView, name: Utf8String) -> [int] {
-  sp = match http1_find_header(wire, req, name) { #notFound -> ByteSpan(), v -> v };
+  sp = http1_find_header(wire, req, name) else #notFound -> @sentinel ByteSpan();
   wire.slice(sp.off, sp.off + sp.len)
 }
 
@@ -82,8 +82,8 @@ local serve_user_post(path: [int], keep_alive: bool) -> HttpResponse {
   } else if !http_bytes_starts_with(rest.slice(s1, rest.len), "/posts/", false) {
     arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found"))
   } else {
-    uid = http_parse_int_bytes(rest.slice(0, s1)) else #badRequest -> 0;
-    pid = http_parse_int_bytes(rest.slice(s1 + 7, rest.len)) else #badRequest -> 0;
+    uid = http_parse_int_bytes(rest.slice(0, s1)) else #badRequest -> @sentinel 0;
+    pid = http_parse_int_bytes(rest.slice(s1 + 7, rest.len)) else #badRequest -> @sentinel 0;
     j0 = json_append_kv_int([123], "user", uid, true);
     jb = json_append_kv_int(j0, "post", pid, false).push(125);
     arena_resp(200, keep_alive, http_str_bytes("application/json"), jb)
@@ -147,7 +147,7 @@ local serve_dispatch_req(files: [StaticEntry], db: ArenaDb, wire: [int], req: Ht
     resp,
     ae,
   ) else resp;
-  http1_serialize_response(final_resp, false) else #badRequest -> []
+  http1_serialize_response(final_resp, false) else #badRequest -> @sentinel []
 }
 
 /// Parses and responds to a pipelined HTTP/1.1 TCP read buffer, returning `(response_wire, keep_alive)`.
@@ -167,7 +167,7 @@ local handle_live_buf(files: [StaticEntry], db: ArenaDb, wire: [int], lim: HttpL
       http_str_bytes("text/plain; charset=utf-8"),
       http_str_bytes("request rejected"),
     );
-    (http1_serialize_response(err_r, false) else #badRequest -> [], false)
+    (http1_serialize_response(err_r, false) else #badRequest -> @sentinel [], false)
   } else {
     lp = loop i {
       initial .out: [int] = [];
@@ -222,7 +222,7 @@ local accept_loop(
 main(m: MainArgs) {
   port_s = cli_flag_str(m.args, "--port", "8080");
   mc_s = cli_flag_str(m.args, "--max-conns", "2");
-  max_conns = http_parse_int_bytes(http_str_bytes(mc_s)) else #badRequest -> 2;
+  max_conns = http_parse_int_bytes(http_str_bytes(mc_s)) else #badRequest -> @sentinel 2;
   addr_req = "127.0.0.1:" ++ port_s;
   lis_r = netTcpListen(addr_req);
   lis = if lis_r is int { lis_r } else { -1 };

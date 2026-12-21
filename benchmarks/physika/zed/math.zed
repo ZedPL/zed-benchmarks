@@ -49,7 +49,7 @@ fclamp(x: f64, lo: f64, hi: f64) -> f64 = fmin(hi, fmax(lo, x));
 
 /// Converts finite `f64` [x] to floor integer via native `int()` cast (exact for `x >= -512.0`).
 floor_cell(x: f64) -> int = if x >= -FLOOR_BIAS_F {
-  (int(x + FLOOR_BIAS_F) else #notFinite -> FLOOR_BIAS_I) - FLOOR_BIAS_I
+  (int(x + FLOOR_BIAS_F) else #notFinite -> @sentinel FLOOR_BIAS_I) - FLOOR_BIAS_I
 } else { -FLOOR_BIAS_I };
 
 /// Fast two-step Newton inverse square root for `n2` near `1.0` (exact to ~1e-13 for `|n2 - 1| <= 0.1`).
@@ -128,7 +128,7 @@ parse_uint(s: Utf8String, fallback: int, max_v: int) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > max_v { max_v } else { next };

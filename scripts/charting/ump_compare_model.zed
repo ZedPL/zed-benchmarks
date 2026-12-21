@@ -274,8 +274,8 @@ local match_bench_pairs(bdoc: JsonDoc, b_kids: [int], adoc: JsonDoc, a_kids: [in
     initial .seen: Map(Utf8String, bool) = Map();
     while i < UMP_BENCH_KEYS.len;
     k = UMP_BENCH_KEYS[i];
-    bn = match bmap.get(k) { #notFound -> NO_NODE, v -> v };
-    an = match amap.get(k) { #notFound -> NO_NODE, v -> v };
+    bn = bmap.get(k) else #notFound -> @sentinel NO_NODE;
+    an = amap.get(k) else #notFound -> @sentinel NO_NODE;
     if bn >= IDX_ZERO && an >= IDX_ZERO {
       out' = out.push((k, bn, an));
       seen' = seen.set(k, true);
@@ -287,7 +287,7 @@ local match_bench_pairs(bdoc: JsonDoc, b_kids: [int], adoc: JsonDoc, a_kids: [in
     bn = b_kids[j];
     k = entry_key(bdoc, bn);
     already = canon.seen.contains(k);
-    an = match amap.get(k) { #notFound -> NO_NODE, v -> v };
+    an = amap.get(k) else #notFound -> @sentinel NO_NODE;
     out' = if !already && an >= IDX_ZERO { out.push((k, bn, an)) } else { out };
   }.out
 }

@@ -113,7 +113,7 @@ parse_uint_arg(s: Utf8String, fallback: int) -> int {
       initial .done = false;
       while i < s.byte_len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           acc' = if acc <= 100000000 then acc * 10 + (b - 48) else 1000000000;
           saw' = true;

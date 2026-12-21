@@ -58,7 +58,7 @@ local parse_dim(s: Utf8String, fallback: Dim) -> Dim {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_DIM then next else MAX_DIM;
@@ -133,8 +133,8 @@ run_mandelbrot(rows: Dim, cols: Dim) -> Utf8String {
   tiles = for tid in make_tile_ids() { run_tile(tid, rows, cols) };
   ins_arr = for t in tiles { t.inside };
   its_arr = for t in tiles { t.iters };
-  total_in = ins_arr >< (+) else #empty -> 0;
-  total_it = its_arr >< (+) else #empty -> 0;
+  total_in = ins_arr >< (+) else #empty -> @sentinel 0;
+  total_it = its_arr >< (+) else #empty -> @sentinel 0;
   safe_in: int[0..] = if total_in < 0 { 0 } else { total_in };
   safe_it: int[0..] = if total_it < 0 { 0 } else { total_it };
   parts: [Utf8String] = [

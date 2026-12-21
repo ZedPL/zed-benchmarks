@@ -38,14 +38,14 @@ c_free: (ptr: i64) -> () | #lost;
 local to_cstr(s: Utf8String) -> int {
   n = s.byte_len;
   if n <= 0 || n > MAX_PATH_BYTES { 0 } else {
-    buf = c_calloc(n + 1, 1) else #lost -> 0;
+    buf = c_calloc(n + 1, 1) else #lost -> @sentinel 0;
     if buf == 0 { 0 } else {
       _ = loop i {
         initial acc = 0;
         while i < n;
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         addr = max(min(buf + i, PTR_MAX), PTR_MIN);
-        p = c_memset(addr, b, 1) else #lost -> 0;
+        p = c_memset(addr, b, 1) else #lost -> @sentinel 0;
         acc' = acc + if p == 0 { 0 } else { 1 };
         acc'
       };
@@ -60,9 +60,9 @@ local c_open_file(path: Utf8String, mode: Utf8String) -> int {
   mbuf = to_cstr(mode);
   p64 = max(min(pbuf, PTR_MAX), PTR_MIN);
   m64 = max(min(mbuf, PTR_MAX), PTR_MIN);
-  fp = if pbuf != 0 && mbuf != 0 { c_fopen(p64, m64) else #lost -> 0 } else { 0 };
-  _ = if pbuf != 0 { c_free(p64) else #lost -> () } else { () };
-  _ = if mbuf != 0 { c_free(m64) else #lost -> () } else { () };
+  fp = if pbuf != 0 && mbuf != 0 { c_fopen(p64, m64) else #lost -> @sentinel 0 } else { 0 };
+  _ = if pbuf != 0 { c_free(p64) else #lost -> @sentinel (()) } else { () };
+  _ = if mbuf != 0 { c_free(m64) else #lost -> @sentinel (()) } else { () };
   fp
 }
 
@@ -77,12 +77,12 @@ write_wire_slice(path: Utf8String, buf: ByteBuf, start: Pos, end: Pos) -> int {
       initial acc = 0;
       while idx < end;
       b = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
-      rc = c_fputc(bitAnd(b, 255), fp64) else #lost -> -1;
+      rc = c_fputc(bitAnd(b, 255), fp64) else #lost -> @sentinel -1;
       acc' = acc + if rc < 0 { 0 } else { 1 };
       idx' = idx + 1;
       acc'
     };
-    _ = c_fclose(fp64) else #lost -> 0;
+    _ = c_fclose(fp64) else #lost -> @sentinel 0;
     if wrote == need { 1 } else { 0 }
   }
 }
@@ -97,7 +97,7 @@ read_wire_bytes(path: Utf8String) -> ByteBuf {
       initial done = false;
       initial acc: ByteBuf = [];
       while !done && n < MAX_WIRE_BYTES;
-      ch = c_fgetc(fp64) else #lost -> -1;
+      ch = c_fgetc(fp64) else #lost -> @sentinel -1;
       if ch < 0 {
         done' = true;
       } else {
@@ -106,7 +106,7 @@ read_wire_bytes(path: Utf8String) -> ByteBuf {
       };
       acc'
     };
-    _ = c_fclose(fp64) else #lost -> 0;
+    _ = c_fclose(fp64) else #lost -> @sentinel 0;
     out
   }
 }

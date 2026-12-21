@@ -60,7 +60,7 @@ local build_parity_scaling_root() -> JsonVal = j_obj(
 /// Runs the complete pure runner stack and returns `0` iff every check passes deterministically.
 main() -> int {
   doc = build_synthetic_bench_json(2);
-  parsed = json_parse(doc) else #jsonError -> j_obj([]);
+  parsed = json_parse(doc) else #jsonError -> @sentinel j_obj([]);
   md_b = render_bench_report(parsed, "");
   md_a = render_arena_report(
     j_obj(

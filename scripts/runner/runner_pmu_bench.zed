@@ -41,17 +41,13 @@ local make_elf64_n_sections(n_sec: int) -> [int] {
   }.out
 }
 
-local open_pmu() -> int = match pmu_open() { #pmuUnavailable -> -1, fd -> fd };
+local open_pmu() -> int = pmu_open() else #pmuUnavailable -> @sentinel -1;
 
-local start_pmu(fd: int) -> () = match pmu_start(fd) { #pmuUnavailable -> (), u -> u };
+local start_pmu(fd: int) -> () = pmu_start(fd) else #pmuUnavailable -> @sentinel (());
 
-local stop_pmu(fd: int) -> int = match pmu_stop_read(fd) {
-  #pmuUnavailable -> -1,
-  #pmuMultiplexed -> -1,
-  cnt -> cnt,
-};
+local stop_pmu(fd: int) -> int = pmu_stop_read(fd) else (#pmuUnavailable | #pmuMultiplexed) -> @sentinel -1;
 
-local close_pmu(fd: int) -> () = match pmu_close(fd) { #pmuUnavailable -> (), u -> u };
+local close_pmu(fd: int) -> () = pmu_close(fd) else #pmuUnavailable -> @sentinel (());
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `sha256_str_hex(payload)`.
 local pmu_sha256(payload: Utf8String) -> int {
@@ -70,7 +66,7 @@ local pmu_json_roundtrip(doc: Utf8String) -> int {
   fd = open_pmu();
   if fd < IDX_ZERO { -1 } else {
     _ = start_pmu(fd);
-    v = json_parse(doc) else #jsonError -> j_obj([]);
+    v = json_parse(doc) else #jsonError -> @sentinel j_obj([]);
     out = json_stringify(v);
     cnt = stop_pmu(fd);
     _ = close_pmu(fd);

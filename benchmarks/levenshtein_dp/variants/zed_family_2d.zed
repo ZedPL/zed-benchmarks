@@ -45,7 +45,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=100000]) -> int[0..=1000
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -91,18 +91,18 @@ local edit_table(a: [Sym], b: [Sym], m: int[0..=100000], n: int[0..=100000]) -> 
   row_chk = loop j {
     initial chk: U56 = 0;
     while j <= n;
-    v = match d[m][j] { #notFound -> 0, x -> x };
+    v = d[m][j] else #notFound -> @sentinel 0;
     chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
     chk'
   };
   col_chk = loop i {
     initial chk: U56 = 0;
     while i <= m;
-    v = match d[i][n] { #notFound -> 0, x -> x };
+    v = d[i][n] else #notFound -> @sentinel 0;
     chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
     chk'
   };
-  dist = match d[m][n] { #notFound -> 0, x -> x };
+  dist = d[m][n] else #notFound -> @sentinel 0;
   (min(max(dist, 0), MAX_N), row_chk, col_chk)
 }
 

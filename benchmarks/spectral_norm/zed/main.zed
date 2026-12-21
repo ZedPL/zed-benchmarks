@@ -60,7 +60,7 @@ local parse_size_arg(s: Utf8String, default_val: int[1..=1000000]) -> int[1..=10
       initial .acc: int[0..=1000000] = 0;
       initial .ok = true;
       while i < len;
-      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+      b = s.byte_at(i);
       if b is int[48..=57] {
         next = acc * 10 + (b - 48);
         acc' = if next > 1000000 then 1000000 else next;

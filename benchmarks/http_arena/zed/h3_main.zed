@@ -18,13 +18,8 @@ import net.http_types.{HttpHeader, http_str_bytes};
 import net.router.{Router};
 
 /// Reads monotonic nanoseconds or returns [fallback] if the OS clock is unavailable.
-local clock_ns(fallback: int) -> int = match now() {
-  #permissionDenied -> fallback,
-  #intOverflow -> fallback,
-  #ioError -> fallback,
-  #timeout -> fallback,
-  v -> v,
-};
+local clock_ns(fallback: int) -> int = now()
+  else (#permissionDenied | #intOverflow | #ioError | #timeout) -> @sentinel fallback;
 
 /// Prebuilt 4-packet QUIC 1-RTT HTTP/3 + QPACK fixture.
 local struct H3Fixture { router: Router, db: ArenaDb, qt: QpackTable, dcid: [int], pkts: [[int]] }
@@ -39,7 +34,7 @@ local mk_h3_packets(qt: QpackTable, dcid: [int]) -> [[int]] {
       HttpHeader(name: http_str_bytes(":path"), value: http_str_bytes(p)),
     ];
     h3_encode_message_quic(dcid, i + 1, i * 4, qt, hdrs, [], true)
-      else (#quicProtocolError | #h3FrameError) -> []
+      else (#quicProtocolError | #h3FrameError) -> @sentinel []
   }
 }
 
@@ -52,7 +47,7 @@ local run_h3_batch(fx: H3Fixture, acc: FnvAcc, steps: int) -> FnvAcc = loop i {
     while j < fx.pkts.len;
     pkt: [int] = fx.pkts[j];
     rep = arena_handle_http3(fx.router, fx.db, fx.qt, fx.dcid, 10 + j, pkt)
-      else (#incomplete | #quicProtocolError | #h3FrameError | #qpackError) -> [];
+      else (#incomplete | #quicProtocolError | #h3FrameError | #qpackError) -> @sentinel [];
     aj' = fnv_fold_bytes(aj, rep, 1);
   }.aj;
 }.a;

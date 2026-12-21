@@ -80,7 +80,7 @@ local parse_nodes(s: Utf8String, fallback: NodeCount) -> NodeCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_NODES then next else MAX_NODES;
@@ -245,9 +245,9 @@ run_dijkstra(nodes: NodeCount) -> Utf8String {
   r_arr = for s in shards { s.reachable };
   d_arr = for s in shards { s.dist_sum };
   m_arr = for s in shards { s.max_dist };
-  reach = r_arr >< (+) else #empty -> 0;
-  dsum = d_arr >< (+) else #empty -> 0;
-  mdist = m_arr >< max else #empty -> 0;
+  reach = r_arr >< (+) else #empty -> @sentinel 0;
+  dsum = d_arr >< (+) else #empty -> @sentinel 0;
+  mdist = m_arr >< max else #empty -> @sentinel 0;
   chk = loop i {
     initial .acc: U56 = 0;
     while i < shards.len;

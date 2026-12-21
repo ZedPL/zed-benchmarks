@@ -256,7 +256,7 @@ local fmt_b3_hex(h: Hash8) -> Utf8String = fmt_b3_word(h.h0)
 local str_bytes(s: Utf8String) -> [int] = loop i {
   initial .out: [int] = [];
   while i < s.byte_len;
-  b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+  b = s.byte_at(i);
   out' = out.push(b);
 }.out;
 
@@ -275,7 +275,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=104
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

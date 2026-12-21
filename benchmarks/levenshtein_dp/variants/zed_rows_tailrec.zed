@@ -45,7 +45,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=100000]) -> int[0..=1000
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * 10 + (b - 48);
           acc' = if next <= MAX_N then next else MAX_N;

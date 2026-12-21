@@ -78,9 +78,12 @@ local payload_byte(idx: int) -> Byte {
     if off == 20 { bitAnd(ASCII_ZERO + rec mod 4, BYTE_MASK) } else if off == 29 {
       nib = rec mod HEX_BASE;
       bitAnd(if nib < DEC_BASE { ASCII_ZERO + nib } else { ASCII_HEX_ALPHA_BIAS + nib }, BYTE_MASK)
-    } else { bitAnd(match HDR_PREFIX.byte_at(off) { #outOfBounds -> 0, v -> v }, BYTE_MASK) }
+    } else {
+      if off >= 0 && off < HDR_PREFIX.byte_len { bitAnd(HDR_PREFIX.byte_at(off), BYTE_MASK) } else { 0 }
+    }
   } else if off < RLE_END { bitAnd(65 + rec mod 8, BYTE_MASK) } else if off < MID_END {
-    bitAnd(match MID_TAG.byte_at(off - RLE_END) { #outOfBounds -> 0, v -> v }, BYTE_MASK)
+    m_off = off - RLE_END;
+    if m_off >= 0 && m_off < MID_TAG.byte_len { bitAnd(MID_TAG.byte_at(m_off), BYTE_MASK) } else { 0 }
   } else { bitAnd(32 + (rec * 37 + off * 13 + rec div 4 * 7) mod 95, BYTE_MASK) }
 }
 
@@ -376,7 +379,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=65536]) -> int[0..=65536
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

@@ -211,7 +211,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=200
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_RADIX + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;

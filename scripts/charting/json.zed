@@ -62,7 +62,9 @@ local empty_node() -> JsonNode = JsonNode(
 );
 
 /// Returns the byte at `pos`, or `-1` at/past end of `src`.
-local json_byte(src: Utf8String, pos: int) -> int = match src.byte_at(pos) { #outOfBounds -> -1, b -> b };
+local json_byte(src: Utf8String, pos: int) -> int = if pos >= 0 && pos < src.byte_len {
+  src.byte_at(pos)
+} else { -1 };
 
 /// Advances `pos` past JSON whitespace (`space`, `\t`, `\n`, `\r`).
 local skip_ws(src: Utf8String, pos: int) -> int = loop {

@@ -84,7 +84,7 @@ local parse_uint(s: Utf8String, fallback: FrameCnt) -> FrameCnt {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -102,7 +102,7 @@ local parse_uint(s: Utf8String, fallback: FrameCnt) -> FrameCnt {
 local check_truncated_reject() -> int[0..=1] {
   short = Bytes(0x5A, 0x4C, 0x01);
   f = TelemetryHeader.parseBytes(short)
-    else #syntaxError(_) -> TelemetryHeader(magic: 0, seq: 99, timestamp: 0);
+    else #syntaxError(_) -> @sentinel TelemetryHeader(magic: 0, seq: 99, timestamp: 0);
   if f.magic == 0 && f.seq == 99 { 1 } else { 0 }
 }
 
@@ -121,7 +121,7 @@ local run_roundtrip(n: FrameCnt) -> (int[0..], int[0..], HashVal) {
     ts = ts_base + bitAnd(next_state, 63);
     wire = TelemetryHeader(magic:, seq: seq_acc, timestamp: ts).serializeBytes;
     hdr = TelemetryHeader.parseBytes(wire)
-      else #syntaxError(_) -> TelemetryHeader(magic: 0, seq: 0, timestamp: 0);
+      else #syntaxError(_) -> @sentinel TelemetryHeader(magic: 0, seq: 0, timestamp: 0);
     h_magic = hdr.magic;
     is_ok = h_magic == PROTO_MAGIC;
     valid' = if is_ok { valid + 1 } else { valid };

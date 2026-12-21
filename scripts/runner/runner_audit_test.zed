@@ -64,7 +64,8 @@ local write_ascii(buf: [int], off: int, s: Utf8String) -> [int] = loop {
   initial .out: [int] = [];
   while i < buf.len;
   b = if i >= off && i < off + s.byte_len {
-    match s.byte_at(i - off) { #outOfBounds -> IDX_ZERO, v -> v }
+    s_off = i - off;
+    if s_off >= 0 && s_off < s.byte_len { s.byte_at(s_off) } else { IDX_ZERO }
   } else { if i >= 0 && i < buf.len { buf[i] } else { IDX_ZERO } };
   out' = out.push(b);
   i' = i + STEP_ONE;
@@ -346,9 +347,9 @@ test_utf8_multibyte_str_and_json() -> bool {
   row = "| a | " ++ em ++ " | **FAIL** |";
   ls = str_lines("café\r\n€100\r\n");
   doc = "{\"dash\":\"—\",\"city\":\"café\",\"ok\":true,\"n\":42.5}";
-  parsed = json_parse(doc) else #jsonError -> j_obj([]);
+  parsed = json_parse(doc) else #jsonError -> @sentinel j_obj([]);
   re = json_stringify(parsed);
-  parsed2 = json_parse(re) else #jsonError -> j_obj([]);
+  parsed2 = json_parse(re) else #jsonError -> @sentinel j_obj([]);
   str_contains(row, "**FAIL**")
     && str_starts_with(em ++ "abc", em)
     && str_ends_with(em ++ "abc", "abc")

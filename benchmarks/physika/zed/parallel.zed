@@ -59,9 +59,9 @@ local chunk_fallen(w: WorldState, start: int) -> int {
 compute_metrics_parallel(w: WorldState) -> WorldMetrics {
   starts = make_chunk_starts(w.n);
   cs_chunks = for s in starts { chunk_checksum(w, s) };
-  checksum = cs_chunks >< (+) else #empty -> 0;
+  checksum = cs_chunks >< (+) else #empty -> @sentinel 0;
   f_chunks = for s in starts { chunk_fallen(w, s) };
-  fallen = f_chunks >< (+) else #empty -> 0;
+  fallen = f_chunks >< (+) else #empty -> @sentinel 0;
   stats = loop i {
     initial .mz = 1000.0;
     initial .sz = 0.0;

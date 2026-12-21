@@ -74,7 +74,7 @@ local decode_payloads(valid: Map(int[0..], int)) -> Map(int[0..], int) = valid.w
 
 /// Stage 3: runs short-circuit `.find`, `.any`, `.all`, and `.fold` over [decoded].
 local consume_stream(decoded: Map(int[0..], int)) -> (int, int, int) {
-  wit = decoded.find(v -> v > FIND_THRESH) else #none -> NOT_FOUND;
+  wit = decoded.find(v -> v > FIND_THRESH) else #none -> @sentinel NOT_FOUND;
   has_hi = decoded.any(v -> v > ANY_THRESH);
   all_pos = decoded.all(v -> v > 0);
   flags = if has_hi { FLAG_ANY } else { 0 } + if all_pos { FLAG_ALL } else { 0 };
@@ -111,7 +111,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

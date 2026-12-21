@@ -284,7 +284,7 @@ sha256_str_hex(s: Utf8String) -> Utf8String {
     initial i = ZERO;
     initial .out = [];
     while i < n;
-    out' = out.push(match s.byte_at(i) { #outOfBounds -> ZERO, v -> v });
+    out' = out.push(if i >= 0 && i < s.byte_len { s.byte_at(i) } else { ZERO });
     i' = i + ONE;
   }.out;
   sha256_u8_hex(arr)
@@ -297,7 +297,7 @@ fnv1a64_str(s: Utf8String) -> int {
     initial i = ZERO;
     initial .h = FNV64_OFFSET_BASIS;
     while i < n;
-    b = match s.byte_at(i) { #outOfBounds -> ZERO, v -> v };
+    b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { ZERO };
     h' = bitAnd(bitXor(h, b) * FNV64_PRIME, MASK_U64);
     i' = i + ONE;
   }.h

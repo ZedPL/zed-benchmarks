@@ -32,7 +32,7 @@ json_escape(s: Utf8String) -> Utf8String {
     initial .seg_start = IDX_ZERO;
     initial .parts: [Utf8String] = ["\""];
     while i < n;
-    b = match s.byte_at(i) { #outOfBounds -> IDX_ZERO, v -> v };
+    b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { IDX_ZERO };
     esc = escape_json_byte(b);
     if esc != "" {
       p1 = if i > seg_start { parts.push(str_byte_slice(s, seg_start, i)) } else { parts };

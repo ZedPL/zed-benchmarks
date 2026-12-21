@@ -27,43 +27,32 @@ import runner.str_util.{
   str_matches_at,
 };
 
-/// ASCII byte for `'{'`.
+/// ASCII structural and escape byte constants (`{`, `}`, `[`, `]`, `:`, `t`, `f`, `n`, `r`, `b`, `/`, `u`,
+/// `F`).
 BYTE_LBRACE = 123;
 
-/// ASCII byte for `'}'`.
 BYTE_RBRACE = 125;
 
-/// ASCII byte for `'['`.
 BYTE_LBRACK = 91;
 
-/// ASCII byte for `']'`.
 BYTE_RBRACK = 93;
 
-/// ASCII byte for `':'`.
 BYTE_COLON = 58;
 
-/// ASCII byte for `'t'`.
 BYTE_T = 116;
 
-/// ASCII byte for `'f'`.
 BYTE_F = 102;
 
-/// ASCII byte for `'n'`.
 BYTE_N = 110;
 
-/// ASCII byte for `'r'`.
 BYTE_R = 114;
 
-/// ASCII byte for `'b'`.
 BYTE_B = 98;
 
-/// ASCII byte for `'/'`.
 BYTE_SLASH = 47;
 
-/// ASCII byte for `'u'`.
 BYTE_U = 117;
 
-/// ASCII byte for `'F'`.
 BYTE_HEX_UF = 70;
 
 /// Hex digit radix.
@@ -147,9 +136,11 @@ j_obj(fs: [JsonField]) -> JsonVal = JsonVal(
 local struct ParseStep { pos: int, val: JsonVal }
 
 /// Advances `pos` past JSON whitespace (`space`, `\t`, `\r`, `\n`).
-local s_byte(s: Utf8String, i: int) -> int = match s.byte_at(i) { #outOfBounds -> IDX_ZERO, v -> v };
+local s_byte(s: Utf8String, i: int) -> int = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { IDX_ZERO };
 
-local s_byte_or(s: Utf8String, i: int, d: int) -> int = match s.byte_at(i) { #outOfBounds -> d, v -> v };
+local s_byte_or(s: Utf8String, i: int, d: int) -> int = if i >= 0 && i < s.byte_len { s.byte_at(i) } else {
+  d
+};
 
 local skip_ws(src: Utf8String, pos: int) -> int {
   n = src.byte_len;
@@ -472,13 +463,19 @@ json_str_or(v: JsonVal, key: Utf8String, fallback: Utf8String) -> Utf8String = m
 /// Extracts an integer field `key` from object `v`, or `fallback` if missing/non-integer.
 json_int_or(v: JsonVal, key: Utf8String, fallback: int) -> int = match json_get(v, key) {
   #missing -> fallback,
-  fv -> match fv.kind { #jNum -> parse_int(fv.num_raw) else #invalidInt -> fallback, _ -> fallback },
+  fv -> match fv.kind {
+    #jNum -> parse_int(fv.num_raw) else #invalidInt -> @sentinel fallback,
+    _ -> fallback,
+  },
 };
 
 /// Extracts an `f64` field `key` from object `v`, or `fallback` if missing/non-numeric.
 json_f64_or(v: JsonVal, key: Utf8String, fallback: f64) -> f64 = match json_get(v, key) {
   #missing -> fallback,
-  fv -> match fv.kind { #jNum -> parse_f64(fv.num_raw) else #invalidFloat -> fallback, _ -> fallback },
+  fv -> match fv.kind {
+    #jNum -> parse_f64(fv.num_raw) else #invalidFloat -> @sentinel fallback,
+    _ -> fallback,
+  },
 };
 
 /// Extracts a boolean field `key` from object `v`, or `fallback` if missing/non-boolean.

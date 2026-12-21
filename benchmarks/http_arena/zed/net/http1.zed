@@ -169,7 +169,7 @@ local h1_parse_one_hdr(raw: [int], pos: int, le: int, lim: HttpLimits) -> H1OneH
     is_cl = nlen == 14 && http_span_eq_str(raw, nsp, "content-length", true);
     is_te = nlen == 17 && http_span_eq_str(raw, nsp, "transfer-encoding", true);
     is_conn = nlen == 10 && http_span_eq_str(raw, nsp, "connection", true);
-    cl_val = if is_cl then (http_parse_uint_span(raw, vs, ve) else #badRequest -> -1) else 0;
+    cl_val = if is_cl then (http_parse_uint_span(raw, vs, ve) else #badRequest -> @sentinel -1) else 0;
     te_ok = !is_te || http_span_eq_str(raw, vsp, "chunked", true);
     err = if is_host && vsp.len == 0 || is_cl && cl_val < 0 || !te_ok { 1 } else if is_cl
       && cl_val > lim.max_body_bytes { 2 } else { 0 };

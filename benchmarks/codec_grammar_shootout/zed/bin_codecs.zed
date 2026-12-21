@@ -81,7 +81,7 @@ local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -98,7 +98,13 @@ local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
 local run_w3_h2(n: Cnt) -> Utf8String {
   short = Bytes(0, 0, 16, 1, 4);
   bad_h = Http2FrameHdr.parseBytes(short)
-    else #syntaxError(_) -> Http2FrameHdr(len_hi: 0, len_lo: 0, frame_type: 99, flags: 0, stream_id: 0);
+    else #syntaxError(_) -> @sentinel Http2FrameHdr(
+      len_hi: 0,
+      len_lo: 0,
+      frame_type: 99,
+      flags: 0,
+      stream_id: 0,
+    );
   err_ok: int[0..=1] = if bad_h.frame_type == 99 { 1 } else { 0 };
   res = loop i {
     initial .state: U31 = 369258147;
@@ -122,7 +128,13 @@ local run_w3_h2(n: Cnt) -> Utf8String {
       stream_id: sid,
     ).serializeBytes;
     hdr = Http2FrameHdr.parseBytes(wire)
-      else #syntaxError(_) -> Http2FrameHdr(len_hi: 0, len_lo: 0, frame_type: 0, flags: 0, stream_id: R_BIT);
+      else #syntaxError(_) -> @sentinel Http2FrameHdr(
+        len_hi: 0,
+        len_lo: 0,
+        frame_type: 0,
+        flags: 0,
+        stream_id: R_BIT,
+      );
     dec_len = hdr.len_hi * 65536 + hdr.len_lo;
     valid' = if hdr.stream_id < R_BIT { valid + 1 } else { valid };
     total_len' = total_len + dec_len;
@@ -166,7 +178,7 @@ local empty_zip_hdr(sig_v: int) -> ZipCdHdr = ZipCdHdr(
 
 local run_w4_zip(n: Cnt) -> Utf8String {
   short = Bytes(0x50, 0x4B, 0x01, 0x02, 20, 0, 20, 0, 0, 0, 8, 0);
-  bad_z = ZipCdHdr.parseBytes(short) else #syntaxError(_) -> empty_zip_hdr(99);
+  bad_z = ZipCdHdr.parseBytes(short) else #syntaxError(_) -> @sentinel empty_zip_hdr(99);
   err_ok: int[0..=1] = if bad_z.sig == 99 { 1 } else { 0 };
   res = loop i {
     initial .state: U31 = 481516234;
@@ -203,7 +215,7 @@ local run_w4_zip(n: Cnt) -> Utf8String {
       ext_attr: 0x81A40000,
       local_hdr_off: off,
     ).serializeBytes;
-    h = ZipCdHdr.parseBytes(wire) else #syntaxError(_) -> empty_zip_hdr(0);
+    h = ZipCdHdr.parseBytes(wire) else #syntaxError(_) -> @sentinel empty_zip_hdr(0);
     valid' = if h.sig == ZIP_CD_SIG { valid + 1 } else { valid };
     sum_comp' = sum_comp + h.comp_size;
     sum_uncomp' = sum_uncomp + h.uncomp_size;

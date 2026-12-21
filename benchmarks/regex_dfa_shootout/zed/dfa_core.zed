@@ -58,7 +58,7 @@ local copy_str_at(dst: ByteBuf, offset: Pos, s: Utf8String) -> ByteBuf {
   loop i {
     initial b: ByteBuf = dst;
     while i < slen;
-    sb = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+    sb = if i < s.byte_len { s.byte_at(i) } else { 0 };
     ch: Byte = bitAnd(sb, 255);
     p: Pos = min(offset + i, 1048575);
     b' = if p < b.len { b.set(p, ch) } else { b };

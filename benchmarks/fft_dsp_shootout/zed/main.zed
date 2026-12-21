@@ -415,7 +415,7 @@ local parse_int_arg(s: Utf8String, fallback: int) -> int {
       initial .acc = 0;
       initial .saw = false;
       while i < s.byte_len;
-      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+      b = s.byte_at(i);
       if b >= 48 && b <= 57 {
         acc' = acc * 10 + (b - 48);
         saw' = true;
@@ -430,7 +430,7 @@ main(m: MainArgs) {
   mode = if m.args.len > 1 { m.args[1] } else { "both" };
   raw_n = if m.args.len > 2 { m.args[2] } else { "4096" };
   n = clamp_pow2(parse_int_arg(raw_n, DEFAULT_N));
-  b0 = match mode.byte_at(0) { #outOfBounds -> 98, v -> v };
+  b0 = if mode.byte_len > 0 { mode.byte_at(0) } else { 98 };
   out = if b0 == 102 {
     (fe, fh) = run_split_radix_fft(n);
     "mode=fft n=" ++ fmt_int(n) ++ " fft_e=" ++ fmt_f6(fe) ++ " fft_chk=" ++ fmt_hex8(fh) ++ "\n"

@@ -136,7 +136,7 @@ rev_put_str_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], s: Utf8String) 
   filled = loop i {
     initial b: ByteBuf = buf;
     while i < n;
-    ch = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+    ch = if i < s.byte_len { s.byte_at(i) } else { 0 };
     b' = buf_set(b, base + i, ch);
     b'
   };

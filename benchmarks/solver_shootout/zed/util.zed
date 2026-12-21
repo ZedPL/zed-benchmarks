@@ -80,7 +80,7 @@ parse_uint(s: Utf8String, fallback: int) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           acc' = acc * DEC_BASE + (b - ASCII_ZERO);
           saw' = true;

@@ -25,7 +25,7 @@ local VAL_MOD: int[1..=1000003] = 1000003;
 
 local parse_and_score(wire: Bytes) -> int[0..=1000002] {
   frame = LogFrame.parseBytes(wire)
-    else #syntaxError(_) -> LogFrame(magic: MAGIC_BAD, level: 0, flags: 0, ts: 0, code: 0, val: 0);
+    else #syntaxError(_) -> @sentinel LogFrame(magic: MAGIC_BAD, level: 0, flags: 0, ts: 0, code: 0, val: 0);
   if frame.magic != MAGIC_OK { 7 } else {
     lvl: int[0..=3] = frame.level mod 4;
     w: int[1..=13] = LEVEL_WEIGHT[lvl];

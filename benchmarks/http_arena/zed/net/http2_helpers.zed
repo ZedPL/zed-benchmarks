@@ -84,7 +84,7 @@ h2_append_hblock(dst: [int], stream_id: int, block: [int], end_stream: bool, max
     ft = if first then 1 else 9;
     fl = (if first && end_stream then 1 else 0) + (if is_last then 4 else 0);
     enc = h2_encode_raw_frame(ft, fl, stream_id, block.slice(pos, pos + take), mfs)
-      else (#h2FrameSizeError | #h2ProtocolError) -> [];
+      else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
     out' = http_append_bytes(out, enc);
     pos' = pos + take;
     first' = false;
@@ -112,7 +112,7 @@ h2_append_data_windowed(
     is_last = pos + take >= body.len && !has_trailers;
     fl = if is_last then 1 else 0;
     fr = h2_encode_raw_frame(0, fl, stream_id, body.slice(pos, pos + take), mfs)
-      else (#h2FrameSizeError | #h2ProtocolError) -> [];
+      else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
     out' = http_append_bytes(out, fr);
     pos' = pos + take;
     win' = win - take;

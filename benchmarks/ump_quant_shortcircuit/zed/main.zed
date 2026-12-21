@@ -83,7 +83,7 @@ local run_pipeline(n: int) -> (int, int, int, int, int, int) {
   flags = if has_any { FLAG_ANY } else { 0 }
     + if all_pos { FLAG_ALL } else { 0 }
     + if none_neg { FLAG_NONE } else { 0 };
-  wit = xs.find(x -> x > FIND_THRESH) else #none -> NOT_FOUND;
+  wit = xs.find(x -> x > FIND_THRESH) else #none -> @sentinel NOT_FOUND;
   evens = xs.count(x -> x mod 2 == 0);
   (hi, lo) = xs.partition(x -> x >= PART_THRESH);
   mono = count_mono_windows(xs);
@@ -111,7 +111,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

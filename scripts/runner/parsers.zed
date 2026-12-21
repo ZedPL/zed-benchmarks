@@ -37,7 +37,7 @@ parse_perf_csv(stderr_text: Utf8String) -> PmuCounters {
     if cols.len >= PERF_MIN_COLS {
       val_s = if IDX_ZERO < cols.len { cols[IDX_ZERO] } else { "" }.trim();
       ev = if PERF_EVENT_COL < cols.len { cols[PERF_EVENT_COL] } else { "" }.trim().lower();
-      v = parse_int(val_s) else #invalidInt -> NOT_FOUND;
+      v = parse_int(val_s) else #invalidInt -> @sentinel NOT_FOUND;
       if v >= IDX_ZERO {
         if str_contains(ev, "instructions") {
           insns' = v;
@@ -78,7 +78,7 @@ parse_time_v_rss_kb(stderr_text: Utf8String) -> int {
       colon = str_find_from(line, ":", IDX_ZERO);
       if colon >= IDX_ZERO {
         parsed = parse_int(str_byte_slice(line, colon + STEP_ONE, line.byte_len))
-          else #invalidInt -> IDX_ZERO;
+          else #invalidInt -> @sentinel IDX_ZERO;
         rss' = if parsed > IDX_ZERO { parsed } else { IDX_ZERO };
       }
     };

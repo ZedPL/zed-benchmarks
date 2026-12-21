@@ -23,12 +23,12 @@ local mk_ws_frames() -> [[int]] {
   mk = [0x37, 0xFA, 0x21, 0x3D];
   bin = for i in 0..<128 { bitAnd(i * 31 + 7, 255) };
   f0: [int] = ws_encode_frame(true, WS_TEXT, true, mk, http_str_bytes("hello-arena-room-broadcast"))
-    else #wsProtocolError -> [];
-  f1: [int] = ws_encode_frame(true, WS_BINARY, true, mk, bin) else #wsProtocolError -> [];
+    else #wsProtocolError -> @sentinel [];
+  f1: [int] = ws_encode_frame(true, WS_BINARY, true, mk, bin) else #wsProtocolError -> @sentinel [];
   f2: [int] = ws_encode_frame(true, WS_PING, true, mk, http_str_bytes("keepalive"))
-    else #wsProtocolError -> [];
+    else #wsProtocolError -> @sentinel [];
   f3: [int] = ws_encode_frame(true, WS_TEXT, true, mk, http_str_bytes("final-frame"))
-    else #wsProtocolError -> [];
+    else #wsProtocolError -> @sentinel [];
   [f0, f1, f2, f3]
 }
 

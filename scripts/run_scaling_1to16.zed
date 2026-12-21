@@ -87,7 +87,7 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
       initial .out: [int] = [];
       while i < raw.len;
       tok = if i >= 0 && i < raw.len { raw[i] } else { "0" };
-      v = parse_int(tok) else #invalidInt -> IDX_ZERO;
+      v = parse_int(tok) else #invalidInt -> @sentinel IDX_ZERO;
       out' = if v > IDX_ZERO { out.push(v) } else { out };
       i' = i + STEP_ONE;
     }.out
@@ -233,7 +233,10 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
         cfg = ScaleCfg(
           mode:,
           base_core: max(cli_int(a, "base-core", IDX_ZERO), IDX_ZERO),
-          max_cpu: max(parse_int(shell_line("nproc", "sc_n", "1")) else #invalidInt -> STEP_ONE, STEP_ONE),
+          max_cpu: max(
+            parse_int(shell_line("nproc", "sc_n", "1")) else #invalidInt -> @sentinel STEP_ONE,
+            STEP_ONE,
+          ),
           warmup: max(cli_int(a, "warmup", IDX_ZERO), IDX_ZERO),
           samples: if quick { STEP_ONE } else { max(cli_int(a, "samples", DEFAULT_SAMPLES), STEP_ONE) },
           no_build: cli_bool(a, "no-build"),

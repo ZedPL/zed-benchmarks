@@ -58,7 +58,7 @@ local parse_clamped(s: Utf8String, fallback: int[1..=5000000]) -> int[1..=500000
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -106,7 +106,7 @@ local make_branch_ids() -> [int] = loop i {
 /// Runs `scan` mode across all 16 independent branches and combines digests via `>< (+)`.
 local run_scan(n: int) -> (int, int) {
   vals = for b in make_branch_ids() { branch_work(b, n) };
-  raw_sum = vals >< (+) else #empty -> 0;
+  raw_sum = vals >< (+) else #empty -> @sentinel 0;
   digest = raw_sum mod HASH_MOD;
   v0 = if vals.len > 0 { vals[0] } else { 0 };
   v1 = if vals.len > 1 { vals[1] } else { 0 };

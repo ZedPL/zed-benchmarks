@@ -54,7 +54,7 @@ local parse_clamped(s: Utf8String, fallback: int[1..=5000000]) -> int[1..=500000
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -96,8 +96,8 @@ local make_indices(n: int[0..]) -> [int] = loop i {
 /// Maps [item_work] over `0..n` and reduces via associative parallel `>< (+)` and `>< (max)`.
 local reduce_items(n: int[1..=5000000]) -> (int, int) {
   mapped = for idx in make_indices(n) { item_work(idx) };
-  total = mapped >< (+) else #empty -> 0;
-  max_item = mapped >< max else #empty -> 0;
+  total = mapped >< (+) else #empty -> @sentinel 0;
+  max_item = mapped >< max else #empty -> @sentinel 0;
   (total, max_item)
 }
 

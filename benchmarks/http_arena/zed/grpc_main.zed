@@ -35,12 +35,12 @@ local mk_grpc_stream(hdr_wire: [int], sid: int, gbody: [int]) -> [int] {
     H2Frame(frame_type: H2_HEADERS, flags: H2_FLAG_END_HEADERS, stream_id: sid, payload: hdr_wire),
     16384,
   )
-    else (#h2FrameSizeError | #h2ProtocolError) -> [];
+    else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
   fd: [int] = h2_encode_frame(
     H2Frame(frame_type: H2_DATA, flags: H2_FLAG_END_STREAM, stream_id: sid, payload: gbody),
     16384,
   )
-    else (#h2FrameSizeError | #h2ProtocolError) -> [];
+    else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
   http_append_bytes(fh, fd)
 }
 
@@ -64,24 +64,24 @@ local mk_grpc_wire() -> [int] {
     true,
   );
   pb1a: [int] = grpc_pb_varint_field(2, 17)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
+    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
   pb1b: [int] = grpc_pb_varint_field(3, 25)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
+    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
   gb1: [int] = grpc_encode_frame(false, http_append_bytes(pb1a, pb1b), 65536)
-    else #grpcResourceExhausted -> [];
+    else #grpcResourceExhausted -> @sentinel [];
   s10: [int] = grpc_pb_varint_field(1, 10)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
+    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
   s20: [int] = grpc_pb_varint_field(1, 20)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
+    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
   s12: [int] = grpc_pb_varint_field(1, 12)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
-  f10: [int] = grpc_encode_frame(false, s10, 65536) else #grpcResourceExhausted -> [];
-  f20: [int] = grpc_encode_frame(false, s20, 65536) else #grpcResourceExhausted -> [];
-  f12: [int] = grpc_encode_frame(false, s12, 65536) else #grpcResourceExhausted -> [];
+    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
+  f10: [int] = grpc_encode_frame(false, s10, 65536) else #grpcResourceExhausted -> @sentinel [];
+  f20: [int] = grpc_encode_frame(false, s20, 65536) else #grpcResourceExhausted -> @sentinel [];
+  f12: [int] = grpc_encode_frame(false, s12, 65536) else #grpcResourceExhausted -> @sentinel [];
   gb2 = http_append_bytes(http_append_bytes(f10, f20), f12);
   ss4: [int] = grpc_pb_varint_field(1, 4)
-    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
-  gb3: [int] = grpc_encode_frame(false, ss4, 65536) else #grpcResourceExhausted -> [];
+    else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
+  gb3: [int] = grpc_encode_frame(false, ss4, 65536) else #grpcResourceExhausted -> @sentinel [];
   w1 = mk_grpc_stream(e1.wire, 1, gb1);
   w2 = mk_grpc_stream(e2.wire, 3, gb2);
   w3 = mk_grpc_stream(e3.wire, 5, gb3);
@@ -97,13 +97,8 @@ local run_grpc_batch(fx: GrpcFixture, acc: FnvAcc, steps: int) -> FnvAcc = loop 
 }.a;
 
 /// Reads monotonic clock nanoseconds, returning [fallback] on clock failure.
-local clock_now_or(fallback: int) -> int = match now() {
-  #intOverflow -> fallback,
-  #ioError -> fallback,
-  #permissionDenied -> fallback,
-  #timeout -> fallback,
-  t -> t,
-};
+local clock_now_or(fallback: int) -> int = now()
+  else (#intOverflow | #ioError | #permissionDenied | #timeout) -> @sentinel fallback;
 
 /// Runs 10 monotonic-timed gRPC batches using linear `Clock` threading.
 local run_grpc_timed(fx: GrpcFixture, iters: int) -> TimedOut {

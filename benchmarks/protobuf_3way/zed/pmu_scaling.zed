@@ -26,14 +26,16 @@ local measure_enc(pmu_fd: int, n: Pos, iters: int) -> int {
   samples = make_packed_samples(n);
   buf0 = make_zero_buf(SCALE_BUF_CAP);
   _ = enc_packed(buf0, deltas, samples);
-  _ = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> () } else { () };
+  _ = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   _ = loop i {
     initial b = make_zero_buf(SCALE_BUF_CAP);
     while i < iters;
     b' = enc_packed(b, deltas, samples);
     b'
   };
-  if pmu_fd > 0 { pmu_stop_read(pmu_fd) else #pmuUnavailable -> 0, #pmuMultiplexed -> 0 } else { 0 }
+  if pmu_fd > 0 {
+    pmu_stop_read(pmu_fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
+  } else { 0 }
 }
 
 /// Measures `dec_packed` retired instructions for `n` items over `iters` iterations.
@@ -43,14 +45,16 @@ local measure_dec(pmu_fd: int, n: Pos, iters: int) -> int {
   enc = enc_packed(make_zero_buf(SCALE_BUF_CAP), deltas, samples);
   st = rev_pos(enc);
   _ = dec_packed(enc, st, SCALE_BUF_CAP);
-  _ = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> () } else { () };
+  _ = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   _ = loop i {
     initial acc = 0;
     while i < iters;
     acc' = dec_packed(enc, st, SCALE_BUF_CAP);
     acc'
   };
-  if pmu_fd > 0 { pmu_stop_read(pmu_fd) else #pmuUnavailable -> 0, #pmuMultiplexed -> 0 } else { 0 }
+  if pmu_fd > 0 {
+    pmu_stop_read(pmu_fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
+  } else { 0 }
 }
 
 /// Measures `O(1)` selective `LEN` field skip retired instructions for payload length `n`.
@@ -59,26 +63,28 @@ local measure_skip(pmu_fd: int, n: Pos, iters: int) -> int {
   hi = shr(n, 7);
   hdr: ByteBuf = [lo, hi, 0, 0];
   _ = skip_field(hdr, 0, 4, 2);
-  _ = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> () } else { () };
+  _ = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   _ = loop i {
     initial acc = 0;
     while i < iters;
     acc' = acc + skip_field(hdr, 0, 4, 2);
     acc'
   };
-  if pmu_fd > 0 { pmu_stop_read(pmu_fd) else #pmuUnavailable -> 0, #pmuMultiplexed -> 0 } else { 0 }
+  if pmu_fd > 0 {
+    pmu_stop_read(pmu_fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
+  } else { 0 }
 }
 
 /// Runs all 3 Core-0 PMU scaling gates (`1x=64 -> 8x=512`), failing closed on any violation.
 main(m: MainArgs) -> int {
-  fd = pmu_open() else #pmuUnavailable -> 0;
+  fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
   e1 = measure_enc(fd, 64, 40);
   e8 = measure_enc(fd, 512, 40);
   d1 = measure_dec(fd, 64, 40);
   d8 = measure_dec(fd, 512, 40);
   s1 = measure_skip(fd, 64, 400);
   s8 = measure_skip(fd, 512, 400);
-  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> () } else { () };
+  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   ok_e = e1 > 0 && e8 * 10 <= e1 * 105;
   ok_d = d1 > 0 && d8 * 10 <= d1 * 105;
   ok_s = s1 > 0 && s8 * 10 <= s1 * 15;

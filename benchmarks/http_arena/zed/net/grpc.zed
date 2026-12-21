@@ -306,11 +306,11 @@ grpc_trailers(status: int, message: [int]) -> [HttpHeader] {
 
 /// Encodes a Protobuf varint field, returning empty on invalid static tags.
 local pb_vi(fnum: int, val: int) -> [int] = grpc_pb_varint_field(fnum, val)
-  else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
+  else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
 
 /// Encodes a Protobuf length-delimited field, returning empty on invalid static tags.
 local pb_bs(fnum: int, pl: [int]) -> [int] = proto_encode_len_field(fnum, pl)
-  else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
+  else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
 
 /// Executes the `ArenaService/Sum` and `ArenaService/StreamSum` accumulator across [msgs].
 local grpc_run_sum(msgs: [GrpcMessage]) -> GrpcDispatchOut {
@@ -361,7 +361,7 @@ grpc_dispatch(route: GrpcRoute, msgs: [GrpcMessage]) -> GrpcDispatchOut {
           b' = if f.field_num == 3 && f.wire_type == 0 then f.int_val else b;
         };
         f3 = grpc_pb_fixed32_field(3, http_crc32(m0.payload))
-          else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> [];
+          else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
         resp = http_append_bytes(
           http_append_bytes(pb_bs(1, http_str_bytes("Hello, World!")), pb_vi(2, sums.a + sums.b)),
           f3,
@@ -436,7 +436,7 @@ grpc_handle_h2_call(
     initial .acc: [int] = [];
     while i < out.responses.len;
     pl: [int] = out.responses[i];
-    fr = grpc_encode_frame(false, pl, max_msg_bytes) else #grpcResourceExhausted -> [];
+    fr = grpc_encode_frame(false, pl, max_msg_bytes) else #grpcResourceExhausted -> @sentinel [];
     acc' = http_append_bytes(acc, fr);
   }.acc;
   h2_encode_response(conn, stream_id, 200, rh, resp_body, grpc_trailers(out.status, out.message))

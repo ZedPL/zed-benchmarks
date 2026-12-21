@@ -43,16 +43,18 @@ local bad_quad_scan(buf: ByteBuf) -> int {
 
 local measure_bad(fd: int, n: Pos) -> int {
   buf = make_adversarial(n);
-  _ = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> () } else { () };
+  _ = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   _ = bad_quad_scan(buf);
-  if fd > 0 { pmu_stop_read(fd) else #pmuUnavailable -> 0, #pmuMultiplexed -> 0 } else { 0 }
+  if fd > 0 { pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0 } else {
+    0
+  }
 }
 
 main(m: MainArgs) -> int {
-  fd = pmu_open() else #pmuUnavailable -> 0;
+  fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
   i1 = measure_bad(fd, 64);
   i8 = measure_bad(fd, 512);
-  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> () } else { () };
+  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   if i1 > 0 && i8 * 10 <= i1 * 105 {
     m.stdout <- "NEG_REDOS_QUAD\tUNEXPECTED_PASS\n";
     0

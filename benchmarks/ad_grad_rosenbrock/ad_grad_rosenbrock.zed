@@ -112,7 +112,7 @@ local parse_n(s: Utf8String, fallback: int[2..=1000000]) -> int[2..=1000000] {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;

@@ -33,8 +33,8 @@ local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
       matched = loop j {
         initial .ok = true;
         while j < nn && ok;
-        hb = match haystack.byte_at(i + j) { #outOfBounds -> -1, v -> v };
-        nb = match needle.byte_at(j) { #outOfBounds -> -2, v -> v };
+        hb = if i + j >= 0 && i + j < haystack.byte_len { haystack.byte_at(i + j) } else { -1 };
+        nb = needle.byte_at(j);
         ok' = hb == nb;
       }.ok;
       found' = matched;
@@ -62,11 +62,8 @@ local is_audit_rejected(res: AuditedSvg) -> bool = match res {
 };
 
 /// Parses `src` into a `JsonDoc` or returns an empty fallback document.
-local must_json(src: Utf8String) -> JsonDoc = match parse_json(src) {
-  #invalidJson -> JsonDoc(nodes: [], root: -1),
-  #nestingTooDeep -> JsonDoc(nodes: [], root: -1),
-  doc -> doc,
-};
+local must_json(src: Utf8String) -> JsonDoc = parse_json(src)
+  else (#invalidJson | #nestingTooDeep) -> @sentinel JsonDoc(nodes: [], root: -1);
 
 /// Representative UMP baseline fixture with 3 benchmarks spanning sub-1x, mid-ratio, and high-heap workloads.
 local UMP_FIXTURE = "{\"benchmarks\":["

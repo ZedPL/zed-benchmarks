@@ -24,7 +24,7 @@ DEC_RATIO = 2;
 
 /// Runs the full linear pipeline (JSON parse + stats/geomean + Markdown render + SHA-256) on `doc`.
 local run_linear_pipeline(doc: Utf8String) -> int {
-  root = json_parse(doc) else #jsonError -> j_obj([]);
+  root = json_parse(doc) else #jsonError -> @sentinel j_obj([]);
   md = render_bench_report(root, "");
   dig = sha256_str_hex(md);
   dig.byte_len
@@ -48,24 +48,24 @@ local run_quadratic_control(n: int) -> int = loop {
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` for `run_linear_pipeline(doc)` via `SYS_perf_event_open`.
 local measure_linear_insns(doc: Utf8String) -> int {
-  fd = match pmu_open() { #pmuUnavailable -> -1, f -> f };
+  fd = pmu_open() else #pmuUnavailable -> @sentinel -1;
   if fd < IDX_ZERO { -1 } else {
-    _ = match pmu_start(fd) { #pmuUnavailable -> (), u -> u };
+    _ = pmu_start(fd) else #pmuUnavailable -> @sentinel (());
     sink = run_linear_pipeline(doc);
-    cnt = match pmu_stop_read(fd) { #pmuUnavailable -> -1, #pmuMultiplexed -> -1, c -> c };
-    _ = match pmu_close(fd) { #pmuUnavailable -> (), u -> u };
+    cnt = pmu_stop_read(fd) else (#pmuUnavailable | #pmuMultiplexed) -> @sentinel -1;
+    _ = pmu_close(fd) else #pmuUnavailable -> @sentinel (());
     if sink > IDX_ZERO { cnt } else { -1 }
   }
 }
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` for `run_quadratic_control(n)` via `SYS_perf_event_open`.
 local measure_quad_insns(n: int) -> int {
-  fd = match pmu_open() { #pmuUnavailable -> -1, f -> f };
+  fd = pmu_open() else #pmuUnavailable -> @sentinel -1;
   if fd < IDX_ZERO { -1 } else {
-    _ = match pmu_start(fd) { #pmuUnavailable -> (), u -> u };
+    _ = pmu_start(fd) else #pmuUnavailable -> @sentinel (());
     sink = run_quadratic_control(n);
-    cnt = match pmu_stop_read(fd) { #pmuUnavailable -> -1, #pmuMultiplexed -> -1, c -> c };
-    _ = match pmu_close(fd) { #pmuUnavailable -> (), u -> u };
+    cnt = pmu_stop_read(fd) else (#pmuUnavailable | #pmuMultiplexed) -> @sentinel -1;
+    _ = pmu_close(fd) else #pmuUnavailable -> @sentinel (());
     if sink >= IDX_ZERO { cnt } else { -1 }
   }
 }

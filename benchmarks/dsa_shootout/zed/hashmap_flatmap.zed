@@ -61,7 +61,7 @@ local build_map(n: int, ks: int[1..], hot: int[1..]) -> Map(int, int) {
     s3 = next_rng(s2);
     key = if s1 mod HM_C[#pctMod] < HM_C[#hotPct] then s2 mod hot else s2 mod ks;
     delta = s3 mod HM_C[#deltaSpan] + 1;
-    prev = match m.get(key) { #notFound -> 0, v -> v };
+    prev = m.get(key) else #notFound -> @sentinel 0;
     m' = m.set(key, prev + delta);
     rng' = s3;
   };
@@ -73,7 +73,7 @@ local overwrite_map(m0: Map(int, int), ks: int[1..]) -> Map(int, int) {
   res = loop k {
     initial .m: Map(int, int) = m0;
     while k < ks;
-    v = match m.get(k) { #notFound -> 0, x -> x };
+    v = m.get(k) else #notFound -> @sentinel 0;
     m' = if v > 0 { m.set(k, v * HM_C[#owMul] + 1) } else { m };
   };
   res.m
@@ -86,7 +86,7 @@ local summarize_map(m: Map(int, int), ks: int[1..]) -> (int, int, int) {
     initial .total = 0;
     initial .chk = HM_C[#fnvOff];
     while k < ks;
-    v = match m.get(k) { #notFound -> 0, x -> x };
+    v = m.get(k) else #notFound -> @sentinel 0;
     if v > 0 {
       present' = present + 1;
       total' = total + v;
@@ -125,7 +125,7 @@ local parse_n(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=2000000] {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= HM_C[#ascZero] && b <= HM_C[#ascNine] {
           next = acc * HM_C[#decBase] + (b - HM_C[#ascZero]);
           acc' = if next < 0 then 0 else if next <= 2000000 then next else 2000000;

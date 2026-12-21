@@ -19,17 +19,19 @@ local quad_work(n: int) -> int = loop i {
 /// Measures `quad_work(n)` retired instructions on Core 0.
 local measure_quad(fd: int, n: int) -> int {
   _ = quad_work(n);
-  _ = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> () } else { () };
+  _ = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   _ = quad_work(n);
-  if fd > 0 { pmu_stop_read(fd) else #pmuUnavailable -> 0, #pmuMultiplexed -> 0 } else { 0 }
+  if fd > 0 { pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0 } else {
+    0
+  }
 }
 
 /// Exits non-zero (`1`) when quadratic scaling violates the `<= 10.5x` linear PMU gate.
 main(m: MainArgs) -> int {
-  fd = pmu_open() else #pmuUnavailable -> 0;
+  fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
   q1 = measure_quad(fd, 64);
   q8 = measure_quad(fd, 512);
-  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> () } else { () };
+  _ = if fd > 0 { pmu_close(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   pass = q1 > 0 && q8 * 10 <= q1 * 105;
   m.stdout <- "NEG_QUAD\t1x="
     ++ int_to_str(q1)

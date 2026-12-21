@@ -16,7 +16,7 @@ local BUF_CAP: Pos = 8192;
 
 /// Formats a non-negative `f64` with 2 decimal places (`x100` integer formatting).
 local fmt_fixed2(v: f64) -> Utf8String {
-  scaled = int(v * 100.0 + 0.5) else #notFinite -> 0;
+  scaled = int(v * 100.0 + 0.5) else #notFinite -> @sentinel 0;
   whole = scaled / 100;
   frac = scaled mod 100;
   fstr = if frac < 10 { "0" ++ int_to_str(frac) } else { int_to_str(frac) };
@@ -25,7 +25,7 @@ local fmt_fixed2(v: f64) -> Utf8String {
 
 /// Formats a non-negative `f64` with 1 decimal place (`x10` integer formatting).
 local fmt_fixed1(v: f64) -> Utf8String {
-  scaled = int(v * 10.0 + 0.5) else #notFinite -> 0;
+  scaled = int(v * 10.0 + 0.5) else #notFinite -> @sentinel 0;
   whole = scaled / 10;
   frac = scaled mod 10;
   int_to_str(whole) ++ "." ++ fstr(frac)
@@ -41,7 +41,7 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
       initial acc = 0;
       initial ok = true;
       while i < n && ok;
-      b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+      b = s.byte_at(i);
       if b >= 48 && b <= 57 {
         acc' = acc * 10 + (b - 48);
       } else {
@@ -54,26 +54,22 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
 }
 
 /// Reads monotonic clock in nanoseconds (`0` on error).
-local now_ns() -> int = match now() {
-  #intOverflow -> 0,
-  #ioError -> 0,
-  #permissionDenied -> 0,
-  #timeout -> 0,
-  t -> t,
-};
+local now_ns() -> int = now() else (#intOverflow | #ioError | #permissionDenied | #timeout) -> @sentinel 0;
 
 /// Reads cumulative heap bytes allocated (`0` if unavailable).
-local cur_heap_bytes() -> int = heap_alloc_bytes() else #pmuUnavailable -> 0;
+local cur_heap_bytes() -> int = heap_alloc_bytes() else #pmuUnavailable -> @sentinel 0;
 
 /// Reads current live heap object count (`-1` if unavailable).
-local cur_live_objs() -> int = heap_live_objects() else #pmuUnavailable -> -1;
+local cur_live_objs() -> int = heap_live_objects() else #pmuUnavailable -> @sentinel -1;
 
 /// Starts PMU counter if open.
-local pmu_go(pmu_fd: int) -> () = if pmu_fd > 0 { pmu_start(pmu_fd) else #pmuUnavailable -> () } else { () };
+local pmu_go(pmu_fd: int) -> () = if pmu_fd > 0 {
+  pmu_start(pmu_fd) else #pmuUnavailable -> @sentinel (())
+} else { () };
 
 /// Stops and reads PMU counter if open.
 local pmu_read(pmu_fd: int) -> int = if pmu_fd > 0 {
-  pmu_stop_read(pmu_fd) else #pmuUnavailable -> 0, #pmuMultiplexed -> 0
+  pmu_stop_read(pmu_fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
 } else { 0 };
 
 /// Formats one benchmark measurement row in the shared tab-separated format.
@@ -414,9 +410,9 @@ local run_all_benches(iters: int, pmu_fd: int) -> Utf8String {
 main(m: MainArgs) -> int {
   a1 = if m.args.len > 1 { m.args[1] } else { "" };
   iters = parse_pos_int(a1, 20000);
-  pmu_fd = pmu_open() else #pmuUnavailable -> 0;
+  pmu_fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
   m.stdout <- run_all_benches(iters, pmu_fd);
-  _ = if pmu_fd > 0 { pmu_close(pmu_fd) else #pmuUnavailable -> () } else { () };
+  _ = if pmu_fd > 0 { pmu_close(pmu_fd) else #pmuUnavailable -> @sentinel (()) } else { () };
   m.stdout <- "LIVE_OBJECTS\t" ++ int_to_str(cur_live_objs()) ++ "\n";
   0
 }

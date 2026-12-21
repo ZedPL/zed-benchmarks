@@ -46,7 +46,7 @@ local parse_uint(s: Utf8String, fallback: int) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -87,7 +87,7 @@ local hash_bytes(seed: int, s: Utf8String) -> int {
   loop i {
     initial .h = seed;
     while i < blen;
-    b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+    b = s.byte_at(i);
     h' = (h * HASH_MUL + b + 1) mod HASH_MOD;
   }.h
 }

@@ -34,8 +34,10 @@ local find_from(haystack: Utf8String, needle: Utf8String, start: int) -> int {
       matched = loop j {
         initial .ok = true;
         while j < nn && ok;
-        hb = match haystack.byte_at(start + i + j) { #outOfBounds -> -1, v -> v };
-        nb = match needle.byte_at(j) { #outOfBounds -> -2, v -> v };
+        hb = if start + i + j >= 0 && start + i + j < haystack.byte_len {
+          haystack.byte_at(start + i + j)
+        } else { -1 };
+        nb = needle.byte_at(j);
         ok' = hb == nb;
       }.ok;
       pos' = if matched { start + i } else { pos };
@@ -49,14 +51,14 @@ local contains(haystack: Utf8String, needle: Utf8String) -> bool = find_from(hay
 /// Parses a signed decimal integer (truncating any fractional part) starting at `pos`.
 local parse_num_at(s: Utf8String, pos: int) -> int {
   n = s.byte_len;
-  b0 = match s.byte_at(pos) { #outOfBounds -> 0, v -> v };
+  b0 = if pos >= 0 && pos < s.byte_len { s.byte_at(pos) } else { 0 };
   st = if pos < n && b0 == 45 { pos + 1 } else { pos };
   sign = if st > pos { -1 } else { 1 };
   val = loop i {
     initial .acc = 0;
     initial .done = false;
     while st + i < n && !done;
-    b = match s.byte_at(st + i) { #outOfBounds -> 0, v -> v };
+    b = if st + i >= 0 && st + i < s.byte_len { s.byte_at(st + i) } else { 0 };
     if b >= 48 && b <= 57 {
       acc' = acc * 10 + (b - 48);
     } else {
@@ -89,7 +91,7 @@ local visible_len(body: Utf8String) -> int {
     initial .cnt = 0;
     initial .in_ent = false;
     while i < n;
-    b = match body.byte_at(i) { #outOfBounds -> 0, v -> v };
+    b = body.byte_at(i);
     if in_ent {
       if b == 59 {
         in_ent' = false;

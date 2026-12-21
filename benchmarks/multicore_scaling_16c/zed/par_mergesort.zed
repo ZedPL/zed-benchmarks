@@ -58,7 +58,7 @@ local parse_n(s: Utf8String, fallback: ElemCount) -> ElemCount {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N then next else MAX_N;
@@ -169,10 +169,10 @@ run_mergesort(n: ElemCount) -> Utf8String {
   min_arr = for c in chunks { c.min_v };
   max_arr = for c in chunks { c.max_v };
   ok_arr = for c in chunks { c.sorted_ok };
-  gdig = (dig_arr >< (+) else #empty -> 0) mod HASH_MOD;
-  gmin = min_arr >< min else #empty -> 0;
-  gmax = max_arr >< max else #empty -> 0;
-  all_ok = if (ok_arr >< (+) else #empty -> 0) == NUM_CHUNKS { 1 } else { 0 };
+  gdig = (dig_arr >< (+) else #empty -> @sentinel 0) mod HASH_MOD;
+  gmin = min_arr >< min else #empty -> @sentinel 0;
+  gmax = max_arr >< max else #empty -> @sentinel 0;
+  all_ok = if (ok_arr >< (+) else #empty -> @sentinel 0) == NUM_CHUNKS { 1 } else { 0 };
   safe_min: int[0..] = if gmin < 0 { 0 } else { gmin };
   safe_max: int[0..] = if gmax < 0 { 0 } else { gmax };
   safe_dig: int[0..] = if gdig < 0 { 0 } else { gdig };

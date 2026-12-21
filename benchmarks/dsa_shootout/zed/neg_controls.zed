@@ -34,7 +34,7 @@ local parse_uint(s: Utf8String, fallback: int) -> int {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= NC_C[#ascZero] && b <= NC_C[#ascNine] {
           next = acc * NC_C[#decBase] + (b - NC_C[#ascZero]);
           acc' = if next < 0 then 0 else if next > 2000000 then 2000000 else next;

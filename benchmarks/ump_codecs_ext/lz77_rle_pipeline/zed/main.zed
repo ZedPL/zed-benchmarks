@@ -137,7 +137,7 @@ local transform_deltas(vals: [int]) -> [int] = vals.whereMap(
 
 /// Stage 4 (consumer): combines early-exit `.find`, `.any`, and `.fold` over [mapped].
 local summarize_stream(mapped: [int]) -> (int, int, int) {
-  wit = mapped.find(v -> v > FIND_THRESH) else #none -> NOT_FOUND;
+  wit = mapped.find(v -> v > FIND_THRESH) else #none -> @sentinel NOT_FOUND;
   flag = if mapped.any(v -> v > ANY_THRESH) { 1 } else { 0 };
   total = mapped.fold(0, (acc, v) -> acc + v);
   (flag, wit, total)
@@ -173,7 +173,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b is int[48..=57] {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next <= MAX_N { next } else { MAX_N };

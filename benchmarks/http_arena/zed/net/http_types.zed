@@ -80,7 +80,7 @@ local at_i(xs: [int], idx: int, fb: int) -> int = if idx >= 0 && idx < xs.len { 
 http_str_bytes(s: Utf8String) -> [int] = loop i {
   initial .out: [int] = [];
   while i < s.byte_len;
-  out' = out.push(match s.byte_at(i) { #outOfBounds -> 0, v -> v });
+  out' = out.push(s.byte_at(i));
 }.out;
 
 /// Appends [src] octets onto [dst] using fast flat array concatenation.
@@ -96,7 +96,7 @@ http_append_span(dst: [int], src: [int], sp: ByteSpan) -> [int] = if sp.len <= 0
 http_append_str(dst: [int], s: Utf8String) -> [int] = loop i {
   initial .acc = dst;
   while i < s.byte_len;
-  acc' = acc.push(match s.byte_at(i) { #outOfBounds -> 0, v -> v });
+  acc' = acc.push(s.byte_at(i));
 }.acc;
 
 /// Appends non-negative integer [n] in ASCII decimal onto [dst].
@@ -166,7 +166,7 @@ http_slice_eq_str(buf: [int], off: int, len: int, target: Utf8String, ci: bool) 
       initial .ok = true;
       while i < len && ok;
       va = at_i(buf, off + i, -1);
-      vb = match target.byte_at(i) { #outOfBounds -> -2, v -> v };
+      vb = target.byte_at(i);
       ok' = (if ci then http_lower_byte(va) else va) == (if ci then http_lower_byte(vb) else vb);
     }.ok
   }

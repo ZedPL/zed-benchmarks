@@ -57,7 +57,7 @@ local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= ASCII_ZERO && b <= ASCII_NINE {
           next = acc * DEC_BASE + (b - ASCII_ZERO);
           acc' = if next > MAX_N { MAX_N } else { next };
@@ -76,7 +76,7 @@ local parse_digits(s: Utf8String) -> int[0..] {
   loop i {
     initial .acc: int[0..] = 0;
     while i < len;
-    b = match s.byte_at(i) { #outOfBounds -> ASCII_ZERO, v -> v };
+    b = s.byte_at(i);
     d: int[0..=9] = if b >= ASCII_ZERO && b <= ASCII_NINE { b - ASCII_ZERO } else { 0 };
     acc' = acc * DEC_BASE + d;
   }.acc
@@ -102,7 +102,7 @@ local pick_dept(idx: int[0..=3]) -> Utf8String = match idx {
 
 local run_w1_json(n: Cnt) -> Utf8String {
   bad_ev = JsonEvent.parseText("{\"id\":abc,\"tag\":\"x\",\"val\":1}")
-    else #syntaxError(_) -> JsonEvent(id: "0", tag: "err", val: "0");
+    else #syntaxError(_) -> @sentinel JsonEvent(id: "0", tag: "err", val: "0");
   err_ok: int[0..=1] = if bad_ev.tag == "err" { 1 } else { 0 };
   res = loop i {
     initial .state: U31 = 123456789;
@@ -115,7 +115,7 @@ local run_w1_json(n: Cnt) -> Utf8String {
     t_idx: int[0..=7] = bitAnd(ns, 7);
     val_num: int[0..=4095] = bitAnd(ns div 16, 4095);
     wire = JsonEvent(id: fmt_nonneg(id_num), tag: pick_tag(t_idx), val: fmt_nonneg(val_num)).serializeText;
-    ev = JsonEvent.parseText(wire) else #syntaxError(_) -> JsonEvent(id: "0", tag: "e", val: "0");
+    ev = JsonEvent.parseText(wire) else #syntaxError(_) -> @sentinel JsonEvent(id: "0", tag: "e", val: "0");
     p_id = parse_digits(ev.id);
     p_val = parse_digits(ev.val);
     t_len: int[0..] = ev.tag.byte_len;
@@ -139,7 +139,7 @@ local run_w1_json(n: Cnt) -> Utf8String {
 
 local run_w2_csv(n: Cnt) -> Utf8String {
   bad_r = CsvRow.parseText("1,eng,bad,99")
-    else #syntaxError(_) -> CsvRow(id: "0", dept: "err", qty: "0", price: "0");
+    else #syntaxError(_) -> @sentinel CsvRow(id: "0", dept: "err", qty: "0", price: "0");
   err_ok: int[0..=1] = if bad_r.dept == "err" { 1 } else { 0 };
   res = loop i {
     initial .state: U31 = 246813579;
@@ -159,7 +159,8 @@ local run_w2_csv(n: Cnt) -> Utf8String {
       qty: fmt_nonneg(qty),
       price: fmt_nonneg(price),
     ).serializeText;
-    row = CsvRow.parseText(wire) else #syntaxError(_) -> CsvRow(id: "0", dept: "e", qty: "0", price: "0");
+    row = CsvRow.parseText(wire)
+      else #syntaxError(_) -> @sentinel CsvRow(id: "0", dept: "e", qty: "0", price: "0");
     p_qty = parse_digits(row.qty);
     p_price = parse_digits(row.price);
     rev: int[0..] = p_qty * p_price;

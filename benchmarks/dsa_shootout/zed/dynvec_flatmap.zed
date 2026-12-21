@@ -47,7 +47,7 @@ local pop_quarter(xs: [int], pop_cnt: int) -> ([int], int) {
     initial .cur: [int] = xs;
     initial .acc = 0;
     while i < pop_cnt;
-    (rest, v) = cur.pop() else #empty -> (emp, 0);
+    (rest, v) = cur.pop() else #empty -> @sentinel ((emp, 0));
     cur' = rest;
     acc' = acc + v;
   };
@@ -97,7 +97,7 @@ local parse_n(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=2000000] {
       initial .done = false;
       while i < len;
       if !done {
-        b = match s.byte_at(i) { #outOfBounds -> 0, v -> v };
+        b = s.byte_at(i);
         if b >= DV_C[#ascZero] && b <= DV_C[#ascNine] {
           next = acc * DV_C[#decBase] + (b - DV_C[#ascZero]);
           acc' = if next < 0 then 0 else if next <= 2000000 then next else 2000000;
