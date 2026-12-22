@@ -1,5 +1,5 @@
 //! `cryptosafe_chacha20` — RFC 8439 ChaCha20 20-round ARX block mixing benchmark with `@cryptosafe`
-//! constant-time annotations and zero-allocation register-resident state
+//! constant-time annotations, bounded 32-bit refinement types, and zero-allocation block loop
 //! (`benchmarks/cryptosafe_chacha20/zed/main.zed`).
 
 local MIN_N = 1;
@@ -11,6 +11,14 @@ local DEFAULT_N = 200000;
 local MASK32 = 4294967295;
 
 local MASK56 = 72057594037927935;
+
+local MASK16 = 65535;
+
+local MASK20 = 1048575;
+
+local MASK24 = 16777215;
+
+local MASK25 = 33554431;
 
 local DOUBLE_ROUNDS = 10;
 
@@ -29,22 +37,6 @@ local HEX_W56 = 14;
 local ASCII_ZERO = 48;
 
 local ASCII_HEX_A_OFF = 87;
-
-local ROT16 = 16;
-
-local ROT12 = 12;
-
-local ROT8 = 8;
-
-local ROT7 = 7;
-
-local SHR16 = 16;
-
-local SHR20 = 20;
-
-local SHR24 = 24;
-
-local SHR25 = 25;
 
 local C0 = 1634760805;
 
@@ -121,31 +113,27 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=5000000]) -> int[0..=500
     }
 }
 
-/// Folds one 32-bit word into the 56-bit rolling digest in constant time.
+/// Constant-time ChaCha20 quarter-round over four bounded 32-bit words `(a, b, c, d)`. Uses compile-time
+/// constant shifts with `imm32` pre-shift masks so every op lowers unboxed.
 @cryptosafe
-local fold_word(chk: int[0..=72057594037927935], w: int) -> int[0..=72057594037927935] = bitAnd(
-    chk * CHK_MUL + bitAnd(w, MASK32),
-    MASK56,
-);
-
-/// Constant-time 32-bit left rotation by [shl_n] (`shr_n == 32 - shl_n`).
-@cryptosafe
-local rotl32(v: int, shl_n: int[0..=31], shr_n: int[0..=31]) -> int = bitAnd(
-    bitOr(shl(v, shl_n), shr(v, shr_n)),
-    MASK32,
-);
-
-/// Constant-time ChaCha20 quarter-round over four 32-bit words `(a, b, c, d)`.
-@cryptosafe
-local chacha_qr(a: int, b: int, c: int, d: int) -> (int, int, int, int) {
-    a1 = bitAnd(a + b, MASK32);
-    d1 = rotl32(bitXor(d, a1), ROT16, SHR16);
-    c1 = bitAnd(c + d1, MASK32);
-    b1 = rotl32(bitXor(b, c1), ROT12, SHR20);
-    a2 = bitAnd(a1 + b1, MASK32);
-    d2 = rotl32(bitXor(d1, a2), ROT8, SHR24);
-    c2 = bitAnd(c1 + d2, MASK32);
-    b2 = rotl32(bitXor(b1, c2), ROT7, SHR25);
+local chacha_qr(
+    a: int[0..=4294967295],
+    b: int[0..=4294967295],
+    c: int[0..=4294967295],
+    d: int[0..=4294967295],
+) -> (int[0..=4294967295], int[0..=4294967295], int[0..=4294967295], int[0..=4294967295]) {
+    a1: int[0..=4294967295] = bitAnd(a + b, MASK32);
+    t1: int[0..=4294967295] = bitAnd(bitXor(d, a1), MASK32);
+    d1: int[0..=4294967295] = bitOr(shl(bitAnd(t1, MASK16), 16), shr(t1, 16));
+    c1: int[0..=4294967295] = bitAnd(c + d1, MASK32);
+    t2: int[0..=4294967295] = bitAnd(bitXor(b, c1), MASK32);
+    b1: int[0..=4294967295] = bitOr(shl(bitAnd(t2, MASK20), 12), shr(t2, 20));
+    a2: int[0..=4294967295] = bitAnd(a1 + b1, MASK32);
+    t3: int[0..=4294967295] = bitAnd(bitXor(d1, a2), MASK32);
+    d2: int[0..=4294967295] = bitOr(shl(bitAnd(t3, MASK24), 8), shr(t3, 24));
+    c2: int[0..=4294967295] = bitAnd(c1 + d2, MASK32);
+    t4: int[0..=4294967295] = bitAnd(bitXor(b1, c2), MASK32);
+    b2: int[0..=4294967295] = bitOr(shl(bitAnd(t4, MASK25), 7), shr(t4, 25));
     (a2, b2, c2, d2)
 }
 
@@ -153,112 +141,101 @@ local chacha_qr(a: int, b: int, c: int, d: int) -> (int, int, int, int) {
 @cryptosafe
 local fold_block(
     chk: int[0..=72057594037927935],
-    ctr: int,
-    w0: int,
-    w1: int,
-    x2: int,
-    x3: int,
-    x4: int,
-    x5: int,
-    x6: int,
-    x7: int,
-    x8: int,
-    x9: int,
-    x10: int,
-    x11: int,
-    x12: int,
-    x13: int,
-    x14: int,
-    x15: int,
+    ctr: int[0..=4294967295],
+    w0: int[0..=4294967295],
+    w1: int[0..=4294967295],
+    x2: int[0..=4294967295],
+    x3: int[0..=4294967295],
+    x4: int[0..=4294967295],
+    x5: int[0..=4294967295],
+    x6: int[0..=4294967295],
+    x7: int[0..=4294967295],
+    x8: int[0..=4294967295],
+    x9: int[0..=4294967295],
+    x10: int[0..=4294967295],
+    x11: int[0..=4294967295],
+    x12: int[0..=4294967295],
+    x13: int[0..=4294967295],
+    x14: int[0..=4294967295],
+    x15: int[0..=4294967295],
 ) -> int[0..=72057594037927935] {
-    k0 = fold_word(chk, w0);
-    k1 = fold_word(k0, w1);
-    k2 = fold_word(k1, x2 + C2);
-    k3 = fold_word(k2, x3 + C3);
-    k4 = fold_word(k3, x4 + K0);
-    k5 = fold_word(k4, x5 + K1);
-    k6 = fold_word(k5, x6 + K2);
-    k7 = fold_word(k6, x7 + K3);
-    k8 = fold_word(k7, x8 + K4);
-    k9 = fold_word(k8, x9 + K5);
-    k10 = fold_word(k9, x10 + K6);
-    k11 = fold_word(k10, x11 + K7);
-    k12 = fold_word(k11, x12 + ctr);
-    k13 = fold_word(k12, x13 + N0);
-    k14 = fold_word(k13, x14 + N1);
-    fold_word(k14, x15 + N2)
+    k0: int[0..=72057594037927935] = bitAnd(chk * CHK_MUL + w0, MASK56);
+    k1: int[0..=72057594037927935] = bitAnd(k0 * CHK_MUL + w1, MASK56);
+    k2: int[0..=72057594037927935] = bitAnd(k1 * CHK_MUL + bitAnd(x2 + C2, MASK32), MASK56);
+    k3: int[0..=72057594037927935] = bitAnd(k2 * CHK_MUL + bitAnd(x3 + C3, MASK32), MASK56);
+    k4: int[0..=72057594037927935] = bitAnd(k3 * CHK_MUL + bitAnd(x4 + K0, MASK32), MASK56);
+    k5: int[0..=72057594037927935] = bitAnd(k4 * CHK_MUL + bitAnd(x5 + K1, MASK32), MASK56);
+    k6: int[0..=72057594037927935] = bitAnd(k5 * CHK_MUL + bitAnd(x6 + K2, MASK32), MASK56);
+    k7: int[0..=72057594037927935] = bitAnd(k6 * CHK_MUL + bitAnd(x7 + K3, MASK32), MASK56);
+    k8: int[0..=72057594037927935] = bitAnd(k7 * CHK_MUL + bitAnd(x8 + K4, MASK32), MASK56);
+    k9: int[0..=72057594037927935] = bitAnd(k8 * CHK_MUL + bitAnd(x9 + K5, MASK32), MASK56);
+    k10: int[0..=72057594037927935] = bitAnd(k9 * CHK_MUL + bitAnd(x10 + K6, MASK32), MASK56);
+    k11: int[0..=72057594037927935] = bitAnd(k10 * CHK_MUL + bitAnd(x11 + K7, MASK32), MASK56);
+    k12: int[0..=72057594037927935] = bitAnd(k11 * CHK_MUL + bitAnd(x12 + ctr, MASK32), MASK56);
+    k13: int[0..=72057594037927935] = bitAnd(k12 * CHK_MUL + bitAnd(x13 + N0, MASK32), MASK56);
+    k14: int[0..=72057594037927935] = bitAnd(k13 * CHK_MUL + bitAnd(x14 + N1, MASK32), MASK56);
+    bitAnd(k14 * CHK_MUL + bitAnd(x15 + N2, MASK32), MASK56)
 }
 
-/// Executes all 20 RFC 8439 ChaCha20 rounds for block counter [ctr] and folds the 16 output words.
+/// Constant-time RFC 8439 §2.3 20-round ChaCha20 block stream over [n] blocks carrying bounded scalar
+/// accumulators with zero per-block heap allocation.
 @cryptosafe
-local chacha_20rounds(chk: int[0..=72057594037927935], ctr: int) -> (
-    int[0..=72057594037927935],
-    int[0..=4294967295],
-    int[0..=4294967295],
-) {
-    st = loop r {
-        initial .x0 = C0;
-        initial .x1 = C1;
-        initial .x2 = C2;
-        initial .x3 = C3;
-        initial .x4 = K0;
-        initial .x5 = K1;
-        initial .x6 = K2;
-        initial .x7 = K3;
-        initial .x8 = K4;
-        initial .x9 = K5;
-        initial .x10 = K6;
-        initial .x11 = K7;
-        initial .x12 = ctr;
-        initial .x13 = N0;
-        initial .x14 = N1;
-        initial .x15 = N2;
-        while r < DOUBLE_ROUNDS;
-        (a0, b0, c0, d0) = chacha_qr(x0, x4, x8, x12);
-        (a1, b1, c1, d1) = chacha_qr(x1, x5, x9, x13);
-        (a2, b2, c2, d2) = chacha_qr(x2, x6, x10, x14);
-        (a3, b3, c3, d3) = chacha_qr(x3, x7, x11, x15);
-        (x0', x5', x10', x15') = chacha_qr(a0, b1, c2, d3);
-        (x1', x6', x11', x12') = chacha_qr(a1, b2, c3, d0);
-        (x2', x7', x8', x13') = chacha_qr(a2, b3, c0, d1);
-        (x3', x4', x9', x14') = chacha_qr(a3, b0, c1, d2);
-    };
-    bw0 = bitAnd(st.x0 + C0, MASK32);
-    bw1 = bitAnd(st.x1 + C1, MASK32);
-    nxt_chk = fold_block(
-        chk,
-        ctr,
-        bw0,
-        bw1,
-        st.x2,
-        st.x3,
-        st.x4,
-        st.x5,
-        st.x6,
-        st.x7,
-        st.x8,
-        st.x9,
-        st.x10,
-        st.x11,
-        st.x12,
-        st.x13,
-        st.x14,
-        st.x15,
-    );
-    (nxt_chk, bw0, bw1)
-}
-
-/// Constant-time RFC 8439 §2.3 20-round ChaCha20 block stream over [n] blocks carrying flat scalar
-/// accumulators in registers (avoids loop-carried `BlockFold` struct allocation under `@cryptosafe`).
-@cryptosafe
-local run_blocks(n: int) -> BlockFold {
+local run_blocks(n: int[0..=5000000]) -> BlockFold {
     res = loop blk {
         initial .chk: int[0..=72057594037927935] = 0;
         initial .w0: int[0..=4294967295] = 0;
         initial .w1: int[0..=4294967295] = 0;
         while blk < n;
-        (nxt_chk, bw0, bw1) = chacha_20rounds(chk, bitAnd(blk + 1, MASK32));
-        chk' = nxt_chk;
+        ctr: int[0..=4294967295] = blk + 1;
+        st = loop r {
+            initial .x0: int[0..=4294967295] = C0;
+            initial .x1: int[0..=4294967295] = C1;
+            initial .x2: int[0..=4294967295] = C2;
+            initial .x3: int[0..=4294967295] = C3;
+            initial .x4: int[0..=4294967295] = K0;
+            initial .x5: int[0..=4294967295] = K1;
+            initial .x6: int[0..=4294967295] = K2;
+            initial .x7: int[0..=4294967295] = K3;
+            initial .x8: int[0..=4294967295] = K4;
+            initial .x9: int[0..=4294967295] = K5;
+            initial .x10: int[0..=4294967295] = K6;
+            initial .x11: int[0..=4294967295] = K7;
+            initial .x12: int[0..=4294967295] = ctr;
+            initial .x13: int[0..=4294967295] = N0;
+            initial .x14: int[0..=4294967295] = N1;
+            initial .x15: int[0..=4294967295] = N2;
+            while r < DOUBLE_ROUNDS;
+            (a0, b0, c0, d0) = chacha_qr(x0, x4, x8, x12);
+            (a1, b1, c1, d1) = chacha_qr(x1, x5, x9, x13);
+            (a2, b2, c2, d2) = chacha_qr(x2, x6, x10, x14);
+            (a3, b3, c3, d3) = chacha_qr(x3, x7, x11, x15);
+            (x0', x5', x10', x15') = chacha_qr(a0, b1, c2, d3);
+            (x1', x6', x11', x12') = chacha_qr(a1, b2, c3, d0);
+            (x2', x7', x8', x13') = chacha_qr(a2, b3, c0, d1);
+            (x3', x4', x9', x14') = chacha_qr(a3, b0, c1, d2);
+        };
+        bw0: int[0..=4294967295] = bitAnd(st.x0 + C0, MASK32);
+        bw1: int[0..=4294967295] = bitAnd(st.x1 + C1, MASK32);
+        chk' = fold_block(
+            chk,
+            ctr,
+            bw0,
+            bw1,
+            st.x2,
+            st.x3,
+            st.x4,
+            st.x5,
+            st.x6,
+            st.x7,
+            st.x8,
+            st.x9,
+            st.x10,
+            st.x11,
+            st.x12,
+            st.x13,
+            st.x14,
+            st.x15,
+        );
         w0' = bw0;
         w1' = bw1;
     };
@@ -266,7 +243,10 @@ local run_blocks(n: int) -> BlockFold {
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) mixing [n] ChaCha20 blocks.
-bench_cryptosafe_chacha20(n: int) -> int = run_blocks(n).chk;
+bench_cryptosafe_chacha20(n: int) -> int {
+    clamped: int[0..=5000000] = if n < 0 { 0 } else if n > MAX_N { MAX_N } else { n };
+    run_blocks(clamped).chk
+}
 
 /// Runs `cryptosafe_chacha20` for [raw_n] (`1..=5_000_000`) and formats canonical stdout.
 run_bench(raw_n: int[0..=5000000]) -> Utf8String {

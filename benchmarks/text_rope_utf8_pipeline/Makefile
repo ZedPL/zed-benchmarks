@@ -1,7 +1,8 @@
 ZEDC ?= zedc
 CC ?= gcc
-CFLAGS ?= -O3 -march=native -std=c11 -Wall -Wextra -Werror
+CFLAGS ?= -O3 -march=native -flto -ffp-contract=off -std=c11 -Wall -Wextra -Werror
 BUILD_DIR ?= .build
+PMU_PIN := taskset -c 0 env ZED_BENCH_REQUIRE_PMU=1
 
 .PHONY: all build test bench neg chart clean
 
@@ -28,15 +29,15 @@ test: build
 	done
 
 bench: build
-	ZED_BENCH_REQUIRE_PMU=1 $(BUILD_DIR)/pmu_run $(BUILD_DIR)/text_rope_c 8192
-	ZED_BENCH_REQUIRE_PMU=1 ZED_RT_ASSERT_UNIQUE=1 $(BUILD_DIR)/pmu_run $(BUILD_DIR)/text_rope_zed 1024
-	ZED_BENCH_REQUIRE_PMU=1 ZED_RT_ASSERT_UNIQUE=1 $(BUILD_DIR)/pmu_run $(BUILD_DIR)/text_rope_zed 8192
+	$(PMU_PIN) $(BUILD_DIR)/pmu_run $(BUILD_DIR)/text_rope_c 8192
+	$(PMU_PIN) ZED_RT_ASSERT_UNIQUE=1 $(BUILD_DIR)/pmu_run $(BUILD_DIR)/text_rope_zed 1024
+	$(PMU_PIN) ZED_RT_ASSERT_UNIQUE=1 $(BUILD_DIR)/pmu_run $(BUILD_DIR)/text_rope_zed 8192
 
 neg: build
-	ZED_BENCH_REQUIRE_PMU=1 $(BUILD_DIR)/pmu_run $(BUILD_DIR)/neg_controls quad 64
-	ZED_BENCH_REQUIRE_PMU=1 $(BUILD_DIR)/pmu_run $(BUILD_DIR)/neg_controls quad 512
-	ZED_BENCH_REQUIRE_PMU=1 $(BUILD_DIR)/pmu_run $(BUILD_DIR)/neg_controls alloc 32
-	ZED_BENCH_REQUIRE_PMU=1 $(BUILD_DIR)/pmu_run $(BUILD_DIR)/neg_controls alloc 256
+	$(PMU_PIN) $(BUILD_DIR)/pmu_run $(BUILD_DIR)/neg_controls quad 64
+	$(PMU_PIN) $(BUILD_DIR)/pmu_run $(BUILD_DIR)/neg_controls quad 512
+	$(PMU_PIN) $(BUILD_DIR)/pmu_run $(BUILD_DIR)/neg_controls alloc 32
+	$(PMU_PIN) $(BUILD_DIR)/pmu_run $(BUILD_DIR)/neg_controls alloc 256
 
 chart: $(BUILD_DIR)
 	$(ZEDC) check --deny-warnings --dot-assign zed/chart_svg.zed

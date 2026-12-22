@@ -182,12 +182,12 @@ local render_svg() -> Utf8String {
             COL_MUTED,
             FONT_SANS,
             "",
-            "UTF-8 Trim -> Split -> Where -> Codepoint Slice -> Rope Join | Hash = 25,190,950",
+            "UTF-8 Trim -> Split -> Where -> Codepoint Slice -> Join/Hash | Hash = 25,190,950",
         )
-        ++ legend_pill(32, 76, 170, COL_GREEN, "C11 (-O3 -march=native)")
-        ++ legend_pill(214, 76, 145, COL_BLUE, "Zed AOT (zedc)")
-        ++ legend_pill(371, 76, 165, COL_AMBER, "1x -> 8x Scaling Gate")
-        ++ legend_pill(548, 76, 185, COL_VERM, "Fail-Closed Neg Controls");
+        ++ legend_pill(32, 76, 195, COL_GREEN, "C11 (-O3 -march=native -flto)")
+        ++ legend_pill(239, 76, 145, COL_BLUE, "Zed AOT (zedc)")
+        ++ legend_pill(396, 76, 165, COL_AMBER, "1x -> 8x Scaling Gate")
+        ++ legend_pill(573, 76, 185, COL_VERM, "Fail-Closed Neg Controls");
 
     panel_a = svg_rect(32, 118, 438, 224, COL_CARD, 10, COL_BORDER)
         ++ svg_text(50, 146, 15, "700", COL_TEXT, FONT_SANS, "", "Core-0 PMU Head-to-Head (N = 8,192)")
@@ -199,12 +199,12 @@ local render_svg() -> Utf8String {
             COL_MUTED,
             FONT_SANS,
             "",
-            "24,576 UTF-8 words / 139,264 joined bytes | 0 leaks",
+            "Zed beats C11: 0.85x insns, 0.66x cycles | 0 leaks",
         )
-        ++ bar_row(50, 186, 14, COL_GREEN, "C11 Insns", "29.01M")
-        ++ bar_row(50, 220, 200, COL_BLUE, "Zed Insns", "420.22M")
-        ++ bar_row(50, 258, 12, COL_GREEN, "C11 Cycles", "7.94M")
-        ++ bar_row(50, 292, 200, COL_BLUE, "Zed Cycles", "133.23M");
+        ++ bar_row(50, 186, 200, COL_GREEN, "C11 Insns", "29.04M")
+        ++ bar_row(50, 220, 171, COL_BLUE, "Zed Insns", "24.82M")
+        ++ bar_row(50, 258, 200, COL_GREEN, "C11 Cycles", "7.31M")
+        ++ bar_row(50, 292, 132, COL_BLUE, "Zed Cycles", "4.82M");
 
     hdr ++ panel_a
 }
@@ -232,11 +232,11 @@ local render_tail() -> Utf8String {
             "",
             "Preferred <= 9.0x | Hard cap < 10.5x (dashed line)",
         )
-        ++ bar_row(508, 186, 35, COL_AMBER, "Zed 1K->8K", "7.97x PASS")
-        ++ bar_row(508, 226, 200, COL_VERM, "Neg: quad", "46.10x REJECT")
-        ++ bar_row(508, 266, 105, COL_VERM, "Neg: alloc", "24.28x REJECT")
-        ++ svg_line(685, 182, 685, 310, COL_MUTED, "4,4")
-        ++ svg_text(685, 326, 12, "600", COL_MUTED, FONT_MONO, "middle", "10.5x cap");
+        ++ bar_row(508, 186, 33, COL_AMBER, "Zed 1K->8K", "7.49x PASS")
+        ++ bar_row(508, 226, 200, COL_VERM, "Neg: quad", "45.51x REJECT")
+        ++ bar_row(508, 266, 115, COL_VERM, "Neg: alloc", "26.13x REJECT")
+        ++ svg_line(686, 182, 686, 310, COL_MUTED, "4,4")
+        ++ svg_text(686, 326, 12, "600", COL_MUTED, FONT_MONO, "middle", "10.5x cap");
 
     panel_c = svg_rect(32, 362, 896, 168, COL_CARD, 10, COL_BORDER)
         ++ svg_text(
@@ -251,12 +251,12 @@ local render_tail() -> Utf8String {
         )
         ++ svg_rect(50, 408, 270, 102, COL_BG, 8, COL_BORDER)
         ++ svg_text(66, 432, 13, "700", COL_BLUE, FONT_SANS, "", "Stripped Zed ELF")
-        ++ svg_text(66, 464, 22, "700", COL_TEXT, FONT_MONO, "", "239.1 KB")
-        ++ svg_text(66, 492, 12, "400", COL_MUTED, FONT_SANS, "", "244,864 B (< 1 MB, 0 debug/RPATH)")
+        ++ svg_text(66, 464, 22, "700", COL_TEXT, FONT_MONO, "", "266.5 KB")
+        ++ svg_text(66, 492, 12, "400", COL_MUTED, FONT_SANS, "", "272,864 B (< 1 MB, 0 debug/RPATH)")
         ++ svg_rect(344, 408, 270, 102, COL_BG, 8, COL_BORDER)
         ++ svg_text(360, 432, 13, "700", COL_GREEN, FONT_SANS, "", "Core-0 IPC &amp; Peak RSS")
-        ++ svg_text(360, 464, 22, "700", COL_TEXT, FONT_MONO, "", "3.15 IPC")
-        ++ svg_text(360, 492, 12, "400", COL_MUTED, FONT_SANS, "", "176 KB RSS at 8K (0 leaks)")
+        ++ svg_text(360, 464, 22, "700", COL_TEXT, FONT_MONO, "", "5.15 IPC")
+        ++ svg_text(360, 492, 12, "400", COL_MUTED, FONT_SANS, "", "288 KB RSS at 8K (0 leaks)")
         ++ svg_rect(638, 408, 270, 102, COL_BG, 8, COL_BORDER)
         ++ svg_text(654, 432, 13, "700", COL_AMBER, FONT_SANS, "", "4-Way + C11 Parity")
         ++ svg_text(654, 464, 22, "700", COL_TEXT, FONT_MONO, "", "EXACT 1:1")

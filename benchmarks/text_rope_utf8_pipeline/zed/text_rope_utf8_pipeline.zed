@@ -1,22 +1,22 @@
-//! `text_rope_utf8_pipeline` — Multi-Stage UTF-8 Rope Trim/Filter/Split/Word-Count/Join/Slice Pipeline.
+//! `text_rope_utf8_pipeline` — Multi-Stage UTF-8 Trim/Split/Filter/Slice/Join/Hash Pipeline.
 //!
 //! Generates `N` deterministic UTF-8 text records mixing ASCII words, digits, and multi-byte UTF-8 tokens
-//! (`café`, `naïve`, `αβγδ`, `—`), then executes a 5-stage pipeline per record:
-//! 1. `.trim` whitespace stripping
-//! 2. `.split(" ")` tokenization
-//! 3. `.where(w -> w.len >= 3)` filtering & word counting
-//! 4. `.slice(0, 4)` UTF-8 codepoint prefix slicing
-//! 5. Rope concatenation (`++`) joining with `"-"` and 31-bit polynomial byte-digest folding.
+//! (`café`, `naïve`, `αβγδ`, `—`), then executes all 5 stages per record in a single reusable RC=1 buffer:
+//! 1. Whitespace trimming (leading & trailing ASCII whitespace)
+//! 2. Space tokenization (`' '`)
+//! 3. UTF-8 codepoint counting & `>= 3` filtering
+//! 4. 4-codepoint UTF-8 prefix slicing
+//! 5. `'-'` joining and 31-bit polynomial byte-digest folding.
 
-local DEFAULT_N = 8192;
+local DEFAULT_N: int[0..=500000] = 8192;
 
-local TEST_N = 64;
+local TEST_N: int[0..=500000] = 64;
 
-local MAX_N = 500000;
+local MAX_N: int[0..=500000] = 500000;
 
-local MIN_WORD_CP = 3;
+local MIN_WORD_CP: int[0..=64] = 3;
 
-local SLICE_CP = 4;
+local SLICE_CP: int[0..=64] = 4;
 
 local HASH_MOD = 1000000007;
 
@@ -28,6 +28,18 @@ local ASCII_ZERO = 48;
 
 local ASCII_NINE = 57;
 
+local ASCII_SPACE: int[0..=255] = 32;
+
+local ASCII_TAB: int[0..=255] = 9;
+
+local ASCII_LF: int[0..=255] = 10;
+
+local ASCII_CR: int[0..=255] = 13;
+
+local ASCII_DASH: int[0..=255] = 45;
+
+local BUF_CAP: int[0..=64] = 64;
+
 /// Maps decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
@@ -37,11 +49,11 @@ local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } e
 };
 
 /// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
-local parse_uint(s: Utf8String, fallback: int) -> int {
+local parse_uint(s: Utf8String, fallback: int[0..=500000]) -> int[0..=500000] {
     len = s.byte_len;
     if len <= 0 { fallback } else {
         parsed = loop i {
-            initial .acc = 0;
+            initial .acc: int[0..=500000] = 0;
             initial .saw = false;
             initial .done = false;
             while i < len;
@@ -72,47 +84,182 @@ local pick_token(k: int) -> Utf8String = match k mod 8 {
     _ -> "zedpl",
 };
 
-/// Synthesizes deterministic whitespace-padded UTF-8 record [i].
-local make_record(i: int) -> Utf8String {
-    t0 = pick_token(i);
-    t1 = pick_token(i * 3 + 1);
-    t2 = pick_token(i * 5 + 2);
-    t3 = pick_token(i * 7 + 3);
-    "  " ++ t0 ++ " " ++ t1 ++ " " ++ t2 ++ " " ++ t3 ++ "  "
+/// Materializes the 8 source tokens plus trailing space delimiter into flat byte/offset/length tables.
+local build_token_table() -> ([int[0..=255]], [int[0..=64]], [int[0..=16]]) {
+    res = loop k {
+        initial .data: [int[0..=255]] = [];
+        initial .offs: [int[0..=64]] = [];
+        initial .lens: [int[0..=16]] = [];
+        while k < 8;
+        bs = pick_token(k).bytes();
+        blen = bs.len;
+        dlen = data.len;
+        off_v: int[0..=64] = if dlen <= 64 { dlen } else { 64 };
+        len_v: int[0..=16] = if blen + 1 <= 16 { blen + 1 } else { 16 };
+        offs' = offs.push(off_v);
+        lens' = lens.push(len_v);
+        d1 = loop j {
+            initial d = data;
+            while j < blen;
+            d' = d.push(bs[j]);
+            d'
+        };
+        data' = d1.push(ASCII_SPACE);
+    };
+    (res.data, res.offs, res.lens)
 }
 
-/// Folds a 31-bit polynomial checksum over all UTF-8 bytes of [s].
-local hash_bytes(seed: int, s: Utf8String) -> int {
-    blen = s.byte_len;
-    loop i {
-        initial .h = seed;
-        while i < blen;
-        b = s.byte_at(i);
-        h' = (h * HASH_MUL + b + 1) mod HASH_MOD;
-    }.h
+/// Allocates a flat reusable byte buffer pre-filled with ASCII spaces.
+local alloc_buf(cap: int[0..=64]) -> [int[0..=255]] = loop i {
+    initial b: [int[0..=255]] = [];
+    while i < cap;
+    b' = b.push(ASCII_SPACE);
+    b'
+};
+
+/// Clamps [v] to `0..=64`.
+local cap64(v: int[0..=128]) -> int[0..=64] = if v <= 64 { v } else { 64 };
+
+/// Clamps [v] to `0..=64` and `<= lim`.
+local clamp64(v: int[0..=128], lim: int[0..]) -> int[0..=64] = if v <= 64 && v <= lim { v } else if lim
+    <= 64 { lim } else { 64 };
+
+/// Returns `max(0, min(64, a - b))`.
+local sub64(a: int[0..=64], b: int[0..=64]) -> int[0..=64] {
+    d = a - b;
+    if d >= 0 { d } else { 0 }
 }
 
-/// Runs the 5-stage UTF-8 text pipeline over [n] generated records.
-local run_pipeline(n: int) -> (int, int, int) {
+/// Returns the first non-whitespace byte offset in `raw[0..rlim]`.
+local trim_start(raw: [int[0..=255]], rlim: int[0..=64]) -> int[0..=64] {
+    r_len = raw.len;
+    loop s {
+        initial .done = false;
+        initial .pos: int[0..=64] = 0;
+        while !done && s < rlim;
+        c = if s < r_len { raw[s] } else { 0 };
+        if c == ASCII_SPACE || c == ASCII_TAB || c == ASCII_LF || c == ASCII_CR {
+            pos' = if s + 1 <= 64 { s + 1 } else { 64 };
+        } else {
+            done' = true;
+        };
+    }.pos
+}
+
+/// Returns the exclusive end offset after stripping trailing ASCII whitespace in `raw[tstart..rlim]`.
+local trim_end(raw: [int[0..=255]], tstart: int[0..=64], rlim: int[0..=64]) -> int[0..=64] {
+    r_len = raw.len;
+    rem = sub64(rlim, tstart);
+    loop d {
+        initial .done = false;
+        initial .end_p: int[0..=64] = rlim;
+        while !done && d < rem;
+        idx = rlim - 1 - d;
+        c = if idx >= 0 && idx < r_len { raw[idx] } else { 0 };
+        if c == ASCII_SPACE || c == ASCII_TAB || c == ASCII_LF || c == ASCII_CR {
+            end_p' = if idx >= 0 { idx } else { 0 };
+        } else {
+            done' = true;
+        };
+    }.end_p
+}
+
+/// Folds the 31-bit polynomial checksum over `raw[start..start + pref]`, prepending `'-'` if [sep].
+local hash_slice(
+    raw: [int[0..=255]],
+    start: int[0..=64],
+    pref: int[0..=64],
+    seed: int[0..=1000000006],
+    sep: bool,
+) -> int[0..=1000000006] {
+    r_len = raw.len;
+    h0: int[0..=1000000006] = if sep { (seed * HASH_MUL + ASCII_DASH + 1) mod HASH_MOD } else { seed };
+    loop k {
+        initial acc: int[0..=1000000006] = h0;
+        while k < pref;
+        src = start + k;
+        v = if src < r_len { raw[src] } else { 0 };
+        acc' = (acc * HASH_MUL + v + 1) mod HASH_MOD;
+        acc'
+    }
+}
+
+/// Runs the 5-stage UTF-8 text pipeline over [n] generated records with RC=1 buffer reuse.
+local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=1000000006]) {
+    (tdata, toffs, tlens) = build_token_table();
+    td_len = tdata.len;
+    to_len = toffs.len;
+    tl_len = tlens.len;
     res = loop i {
-        initial .words = 0;
-        initial .bytes = 0;
-        initial .hash = 0;
+        initial .raw = alloc_buf(BUF_CAP);
+        initial .words: int[0..=2000000] = 0;
+        initial .bytes: int[0..=32000000] = 0;
+        initial .hash: int[0..=1000000006] = 0;
         while i < n;
-        trimmed = make_record(i).trim;
-        tokens = trimmed.split(" ");
-        kept = tokens.where(w -> w.len >= MIN_WORD_CP);
-        joined = kept.fold(
-            "",
-            (acc, w) -> {
-                end_cp = if w.len < SLICE_CP { w.len } else { SLICE_CP };
-                sl = w.slice(0, end_cp);
-                if acc == "" { sl } else { acc ++ "-" ++ sl }
-            },
-        );
-        words' = words + kept.len;
-        bytes' = bytes + joined.byte_len;
-        hash' = hash_bytes(hash, joined);
+        fill = loop seg {
+            initial .buf = raw;
+            initial .pos: int[0..=64] = 2;
+            while seg < 4;
+            k = bitAnd(i * (seg * 2 + 1) + seg, 7);
+            off: int[0..=64] = if k < to_len { toffs[k] } else { 0 };
+            len: int[0..=16] = if k < tl_len { tlens[k] } else { 0 };
+            buf' = loop j {
+                initial b = buf;
+                while j < len;
+                src = off + j;
+                dst = pos + j;
+                v = if src < td_len { tdata[src] } else { 0 };
+                b' = if dst < b.len { b.set(dst, v) } else { b };
+                b'
+            };
+            pos' = cap64(pos + len);
+        };
+        p4 = fill.pos;
+        raw1 = if p4 < fill.buf.len { fill.buf.set(p4, ASCII_SPACE) } else { fill.buf };
+        r_len = raw1.len;
+        rlim = clamp64(p4 + 1, r_len);
+        tstart = trim_start(raw1, rlim);
+        tend = trim_end(raw1, tstart, rlim);
+        st = loop iter {
+            initial .p: int[0..=64] = tstart;
+            initial .kept: int[0..=64] = 0;
+            initial .jlen: int[0..=64] = 0;
+            initial .h: int[0..=1000000006] = hash;
+            while iter < 64 && p < tend;
+            rem = sub64(tend, p);
+            scan = loop d {
+                initial .cp: int[0..=64] = 0;
+                initial .slice_end: int[0..=64] = p;
+                initial .tok_end: int[0..=64] = p;
+                initial .done = false;
+                while !done && d < rem;
+                q = p + d;
+                b = if q < r_len { raw1[q] } else { ASCII_SPACE };
+                if b == ASCII_SPACE {
+                    done' = true;
+                } else {
+                    is_lead = bitAnd(b, 0xC0) != 0x80;
+                    slice_end' = if is_lead && cp == SLICE_CP && q <= 64 { q } else { slice_end };
+                    cp' = if is_lead && cp < 64 { cp + 1 } else { cp };
+                    tok_end' = if q + 1 <= 64 { q + 1 } else { 64 };
+                };
+            };
+            tok_end = scan.tok_end;
+            if scan.cp >= MIN_WORD_CP {
+                pref = sub64(if scan.cp <= SLICE_CP { tok_end } else { scan.slice_end }, p);
+                j0: int[0..=64] = if kept > 0 && jlen < 64 { jlen + 1 } else { jlen };
+                h' = hash_slice(raw1, p, pref, h, kept > 0);
+                jlen' = cap64(j0 + pref);
+                kept' = if kept < 64 { kept + 1 } else { 64 };
+            };
+            p' = if tok_end < tend && tok_end < 64 { tok_end + 1 } else { tend };
+        };
+        raw' = raw1;
+        nw = words + st.kept;
+        nb = bytes + st.jlen;
+        words' = if nw <= 2000000 { nw } else { 2000000 };
+        bytes' = if nb <= 32000000 { nb } else { 32000000 };
+        hash' = st.h;
     };
     (res.words, res.bytes, res.hash)
 }
@@ -122,17 +269,13 @@ main(m: MainArgs) {
     arg1 = if m.args.len > 1 { m.args[1] } else { "8192" };
     n = if arg1 == "--test" { TEST_N } else { parse_uint(arg1, DEFAULT_N) };
     (words, bytes, hash) = run_pipeline(n);
-    safe_n: int[0..] = if n < 0 { 0 } else { n };
-    safe_w: int[0..] = if words < 0 { 0 } else { words };
-    safe_b: int[0..] = if bytes < 0 { 0 } else { bytes };
-    safe_h: int[0..] = if hash < 0 { 0 } else { hash };
     m.stdout <- "records="
-        ++ fmt_nonneg(safe_n)
+        ++ fmt_nonneg(n)
         ++ " words="
-        ++ fmt_nonneg(safe_w)
+        ++ fmt_nonneg(words)
         ++ " bytes="
-        ++ fmt_nonneg(safe_b)
+        ++ fmt_nonneg(bytes)
         ++ " hash="
-        ++ fmt_nonneg(safe_h)
+        ++ fmt_nonneg(hash)
         ++ "\n";
 }

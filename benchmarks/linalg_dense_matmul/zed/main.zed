@@ -1,9 +1,10 @@
 //! Deterministic dense `f64` matrix multiplication (`linalg_dense_matmul`).
 //!
-//! Computes square `N x N` dense `f64` matrix multiplication `C = A * B` over flat `[f64]` arrays with exact
-//! dyadic rational entries (multiples of `1/16`), pre-transposing `B` (`B^T`) in `O(N^2)` so the `O(N^3)`
-//! inner dot product streams both `A` and `B^T` at unit stride (`+1`), emitting a canonical diagonal trace
-//! and weighted checksum (`PortCaps = []`, zero magic numbers).
+//! Computes square `N x N` dense `f64` matrix multiplication `C = A * B` over row-oriented `[[f64]]` arrays
+//! and 8-column packed `B` panels with exact dyadic rational entries (multiples of `1/16`). A `2 x 8`
+//! register-tiled micro-kernel streams `A` rows sequentially against contiguous 8-wide `B` panels so the
+//! compiler auto-vectorizes the inner `k` loop into 128-bit `F64X2` SIMD loads and multiply-add lanes,
+//! emitting a canonical diagonal trace and weighted checksum (`PortCaps = []`).
 
 local MIN_N = 1;
 
@@ -12,6 +13,12 @@ local MAX_N = 1024;
 local DEFAULT_N = 256;
 
 local BENCH_INNER_K = 64;
+
+local ROW_TILE = 2;
+
+local PANEL_COLS = 8;
+
+local HALF_PANEL = 4;
 
 local A_ROW_MUL = 7;
 
@@ -55,6 +62,46 @@ local HALF = 0.5;
 
 /// Result summary of dense matrix multiplication: diagonal trace and weighted checksum.
 struct MatDigest { trace: f64, checksum: f64 }
+
+/// Accumulator tile for a `2 x 8` output block of `C = A * B`.
+struct Tile2x8 {
+    c00: f64,
+    c01: f64,
+    c02: f64,
+    c03: f64,
+    c04: f64,
+    c05: f64,
+    c06: f64,
+    c07: f64,
+    c10: f64,
+    c11: f64,
+    c12: f64,
+    c13: f64,
+    c14: f64,
+    c15: f64,
+    c16: f64,
+    c17: f64,
+}
+
+/// Returns a zero-initialized `Tile2x8`.
+local zero_tile_2x8() -> Tile2x8 = Tile2x8(
+    c00: 0.0,
+    c01: 0.0,
+    c02: 0.0,
+    c03: 0.0,
+    c04: 0.0,
+    c05: 0.0,
+    c06: 0.0,
+    c07: 0.0,
+    c10: 0.0,
+    c11: 0.0,
+    c12: 0.0,
+    c13: 0.0,
+    c14: 0.0,
+    c15: 0.0,
+    c16: 0.0,
+    c17: 0.0,
+);
 
 /// Formats a single decimal digit `0..=9` as ASCII.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
@@ -114,67 +161,262 @@ local parse_nonneg_int(s: Utf8String, fallback: int[1..=1024]) -> int[0..=1024] 
     if res.saw { res.acc } else { fallback }
 }
 
-/// Builds flat row-major matrix `A` of shape `rows x inner` with exact dyadic entries.
-local fill_a(rows: int[0..], inner: int[1..]) -> [f64] {
-    total = rows * inner;
-    fin = loop idx {
-        initial .arr: [f64] = [];
-        while idx < total;
-        i = idx div inner;
-        k = idx mod inner;
-        v = (i * A_ROW_MUL + k * A_COL_MUL + A_BIAS) mod A_MOD - A_CENTER;
-        arr' = arr.push(f64(v) * ENTRY_SCALE);
-    };
-    fin.arr
-}
-
-/// Builds pre-transposed flat row-major matrix `B^T` of shape `cols x inner` (`bt[j * inner + k] = B[k, j]`)
-/// so the `O(N^3)` inner dot product streams both `A` and `B^T` sequentially at unit stride.
-local fill_bt(inner: int[1..], cols: int[1..]) -> [f64] {
-    total = cols * inner;
-    fin = loop idx {
-        initial .arr: [f64] = [];
-        while idx < total;
-        j = idx div inner;
-        k = idx mod inner;
-        v = (k * B_ROW_MUL + j * B_COL_MUL + B_BIAS) mod B_MOD - B_CENTER;
-        arr' = arr.push(f64(v) * ENTRY_SCALE);
-    };
-    fin.arr
-}
-
-/// Computes `C = A * B` (`rows x inner` by `inner x cols`) via unit-stride `A` x `B^T` dot products.
-local matmul_digest(rows: int[0..], inner: int[1..], cols: int[1..]) -> MatDigest {
-    a = fill_a(rows, inner);
-    bt = fill_bt(inner, cols);
+/// Builds row-major matrix `A` of shape `rows x inner` as an array of row slices.
+local fill_a_rows(rows: int[0..], inner: int[1..]) -> [[f64]] {
     fin = loop i {
+        initial .mat: [[f64]] = [];
+        while i < rows;
+        row_base = i * A_ROW_MUL + A_BIAS;
+        r = loop k {
+            initial .arr: [f64] = [];
+            while k < inner;
+            v = (row_base + k * A_COL_MUL) mod A_MOD - A_CENTER;
+            arr' = arr.push(f64(v) * ENTRY_SCALE);
+        };
+        mat' = mat.push(r.arr);
+    };
+    fin.mat
+}
+
+/// Builds `col_octs` packed 8-column panels of `B` (`panel[k * 8 + c] = B[k, tj * 8 + c]`).
+local fill_b_panels8(inner: int[1..], col_octs: int[0..]) -> [[f64]] {
+    fin = loop tj {
+        initial .panels: [[f64]] = [];
+        while tj < col_octs;
+        j0 = tj * PANEL_COLS;
+        p = loop k {
+            initial .arr: [f64] = [];
+            while k < inner;
+            kb = k * B_ROW_MUL + B_BIAS;
+            v0 = (kb + j0 * B_COL_MUL) mod B_MOD - B_CENTER;
+            v1 = (kb + (j0 + 1) * B_COL_MUL) mod B_MOD - B_CENTER;
+            v2 = (kb + (j0 + 2) * B_COL_MUL) mod B_MOD - B_CENTER;
+            v3 = (kb + (j0 + 3) * B_COL_MUL) mod B_MOD - B_CENTER;
+            v4 = (kb + (j0 + 4) * B_COL_MUL) mod B_MOD - B_CENTER;
+            v5 = (kb + (j0 + 5) * B_COL_MUL) mod B_MOD - B_CENTER;
+            v6 = (kb + (j0 + 6) * B_COL_MUL) mod B_MOD - B_CENTER;
+            v7 = (kb + (j0 + 7) * B_COL_MUL) mod B_MOD - B_CENTER;
+            arr' = arr
+                .push(f64(v0) * ENTRY_SCALE)
+                .push(f64(v1) * ENTRY_SCALE)
+                .push(f64(v2) * ENTRY_SCALE)
+                .push(f64(v3) * ENTRY_SCALE)
+                .push(f64(v4) * ENTRY_SCALE)
+                .push(f64(v5) * ENTRY_SCALE)
+                .push(f64(v6) * ENTRY_SCALE)
+                .push(f64(v7) * ENTRY_SCALE);
+        };
+        panels' = panels.push(p.arr);
+    };
+    fin.panels
+}
+
+/// Builds a single column `j` of `B` (`col[k] = B[k, j]`) for tail columns (`cols mod 8 != 0`).
+local fill_b_col(inner: int[1..], j: int[0..]) -> [f64] {
+    cb = j * B_COL_MUL + B_BIAS;
+    r = loop k {
+        initial .arr: [f64] = [];
+        while k < inner;
+        v = (k * B_ROW_MUL + cb) mod B_MOD - B_CENTER;
+        arr' = arr.push(f64(v) * ENTRY_SCALE);
+    };
+    r.arr
+}
+
+/// Builds tail columns `cols8..cols` of `B` once so odd-width matrices avoid redundant rebuilds.
+local fill_b_tail_cols(inner: int[1..], cols8: int[0..], cols: int[1..]) -> [[f64]] {
+    rem = if cols > cols8 { cols - cols8 } else { 0 };
+    fin = loop t {
+        initial .mat: [[f64]] = [];
+        while t < rem;
+        mat' = mat.push(fill_b_col(inner, cols8 + t));
+    };
+    fin.mat
+}
+
+/// Computes a scalar unit-stride dot product for tail rows and columns.
+local dot1(a0: [f64], b0: [f64], inner: int[1..]) -> f64 {
+    if inner <= a0.len && inner <= b0.len {
+        fin = loop k {
+            initial .acc = 0.0;
+            while k < inner;
+            acc' = acc + a0[k] * b0[k];
+        };
+        fin.acc
+    } else { 0.0 }
+}
+
+/// Computes a `2 x 8` output tile from two `A` rows and one packed 8-column `B` panel.
+local dot2x8_panel(a0: [f64], a1: [f64], bp: [f64], inner: int[1..]) -> Tile2x8 {
+    if inner <= a0.len && inner <= a1.len && inner * PANEL_COLS <= bp.len {
+        d = loop k {
+            initial .c00 = 0.0;
+            initial .c01 = 0.0;
+            initial .c02 = 0.0;
+            initial .c03 = 0.0;
+            initial .c04 = 0.0;
+            initial .c05 = 0.0;
+            initial .c06 = 0.0;
+            initial .c07 = 0.0;
+            initial .c10 = 0.0;
+            initial .c11 = 0.0;
+            initial .c12 = 0.0;
+            initial .c13 = 0.0;
+            initial .c14 = 0.0;
+            initial .c15 = 0.0;
+            initial .c16 = 0.0;
+            initial .c17 = 0.0;
+            while k < inner;
+            k8 = k * PANEL_COLS;
+            va0 = a0[k];
+            va1 = a1[k];
+            vb0 = bp[k8] else #outOfBounds -> @sentinel 0.0;
+            vb1 = bp[k8 + 1] else #outOfBounds -> @sentinel 0.0;
+            c00' = c00 + va0 * vb0;
+            c01' = c01 + va0 * vb1;
+            c10' = c10 + va1 * vb0;
+            c11' = c11 + va1 * vb1;
+            vb2 = bp[k8 + 2] else #outOfBounds -> @sentinel 0.0;
+            vb3 = bp[k8 + 3] else #outOfBounds -> @sentinel 0.0;
+            c02' = c02 + va0 * vb2;
+            c03' = c03 + va0 * vb3;
+            c12' = c12 + va1 * vb2;
+            c13' = c13 + va1 * vb3;
+            vb4 = bp[k8 + 4] else #outOfBounds -> @sentinel 0.0;
+            vb5 = bp[k8 + 5] else #outOfBounds -> @sentinel 0.0;
+            c04' = c04 + va0 * vb4;
+            c05' = c05 + va0 * vb5;
+            c14' = c14 + va1 * vb4;
+            c15' = c15 + va1 * vb5;
+            vb6 = bp[k8 + 6] else #outOfBounds -> @sentinel 0.0;
+            vb7 = bp[k8 + 7] else #outOfBounds -> @sentinel 0.0;
+            c06' = c06 + va0 * vb6;
+            c07' = c07 + va0 * vb7;
+            c16' = c16 + va1 * vb6;
+            c17' = c17 + va1 * vb7;
+        };
+        Tile2x8(
+            c00: d.c00,
+            c01: d.c01,
+            c02: d.c02,
+            c03: d.c03,
+            c04: d.c04,
+            c05: d.c05,
+            c06: d.c06,
+            c07: d.c07,
+            c10: d.c10,
+            c11: d.c11,
+            c12: d.c12,
+            c13: d.c13,
+            c14: d.c14,
+            c15: d.c15,
+            c16: d.c16,
+            c17: d.c17,
+        )
+    } else { zero_tile_2x8() }
+}
+
+/// Safely fetches row [idx] from 2D slice [mat], returning an empty slice if out of bounds.
+local get_row(mat: [[f64]], idx: int[0..]) -> [f64] = if idx < mat.len { mat[idx] } else { [] };
+
+/// Accumulates trace and weighted checksum for 4 contiguous columns starting at `(i, j0)`.
+local score_row4(i: int[0..], j0: int[0..], v0: f64, v1: f64, v2: f64, v3: f64) -> MatDigest {
+    chk = v0 * f64(1 + (i + j0) mod WEIGHT_MOD)
+        + v1 * f64(1 + (i + j0 + 1) mod WEIGHT_MOD)
+        + v2 * f64(1 + (i + j0 + 2) mod WEIGHT_MOD)
+        + v3 * f64(1 + (i + j0 + 3) mod WEIGHT_MOD);
+    tr = if i == j0 { v0 } else if i == j0 + 1 { v1 } else if i == j0 + 2 { v2 } else if i == j0 + 3 {
+        v3
+    } else { 0.0 };
+    MatDigest(trace: tr, checksum: chk)
+}
+
+/// Computes trace and checksum across all columns for a pair of `A` rows `(i0, i0 + 1)`.
+local score_row_pair(
+    i0: int[0..],
+    a0: [f64],
+    a1: [f64],
+    b_panels: [[f64]],
+    b_tail: [[f64]],
+    inner: int[1..],
+    col_octs: int[0..],
+    cols8: int[0..],
+) -> MatDigest {
+    i1 = i0 + 1;
+    r_blk = loop tj {
+        initial .rt = 0.0;
+        initial .rc = 0.0;
+        while tj < col_octs;
+        j0 = tj * PANEL_COLS;
+        d = dot2x8_panel(a0, a1, get_row(b_panels, tj), inner);
+        s0a = score_row4(i0, j0, d.c00, d.c01, d.c02, d.c03);
+        s0b = score_row4(i0, j0 + HALF_PANEL, d.c04, d.c05, d.c06, d.c07);
+        s1a = score_row4(i1, j0, d.c10, d.c11, d.c12, d.c13);
+        s1b = score_row4(i1, j0 + HALF_PANEL, d.c14, d.c15, d.c16, d.c17);
+        rt' = rt + s0a.trace + s0b.trace + s1a.trace + s1b.trace;
+        rc' = rc + s0a.checksum + s0b.checksum + s1a.checksum + s1b.checksum;
+    };
+    r_tail = loop t {
+        initial .rt = r_blk.rt;
+        initial .rc = r_blk.rc;
+        while t < b_tail.len;
+        j = cols8 + t;
+        bj = get_row(b_tail, t);
+        v0 = dot1(a0, bj, inner);
+        v1 = dot1(a1, bj, inner);
+        w0 = f64(1 + (i0 + j) mod WEIGHT_MOD);
+        w1 = f64(1 + (i1 + j) mod WEIGHT_MOD);
+        rc' = rc + v0 * w0 + v1 * w1;
+        rt' = rt + if i0 == j { v0 } else { 0.0 } + if i1 == j { v1 } else { 0.0 };
+    };
+    MatDigest(trace: r_tail.rt, checksum: r_tail.rc)
+}
+
+/// Computes trace and checksum for an odd trailing row `i` across all `cols`.
+local score_single_row(i: int[0..], ai: [f64], inner: int[1..], cols: int[1..]) -> MatDigest {
+    r_row = loop j {
+        initial .rt = 0.0;
+        initial .rc = 0.0;
+        while j < cols;
+        bj = fill_b_col(inner, j);
+        val = dot1(ai, bj, inner);
+        rc' = rc + val * f64(1 + (i + j) mod WEIGHT_MOD);
+        rt' = if i == j { rt + val } else { rt };
+    };
+    MatDigest(trace: r_row.rt, checksum: r_row.rc)
+}
+
+/// Computes `C = A * B` (`rows x inner` by `inner x cols`) via `2 x 8` packed-panel tiling.
+local matmul_digest(rows: int[0..], inner: int[1..], cols: int[1..]) -> MatDigest {
+    a = fill_a_rows(rows, inner);
+    row_pairs = rows div ROW_TILE;
+    col_octs = cols div PANEL_COLS;
+    rows2 = row_pairs * ROW_TILE;
+    cols8 = col_octs * PANEL_COLS;
+    b_panels = fill_b_panels8(inner, col_octs);
+    b_tail = fill_b_tail_cols(inner, cols8, cols);
+    fin = loop ti {
         initial .trace = 0.0;
         initial .checksum = 0.0;
-        while i < rows;
-        row_base = i * inner;
-        row_res = loop j {
-            initial .r_trace = 0.0;
-            initial .r_chk = 0.0;
-            while j < cols;
-            col_base = j * inner;
-            dot = loop k {
-                initial .acc = 0.0;
-                while k < inner;
-                ai = row_base + k;
-                bi = col_base + k;
-                av = if ai >= 0 && ai < a.len { a[ai] } else { 0.0 };
-                bv = if bi >= 0 && bi < bt.len { bt[bi] } else { 0.0 };
-                acc' = acc + av * bv;
-            };
-            val = dot.acc;
-            w = f64(1 + (i + j) mod WEIGHT_MOD);
-            r_chk' = r_chk + val * w;
-            r_trace' = if i == j { r_trace + val } else { r_trace };
-        };
-        trace' = trace + row_res.r_trace;
-        checksum' = checksum + row_res.r_chk;
+        while ti < row_pairs;
+        i0 = ti * ROW_TILE;
+        pair = score_row_pair(
+            i0,
+            get_row(a, i0),
+            get_row(a, i0 + 1),
+            b_panels,
+            b_tail,
+            inner,
+            col_octs,
+            cols8,
+        );
+        trace' = trace + pair.trace;
+        checksum' = checksum + pair.checksum;
     };
-    MatDigest(trace: fin.trace, checksum: fin.checksum)
+    if rows > rows2 {
+        tail = score_single_row(rows2, get_row(a, rows2), inner, cols);
+        MatDigest(trace: fin.trace + tail.trace, checksum: fin.checksum + tail.checksum)
+    } else { MatDigest(trace: fin.trace, checksum: fin.checksum) }
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) scaling `rows x 64` by `64 x 64` (`1x->8x`).
