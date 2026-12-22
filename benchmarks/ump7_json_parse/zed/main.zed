@@ -139,7 +139,7 @@ local build_json_corpus(n: int) -> Bytes {
     ["[", entries.concat(","), "]"].concat("").bytes()
 }
 
-/// Advances [pos] past a JSON string literal starting at the opening quote `'"'`.
+/// Advances from [start] past a JSON string literal starting at the opening quote `'"'`.
 local scan_json_string(raw: Bytes, start: int, len: int) -> int {
     res = loop _step {
         initial .p = start + 1;

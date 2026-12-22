@@ -1,7 +1,7 @@
 //! Workload 2 (§11.5): PyTorch-style fused `matmul + bias + gelu + layernorm` forward + built-in `vjp`.
 //!
 //! Executes fused token-level `matmul + bias + smooth-GELU + LayerNorm` forward and reverse-mode backward
-//! passes over [n_tokens] tokens (`D = 32`), differentiating the fused bias+GELU kernel via ZedPL's built-in
+//! passes over `n_tokens` tokens (`D = 32`), differentiating the fused bias+GELU kernel via ZedPL's built-in
 //! reverse-mode `vjp(...)` and accumulating weight/bias gradients in `RC == 1` Perceus buffers.
 
 import util.{FNV_OFFSET, fill_f, fmt_f6, fmt_hex14, fmt_int, get_f, mix_hash, quant_f6, set_f};

@@ -171,7 +171,7 @@ local fill_frames(v: int[3..=4000000]) -> [CallFrame] = loop i {
 local bump_scc(sc_ms: ScMs, psz: VIdx) -> ScMs = min(bitAnd(sc_ms, EDGE_MASK) + 1, MAX_IDX)
     + shl(max(psz, shr(sc_ms, EDGE_SHIFT)), EDGE_SHIFT);
 
-/// Runs single-loop iterative Tarjan DFS from unvisited [r] with hoisted `FlatI64` arrays.
+/// Runs single-loop iterative Tarjan DFS over [e] with hoisted `FlatI64` arrays.
 local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st: DfsState) -> DfsOut {
     (r, tm0, tl0, sc_ms0, chk0) = st;
     dfs = loop {

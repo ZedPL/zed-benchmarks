@@ -46,13 +46,15 @@ struct RouteMatch { handler_id: int = -1, params: [RouteParam] = [], wildcard: [
 /// Static file entry stored in a confined virtual root.
 struct StaticEntry { path: [int] = [], content_type: [int] = [], body: [int] = [], etag: [int] = [] }
 
-/// Maps an HTTP method span [sp] in [buf] to `0=GET..6=PATCH`, or `-1` if unknown.
+/// Reads byte [i] from [xs], returning [d] when out of bounds.
 local rt_byte(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
 
+/// Reads node [i] from [nodes], returning a default `RouteNode` when out of bounds.
 local rt_node(nodes: [RouteNode], i: int) -> RouteNode = if i >= 0 && i < nodes.len { nodes[i] } else {
     RouteNode()
 };
 
+/// Maps an HTTP method span [sp] in [buf] to `0=GET..6=PATCH`, or `-1` if unknown.
 router_method_id(buf: [int], sp: ByteSpan) -> int {
     b0 = rt_byte(buf, sp.off, 0);
     b1 = rt_byte(buf, sp.off + 1, 0);

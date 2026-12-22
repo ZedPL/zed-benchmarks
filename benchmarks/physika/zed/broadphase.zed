@@ -71,13 +71,16 @@ local struct BpBounds {
 
 local struct CellBox { x0: int, x1: int, y0: int, y1: int, z0: int, z1: int }
 
-/// Allocates a reusable `BroadphaseArena` for [w] with tuned grid spacing for Fat-AABB probing.
+/// Reads float [i] from [xs], returning `0.0` when out of bounds.
 local get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
 
+/// Reads int [i] from [xs], returning [d] when out of bounds.
 local get_i(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
 
+/// Updates int [i] in [xs] to [v] in place when in bounds.
 local set_i(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
+/// Allocates a reusable `BroadphaseArena` for [w] with tuned grid spacing for Fat-AABB probing.
 make_broadphase(w: WorldState, cell_size: f64) -> BroadphaseArena {
     n = w.n;
     cap = n * MAX_PAIRS_PER_BODY;

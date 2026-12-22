@@ -225,7 +225,7 @@ lz4_decode_frame(frame: [int]) -> [int] {
     }
 }
 
-/// Folds [stats] into a deterministic 64-bit parity checksum.
+/// Folds [s] into a deterministic 64-bit parity checksum.
 agg_checksum(s: AggStats) -> int = if s.count == 0 { 0 } else {
     s.count * K.prime_chk + s.sum + s.min_v * 31 + s.max_v * 17
 };

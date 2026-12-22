@@ -57,10 +57,11 @@ local mk_h2_wire() -> [int] {
     }.acc
 }
 
-/// Runs [steps] iterations of the 8-stream multiplexed HTTP/2 benchmark.
+/// Reads the monotonic clock or returns [fb] on failure.
 local now_or(fb: int) -> int = now()
     else (#permissionDenied | #intOverflow | #timeout | #ioError) -> @sentinel fb;
 
+/// Runs [steps] iterations of the 8-stream multiplexed HTTP/2 benchmark.
 local run_h2_batch(fx: H2Fixture, acc: FnvAcc, steps: int) -> FnvAcc = loop i {
     initial .a = acc;
     while i < steps;

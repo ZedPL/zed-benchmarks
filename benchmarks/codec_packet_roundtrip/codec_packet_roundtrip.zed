@@ -149,12 +149,12 @@ local crc8_bits(c: Byte, bit: BitIdx) -> Byte = if bit >= CRC8_BITS { c } else {
 /// Updates CRC-8/SMBUS checksum [crc] with a single [byte].
 local crc8_update(crc: Byte, byte: Byte) -> Byte = crc8_bits(xor_byte(crc, byte), 0);
 
-/// Allocates a zero-filled [MAX_FRAME_LEN]-byte reusable wire buffer.
+/// Allocates a zero-filled `MAX_FRAME_LEN`-byte reusable wire buffer.
 local init_frame_buf(i: FrameIdx, acc: [Byte]) -> [Byte] = if i >= MAX_FRAME_LEN { acc } else {
     init_frame_buf(i + 1, acc.push(0))
 };
 
-/// Allocates a zero-filled [MAX_PAYLOAD_LEN]-byte reusable payload buffer.
+/// Allocates a zero-filled `MAX_PAYLOAD_LEN`-byte reusable payload buffer.
 local init_payload_buf(i: PayloadLen, acc: [Byte]) -> [Byte] = if i >= MAX_PAYLOAD_LEN { acc } else {
     init_payload_buf(i + 1, acc.push(0))
 };
@@ -206,7 +206,7 @@ local write_header(
     set_byte(b10, 11, bitAnd(ts_ms div U24_SHIFT, BYTE_MASK))
 }
 
-/// Fills [payload_len] deterministic LCG bytes into [buf] starting at [HEADER_LEN].
+/// Fills [payload_len] deterministic LCG bytes into [buf] starting at `HEADER_LEN`.
 local fill_raw_payload(j: PayloadLen, payload_len: PayloadLen, lcg: U31, buf: [Byte]) -> (U31, [Byte]) = if j
     >= payload_len { (lcg, buf) } else {
     ns = next_lcg(lcg);
@@ -308,7 +308,7 @@ local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) 
     }
 }
 
-/// Writes transformed payload bytes into [out] starting at [HEADER_LEN].
+/// Writes transformed payload bytes into [out] starting at `HEADER_LEN`.
 local encode_transformed_payload(
     j: PayloadLen,
     payload_len: PayloadLen,

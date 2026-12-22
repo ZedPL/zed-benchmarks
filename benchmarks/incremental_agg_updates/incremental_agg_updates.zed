@@ -151,7 +151,7 @@ local fold_group(
     fold_u31(a6, ewma)
 }
 
-/// Allocates a zero-filled [TABLE_SIZE]-element `[MetaWord]` array.
+/// Allocates a zero-filled `TABLE_SIZE`-element `[MetaWord]` array.
 local init_meta() -> [MetaWord] = loop i {
     initial out: [MetaWord] = [];
     while i < TABLE_SIZE;
@@ -159,7 +159,7 @@ local init_meta() -> [MetaWord] = loop i {
     out'
 };
 
-/// Allocates a zero-filled [TABLE_SIZE]-element `[EventCnt]` array.
+/// Allocates a zero-filled `TABLE_SIZE`-element `[EventCnt]` array.
 local init_counts() -> [EventCnt] = loop i {
     initial out: [EventCnt] = [];
     while i < TABLE_SIZE;
@@ -167,7 +167,7 @@ local init_counts() -> [EventCnt] = loop i {
     out'
 };
 
-/// Allocates a zero-filled [TABLE_SIZE]-element `[AggSum]` array.
+/// Allocates a zero-filled `TABLE_SIZE`-element `[AggSum]` array.
 local init_sums() -> [AggSum] = loop i {
     initial out: [AggSum] = [];
     while i < TABLE_SIZE;
@@ -259,7 +259,7 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
     (tbl, fin.checksum)
 }
 
-/// Scans all [TABLE_SIZE] hash-table slots in canonical order to produce the final [BenchSummary].
+/// Scans all `TABLE_SIZE` hash-table slots in canonical order to produce the final [BenchSummary].
 local reduce_table(tbl: AggTable, snap_ck: U31) -> BenchSummary {
     fin = loop slot {
         initial .groups: SlotCnt = 0;

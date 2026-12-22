@@ -136,7 +136,7 @@ local rand_lit(s0: int) -> (int, int) {
     (lit, s2)
 }
 
-/// Synthesizes [NCLAUSES] packed 3-SAT clause words for instance [idx].
+/// Synthesizes `NCLAUSES` packed 3-SAT clause words for instance [idx].
 local build_clauses(idx: int) -> [int] {
     fam = idx mod FAMILY_MOD;
     seed0 = bitAnd(INSTANCE_SEED_BASE + idx * INSTANCE_SEED_STRIDE, LCG_MASK);
@@ -176,7 +176,7 @@ local build_clauses(idx: int) -> [int] {
     res.cl
 }
 
-/// Runs iterative unit propagation to fixpoint or conflict, appending propagated vars to [trail].
+/// Runs iterative unit propagation to fixpoint or conflict, appending propagated vars to [trail0].
 local unit_propagate(clauses: [int], pm0: int, nm0: int, trail0: int, tlen0: int) -> (
     int,
     int,

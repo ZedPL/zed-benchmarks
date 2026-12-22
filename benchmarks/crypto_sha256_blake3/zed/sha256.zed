@@ -91,11 +91,11 @@ ZERO_HASH = Hash8(h0: 0, h1: 0, h2: 0, h3: 0, h4: 0, h5: 0, h6: 0, h7: 0);
 @cryptosafe
 rotr32(v: int, r: int[1..=31], l: int[1..=31]) -> int = bitAnd(bitOr(shr(v, r), shl(v, l)), MASK32);
 
-/// Loads one big-endian 32-bit word from [buf] at byte offset [i].
-@cryptosafe
+/// Reads byte [idx] from [buf], returning `0` when out of bounds.
 @cryptosafe
 local get_byte(buf: [int], idx: int) -> int = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
 
+/// Loads one big-endian 32-bit word from [buf] at byte offset [i].
 @cryptosafe
 local load_be32(buf: [int], i: int) -> int {
     b0 = get_byte(buf, i);

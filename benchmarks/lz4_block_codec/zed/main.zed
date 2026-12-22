@@ -143,11 +143,13 @@ local build_input_block(n: int) -> Bytes {
     concat_bytes_balanced(with_tail)
 }
 
-/// Reads an unaligned 32-bit little-endian word from [src] at byte offset [pos].
+/// Reads byte [i] from `Bytes` [src], returning `0` when out of bounds.
 local byte_at_or0(src: Bytes, i: int) -> Byte = if i >= 0 && i < src.len { src[i] } else { 0 };
 
+/// Reads byte [i] from byte array [src], returning `0` when out of bounds.
 local arr_byte_or0(src: [Byte], i: int) -> Byte = if i >= 0 && i < src.len { src[i] } else { 0 };
 
+/// Reads an unaligned 32-bit little-endian word from [src] at byte offset [pos].
 local read_u32_le(src: Bytes, pos: int) -> U32 {
     b0 = bitAnd(byte_at_or0(src, pos), BYTE_MASK);
     b1 = bitAnd(byte_at_or0(src, pos + 1), BYTE_MASK);
