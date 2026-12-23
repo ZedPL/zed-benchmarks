@@ -21,48 +21,70 @@ local type U31 = int[0..=2147483647];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Default sequence dimension (`1000 x 1000`) when no CLI argument is supplied.
 local DEFAULT_N = 1000;
 
+/// Minimum allowed sequence dimension (`4`).
 local MIN_N = 4;
 
+/// Maximum allowed sequence dimension (`100_000`).
 local MAX_N = 100000;
 
+/// Saturation upper bound on weighted LCS cell scores (`5 * MAX_N`).
 local MAX_SCORE = 500000;
 
+/// 4-bit symbol mask (`0..=15`) for the 16-letter alphabet.
 local SYM_MASK = 15;
 
+/// Right shift (`16`) extracting alphabet symbols from LCG state.
 local SYM_SHIFT = 16;
 
+/// Base score awarded on a symbol match (`2`).
 local MATCH_BASE = 2;
 
+/// 2-bit mask (`0..=3`) adding symbol-dependent match weight (`2..=5`).
 local WEIGHT_MASK = 3;
 
+/// Initial 31-bit LCG seed (`42`) for synthetic sequence generation.
 local LCG_SEED = 42;
 
+/// 31-bit LCG multiplier (`1103515245`).
 local LCG_MULT = 1103515245;
 
+/// 31-bit LCG increment (`12345`).
 local LCG_INC = 12345;
 
+/// 31-bit LCG modulus mask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Rolling checksum polynomial multiplier (`31`).
 local CHK_MULT = 31;
 
+/// 56-bit rolling checksum mask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Decimal formatting radix (`10`).
 local DEC_BASE = 10;
 
+/// Bit shift (`4`) advancing one hex nibble per step.
 local HEX_NIBBLE_SHIFT = 4;
 
+/// Fixed lowercase hex digit width (`14`) for the 56-bit checksum.
 local HEX_DIGITS = 14;
 
+/// 4-bit hex nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 15;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII offset (`'a' - 10`) for lowercase hex nibbles `10..=15`.
 local ASCII_HEX_A_OFF = 87;
 
+/// CLI argv index (`1`) for the row count argument.
 local ARGV_ROWS = 1;
 
+/// CLI argv index (`2`) for the optional column count argument.
 local ARGV_COLS = 2;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -133,7 +155,7 @@ local wavefront_lcs(a: [Sym], b: [Sym], rows: Dim, cols: Dim) = loop i {
     initial .curr: [Score] = zero_row(cols);
     initial .col_chk: U56 = 0;
     while i < rows;
-    ai = if i < a.len { a[i] } else { 0 };
+    ai = a[i] else #outOfBounds -> @sentinel 0;
     match_gain = MATCH_BASE + bitAnd(ai, WEIGHT_MASK);
     row_step = loop j {
         initial .dst: [Score] = curr;
@@ -141,8 +163,8 @@ local wavefront_lcs(a: [Sym], b: [Sym], rows: Dim, cols: Dim) = loop i {
         initial .diag: Score = 0;
         while j < cols;
         jp1 = j + 1;
-        up = if jp1 < prev.len { prev[jp1] } else { 0 };
-        bj = if j < b.len { b[j] } else { 0 };
+        up = prev[jp1] else #outOfBounds -> @sentinel 0;
+        bj = b[j] else #outOfBounds -> @sentinel 0;
         base = max(up, left);
         cand = if ai == bj then max(base, min(diag + match_gain, MAX_SCORE)) else base;
         dst' = if jp1 < dst.len { dst.set(jp1, cand) } else { dst };
@@ -167,7 +189,7 @@ run_bench(rows: Dim, cols: Dim) -> Utf8String {
     sa = gen_seq(rows, LCG_SEED);
     sb = gen_seq(cols, sa.state);
     table = wavefront_lcs(sa.syms, sb.syms, rows, cols);
-    score = if cols >= 0 && cols < table.prev.len { table.prev[cols] } else { 0 };
+    score = table.prev[cols] else #outOfBounds -> @sentinel 0;
     "rows="
         ++ fmt_nonneg(rows)
         ++ " cols="

@@ -214,15 +214,15 @@ local run_arena_suite(a: CliArgs, report_path: Utf8String, cdir: Utf8String) -> 
             req_pmu = cli_bool(a, "require-pmu");
             tcp_probe = probe_loopback_http(LOOPBACK_PORT, "/plaintext");
             aud = ba[STEP_ONE];
-            ran = loop {
-                initial i = IDX_ZERO;
+            ran = loop i {
                 initial .wkvs: [Utf8String] = [];
                 initial .ok = true;
                 initial .log = ba[IDX_LOG];
                 while i < wls.len;
-                wl = if i >= 0 && i < wls.len { wls[i] } else { "" };
+                wl = wls[i];
                 rz = bench_one_workload("build/http_arena/zed", "zed", wl, iters, samples, req_pmu);
                 rc = bench_one_workload("build/http_arena/c", "c", wl, iters, samples, req_pmu);
+                // Require matching stdout SHA-256 digests whenever both Zed and C binaries ran.
                 both_ran = rz[IDX_ZERO] != "" && rc[IDX_ZERO] != "";
                 par_ok = !both_ran || rz[3] != "" && rz[3] == rc[3];
                 l_arr0: [Utf8String] = [];
@@ -238,7 +238,6 @@ local run_arena_suite(a: CliArgs, report_path: Utf8String, cdir: Utf8String) -> 
                 );
                 ok' = ok && rz[STEP_ONE] && rc[STEP_ONE] && par_ok;
                 log' = log ++ rz[IDX_LOG] ++ rc[IDX_LOG];
-                i' = i + STEP_ONE;
             };
             ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "ha_ts", "unknown");
             out_path = cli_str(a, "out", "results/http_arena.json");

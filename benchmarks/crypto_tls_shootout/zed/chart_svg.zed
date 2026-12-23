@@ -4,6 +4,7 @@
 
 import util.{fmt_nonneg};
 
+/// Builds the SVG root element, CSS styles, background, and chart header text.
 local svg_header() -> Utf8String = [
     "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1120\" height=\"520\"",
     " viewBox=\"0 0 1120 520\">\n",
@@ -27,6 +28,7 @@ local svg_header() -> Utf8String = [
     " vs C11 (gcc -O3 -march=native)</text>\n",
 ].concat("");
 
+/// Builds the color-coded series legend bar (Zed, C11, and negative controls).
 local svg_legend() -> Utf8String = [
     "<g transform=\"translate(32,76)\">\n",
     "  <rect x=\"0\" y=\"0\" width=\"152\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\" stroke=\"#E2E8F0\"/>\n",
@@ -41,6 +43,7 @@ local svg_legend() -> Utf8String = [
     "</g>\n",
 ].concat("");
 
+/// Renders one paired C11-vs-Zed horizontal bar row in Panel A at vertical offset [y].
 local panel_a_row(
     y: int[0..],
     label: Utf8String,
@@ -80,6 +83,7 @@ local panel_a_row(
     "</text>\n",
 ].concat("");
 
+/// Renders Panel A: log10 cycles-per-operation shootout for BLAKE3, ChaCha20-Poly1305, and X25519.
 local panel_a() -> Utf8String = [
     "<g>\n",
     "  <text class=\"pt\" x=\"32\" y=\"132\">",
@@ -107,6 +111,7 @@ local panel_a() -> Utf8String = [
     "</g>\n",
 ].concat("");
 
+/// Renders one `1x -> 8x` PMU scaling bar row in Panel B at vertical offset [y].
 local panel_b_row(
     y: int[0..],
     label: Utf8String,
@@ -135,6 +140,7 @@ local panel_b_row(
     "</text>\n",
 ].concat("");
 
+/// Renders Panel B: `1x -> 8x` PMU instruction scaling gate for workloads and negative controls.
 local panel_b() -> Utf8String = [
     "<g>\n",
     "  <text class=\"pt\" x=\"608\" y=\"132\">",
@@ -163,6 +169,7 @@ local panel_b() -> Utf8String = [
     "</g>\n",
 ].concat("");
 
+/// CLI entry point emitting the complete `crypto_tls_shootout` SVG chart to `m.stdout`.
 main(m: MainArgs) {
     m.stdout <- [svg_header(), svg_legend(), panel_a(), panel_b(), "</svg>\n"].concat("");
 }

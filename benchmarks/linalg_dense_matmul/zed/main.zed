@@ -6,58 +6,85 @@
 //! compiler auto-vectorizes the inner `k` loop into 128-bit `F64X2` SIMD loads and multiply-add lanes,
 //! emitting a canonical diagonal trace and weighted checksum (`PortCaps = []`).
 
+/// Minimum supported matrix dimension.
 local MIN_N = 1;
 
+/// Maximum supported matrix dimension.
 local MAX_N = 1024;
 
+/// Default square matrix dimension for CLI runs.
 local DEFAULT_N = 256;
 
+/// Fixed inner dimension for `bench_linalg_dense_matmul` PMU scaling.
 local BENCH_INNER_K = 64;
 
+/// Row unroll factor for the `2 x 8` micro-kernel.
 local ROW_TILE = 2;
 
+/// Packed `B`-panel width in columns.
 local PANEL_COLS = 8;
 
+/// Half-panel width for 4-column digest scoring.
 local HALF_PANEL = 4;
 
+/// Row coefficient for deterministic `A` matrix generation.
 local A_ROW_MUL = 7;
 
+/// Column coefficient for deterministic `A` matrix generation.
 local A_COL_MUL = 13;
 
+/// Additive bias for deterministic `A` matrix generation.
 local A_BIAS = 3;
 
+/// Prime modulus for deterministic `A` matrix generation.
 local A_MOD = 31;
 
+/// Centering offset for signed `A` entries.
 local A_CENTER = 15;
 
+/// Row coefficient for deterministic `B` matrix generation.
 local B_ROW_MUL = 11;
 
+/// Column coefficient for deterministic `B` matrix generation.
 local B_COL_MUL = 5;
 
+/// Additive bias for deterministic `B` matrix generation.
 local B_BIAS = 7;
 
+/// Prime modulus for deterministic `B` matrix generation.
 local B_MOD = 29;
 
+/// Centering offset for signed `B` entries.
 local B_CENTER = 14;
 
+/// Modulus for positional checksum weights (`1..=7`).
 local WEIGHT_MOD = 7;
 
+/// Exact dyadic scaling factor (`1/16`) applied to matrix entries.
 local ENTRY_SCALE = 0.0625;
 
+/// Base-10 decimal radix.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// Six-digit fractional decimal scaling factor (`10^6`).
 local SCALE_6 = 1000000.0;
 
+/// Number of fractional digits printed by `fmt_f64_6`.
 local FRAC_DIGITS_6 = 6;
 
+/// Bit count extracted in exact `f64` integer-part conversion.
 local BIT_LOOP_53 = 53;
 
+/// Highest power-of-two IEEE-754 `f64` bit value (`2^52`).
 local BIT_F_52 = 4503599627370496.0;
 
+/// Integer counterpart of `BIT_F_52` (`2^52`).
 local BIT_I_52 = 4503599627370496;
 
+/// Scalar half (`0.5`) for round-half-to-even tie checks.
 local HALF = 0.5;
 
 /// Result summary of dense matrix multiplication: diagonal trace and weighted checksum.
@@ -317,7 +344,7 @@ local dot2x8_panel(a0: [f64], a1: [f64], bp: [f64], inner: int[1..]) -> Tile2x8 
 }
 
 /// Safely fetches row [idx] from 2D slice [mat], returning an empty slice if out of bounds.
-local get_row(mat: [[f64]], idx: int[0..]) -> [f64] = if idx < mat.len { mat[idx] } else { [] };
+local get_row(mat: [[f64]], idx: int[0..]) -> [f64] = mat[idx] else #outOfBounds -> @sentinel [];
 
 /// Accumulates trace and weighted checksum for 4 contiguous columns starting at `(i, j0)`.
 local score_row4(i: int[0..], j0: int[0..], v0: f64, v1: f64, v2: f64, v3: f64) -> MatDigest {
@@ -361,7 +388,7 @@ local score_row_pair(
         initial .rc = r_blk.rc;
         while t < b_tail.len;
         j = cols8 + t;
-        bj = get_row(b_tail, t);
+        bj = b_tail[t];
         v0 = dot1(a0, bj, inner);
         v1 = dot1(a1, bj, inner);
         w0 = f64(1 + (i0 + j) mod WEIGHT_MOD);

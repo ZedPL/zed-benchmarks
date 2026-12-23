@@ -95,36 +95,29 @@ str_join(parts: [Utf8String], sep: Utf8String) -> Utf8String = if parts.len == I
     join_range(parts, sep, IDX_ZERO, parts.len)
 };
 
+/// Reads byte at `i` in `s`, returning `d` if out of bounds.
+local str_byte_or(s: Utf8String, i: int, d: int) -> int = s.byte_at(i) else #outOfBounds -> @sentinel d;
+
+/// Reads byte at `i` in `s` as `int[0..=255]`, returning `0` if out of bounds.
+local str_byte_u8(s: Utf8String, i: int) -> int[0..=255] = s.byte_at(i) else #outOfBounds -> @sentinel 0;
+
 /// Recursively joins `parts[lo..hi]` in balanced tree order to keep rope depth `O(log n)`.
-local str_byte_or(s: Utf8String, i: int, d: int) -> int = if i >= 0 && i < s.byte_len { s.byte_at(i) } else {
-    d
-};
-
-local str_byte_u8(s: Utf8String, i: int) -> int[0..=255] = if i >= 0 && i < s.byte_len { s.byte_at(i) } else {
-    0
-};
-
 local join_range(parts: [Utf8String], sep: Utf8String, lo: int, hi: int) -> Utf8String = if hi - lo
-    <= STEP_ONE { if lo >= 0 && lo < parts.len { parts[lo] } else { "" } } else {
+    <= STEP_ONE { parts[lo] else #outOfBounds -> @sentinel "" } else {
     mid = lo + (hi - lo) div DIV_TWO;
     join_range(parts, sep, lo, mid) ++ sep ++ join_range(parts, sep, mid, hi)
 };
 
 /// Returns `true` iff the exact bytes of `needle` match `haystack` starting at byte offset `off`.
-str_matches_at(haystack: Utf8String, off: int, needle: Utf8String) -> bool {
-    nlen = needle.byte_len;
-    if off < IDX_ZERO || off + nlen > haystack.byte_len { false } else {
-        loop {
-            initial j = IDX_ZERO;
-            initial .ok = true;
-            while j < nlen && ok;
-            hb = str_byte_or(haystack, off + j, NOT_FOUND);
-            nb = str_byte_or(needle, j, NOT_FOUND);
-            ok' = hb == nb;
-            j' = j + STEP_ONE;
-        }.ok
-    }
-}
+str_matches_at(haystack: Utf8String, off: int, needle: Utf8String) -> bool = if off < IDX_ZERO
+    || off + needle.byte_len > haystack.byte_len { false } else {
+    loop j {
+        initial .ok = true;
+        while j < needle.byte_len && ok;
+        hb = str_byte_or(haystack, off + j, NOT_FOUND);
+        ok' = hb == needle.byte_at(j);
+    }.ok
+};
 
 /// Converts integer codepoint `cp` to a 1-scalar UTF-8 string iff it is a valid Unicode scalar.
 local emit_cp(cp: int) -> Utf8String = if cp >= IDX_ZERO {
@@ -211,18 +204,16 @@ str_replace(s: Utf8String, old_sub: Utf8String, new_sub: Utf8String) -> Utf8Stri
 /// Splits `s` on `'\n'` and strips trailing `'\r'` from each line.
 str_lines(s: Utf8String) -> [Utf8String] {
     raw = s.split("\n");
-    loop {
-        initial i = IDX_ZERO;
-        initial .out = [];
+    loop i {
+        initial .out: [Utf8String] = [];
         while i < raw.len;
-        line = if i >= 0 && i < raw.len { raw[i] } else { "" };
+        line = raw[i];
         n = line.byte_len;
         last_b = if n > IDX_ZERO { str_byte_or(line, n - STEP_ONE, IDX_ZERO) } else { IDX_ZERO };
         cleaned = if n > IDX_ZERO && last_b == BYTE_CR { line.slice(IDX_ZERO, line.len - STEP_ONE) } else {
             line
         };
         out' = out.push(cleaned);
-        i' = i + STEP_ONE;
     }.out
 }
 
@@ -376,19 +367,16 @@ pad_right(s: Utf8String, width: int) -> Utf8String = s ++ str_repeat(" ", width 
 
 /// Sanitizes a temporary-file tag to `[A-Za-z0-9_-]`, preventing path traversal.
 sanitize_tag(s: Utf8String) -> Utf8String {
-    n = s.byte_len;
-    parts = loop {
-        initial i = IDX_ZERO;
+    parts = loop i {
         initial .out: [Utf8String] = [];
-        while i < n;
-        b = str_byte_u8(s, i);
+        while i < s.byte_len;
+        b = s.byte_at(i);
         ok = is_ascii_digit(b)
             || b >= BYTE_UPPER_A && b <= BYTE_UPPER_Z
             || b >= BYTE_LOWER_A && b <= BYTE_LOWER_Z
             || b == BYTE_MINUS
             || b == BYTE_UNDERSCORE;
         out' = out.push(if ok { from_codepoint(b) } else { "_" });
-        i' = i + STEP_ONE;
     }.out;
     joined = str_join(parts, "");
     if joined == "" { "tmp" } else { joined }

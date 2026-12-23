@@ -3,8 +3,10 @@
 //! Benchmarks idiomatic `struct ... grammar` text codecs vs. C11 `-O3 -march=native`: w1: JSON object stream
 //! (`struct JsonEvent grammar`) w2: CSV columnar scan (`struct CsvRow grammar`)
 
+/// Non-empty ASCII alphabetic token grammar (`alpha+`).
 type AlphaWord = Utf8String matching grammar { alpha+ };
 
+/// Non-empty ASCII decimal digit sequence grammar (`digit+`).
 type DecDigits = Utf8String matching grammar { digit+ };
 
 /// Workload 1: Declarative JSON object grammar.
@@ -18,36 +20,51 @@ struct JsonEvent grammar {
 /// Workload 2: Declarative CSV row grammar.
 struct CsvRow grammar { id: DecDigits "," dept: AlphaWord "," qty: DecDigits "," price: DecDigits }
 
+/// Bounded iteration count (`0..=2_000_000`).
 local type Cnt = int[0..=2000000];
 
+/// Non-negative 31-bit LCG state (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
+/// Modular rolling digest value (`0..=10^9 + 6`).
 local type HashVal = int[0..=1000000006];
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MUL = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`0x7FFF_FFFF`).
 local U31_MASK: U31 = 0x7FFF_FFFF;
 
+/// Rolling polynomial digest modulus (`10^9 + 7`).
 local HASH_MOD = 1000000007;
 
+/// Rolling polynomial digest base multiplier (`31`).
 local HASH_MUL = 31;
 
+/// Maximum CLI iteration count (`2_000_000`).
 local MAX_N: Cnt = 2000000;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII `'0'` codepoint (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII `'9'` codepoint (`57`).
 local ASCII_NINE = 57;
 
+/// Maps decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
+/// Formats non-negative integer [v] in base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
     fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
+/// Parses a leading non-negative integer from [s] clamped to `0..=MAX_N`, or [fallback] if empty.
 local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
     len = s.byte_len;
     if len <= 0 { fallback } else {
@@ -71,6 +88,7 @@ local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
     }
 }
 
+/// Decodes all ASCII decimal digits in [s] into a non-negative integer.
 local parse_digits(s: Utf8String) -> int[0..] {
     len = s.byte_len;
     loop i {
@@ -82,6 +100,7 @@ local parse_digits(s: Utf8String) -> int[0..] {
     }.acc
 }
 
+/// Selects one of 8 deterministic JSON tag strings by [idx].
 local pick_tag(idx: int[0..=7]) -> Utf8String = match idx {
     0 -> "alpha",
     1 -> "beta",
@@ -93,6 +112,7 @@ local pick_tag(idx: int[0..=7]) -> Utf8String = match idx {
     _ -> "theta",
 };
 
+/// Selects one of 4 deterministic CSV department names by [idx].
 local pick_dept(idx: int[0..=3]) -> Utf8String = match idx {
     0 -> "eng",
     1 -> "ops",
@@ -100,6 +120,7 @@ local pick_dept(idx: int[0..=3]) -> Utf8String = match idx {
     _ -> "core",
 };
 
+/// Runs Workload 1 (`w1_json`): [n] JSON object serialize/parse round-trips.
 local run_w1_json(n: Cnt) -> Utf8String {
     bad_ev = JsonEvent.parseText("{\"id\":abc,\"tag\":\"x\",\"val\":1}")
         else #syntaxError(_) -> @sentinel JsonEvent(id: "0", tag: "err", val: "0");
@@ -142,6 +163,7 @@ local run_w1_json(n: Cnt) -> Utf8String {
         ++ "\n"
 }
 
+/// Runs Workload 2 (`w2_csv`): [n] CSV row serialize/parse round-trips with revenue aggregation.
 local run_w2_csv(n: Cnt) -> Utf8String {
     bad_r = CsvRow.parseText("1,eng,bad,99")
         else #syntaxError(_) -> @sentinel CsvRow(id: "0", dept: "err", qty: "0", price: "0");
@@ -195,6 +217,7 @@ local run_w2_csv(n: Cnt) -> Utf8String {
         ++ "\n"
 }
 
+/// CLI entry point selecting `--test`, `w1`, `w2`, or `all` from `m.args[1]` and count from `m.args[2]`.
 main(m: MainArgs) {
     mode = if m.args.len > 1 { m.args[1] } else { "all" };
     arg2 = if m.args.len > 2 { m.args[2] } else { "" };

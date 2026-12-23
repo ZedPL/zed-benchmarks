@@ -27,32 +27,43 @@ import runner.str_util.{
     str_matches_at,
 };
 
-/// ASCII structural and escape byte constants (`{`, `}`, `[`, `]`, `:`, `t`, `f`, `n`, `r`, `b`, `/`, `u`,
-/// `F`).
+/// ASCII byte for `'{'`.
 BYTE_LBRACE = 123;
 
+/// ASCII byte for `'}'`.
 BYTE_RBRACE = 125;
 
+/// ASCII byte for `'['`.
 BYTE_LBRACK = 91;
 
+/// ASCII byte for `']'`.
 BYTE_RBRACK = 93;
 
+/// ASCII byte for `':'`.
 BYTE_COLON = 58;
 
+/// ASCII byte for `'t'`.
 BYTE_T = 116;
 
+/// ASCII byte for `'f'`.
 BYTE_F = 102;
 
+/// ASCII byte for `'n'`.
 BYTE_N = 110;
 
+/// ASCII byte for `'r'`.
 BYTE_R = 114;
 
+/// ASCII byte for `'b'`.
 BYTE_B = 98;
 
+/// ASCII byte for `'/'`.
 BYTE_SLASH = 47;
 
+/// ASCII byte for `'u'`.
 BYTE_U = 117;
 
+/// ASCII byte for `'F'`.
 BYTE_HEX_UF = 70;
 
 /// Hex digit radix.
@@ -135,26 +146,20 @@ j_obj(fs: [JsonField]) -> JsonVal = JsonVal(
 /// Internal parser cursor result `(next_pos, value)`.
 local struct ParseStep { pos: int, val: JsonVal }
 
+/// Reads byte at `i` in `s`, returning `0` if out of bounds.
+local s_byte(s: Utf8String, i: int) -> int = s.byte_at(i) else #outOfBounds -> @sentinel IDX_ZERO;
+
 /// Advances `pos` past JSON whitespace (`space`, `\t`, `\r`, `\n`).
-local s_byte(s: Utf8String, i: int) -> int = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { IDX_ZERO };
-
-local s_byte_or(s: Utf8String, i: int, d: int) -> int = if i >= 0 && i < s.byte_len { s.byte_at(i) } else {
-    d
-};
-
-local skip_ws(src: Utf8String, pos: int) -> int {
-    n = src.byte_len;
-    loop {
-        initial .i = pos;
-        while i < n;
-        b = s_byte(src, i);
-        if b == BYTE_SPACE || b == BYTE_TAB || b == BYTE_LF || b == BYTE_CR {
-            i' = i + STEP_ONE;
-        } else {
-            break;
-        }
-    }.i
-}
+local skip_ws(src: Utf8String, pos: int) -> int = loop {
+    initial .i = pos;
+    while i < src.byte_len;
+    b = s_byte(src, i);
+    if b == BYTE_SPACE || b == BYTE_TAB || b == BYTE_LF || b == BYTE_CR {
+        i' = i + STEP_ONE;
+    } else {
+        break;
+    }
+}.i;
 
 /// Decodes one ASCII hex digit to `0..=15`, or `-1` on invalid input.
 local hex_val(b: int) -> int = if b >= BYTE_ZERO && b <= BYTE_NINE { b - BYTE_ZERO } else if b >= BYTE_UPPER_A
@@ -162,29 +167,32 @@ local hex_val(b: int) -> int = if b >= BYTE_ZERO && b <= BYTE_NINE { b - BYTE_ZE
     b - BYTE_LOWER_A + HEX_ALPHA_OFF
 } else { -1 };
 
-/// UTF-16 high-surrogate inclusive bounds (`0xD800..=0xDBFF`).
+/// UTF-16 high-surrogate minimum (`0xD800`).
 HIGH_SURR_MIN = 55296;
 
+/// UTF-16 high-surrogate maximum (`0xDBFF`).
 HIGH_SURR_MAX = 56319;
 
-/// UTF-16 low-surrogate inclusive bounds (`0xDC00..=0xDFFF`).
+/// UTF-16 low-surrogate minimum (`0xDC00`).
 LOW_SURR_MIN = 56320;
 
+/// UTF-16 low-surrogate maximum (`0xDFFF`).
 LOW_SURR_MAX = 57343;
 
-/// Base scalar value and 10-bit shift for UTF-16 surrogate pair decoding.
+/// Base scalar value (`0x10000`) for decoded UTF-16 surrogate pairs.
 SURR_BASE = 65536;
 
+/// 10-bit multiplier (`1024`) for high-surrogate contribution.
 SURR_SHIFT = 1024;
 
 /// Parses 4 ASCII hex digits starting at `pos` into `0..=65535`, or `#jsonError`.
 local parse_hex4(src: Utf8String, pos: int) -> int | #jsonError = if pos + LIT_LEN_4 > src.byte_len {
     #jsonError
 } else {
-    d0 = hex_val(s_byte_or(src, pos, -1));
-    d1 = hex_val(s_byte_or(src, pos + STEP_ONE, -1));
-    d2 = hex_val(s_byte_or(src, pos + 2, -1));
-    d3 = hex_val(s_byte_or(src, pos + 3, -1));
+    d0 = hex_val(s_byte(src, pos));
+    d1 = hex_val(s_byte(src, pos + STEP_ONE));
+    d2 = hex_val(s_byte(src, pos + 2));
+    d3 = hex_val(s_byte(src, pos + 3));
     if d0 < IDX_ZERO || d1 < IDX_ZERO || d2 < IDX_ZERO || d3 < IDX_ZERO { #jsonError } else {
         ((d0 * HEX_BASE + d1) * HEX_BASE + d2) * HEX_BASE + d3
     }
@@ -277,45 +285,37 @@ local decode_simple_esc(eb: int) -> Utf8String = if eb == BYTE_DQUOTE { "\"" } e
 } else { "" };
 
 /// Advances past `[0-9]*` starting at `pos`, returning the new byte index.
-local skip_digits(src: Utf8String, pos: int) -> int {
-    n = src.byte_len;
-    loop {
-        initial .i = pos;
-        while i < n && is_ascii_digit(s_byte(src, i));
-        i' = i + STEP_ONE;
-    }.i
-}
+local skip_digits(src: Utf8String, pos: int) -> int = loop {
+    initial .i = pos;
+    while i < src.byte_len && is_ascii_digit(s_byte(src, i));
+    i' = i + STEP_ONE;
+}.i;
 
 /// Parses a strict RFC 8259 §6 JSON number token starting at `pos`.
 local parse_num_val(src: Utf8String, pos: int) -> ParseStep | #jsonError {
-    n = src.byte_len;
-    p0 = if pos < n && s_byte(src, pos) == BYTE_MINUS { pos + STEP_ONE } else { pos };
-    if p0 >= n { #jsonError } else {
+    p0 = if s_byte(src, pos) == BYTE_MINUS { pos + STEP_ONE } else { pos };
+    if p0 >= src.byte_len { #jsonError } else {
         b0 = s_byte(src, p0);
+        // Reject leading zeros (e.g., `01`) per RFC 8259 §6.
         p1 = if b0 == BYTE_ZERO { p0 + STEP_ONE } else if is_ascii_digit(b0) {
             skip_digits(src, p0 + STEP_ONE)
         } else { -1 };
-        if p1 < IDX_ZERO { #jsonError } else {
-            b_after = if p1 < n { s_byte(src, p1) } else { IDX_ZERO };
-            if b0 == BYTE_ZERO && is_ascii_digit(b_after) { #jsonError } else {
-                p2 = if p1 < n && s_byte(src, p1) == BYTE_DOT {
-                    d_end = skip_digits(src, p1 + STEP_ONE);
-                    if d_end == p1 + STEP_ONE { -1 } else { d_end }
-                } else { p1 };
-                if p2 < IDX_ZERO { #jsonError } else {
-                    be = if p2 < n { s_byte(src, p2) } else { IDX_ZERO };
-                    p3 = if p2 < n && (be == BYTE_LOWER_E || be == BYTE_UPPER_E) {
-                        es0 = p2 + STEP_ONE;
-                        eb = if es0 < n { s_byte(src, es0) } else { IDX_ZERO };
-                        es1 = if es0 < n && (eb == BYTE_PLUS || eb == BYTE_MINUS) { es0 + STEP_ONE } else {
-                            es0
-                        };
-                        e_end = skip_digits(src, es1);
-                        if e_end == es1 { -1 } else { e_end }
-                    } else { p2 };
-                    if p3 < IDX_ZERO { #jsonError } else {
-                        ParseStep(pos: p3, val: j_num(str_byte_slice(src, pos, p3)))
-                    }
+        if p1 < IDX_ZERO || b0 == BYTE_ZERO && is_ascii_digit(s_byte(src, p1)) { #jsonError } else {
+            p2 = if s_byte(src, p1) == BYTE_DOT {
+                d_end = skip_digits(src, p1 + STEP_ONE);
+                if d_end == p1 + STEP_ONE { -1 } else { d_end }
+            } else { p1 };
+            if p2 < IDX_ZERO { #jsonError } else {
+                be = s_byte(src, p2);
+                p3 = if be == BYTE_LOWER_E || be == BYTE_UPPER_E {
+                    es0 = p2 + STEP_ONE;
+                    eb = s_byte(src, es0);
+                    es1 = if eb == BYTE_PLUS || eb == BYTE_MINUS { es0 + STEP_ONE } else { es0 };
+                    e_end = skip_digits(src, es1);
+                    if e_end == es1 { -1 } else { e_end }
+                } else { p2 };
+                if p3 < IDX_ZERO { #jsonError } else {
+                    ParseStep(pos: p3, val: j_num(str_byte_slice(src, pos, p3)))
                 }
             }
         }
@@ -325,9 +325,7 @@ local parse_num_val(src: Utf8String, pos: int) -> ParseStep | #jsonError {
 /// Parses a JSON array starting at `'['` at `pos`.
 local parse_array(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonError {
     p0 = skip_ws(src, pos + STEP_ONE);
-    if p0 < src.byte_len && s_byte(src, p0) == BYTE_RBRACK {
-        ParseStep(pos: p0 + STEP_ONE, val: j_arr([]))
-    } else {
+    if s_byte(src, p0) == BYTE_RBRACK { ParseStep(pos: p0 + STEP_ONE, val: j_arr([])) } else {
         res = loop {
             initial .cur = p0;
             initial .items = [];
@@ -360,16 +358,14 @@ local parse_array(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonErr
 /// Parses a JSON object starting at `'{'` at `pos`.
 local parse_object(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonError {
     p0 = skip_ws(src, pos + STEP_ONE);
-    if p0 < src.byte_len && s_byte(src, p0) == BYTE_RBRACE {
-        ParseStep(pos: p0 + STEP_ONE, val: j_obj([]))
-    } else {
+    if s_byte(src, p0) == BYTE_RBRACE { ParseStep(pos: p0 + STEP_ONE, val: j_obj([])) } else {
         res = loop {
             initial .cur = p0;
             initial .fields = [];
             initial .done = false;
             initial .err = false;
             while !done && !err;
-            if cur >= src.byte_len || s_byte(src, cur) != BYTE_DQUOTE {
+            if s_byte(src, cur) != BYTE_DQUOTE {
                 err' = true;
             } else {
                 match parse_str_raw(src, cur) {
@@ -412,8 +408,7 @@ local parse_object(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonEr
 /// Parses any JSON value starting at `pos` with recursion depth `depth`.
 local parse_value(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonError {
     p = skip_ws(src, pos);
-    n = src.byte_len;
-    if depth > MAX_JSON_DEPTH || p >= n { #jsonError } else {
+    if depth > MAX_JSON_DEPTH || p >= src.byte_len { #jsonError } else {
         b = s_byte(src, p);
         if b == BYTE_LBRACE { parse_object(src, p, depth) } else if b == BYTE_LBRACK {
             parse_array(src, p, depth)
@@ -441,17 +436,15 @@ json_parse(src: Utf8String) -> JsonVal | #jsonError = match parse_value(src, IDX
 /// Looks up field `key` in a JSON object `v`, returning `#missing` if absent or non-object.
 json_get(v: JsonVal, key: Utf8String) -> JsonVal | #missing = match v.kind {
     #jObj -> {
-        idx = loop {
-            initial i = IDX_ZERO;
-            initial .found = -1;
-            while i < v.obj_v.len && found < IDX_ZERO;
-            f = if i >= 0 && i < v.obj_v.len { v.obj_v[i] } else { JsonField(key: "", val: j_null()) };
-            found' = if f.key == key { i } else { found };
-            i' = i + STEP_ONE;
-        }.found;
-        if idx < IDX_ZERO { #missing } else {
-            if idx >= 0 && idx < v.obj_v.len { v.obj_v[idx].val } else { j_null() }
-        }
+        r = loop i {
+            initial .hit = false;
+            initial .val = j_null();
+            while i < v.obj_v.len && !hit;
+            f = v.obj_v[i];
+            hit' = f.key == key;
+            val' = if hit' { f.val } else { val };
+        };
+        if r.hit { r.val } else { #missing }
     },
     _ -> #missing,
 };

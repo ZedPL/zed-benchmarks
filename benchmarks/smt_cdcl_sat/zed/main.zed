@@ -5,50 +5,73 @@
 //! solves each instance via iterative unit propagation, conflict detection, and decision-level backtracking
 //! to emit SAT/UNSAT counts, propagation/conflict totals, and a canonical 32-bit FNV-1a model digest.
 
+/// Default 3-SAT instance count when no CLI argument is supplied.
 local DEFAULT_N = 4096;
 
+/// Upper bound on instance count accepted from CLI.
 local MAX_N = 200000;
 
+/// Number of boolean variables per 3-SAT instance (`8`).
 local NVARS = 8;
 
+/// Number of 3-literal clauses per instance (`18`).
 local NCLAUSES = 18;
 
+/// Modulus cycling across the three instance families.
 local FAMILY_MOD = 3;
 
+/// Family tag for planted satisfiable 3-SAT instances (`0`).
 local FAMILY_PLANTED_SAT = 0;
 
+/// Family tag for explicit implication-chain UNSAT instances (`1`).
 local FAMILY_CHAIN_UNSAT = 1;
 
+/// Length of the forced implication chain in `FAMILY_CHAIN_UNSAT`.
 local CHAIN_LEN = 4;
 
+/// Tri-state assignment value for an unassigned variable (`0`).
 local VAL_UNASSIGNED = 0;
 
+/// Tri-state assignment value for a variable assigned true (`1`).
 local VAL_TRUE = 1;
 
+/// Tri-state assignment value for a variable assigned false (`-1`).
 local VAL_FALSE = -1;
 
+/// Unit-propagation status indicating no contradiction found (`0`).
 local PROP_OK = 0;
 
+/// Unit-propagation status indicating a falsified clause conflict (`1`).
 local PROP_CONFLICT = 1;
 
+/// Bit width of each variable slot packed into trail/decision words (`4`).
 local SLOT_BITS = 4;
 
+/// Low 4-bit mask extracting one packed variable slot (`0xF`).
 local SLOT_MASK = 0xF;
 
+/// Bit width of each biased signed literal packed in a clause word (`5`).
 local LIT_BITS = 5;
 
+/// Bit shift of the third literal inside a packed 15-bit clause word (`10`).
 local LIT_SHIFT_2 = 10;
 
+/// Low 5-bit mask extracting one biased literal from a clause word (`0x1F`).
 local LIT_MASK = 0x1F;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MUL = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`2^31 - 1`).
 local LCG_MASK = 0x7FFF_FFFF;
 
+/// Base deterministic 31-bit LCG seed for instance synthesis.
 local INSTANCE_SEED_BASE = 42424242;
 
+/// Prime per-instance seed stride separating consecutive formulas.
 local INSTANCE_SEED_STRIDE = 1000003;
 
 local FNV1A_OFFSET_32 = 0x811C_9DC5;
@@ -78,9 +101,6 @@ local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 
 /// Folds one integer value into the 32-bit FNV-1a rolling digest.
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
-
-/// Reads an integer element from [xs] with fail-closed `#outOfBounds` fallback.
-local get_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
 
 /// Returns the single-bit mask `1 << v` for non-negative [v] (clamped to `0`).
 local bit_of(v: int) -> int = shl(1, if v >= 0 then v else 0);
@@ -202,8 +222,8 @@ local unit_propagate(clauses: [int], pm0: int, nm0: int, trail0: int, tlen0: int
             initial .pr = props;
             initial .st = PROP_OK;
             initial .did = false;
-            while c < NCLAUSES && st == PROP_OK;
-            w = get_i(clauses, c);
+            while c < clauses.len && st == PROP_OK;
+            w = clauses[c];
             l0 = bitAnd(w, LIT_MASK) - NVARS;
             l1 = bitAnd(shr(w, LIT_BITS), LIT_MASK) - NVARS;
             l2 = bitAnd(shr(w, LIT_SHIFT_2), LIT_MASK) - NVARS;
@@ -472,7 +492,7 @@ run_bench(n: int[0..=200000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-    raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
+    raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
     n = parse_nonneg_int(raw_n, DEFAULT_N);
     out = run_bench(n);
     m.stdout <- out;

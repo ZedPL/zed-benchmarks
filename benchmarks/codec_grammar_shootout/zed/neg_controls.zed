@@ -3,20 +3,27 @@
 //! Deliberate regressions (`quad` = O(N^2) loop; `alloc` = per-step O(N) heap allocation inside O(N) loop)
 //! that MUST be rejected (`> 10.5x` on `1x -> 8x` Core-0 PMU scaling).
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII `'0'` codepoint (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII `'9'` codepoint (`57`).
 local ASCII_NINE = 57;
 
+/// Upper bound on CLI input size (`100_000`).
 local MAX_N = 100000;
 
+/// Maps decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
+/// Formats non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
     fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
+/// Parses a non-negative integer from [s] clamped to `0..=MAX_N`, returning [fallback] if empty.
 local parse_uint(s: Utf8String, fallback: int) -> int {
     len = s.byte_len;
     if len <= 0 { fallback } else {
@@ -40,6 +47,7 @@ local parse_uint(s: Utf8String, fallback: int) -> int {
     }
 }
 
+/// Negative control #1 (`quad`): deliberate O(N^2) nested loop (`~64x` on `1x -> 8x`).
 local run_quad(n: int) -> int = loop i {
     initial .acc = 0;
     while i < n;
@@ -51,6 +59,7 @@ local run_quad(n: int) -> int = loop i {
     acc' = acc + inner.s;
 }.acc;
 
+/// Negative control #2 (`alloc`): deliberate per-step O(N) heap allocation inside O(N) loop.
 local run_alloc(n: int) -> int = loop step {
     initial .acc = 0;
     while step < n;
@@ -62,12 +71,13 @@ local run_alloc(n: int) -> int = loop step {
     };
     sum = loop k {
         initial .tot = 0;
-        while k < n;
-        tot' = tot + if k >= 0 && k < buf.len { buf[k] } else { 0 };
+        while k < buf.len;
+        tot' = tot + buf[k];
     };
     acc' = acc + sum.tot;
 }.acc;
 
+/// CLI entry point selecting `[quad|alloc]` from `m.args[1]` and size `N` from `m.args[2]`.
 main(m: MainArgs) {
     mode = if m.args.len > 1 { m.args[1] } else { "quad" };
     arg_n = if m.args.len > 2 { m.args[2] } else { "128" };

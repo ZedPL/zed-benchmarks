@@ -136,7 +136,7 @@ local hp_evict(ctx: HpackContext, target: int) -> HpackContext {
         initial .head = ctx.dyn_head;
         initial .sz = ctx.cur_size;
         while sz > target && head < ctx.dyn.len;
-        e = if head >= 0 && head < ctx.dyn.len { ctx.dyn[head] } else { HttpHeader() };
+        e = ctx.dyn[head] else #outOfBounds -> @sentinel HttpHeader();
         sz' = sz - hp_entry_size(e);
         head' = head + 1;
     };
@@ -174,7 +174,7 @@ hpack_lookup_index(ctx: HpackContext, idx: int) -> HttpHeader | #hpackError {
         live = ctx.dyn.len - ctx.dyn_head;
         if k >= live { #hpackError } else {
             didx = ctx.dyn.len - 1 - k;
-            if didx >= 0 && didx < ctx.dyn.len { ctx.dyn[didx] } else { HttpHeader() }
+            ctx.dyn[didx] else #outOfBounds -> @sentinel HttpHeader()
         }
     }
 }
@@ -200,7 +200,7 @@ local hp_find_header(ctx: HpackContext, h: HttpHeader) -> HpackFindOut {
             initial .nm = st.nm;
             while k < live && ex == 0;
             didx = ctx.dyn.len - 1 - k;
-            e = if didx >= 0 && didx < ctx.dyn.len { ctx.dyn[didx] } else { HttpHeader() };
+            e = ctx.dyn[didx] else #outOfBounds -> @sentinel HttpHeader();
             if http_bytes_eq(h.name, e.name, false) {
                 idx = 62 + k;
                 nm' = if nm == 0 then idx else nm;
@@ -320,7 +320,7 @@ local hp_decode_step(
     seen_hdr: bool,
     max_headers: int,
 ) -> (HpackContext, [HttpHeader], int, bool) | #hpackError {
-    b = bitAnd(if pos >= 0 && pos < block.len { block[pos] } else { 0 }, 255);
+    b = bitAnd(block[pos] else #outOfBounds -> @sentinel 0, 255);
     if bitAnd(b, 128) != 0 {
         if headers.len >= max_headers { #hpackError } else {
             match hpack_decode_int(block, pos, 7) {

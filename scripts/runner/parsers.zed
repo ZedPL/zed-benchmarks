@@ -25,18 +25,17 @@ PERF_EVENT_COL = 2;
 /// Parses `perf stat -x,` stderr text into `PmuCounters`.
 parse_perf_csv(stderr_text: Utf8String) -> PmuCounters {
     lines = str_lines(stderr_text);
-    res = loop {
-        initial i = IDX_ZERO;
+    res = loop i {
         initial .insns = IDX_ZERO;
         initial .cyc = IDX_ZERO;
         initial .br = IDX_ZERO;
         initial .brm = IDX_ZERO;
         initial .cm = IDX_ZERO;
         while i < lines.len;
-        cols = if i >= 0 && i < lines.len { lines[i] } else { "" }.split(",");
+        cols = lines[i].split(",");
         if cols.len >= PERF_MIN_COLS {
-            val_s = if IDX_ZERO < cols.len { cols[IDX_ZERO] } else { "" }.trim();
-            ev = if PERF_EVENT_COL < cols.len { cols[PERF_EVENT_COL] } else { "" }.trim().lower();
+            val_s = (cols[IDX_ZERO] else #outOfBounds -> @sentinel "").trim();
+            ev = (cols[PERF_EVENT_COL] else #outOfBounds -> @sentinel "").trim().lower();
             v = parse_int(val_s) else #invalidInt -> @sentinel NOT_FOUND;
             if v >= IDX_ZERO {
                 if str_contains(ev, "instructions") {
@@ -52,7 +51,6 @@ parse_perf_csv(stderr_text: Utf8String) -> PmuCounters {
                 }
             }
         };
-        i' = i + STEP_ONE;
     };
     ipc = if res.cyc > IDX_ZERO { f64(res.insns) / f64(res.cyc) } else { 0.0 };
     PmuCounters(
@@ -69,11 +67,10 @@ parse_perf_csv(stderr_text: Utf8String) -> PmuCounters {
 /// Extracts `Maximum resident set size (kbytes): N` from `/usr/bin/time -v` output (`0` if absent).
 parse_time_v_rss_kb(stderr_text: Utf8String) -> int {
     lines = str_lines(stderr_text);
-    loop {
-        initial i = IDX_ZERO;
+    loop i {
         initial .rss = IDX_ZERO;
         while i < lines.len && rss == IDX_ZERO;
-        line = if i >= 0 && i < lines.len { lines[i] } else { "" };
+        line = lines[i];
         if str_contains(line, "Maximum resident set size") {
             colon = str_find_from(line, ":", IDX_ZERO);
             if colon >= IDX_ZERO {
@@ -82,7 +79,6 @@ parse_time_v_rss_kb(stderr_text: Utf8String) -> int {
                 rss' = if parsed > IDX_ZERO { parsed } else { IDX_ZERO };
             }
         };
-        i' = i + STEP_ONE;
     }.rss
 }
 
@@ -91,12 +87,11 @@ parse_kv_f64(line: Utf8String, key: Utf8String) -> f64 {
     prefix = key ++ "=";
     norm = str_replace(line.trim(), "	", " ");
     toks = norm.split(" ");
-    loop {
-        initial i = IDX_ZERO;
+    loop i {
         initial .val = -1.0;
         initial .found = false;
         while i < toks.len && !found;
-        t = if i >= 0 && i < toks.len { toks[i] } else { "" };
+        t = toks[i];
         if str_starts_with(t, prefix) {
             parsed = match parse_f64(str_byte_slice(t, prefix.byte_len, t.byte_len)) {
                 #invalidFloat -> (false, -1.0),
@@ -107,6 +102,5 @@ parse_kv_f64(line: Utf8String, key: Utf8String) -> f64 {
                 found' = true;
             }
         };
-        i' = i + STEP_ONE;
     }.val
 }

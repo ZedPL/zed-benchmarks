@@ -13,30 +13,43 @@ local type Dim = int[4..=16384];
 /// 31-bit non-negative LCG state (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
+/// Default grid dimension (`1024 x 1024`) when no CLI argument is provided.
 local DEFAULT_DIM = 1024;
 
+/// Reduced grid dimension (`64 x 64`) selected by `--test`.
 local TEST_DIM = 64;
 
+/// Minimum allowed sequence dimension (`4`).
 local MIN_DIM = 4;
 
+/// Maximum allowed sequence dimension (`16_384`).
 local MAX_DIM = 16384;
 
+/// Initial 31-bit LCG seed (`42`) for synthetic sequence generation.
 local LCG_SEED = 42;
 
+/// 31-bit LCG multiplier (`1103515245`).
 local LCG_MULT = 1103515245;
 
+/// 31-bit LCG increment (`12345`).
 local LCG_INC = 12345;
 
+/// 31-bit LCG modulus mask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// 2-bit symbol mask (`0..=3`) for the 4-letter alphabet.
 local SYM_MASK = 3;
 
+/// Right shift (`16`) extracting alphabet symbols from LCG state.
 local SYM_SHIFT = 16;
 
+/// Decimal formatting radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
 /// Maps a single decimal digit `0..=9` to ASCII.
@@ -88,8 +101,8 @@ local lev_rec(a: [Sym], b: [Sym], i: int[0..], j: int[0..]) -> int {
     if i == 0 { j } else if j == 0 { i } else {
         im1 = i - 1;
         jm1 = j - 1;
-        ai = if im1 >= 0 && im1 < a.len { a[im1] } else { 0 };
-        bj = if jm1 >= 0 && jm1 < b.len { b[jm1] } else { 0 };
+        ai = a[im1] else #outOfBounds -> @sentinel 0;
+        bj = b[jm1] else #outOfBounds -> @sentinel 0;
         sub_cost = if ai == bj then 0 else 1;
         d_up = lev_rec(a, b, i - 1, j) + 1;
         d_left = lev_rec(a, b, i, j - 1) + 1;

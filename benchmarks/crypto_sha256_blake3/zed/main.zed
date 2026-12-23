@@ -7,32 +7,46 @@
 
 import sha256.{Hash8, IV_WORDS, ZERO_HASH, load_le32_pad, rotr32, sha256_hash};
 
+/// Default input byte length (`1 MiB`).
 local DEFAULT_N = 1048576;
 
+/// Maximum input byte length accepted from CLI (`1 MiB`).
 local MAX_N = 1048576;
 
+/// 32-bit unsigned word mask (`0xFFFF_FFFF`).
 local MASK32 = 4294967295;
 
+/// Compression block length in bytes (`64`).
 local BLOCK_LEN = 64;
 
+/// BLAKE3 chunk length in bytes (`1024`).
 local CHUNK_LEN = 1024;
 
+/// BLAKE3 domain flag marking the first block of a chunk.
 local B3_CHUNK_START = 1;
 
+/// BLAKE3 domain flag marking the final block of a chunk.
 local B3_CHUNK_END = 2;
 
+/// BLAKE3 domain flag marking an internal Merkle parent node.
 local B3_PARENT = 4;
 
+/// BLAKE3 domain flag marking the root compression output.
 local B3_ROOT = 8;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_BASE = 16;
 
+/// Lower 4-bit hex nibble mask (`0xF`).
 local HEX_MASK = 15;
 
+/// ASCII `'0'` (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII offset (`'a' - 10`) for lowercase hex digits `10..=15`.
 local ASCII_HEX_A_OFF = 87;
 
 /// Constant-time BLAKE3 `G` quarter-round mixing function.
@@ -86,6 +100,7 @@ local b3_compress(cv: Hash8, lo: Hash8, hi: Hash8, t_lo: int, t_hi: int, blen: i
         initial .m14 = hi.h6;
         initial .m15 = hi.h7;
         while r < 7;
+        // Column quarter-rounds followed by diagonal quarter-rounds.
         (a0, b0, c0, d0) = b3_g(v0, v4, v8, v12, m0, m1);
         (a1, b1, c1, d1) = b3_g(v1, v5, v9, v13, m2, m3);
         (a2, b2, c2, d2) = b3_g(v2, v6, v10, v14, m4, m5);
@@ -94,6 +109,7 @@ local b3_compress(cv: Hash8, lo: Hash8, hi: Hash8, t_lo: int, t_hi: int, blen: i
         (v1', v6', v11', v12') = b3_g(a1, b2, c3, d0, m10, m11);
         (v2', v7', v8', v13') = b3_g(a2, b3, c0, d1, m12, m13);
         (v3', v4', v9', v14') = b3_g(a3, b0, c1, d2, m14, m15);
+        // Apply the BLAKE3 message schedule permutation in registers.
         m0' = m2;
         m1' = m6;
         m2' = m3;
@@ -181,13 +197,14 @@ local b3_hash(buf: [int]) -> Hash8 {
             end = if start + CHUNK_LEN < n { start + CHUNK_LEN } else { n };
             cv0 = b3_chunk_cv(buf, start, end, c, 0);
             if c + 1 < n_chunks {
+                // Merge completed right subtrees matching trailing zero bits of `(c + 1)`.
                 m = loop {
                     initial .cur = cv0;
                     initial .csp = sp;
                     initial .tot = c + 1;
                     while bitAnd(tot, 1) == 0;
                     li = csp - 1;
-                    left = if li >= 0 && li < stk.len { stk[li] } else { ZERO_HASH };
+                    left = stk[li] else #outOfBounds -> @sentinel ZERO_HASH;
                     cur' = b3_parent_cv(left, cur, 0);
                     csp' = csp - 1;
                     tot' = shr(tot, 1);
@@ -195,17 +212,18 @@ local b3_hash(buf: [int]) -> Hash8 {
                 stk' = if m.csp >= 0 && m.csp < stk.len { stk.set(m.csp, m.cur) } else { stk.push(m.cur) };
                 sp' = m.csp + 1;
             } else {
+                // Fold remaining stack entries down to the final root parent node.
                 fin = loop {
                     initial .cur = cv0;
                     initial .csp = sp;
                     while csp > 1;
                     li = csp - 1;
-                    left = if li >= 0 && li < stk.len { stk[li] } else { ZERO_HASH };
+                    left = stk[li] else #outOfBounds -> @sentinel ZERO_HASH;
                     cur' = b3_parent_cv(left, cur, 0);
                     csp' = csp - 1;
                 };
                 rli = fin.csp - 1;
-                root_l = if rli >= 0 && rli < stk.len { stk[rli] } else { ZERO_HASH };
+                root_l = stk[rli] else #outOfBounds -> @sentinel ZERO_HASH;
                 out' = b3_parent_cv(root_l, fin.cur, B3_ROOT);
                 sp' = 0;
             };
@@ -214,27 +232,34 @@ local b3_hash(buf: [int]) -> Hash8 {
     }
 }
 
+/// Maps decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
+/// Maps 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
     if n < DEC_BASE { ASCII_ZERO + n } else { ASCII_HEX_A_OFF + n },
 );
 
+/// Formats non-negative integer [v] in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
     fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
+/// Formats non-negative integer [v] as [rem] zero-padded lowercase hex digits.
 local fmt_hex(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem == 0 { acc } else {
     fmt_hex(v div HEX_BASE, rem - 1, hex_nibble(bitAnd(v, HEX_MASK)) ++ acc)
 };
 
+/// Formats a big-endian 32-bit word [w] as 8 lowercase hex digits.
 local fmt_hex_u32(w: int) -> Utf8String = fmt_hex(bitAnd(w, MASK32), 8, "");
 
+/// Formats a little-endian BLAKE3 32-bit word [w] as 8 lowercase hex digits.
 local fmt_b3_word(w: int) -> Utf8String = fmt_hex(bitAnd(w, 255), 2, "")
     ++ fmt_hex(bitAnd(shr(w, 8), 255), 2, "")
     ++ fmt_hex(bitAnd(shr(w, 16), 255), 2, "")
     ++ fmt_hex(bitAnd(shr(w, 24), 255), 2, "");
 
+/// Formats an 8-word SHA-256 digest [h] as a 64-character lowercase hex string.
 local fmt_sha256_hex(h: Hash8) -> Utf8String = fmt_hex_u32(h.h0)
     ++ fmt_hex_u32(h.h1)
     ++ fmt_hex_u32(h.h2)
@@ -244,6 +269,7 @@ local fmt_sha256_hex(h: Hash8) -> Utf8String = fmt_hex_u32(h.h0)
     ++ fmt_hex_u32(h.h6)
     ++ fmt_hex_u32(h.h7);
 
+/// Formats an 8-word BLAKE3 digest [h] as a 64-character lowercase hex string.
 local fmt_b3_hex(h: Hash8) -> Utf8String = fmt_b3_word(h.h0)
     ++ fmt_b3_word(h.h1)
     ++ fmt_b3_word(h.h2)
@@ -253,6 +279,7 @@ local fmt_b3_hex(h: Hash8) -> Utf8String = fmt_b3_word(h.h0)
     ++ fmt_b3_word(h.h6)
     ++ fmt_b3_word(h.h7);
 
+/// Converts UTF-8 string [s] into its raw byte array.
 local str_bytes(s: Utf8String) -> [int] = loop i {
     initial .out: [int] = [];
     while i < s.byte_len;
@@ -260,12 +287,14 @@ local str_bytes(s: Utf8String) -> [int] = loop i {
     out' = out.push(b);
 }.out;
 
+/// Generates [n] deterministic input bytes (`i mod 251`).
 local make_seq_bytes(n: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
     out' = out.push(i mod 251);
 }.out;
 
+/// Parses a non-negative byte length (`0..=1_048_576`) from [s], returning [fallback] if absent.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
     len = s.byte_len;
     if len <= 0 { fallback } else {

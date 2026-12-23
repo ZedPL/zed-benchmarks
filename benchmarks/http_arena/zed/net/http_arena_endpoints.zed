@@ -7,17 +7,22 @@ import net.http_compress.{http_compress_response};
 import net.http_types.{ByteSpan, HttpResponse, http_bytes_starts_with, http_str_bytes};
 import net.router.{Router, StaticEntry, json_append_kv_int, router_match, static_serve};
 
-/// Pre-encoded MIME types and error bodies for extended endpoints.
+/// Pre-encoded `text/plain; charset=utf-8` content-type header value.
 local CT_TEXT_PLAIN: [int] = http_str_bytes("text/plain; charset=utf-8");
 
+/// Pre-encoded `application/json` content-type header value.
 local CT_JSON: [int] = http_str_bytes("application/json");
 
+/// Pre-encoded error body for rejected `/upload` requests (`400`/`413`).
 local BODY_UPLOAD_REJ: [int] = http_str_bytes("upload rejected");
 
+/// Pre-encoded error body for `405 Method Not Allowed` responses.
 local BODY_METHOD_NA: [int] = http_str_bytes("method not allowed");
 
+/// Pre-encoded error body for `404 Not Found` responses.
 local BODY_NOT_FOUND: [int] = http_str_bytes("not found");
 
+/// Pre-encoded error body for `403 Forbidden` static path responses.
 local BODY_FORBIDDEN: [int] = http_str_bytes("forbidden");
 
 /// Handles `/upload` for chunked raw payloads and `multipart/form-data` streaming uploads.

@@ -65,22 +65,22 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
             initial acc = chunks;
             while acc.len > 1;
             n = acc.len;
-            next = loop i {
-                initial out: [Utf8String] = [];
-                while i * 2 < n;
-                idx = i * 2;
-                left = if idx < acc.len { acc[idx] } else { "" };
+            next = loop {
+                initial .idx: int[0..] = 0;
+                initial .out: [Utf8String] = [];
+                while idx < n;
+                left = acc[idx];
                 merged = if idx + 1 < n {
                     right = acc[idx + 1];
                     left ++ right
                 } else { left };
                 out' = out.push(merged);
-                out'
-            };
+                idx' = idx + 2;
+            }.out;
             acc' = next;
             acc'
         };
-        if 0 < cur.len { cur[0] } else { "" }
+        if cur.len > 0 { cur[0] } else { "" }
     }
 }
 
@@ -119,15 +119,15 @@ local decode_escape_char(b: int[0..=255]) -> Utf8String = if b == ASCII_LOWER_N 
 local unescape_json_strings(raw: Utf8String) -> Utf8String {
     len = raw.byte_len;
     st = loop step {
-        initial .pos = 0;
+        initial .pos: int[0..] = 0;
         initial .seg = "";
         initial .out: [Utf8String] = [];
         while pos < len;
-        b0 = if pos >= 0 && pos < raw.byte_len { raw.byte_at(pos) } else { 0 };
+        b0 = raw.byte_at(pos);
         b: int[0..=255] = bitAnd(b0, BYTE_MASK);
         is_esc = b == ASCII_BSLASH && pos + 1 < len;
-        ch = if is_esc {
-            n0 = if pos + 1 >= 0 && pos + 1 < raw.byte_len { raw.byte_at(pos + 1) } else { 0 };
+        ch = if b == ASCII_BSLASH && pos + 1 < len {
+            n0 = raw.byte_at(pos + 1);
             nxt: int[0..=255] = bitAnd(n0, BYTE_MASK);
             decode_escape_char(nxt)
         } else { from_codepoint(b) };
@@ -247,7 +247,7 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-    raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
+    raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
     n = parse_nonneg_int(raw_n, DEFAULT_N);
     m.stdout <- run_bench(n);
 }

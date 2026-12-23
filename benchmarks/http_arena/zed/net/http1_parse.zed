@@ -73,7 +73,7 @@ local struct H1OneHdr {
 }
 
 /// Reads byte at [idx] from [raw], returning `0` when out of bounds.
-h1_b_at(raw: [int], idx: int) -> int = if idx >= 0 && idx < raw.len { raw[idx] } else { 0 };
+h1_b_at(raw: [int], idx: int) -> int = raw[idx] else #outOfBounds -> @sentinel 0;
 
 /// Returns `true` iff every byte in [raw] within `[off, off + len)` is a valid RFC 9110 token char.
 h1_all_tchar(raw: [int], off: int, len: int) -> bool = len > 0

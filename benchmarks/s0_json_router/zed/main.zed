@@ -105,7 +105,7 @@ local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = 
     == 0 then acc else fmt_hex14(shr(v, 4), rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
 
 /// Safely reads byte [i] of [s], returning `0` when out of bounds.
-local s_byte(s: Utf8String, i: int) -> int = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { 0 };
+local s_byte(s: Utf8String, i: int) -> int = s.byte_at(i) else #outOfBounds -> @sentinel 0;
 
 /// Parses a leading non-negative request count (`16..=10_000_000`) from [s], or returns [fallback].
 local parse_reqs(s: Utf8String, fallback: ReqCount) -> ReqCount {
@@ -116,7 +116,7 @@ local parse_reqs(s: Utf8String, fallback: ReqCount) -> ReqCount {
             initial .saw = false;
             initial .done = false;
             while !done && i < len;
-            b = s_byte(s, i);
+            b = s.byte_at(i);
             if b is int[48..=57] {
                 next = acc * 10 + (b - 48);
                 acc' = if next <= MAX_REQS then next else MAX_REQS;
@@ -137,7 +137,7 @@ local span_eq(s: Utf8String, start: int, end: int, lit: Utf8String) -> bool {
         loop k {
             initial .ok = true;
             while ok && k < n;
-            if s_byte(s, start + k) != s_byte(lit, k) {
+            if s_byte(s, start + k) != lit.byte_at(k) {
                 ok' = false;
             };
         }.ok
@@ -191,15 +191,15 @@ local split_path(path: Utf8String) {
 
 /// Checks if segment [idx] of `(starts, ends)` in [path] equals literal [lit].
 local seg_eq(path: Utf8String, starts: [int], ends: [int], idx: int, lit: Utf8String) -> bool {
-    s = if idx >= 0 && idx < starts.len { starts[idx] } else { 0 };
-    e = if idx >= 0 && idx < ends.len { ends[idx] } else { 0 };
+    s = starts[idx] else #outOfBounds -> @sentinel 0;
+    e = ends[idx] else #outOfBounds -> @sentinel 0;
     span_eq(path, s, e, lit)
 }
 
 /// Parses segment [idx] of `(starts, ends)` in [path] as a decimal integer.
 local seg_int(path: Utf8String, starts: [int], ends: [int], idx: int) -> (bool, int) {
-    s = if idx >= 0 && idx < starts.len { starts[idx] } else { 0 };
-    e = if idx >= 0 && idx < ends.len { ends[idx] } else { 0 };
+    s = starts[idx] else #outOfBounds -> @sentinel 0;
+    e = ends[idx] else #outOfBounds -> @sentinel 0;
     span_parse_int(path, s, e)
 }
 

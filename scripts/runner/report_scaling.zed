@@ -4,7 +4,6 @@
 import runner.json_parse.{
     JsonField,
     JsonVal,
-    j_null,
     json_arr_or,
     json_f64_or,
     json_int_or,
@@ -50,13 +49,11 @@ local bench_core_map(bval: JsonVal) -> JsonVal {
 }
 
 /// Returns the maximum core count in `cores` (at least `1`).
-local max_core_count(cores: [int]) -> int = loop {
-    initial i = IDX_ZERO;
+local max_core_count(cores: [int]) -> int = loop i {
     initial .mx = STEP_ONE;
     while i < cores.len;
-    c = if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE };
+    c = cores[i];
     mx' = if c > mx { c } else { mx };
-    i' = i + STEP_ONE;
 }.mx;
 
 /// Escapes a field per RFC 4180 CSV when it contains commas, quotes, or newlines.
@@ -100,16 +97,14 @@ render_multicore_csv(root: JsonVal) -> Utf8String {
     rows: [Utf8String] = [
         "benchmark,cores,wall_median_ms,speedup_vs_1c,efficiency_pct,instructions,cycles,ipc",
     ];
-    out = loop {
-        initial bi = IDX_ZERO;
+    out = loop bi {
         initial .acc = rows;
         while bi < benches.len;
-        b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
+        b = benches[bi];
         cmap = bench_core_map(b.val);
         pts = cmap.obj_v;
         base_ms = point_wall_ms(json_obj_or(cmap, "1"));
         acc' = append_csv_points(acc, b.key, pts, base_ms);
-        bi' = bi + STEP_ONE;
     }.acc;
     str_join(out, "\n") ++ "\n"
 }
@@ -120,11 +115,10 @@ local append_csv_points(
     bench_name: Utf8String,
     pts: [JsonField],
     base_ms: f64,
-) -> [Utf8String] = loop {
-    initial i = IDX_ZERO;
+) -> [Utf8String] = loop i {
     initial .out = acc;
     while i < pts.len;
-    pt = if i >= 0 && i < pts.len { pts[i] } else { JsonField(key: "", val: j_null()) };
+    pt = pts[i];
     ms = point_wall_ms(pt.val);
     c_num = json_int_or(pt.val, "cores", STEP_ONE);
     spd = if ms > 0.0 && base_ms > 0.0 { base_ms / ms } else { 0.0 };
@@ -148,24 +142,19 @@ local append_csv_points(
         ++ ","
         ++ fmt_fixed(ipc, DEC_SPD);
     out' = out.push(line);
-    i' = i + STEP_ONE;
 }.out;
 
 /// Appends every element of `b` onto `a`.
-local append_all(a: [Utf8String], b: [Utf8String]) -> [Utf8String] = loop {
-    initial i = IDX_ZERO;
+local append_all(a: [Utf8String], b: [Utf8String]) -> [Utf8String] = loop i {
     initial .out = a;
     while i < b.len;
-    out' = out.push(if i >= 0 && i < b.len { b[i] } else { "" });
-    i' = i + STEP_ONE;
+    out' = out.push(b[i]);
 }.out;
 
 /// Extracts integer core counts from a JSON array of numbers.
-local extract_core_list(xs: [JsonVal]) -> [int] = loop {
-    initial i = IDX_ZERO;
+local extract_core_list(xs: [JsonVal]) -> [int] = loop i {
     initial .out: [int] = [];
     while i < xs.len;
-    v = if i >= 0 && i < xs.len { xs[i] } else { j_null() };
     n = json_int_or(
         JsonVal(
             kind: #jObj,
@@ -173,23 +162,20 @@ local extract_core_list(xs: [JsonVal]) -> [int] = loop {
             num_raw: "",
             str_v: "",
             arr_v: [],
-            obj_v: [JsonField(key: "n", val: v)],
+            obj_v: [JsonField(key: "n", val: xs[i])],
         ),
         "n",
         IDX_ZERO,
     );
     out' = if n > IDX_ZERO { out.push(n) } else { out };
-    i' = i + STEP_ONE;
 }.out;
 
 /// Formats an integer list as comma-separated text.
 local format_int_list(xs: [int]) -> Utf8String {
-    parts = loop {
-        initial i = IDX_ZERO;
+    parts = loop i {
         initial .out: [Utf8String] = [];
         while i < xs.len;
-        out' = out.push(show(if i >= 0 && i < xs.len { xs[i] } else { IDX_ZERO }));
-        i' = i + STEP_ONE;
+        out' = out.push(show(xs[i]));
     }.out;
     str_join(parts, ", ")
 }
@@ -202,19 +188,15 @@ local point_wall_ms(pt: JsonVal) -> f64 {
 
 /// Renders the speedup matrix table across all benchmarks and core counts.
 local render_speedup_matrix(benches: [JsonField], cores: [int]) -> [Utf8String] {
-    hdr_cols = loop {
-        initial i = IDX_ZERO;
+    hdr_cols = loop i {
         initial .c: [Utf8String] = ["Benchmark", "1c (ms)"];
         while i < cores.len;
-        c' = c.push(show(if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE }) ++ "c");
-        i' = i + STEP_ONE;
+        c' = c.push(show(cores[i]) ++ "c");
     }.c;
-    sep_cols = loop {
-        initial i = IDX_ZERO;
+    sep_cols = loop i {
         initial .c: [Utf8String] = [":---", "---:"];
         while i < cores.len;
         c' = c.push("---:");
-        i' = i + STEP_ONE;
     }.c;
     base: [Utf8String] = [
         "## Speedup Matrix (vs 1 Core)",
@@ -222,25 +204,21 @@ local render_speedup_matrix(benches: [JsonField], cores: [int]) -> [Utf8String] 
         "| " ++ str_join(hdr_cols, " | ") ++ " |",
         "| " ++ str_join(sep_cols, " | ") ++ " |",
     ];
-    rows = loop {
-        initial bi = IDX_ZERO;
+    rows = loop bi {
         initial .out = base;
         while bi < benches.len;
-        b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
+        b = benches[bi];
         c_obj = bench_core_map(b.val);
         base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
-        cells = loop {
-            initial ci = IDX_ZERO;
+        cells = loop ci {
             initial .c: [Utf8String] = ["`" ++ b.key ++ "`", fmt_fixed(base_ms, DEC_MS)];
             while ci < cores.len;
-            ck = show(if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE });
+            ck = show(cores[ci]);
             ms = point_wall_ms(json_obj_or(c_obj, ck));
             spd = if ms > 0.0 && base_ms > 0.0 { fmt_fixed(base_ms / ms, DEC_SPD) ++ "x" } else { "—" };
             c' = c.push(spd);
-            ci' = ci + STEP_ONE;
         }.c;
         out' = out.push("| " ++ str_join(cells, " | ") ++ " |");
-        bi' = bi + STEP_ONE;
     }.out;
     rows.push("")
 }
@@ -259,25 +237,21 @@ local render_mermaid_chart(benches: [JsonField], cores: [int]) -> [Utf8String] =
         "    x-axis [" ++ x_labels ++ "]",
         "    y-axis \"Speedup (x)\" 0 --> " ++ show(max_c),
     ];
-    lines = loop {
-        initial bi = IDX_ZERO;
+    lines = loop bi {
         initial .out = base;
         while bi < benches.len;
-        b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
+        b = benches[bi];
         c_obj = bench_core_map(b.val);
         base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
-        pts = loop {
-            initial ci = IDX_ZERO;
+        pts = loop ci {
             initial .p: [Utf8String] = [];
             while ci < cores.len;
-            ck = show(if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE });
+            ck = show(cores[ci]);
             ms = point_wall_ms(json_obj_or(c_obj, ck));
             v = if ms > 0.0 && base_ms > 0.0 { fmt_fixed(base_ms / ms, DEC_SPD) } else { "0.00" };
             p' = p.push(v);
-            ci' = ci + STEP_ONE;
         }.p;
         out' = out.push("    line \"" ++ b.key ++ "\" [" ++ str_join(pts, ", ") ++ "]");
-        bi' = bi + STEP_ONE;
     }.out;
     lines.push("```").push("")
 };
@@ -288,11 +262,10 @@ local render_ascii_efficiency(benches: [JsonField], cores: [int]) -> [Utf8String
     max_c = max_core_count(cores);
     max_key = show(max_c);
     base: [Utf8String] = ["## Parallel Efficiency at " ++ max_key ++ " Cores", "", "```text"];
-    lines = loop {
-        initial bi = IDX_ZERO;
+    lines = loop bi {
         initial .out = base;
         while bi < benches.len;
-        b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
+        b = benches[bi];
         c_obj = bench_core_map(b.val);
         base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
         top_ms = point_wall_ms(json_obj_or(c_obj, max_key));
@@ -312,7 +285,6 @@ local render_ascii_efficiency(benches: [JsonField], cores: [int]) -> [Utf8String
             ++ fmt_fixed(eff, DEC_PCT)
             ++ "%)";
         out' = out.push(row);
-        bi' = bi + STEP_ONE;
     }.out;
     lines.push("```").push("")
 };

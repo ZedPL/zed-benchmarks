@@ -3,12 +3,16 @@
 //! Provides two deliberate regressions (`quad` = O(N^2) pairwise loop; `alloc` = per-step O(N) heap
 //! allocation inside an O(N) loop) that MUST be rejected (`> 10.5x` on `1x -> 8x` PMU scaling).
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII `'0'` codepoint (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII `'9'` codepoint (`57`).
 local ASCII_NINE = 57;
 
+/// Upper bound on CLI input size (`100_000`).
 local MAX_N = 100000;
 
 /// Maps decimal digit `0..=9` to its ASCII character.
@@ -65,8 +69,8 @@ local run_alloc(n: int) -> int = loop step {
     };
     sum = loop k {
         initial .tot = 0;
-        while k < n;
-        tot' = tot + if k < buf.len { buf[k] } else { 0 };
+        while k < buf.len;
+        tot' = tot + buf[k];
     };
     acc' = acc + sum.tot;
 }.acc;

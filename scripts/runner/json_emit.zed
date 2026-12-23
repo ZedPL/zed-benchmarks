@@ -26,25 +26,20 @@ BYTE_FF = 12;
 
 /// Escapes a UTF-8 string into a valid RFC 8259 quoted JSON string literal.
 json_escape(s: Utf8String) -> Utf8String {
-    n = s.byte_len;
-    res = loop {
-        initial i = IDX_ZERO;
+    res = loop i {
         initial .seg_start = IDX_ZERO;
         initial .parts: [Utf8String] = ["\""];
-        while i < n;
-        b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { IDX_ZERO };
-        esc = escape_json_byte(b);
+        while i < s.byte_len;
+        esc = escape_json_byte(s.byte_at(i));
         if esc != "" {
+            // Flush untouched prefix slice before appending the escape token.
             p1 = if i > seg_start { parts.push(str_byte_slice(s, seg_start, i)) } else { parts };
             parts' = p1.push(esc);
             seg_start' = i + STEP_ONE;
-            i' = i + STEP_ONE;
-        } else {
-            i' = i + STEP_ONE;
-        }
+        };
     };
-    final_parts = if n > res.seg_start {
-        res.parts.push(str_byte_slice(s, res.seg_start, n)).push("\"")
+    final_parts = if s.byte_len > res.seg_start {
+        res.parts.push(str_byte_slice(s, res.seg_start, s.byte_len)).push("\"")
     } else { res.parts.push("\"") };
     str_join(final_parts, "")
 }
@@ -65,24 +60,19 @@ json_stringify_compact(v: JsonVal) -> Utf8String = match v.kind {
     #jNum -> v.num_raw,
     #jStr -> json_escape(v.str_v),
     #jArr -> {
-        items = loop {
-            initial i = IDX_ZERO;
+        items = loop i {
             initial .out: [Utf8String] = [];
             while i < v.arr_v.len;
-            elem = if i >= 0 && i < v.arr_v.len { v.arr_v[i] } else { j_null() };
-            out' = out.push(json_stringify_compact(elem));
-            i' = i + STEP_ONE;
+            out' = out.push(json_stringify_compact(v.arr_v[i]));
         }.out;
         "[" ++ str_join(items, ",") ++ "]"
     },
     #jObj -> {
-        items = loop {
-            initial i = IDX_ZERO;
+        items = loop i {
             initial .out: [Utf8String] = [];
             while i < v.obj_v.len;
-            f = if i >= 0 && i < v.obj_v.len { v.obj_v[i] } else { JsonField(key: "", val: j_null()) };
+            f = v.obj_v[i];
             out' = out.push(json_escape(f.key) ++ ":" ++ json_stringify_compact(f.val));
-            i' = i + STEP_ONE;
         }.out;
         "{" ++ str_join(items, ",") ++ "}"
     },

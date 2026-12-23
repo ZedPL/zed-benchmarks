@@ -47,12 +47,12 @@ local fmt_nonneg(v: int[0..]) -> Utf8String {
             digs' = digs.push(dec_digit(d));
             cur' = cur div DEC_BASE;
         }.digs;
-        n = rev.len();
+        n = rev.len;
         fwd = loop i {
             initial .out: [Utf8String] = [];
             while i < n;
             idx = n - 1 - i;
-            ch = if idx >= 0 && idx < rev.len { rev[idx] } else { "0" };
+            ch = rev[idx] else #outOfBounds -> @sentinel "0";
             out' = out.push(ch);
         }.out;
         fwd.concat("")

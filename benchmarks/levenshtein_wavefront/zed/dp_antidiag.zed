@@ -32,20 +32,21 @@ lev_antidiag(a_in: [int], b_in: [int]) -> int {
                 jm1 = j - 1;
                 i = d - j;
                 im1 = i - 1;
-                up = if j >= 0 && j < diag1.len { diag1[j] } else { 0 };
-                left = if jm1 >= 0 && jm1 < diag1.len { diag1[jm1] } else { 0 };
-                diag = if jm1 >= 0 && jm1 < diag2.len { diag2[jm1] } else { 0 };
-                ai = if im1 >= 0 && im1 < a.len { a[im1] } else { 0 };
-                bj = if jm1 >= 0 && jm1 < b.len { b[jm1] } else { 0 };
+                up = diag1[j] else #outOfBounds -> @sentinel 0;
+                left = diag1[jm1] else #outOfBounds -> @sentinel 0;
+                diag = diag2[jm1] else #outOfBounds -> @sentinel 0;
+                ai = a[im1] else #outOfBounds -> @sentinel 0;
+                bj = b[jm1] else #outOfBounds -> @sentinel 0;
                 sub = diag + (if ai == bj then 0 else 1);
                 ins_del = (if up < left then up else left) + 1;
                 best = if sub < ins_del then sub else ins_del;
                 cur' = if j >= 0 && j < cur.len { cur.set(j, best) } else { cur };
             }.cur;
+            // Rotate the three ring buffers in place (RC == 1 reuse, zero per-diagonal allocation).
             diag2' = diag1;
             diag1' = next_d;
             diag0' = diag2;
         };
-        if n >= 0 && n < res.diag1.len { res.diag1[n] } else { 0 }
+        res.diag1[n] else #outOfBounds -> @sentinel 0
     }
 }

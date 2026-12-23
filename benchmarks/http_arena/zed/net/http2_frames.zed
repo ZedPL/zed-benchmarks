@@ -14,7 +14,7 @@ import net.http2_helpers.{
 import net.http_types.{HttpHeader, http_append_bytes, http_append_uint, http_str_bytes};
 
 /// Safely reads octet [idx] from [xs], returning `0` when out of bounds.
-h2_at_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+h2_at_i(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
 
 /// Encodes `(id, value)` HTTP/2 `SETTINGS` [pairs] into 6-byte big-endian entries.
 p_set(pairs: [(int, int)]) -> [int] = loop i {

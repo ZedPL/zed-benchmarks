@@ -25,56 +25,82 @@ local type U31 = int[0..=2147483647];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Default protocol frame count when no CLI argument is supplied.
 local DEFAULT_STEPS = 2000000;
 
+/// Minimum allowed protocol frame count.
 local MIN_STEPS = 16;
 
+/// Maximum allowed protocol frame count.
 local MAX_STEPS = 100000000;
 
+/// 4-bit mask extracting the frame opcode (`0..=15`).
 local OPCODE_MASK = 15;
 
+/// Right-shift position of the 4-bit opcode field in the LCG word.
 local OPCODE_SHIFT = 16;
 
+/// 8-bit mask extracting the frame payload byte (`0..=255`).
 local PAYLOAD_MASK = 255;
 
+/// Right-shift position of the 8-bit payload field in the LCG word.
 local PAYLOAD_SHIFT = 8;
 
+/// 4-bit mask isolating a single hex or CRC nibble.
 local NIBBLE_MASK = 15;
 
+/// Bit shift separating high and low 4-bit nibbles.
 local NIBBLE_SHIFT = 4;
 
+/// Right-shift extracting the top 4 bits of the 16-bit CRC register.
 local CRC_TOP_SHIFT = 12;
 
+/// 16-bit bitmask bounding the CRC-16/CCITT register (`0xFFFF`).
 local CRC_MASK = 65535;
 
+/// Initial CRC-16/CCITT register seed (`0xFFFF`).
 local CRC_INIT = 65535;
 
+/// 2-bit mask bounding the protocol state-machine mode (`0..=3`).
 local MODE_MASK = 3;
 
+/// Initial 31-bit LCG seed for deterministic frame generation.
 local LCG_SEED = 1337;
 
+/// POSIX-style 31-bit LCG multiplier.
 local LCG_MULT = 1103515245;
 
+/// POSIX-style 31-bit LCG additive increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG and accumulator mask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Multiplicative base for the rolling 56-bit digest.
 local CHK_MULT = 31;
 
+/// Mixing weight applied to the updated CRC-16 state in the digest.
 local CRC_CHK_WEIGHT = 7;
 
+/// Bitmask for the unsigned 56-bit rolling checksum (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// Fixed lowercase hex output width for the 56-bit checksum.
 local HEX_DIGITS = 14;
 
+/// Low 4-bit mask for formatting hexadecimal digest nibbles.
 local HEX_NIBBLE_MASK = 15;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII offset mapping nibble values `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A_OFF = 87;
 
+/// CLI argument index for the frame count override.
 local ARGV_STEPS = 1;
 
 /// Auto-total `S0` constant map of per-opcode state multipliers.

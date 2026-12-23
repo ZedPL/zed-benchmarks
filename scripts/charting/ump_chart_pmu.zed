@@ -117,18 +117,22 @@ local neg_unexpected_alloc(n: int) -> int {
     xs.len
 }
 
+/// Opens the hardware instruction counter (`PERF_COUNT_HW_INSTRUCTIONS`), returning its fd or `-1`.
 local open_pmu() -> int {
     r = pmu_open();
     if r is int { r } else { -1 }
 }
 
+/// Resets and enables counting on the PMU file descriptor `fd`.
 local start_pmu(fd: int) -> () = match pmu_start(fd) { _ -> () };
 
+/// Stops counting on `fd` and returns the retired instruction count, or `-1` on error.
 local stop_pmu(fd: int) -> int {
     r = pmu_stop_read(fd);
     if r is int { r } else { -1 }
 }
 
+/// Closes the PMU file descriptor `fd`.
 local close_pmu(fd: int) -> () = match pmu_close(fd) { _ -> () };
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `bench_ump_render_bars_alloc(n)`.
@@ -190,6 +194,7 @@ local fmt_gate(name: Utf8String, w1: int, w8: int, expect_linear: bool) -> Utf8S
 
 /// Entrypoint: runs 2 positive `O(n)` UMP PMU gates + 2 fail-closed negative controls.
 main(m: MainArgs) -> int {
+    // Measure 1x vs 8x retired instructions for allocating, zero-alloc, and quadratic negative controls.
     r0_1 = pmu_render_bars(N_SVG_SMALL);
     r0_8 = pmu_render_bars(N_SVG_SMALL * SCALE_8X);
     r1_1 = pmu_score_zero(N_SCORE_SMALL);

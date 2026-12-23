@@ -34,20 +34,21 @@ local build_crc32_lut() -> [int] = loop i {
 }.tbl;
 
 /// Computes IEEE 802.3 CRC32 over [buf] using precomputed 256-entry [lut].
-local compute_crc32(buf: [int], n: int, lut: [int]) -> int {
+local compute_crc32(buf: [int], lut: [int]) -> int {
     raw = loop i {
         initial .crc = MASK32;
-        while i < n;
-        b = if i < buf.len { buf[i] } else { 0 };
+        while i < buf.len;
+        b = buf[i];
         idx = bitAnd(bitXor(crc, b), BYTE_MASK);
-        t = if idx >= 0 && idx < lut.len { lut[idx] } else { 0 };
+        t = lut[idx] else #outOfBounds -> @sentinel 0;
         crc' = bitXor(t, shr(crc, 8));
     }.crc;
     bitXor(raw, MASK32)
 }
 
 /// Computes RFC 1950 Adler32 over [buf] with deferred modulo every `5552` bytes.
-local compute_adler32(buf: [int], n: int) -> int {
+local compute_adler32(buf: [int]) -> int {
+    n = buf.len;
     fin = loop {
         initial .pos = 0;
         initial .s1 = 1;
@@ -60,7 +61,7 @@ local compute_adler32(buf: [int], n: int) -> int {
             initial .a2 = s2;
             while j < chunk;
             idx = pos + j;
-            b = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+            b = buf[idx] else #outOfBounds -> @sentinel 0;
             na1 = a1 + b;
             a1' = na1;
             a2' = a2 + na1;
@@ -76,7 +77,7 @@ local compute_adler32(buf: [int], n: int) -> int {
 run_w2_checksum(n: int) -> Utf8String {
     buf = build_checksum_buf(n);
     lut = build_crc32_lut();
-    crc = compute_crc32(buf, n, lut);
-    adler = compute_adler32(buf, n);
+    crc = compute_crc32(buf, lut);
+    adler = compute_adler32(buf);
     fmt_row("w2", n, n, crc, adler)
 }

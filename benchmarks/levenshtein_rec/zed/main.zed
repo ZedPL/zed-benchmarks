@@ -16,8 +16,10 @@ local type U31 = int[0..=2147483647];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// 56-bit rolling checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Maximum supported sequence length (`100_000`).
 local MAX_N = 100000;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -82,8 +84,8 @@ local lev_rec(a: [Sym], b: [Sym], i: int[0..], j: int[0..]) -> int {
     if i == 0 { j } else if j == 0 { i } else {
         im1 = i - 1;
         jm1 = j - 1;
-        ai = if im1 >= 0 && im1 < a.len { a[im1] } else { 0 };
-        bj = if jm1 >= 0 && jm1 < b.len { b[jm1] } else { 0 };
+        ai = a[im1] else #outOfBounds -> @sentinel 0;
+        bj = b[jm1] else #outOfBounds -> @sentinel 0;
         sub_cost = if ai == bj then 0 else 1;
         d_up = lev_rec(a, b, i - 1, j) + 1;
         d_left = lev_rec(a, b, i, j - 1) + 1;

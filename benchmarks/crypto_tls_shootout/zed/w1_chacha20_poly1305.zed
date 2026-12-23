@@ -6,6 +6,7 @@
 
 import util.{U32_MASK, add32, ct_select, fmt_hex32_le, fmt_nonneg, rotl32};
 
+/// Unboxed 16-word ChaCha20 4x4 state matrix (`s0..s15`).
 struct CcState {
     s0: int,
     s1: int,
@@ -25,8 +26,10 @@ struct CcState {
     s15: int,
 }
 
+/// Output 4-word column/diagonal tuple returned by ChaCha20 quarter-round [cc_qr].
 local struct Qr4 { a: int, b: int, c: int, d: int }
 
+/// Clamped Poly1305 one-time key split into 5x26-bit `r` limbs, `5*r` factors, and 128-bit pad `p`.
 local struct PolyKey {
     r0: int,
     r1: int,
@@ -43,20 +46,28 @@ local struct PolyKey {
     p3: int,
 }
 
+/// Unboxed 5x26-bit Donna-style Poly1305 accumulator modulo `2^130 - 5`.
 local struct PolyAcc { h0: int, h1: int, h2: int, h3: int, h4: int }
 
+/// 128-bit Poly1305 authentication tag (`4 x u32`, little-endian).
 struct Tag128 { t0: int, t1: int, t2: int, t3: int }
 
+/// ChaCha20 sigma constant word 0 (`"expa"`).
 local C0 = 0x6170_7865;
 
+/// ChaCha20 sigma constant word 1 (`"nd 3"`).
 local C1 = 0x3320_646E;
 
+/// ChaCha20 sigma constant word 2 (`"2-by"`).
 local C2 = 0x7962_2D32;
 
+/// ChaCha20 sigma constant word 3 (`"te k"`).
 local C3 = 0x6B20_6574;
 
+/// 26-bit Poly1305 limb mask (`2^26 - 1`).
 local M26 = 0x03FF_FFFF;
 
+/// Executes one ChaCha20 ARX quarter-round on `(a0, b0, c0, d0)`.
 @cryptosafe
 local cc_qr(a0: int, b0: int, c0: int, d0: int) -> Qr4 {
     a1 = add32(a0, b0);
@@ -70,6 +81,7 @@ local cc_qr(a0: int, b0: int, c0: int, d0: int) -> Qr4 {
     Qr4(a: a2, b: b2, c: c2, d: d2)
 }
 
+/// Executes one ChaCha20 double-round (4 column + 4 diagonal quarter-rounds).
 @cryptosafe
 local cc_dbl_round(x: CcState) -> CcState {
     q0 = cc_qr(x.s0, x.s4, x.s8, x.s12);
@@ -100,6 +112,7 @@ local cc_dbl_round(x: CcState) -> CcState {
     )
 }
 
+/// Computes one 64-byte ChaCha20 block (10 double-rounds plus feedforward addition).
 @cryptosafe
 local cc_block(init: CcState) -> CcState {
     w = loop i {
@@ -127,6 +140,7 @@ local cc_block(init: CcState) -> CcState {
     )
 }
 
+/// Derives and clamps the RFC 8439 Poly1305 one-time key from block 0 [b].
 @cryptosafe
 local poly_key_from_block(b: CcState) -> PolyKey {
     t0 = bitAnd(b.s0, 0x0FFF_FFFF);
@@ -155,6 +169,7 @@ local poly_key_from_block(b: CcState) -> PolyKey {
     )
 }
 
+/// Absorbs one 16-byte block `(w0..w3)` with high bit [hibit] into Poly1305 accumulator [acc].
 @cryptosafe
 local poly_block(acc: PolyAcc, pk: PolyKey, w0: int, w1: int, w2: int, w3: int, hibit: int) -> PolyAcc {
     h0 = acc.h0 + bitAnd(w0, M26);
@@ -186,6 +201,7 @@ local poly_block(acc: PolyAcc, pk: PolyKey, w0: int, w1: int, w2: int, w3: int, 
     PolyAcc(h0: bitAnd(n0b, M26), h1: n1 + c5, h2: n2, h3: n3, h4: n4)
 }
 
+/// Finalizes Poly1305 accumulator [acc] modulo `2^130 - 5` and adds one-time pad `pk.p0..p3`.
 @cryptosafe
 local poly_finish(acc: PolyAcc, pk: PolyKey) -> Tag128 {
     c1 = shr(acc.h1, 26);
@@ -238,6 +254,7 @@ local poly_finish(acc: PolyAcc, pk: PolyKey) -> Tag128 {
     )
 }
 
+/// Authenticates the first 64 bytes of RFC 8439 Section 2.8.2 ciphertext under keystream [ks1].
 @cryptosafe
 local rfc8439_mac_blk1(a0: PolyAcc, pk: PolyKey, ks1: CcState, hb: int) -> PolyAcc {
     a1 = poly_block(
@@ -278,6 +295,7 @@ local rfc8439_mac_blk1(a0: PolyAcc, pk: PolyKey, ks1: CcState, hb: int) -> PolyA
     )
 }
 
+/// Authenticates the trailing 50 ciphertext bytes and length block of the RFC 8439 test vector.
 @cryptosafe
 local rfc8439_mac_blk2(a4: PolyAcc, pk: PolyKey, ks2: CcState, hb: int) -> PolyAcc {
     a5 = poly_block(
@@ -312,6 +330,7 @@ local rfc8439_mac_blk2(a4: PolyAcc, pk: PolyKey, ks2: CcState, hb: int) -> PolyA
     poly_block(a8, pk, 12, 0, 114, 0, hb)
 }
 
+/// Verifies the RFC 8439 Section 2.8.2 AEAD test vector (`1` = exact match, `0` = mismatch).
 @cryptosafe
 local verify_rfc8439_vec() -> int[0..=1] {
     base = CcState(
@@ -348,6 +367,7 @@ local verify_rfc8439_vec() -> int[0..=1] {
     if diff == 0 { 1 } else { 0 }
 }
 
+/// Runs one ChaCha20-Poly1305 64-byte AEAD seal step for iteration [i], returning its [Tag128].
 @cryptosafe
 local aead_step(st: CcState, i: int) -> Tag128 {
     pk = poly_key_from_block(cc_block(st));
@@ -402,6 +422,7 @@ local aead_step(st: CcState, i: int) -> Tag128 {
     poly_finish(a5, pk)
 }
 
+/// Runs Workload 1 (`w1_chacha20_poly1305`) for [n] chained AEAD blocks and formats stdout.
 run_w1_chacha_poly(n: int[0..=1000000]) -> Utf8String {
     vec_ok = verify_rfc8439_vec();
     res = loop i {

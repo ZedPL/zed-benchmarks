@@ -146,9 +146,10 @@ local word_be_hex(w: int) -> Utf8String {
     byte_to_hex(b0) ++ byte_to_hex(b1) ++ (byte_to_hex(b2) ++ byte_to_hex(b3))
 }
 
-/// Expands one 64-byte block at byte offset `off` in `padded` into the 64-word schedule `W`.
-local at_u(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { ZERO };
+/// Reads element `idx` from `xs`, returning `0` if out of bounds.
+local at_u(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel ZERO;
 
+/// Expands one 64-byte block at byte offset `off` in `padded` into the 64-word schedule `W`.
 local expand_schedule(padded: [int], off: int) -> [int] {
     w16 = loop {
         initial j = ZERO;
@@ -279,26 +280,17 @@ sha256_u8_hex(msg: [int]) -> Utf8String {
 
 /// Computes the canonical 64-character lowercase hex SHA-256 digest of a UTF-8 string.
 sha256_str_hex(s: Utf8String) -> Utf8String {
-    n = s.byte_len;
-    arr = loop {
-        initial i = ZERO;
-        initial .out = [];
-        while i < n;
-        out' = out.push(if i >= 0 && i < s.byte_len { s.byte_at(i) } else { ZERO });
-        i' = i + ONE;
+    arr = loop i {
+        initial .out: [int] = [];
+        while i < s.byte_len;
+        out' = out.push(s.byte_at(i));
     }.out;
     sha256_u8_hex(arr)
 }
 
 /// Computes the unsigned 64-bit FNV-1a hash of a UTF-8 string.
-fnv1a64_str(s: Utf8String) -> int {
-    n = s.byte_len;
-    loop {
-        initial i = ZERO;
-        initial .h = FNV64_OFFSET_BASIS;
-        while i < n;
-        b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { ZERO };
-        h' = bitAnd(bitXor(h, b) * FNV64_PRIME, MASK_U64);
-        i' = i + ONE;
-    }.h
-}
+fnv1a64_str(s: Utf8String) -> int = loop i {
+    initial .h = FNV64_OFFSET_BASIS;
+    while i < s.byte_len;
+    h' = bitAnd(bitXor(h, s.byte_at(i)) * FNV64_PRIME, MASK_U64);
+}.h;

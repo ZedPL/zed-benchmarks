@@ -17,8 +17,10 @@ local type U31 = int[0..=2147483647];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Unsigned 56-bit checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Maximum supported sequence length (`100_000`).
 local MAX_N = 100000;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -88,9 +90,9 @@ local row_pass(
     left: Cost,
     diag: Cost,
 ) -> [Cost] = if j > n { row } else {
-    up = if j < row.len { row[j] } else { 0 };
+    up = row[j] else #outOfBounds -> @sentinel 0;
     jm1 = j - 1;
-    bj = if jm1 >= 0 && jm1 < b.len { b[jm1] } else { 0 };
+    bj = b[jm1] else #outOfBounds -> @sentinel 0;
     v = min(min(min(up, left) + 1, diag + (if ai == bj then 0 else 1)), MAX_N);
     row2 = if j < row.len { row.set(j, v) } else { row };
     row_pass(ai, b, row2, min(j + 1, 100001), n, v, up)
@@ -115,12 +117,12 @@ local all_rows(
     n: int[0..=100000],
     col_chk: U56,
 ) -> ([Cost], U56) = if i >= m { (row, col_chk) } else {
-    ai = if i < a.len { a[i] } else { 0 };
+    ai = a[i] else #outOfBounds -> @sentinel 0;
     first = min(i + 1, MAX_N);
-    diag = if 0 < row.len { row[0] } else { 0 };
+    diag = row[0] else #outOfBounds -> @sentinel 0;
     r1 = if 0 < row.len { row.set(0, first) } else { row };
     r2 = row_pass(ai, b, r1, 1, n, first, diag);
-    last = if n < r2.len { r2[n] } else { 0 };
+    last = r2[n] else #outOfBounds -> @sentinel 0;
     all_rows(a, b, r2, min(i + 1, MAX_N), m, n, bitAnd(col_chk * 31 + last, MASK56))
 };
 
@@ -151,7 +153,7 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
         out' = out.push(min(j, MAX_N));
     }.out;
     (row, col_chk) = all_rows(sa.syms, sb.syms, row0, 0, m, n, n);
-    dist = if n < row.len { row[n] } else { 0 };
+    dist = row[n] else #outOfBounds -> @sentinel 0;
     "m="
         ++ fmt_nonneg(m)
         ++ " n="
@@ -170,7 +172,7 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
 /// ## Params
 /// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
-    raw_n = if 1 < m.args.len { m.args[1] } else { "1000" };
+    raw_n = if m.args.len > 1 { m.args[1] } else { "1000" };
     n = parse_nonneg_int(raw_n, 1000);
     out = run_bench(n);
     m.stdout <- out;

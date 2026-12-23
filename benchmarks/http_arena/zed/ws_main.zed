@@ -67,12 +67,13 @@ local run_ws_batch(fx: WsFixture, acc: FnvAcc, steps: int) -> (WsFixture, FnvAcc
     (fx with { room = lp.rm }, lp.a)
 }
 
-/// Runs 10 monotonic-timed WebSocket batches using linear `Clock` threading.
+/// Reads the monotonic clock in nanoseconds, returning [fallback] if unavailable.
 local now_or(fallback: int) -> int {
     r = now();
     if r is int { r } else { fallback }
 }
 
+/// Runs 10 monotonic-timed WebSocket batches using linear `Clock` threading.
 local run_ws_timed(fx: WsFixture, iters: int) -> TimedOut {
     if iters <= 0 { TimedOut() } else {
         base = iters div 10;

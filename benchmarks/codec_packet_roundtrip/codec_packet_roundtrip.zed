@@ -39,82 +39,121 @@ local type Digit = int[0..=9];
 /// Bit position within an 8-bit CRC update (`0..=8`).
 local type BitIdx = int[0..=8];
 
+/// First wire-header magic byte (`'Z'`).
 local MAGIC_HI: Byte = 90;
 
+/// Second wire-header magic byte (`'P'`).
 local MAGIC_LO: Byte = 80;
 
+/// Valid protocol version byte.
 local PROTO_VERSION: Byte = 1;
 
+/// Fault-injected invalid protocol version byte.
 local BAD_VERSION: Byte = 2;
 
+/// Maximum valid message type tag (`0..=3`).
 local MAX_MSG_TYPE: Byte = 3;
 
+/// Fixed wire header length in bytes.
 local HEADER_LEN: FrameIdx = 12;
 
+/// Fixed checksum trailer length in bytes (`xor + crc8`).
 local TRAILER_LEN: FrameIdx = 2;
 
+/// Minimum valid frame length in bytes (`header + trailer`).
 local MIN_FRAME_LEN: FrameIdx = 14;
 
+/// Minimum payload length in bytes.
 local MIN_PAYLOAD_LEN: PayloadLen = 4;
 
+/// Bitmask controlling synthesized payload length offset (`0..=31`).
 local PAYLOAD_LEN_MASK: Byte = 31;
 
+/// Maximum payload length in bytes.
 local MAX_PAYLOAD_LEN: PayloadLen = 35;
 
+/// Maximum total wire frame length in bytes.
 local MAX_FRAME_LEN: FrameIdx = 49;
 
+/// Maximum number of frames accepted from CLI.
 local MAX_FRAMES: FrameCnt = 100000000;
 
+/// Upper bound on total re-encoded byte count.
 local MAX_BYTE_TOTAL: ByteTotal = 5000000000;
 
+/// CRC-8/SMBUS generator polynomial (`x^8 + x^2 + x + 1`).
 local CRC8_POLY: Byte = 7;
 
+/// High bit mask (`0x80`) for CRC-8 MSB inspection.
 local CRC8_HIGH_BIT: Byte = 128;
 
+/// Number of bit steps per CRC-8 byte update.
 local CRC8_BITS: BitIdx = 8;
 
+/// Modulus for deterministic CRC fault injection.
 local CRC_FAULT_MOD: FrameCnt = 17;
 
+/// Frame index remainder triggering a CRC fault.
 local CRC_FAULT_REM: FrameCnt = 16;
 
+/// Modulus for deterministic protocol version fault injection.
 local VER_FAULT_MOD: FrameCnt = 31;
 
+/// Frame index remainder triggering a bad version fault.
 local VER_FAULT_REM: FrameCnt = 30;
 
+/// Deterministic sequence-number stride per frame.
 local SEQ_STEP: FrameCnt = 13;
 
+/// Deterministic timestamp stride per frame in milliseconds.
 local TS_STEP: FrameCnt = 1000;
 
+/// Bitmask for deterministic timestamp jitter (`0..=1023`).
 local TS_MASK: U31 = 1023;
 
+/// Timestamp increment applied during packet transformation.
 local TS_TRANSFORM_DELTA: U31 = 25;
 
+/// Default frame count when no CLI argument is supplied.
 local DEFAULT_FRAMES: FrameCnt = 10000;
 
+/// Initial 31-bit LCG seed for deterministic frame synthesis.
 local LCG_SEED: U31 = 123456789;
 
+/// 31-bit LCG multiplier.
 local LCG_MUL: U31 = 1103515245;
 
+/// 31-bit LCG increment.
 local LCG_INC: U31 = 12345;
 
+/// 31-bit unsigned bitmask (`2^31 - 1`).
 local U31_MASK: U31 = 2147483647;
 
+/// 16-bit unsigned bitmask (`0xFFFF`).
 local U16_MASK: U16 = 65535;
 
+/// Single-byte bitmask (`0xFF`).
 local BYTE_MASK: Byte = 255;
 
+/// 8-bit shift factor (`2^8`).
 local BYTE_SHIFT: U16 = 256;
 
+/// 16-bit shift factor (`2^16`).
 local U16_SHIFT: U31 = 65536;
 
+/// 24-bit shift factor (`2^24`).
 local U24_SHIFT: U31 = 16777216;
 
+/// Rolling polynomial checksum base multiplier.
 local CHECKSUM_MUL: U31 = 31;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO: Byte = 48;
 
+/// ASCII code for `'9'`.
 local ASCII_NINE: Byte = 57;
 
+/// Decimal radix (`10`).
 local DECIMAL_BASE: Byte = 10;
 
 /// Parsed and validated binary packet header and payload.
@@ -160,7 +199,7 @@ local init_payload_buf(i: PayloadLen, acc: [Byte]) -> [Byte] = if i >= MAX_PAYLO
 };
 
 /// Reads one byte from [buf] at [idx], returning `0` on out-of-bounds.
-local get_byte(buf: [Byte], idx: FrameIdx) -> Byte = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+local get_byte(buf: [Byte], idx: FrameIdx) -> Byte = buf[idx] else #outOfBounds -> @sentinel 0;
 
 /// Writes one byte [v] into [buf] at [idx] using Perceus in-place reuse when unique.
 local set_byte(buf: [Byte], idx: FrameIdx, v: Byte) -> [Byte] = if idx >= 0 && idx < buf.len {
@@ -250,20 +289,10 @@ local copy_payload(j: PayloadLen, payload_len: PayloadLen, raw: [Byte], dst: [By
 };
 
 /// Builds a failed [ParseOutcome] while returning ownership of [payload_buf] without aliasing the hot path.
-local fail_outcome(payload_buf: [Byte]) -> ParseOutcome {
-    empty_pkt: Packet = {
-        .version = 0;
-        .msg_type = 0;
-        .payload_len = 0;
-        .seq_id = 0;
-        .timestamp_ms = 0;
-        .payload = payload_buf;
-    };
-    {
-        .ok = false;
-        .pkt = empty_pkt;
-    }
-}
+local fail_outcome(payload_buf: [Byte]) -> ParseOutcome = {
+    ok: false,
+    pkt: { version: 0, msg_type: 0, payload_len: 0, seq_id: 0, timestamp_ms: 0, payload: payload_buf },
+};
 
 /// Parses and validates wire frame [raw] of length [frame_len] into a typed [ParseOutcome] with `RC=1` reuse.
 local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) -> ParseOutcome {
@@ -290,18 +319,14 @@ local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) 
                     ts_ms = read_u32_le(raw, 8);
                     copied = copy_payload(0, plen, raw, payload_buf);
                     pkt: Packet = {
-                        .version = version;
-                        .msg_type = msg_type;
-                        .payload_len = plen;
-                        .seq_id = seq_id;
-                        .timestamp_ms = ts_ms;
-                        .payload = copied;
+                        version:,
+                        msg_type:,
+                        payload_len: plen,
+                        seq_id:,
+                        timestamp_ms: ts_ms,
+                        payload: copied,
                     };
-                    out = {
-                        .ok = true;
-                        .pkt = pkt;
-                    };
-                    out
+                    { ok: true, pkt: }
                 }
             }
         }
@@ -360,15 +385,7 @@ local run_loop(
     invalid: FrameCnt,
     bytes_reencoded: ByteTotal,
     checksum: U31,
-) -> BenchSummary = if idx >= n_frames {
-    res: BenchSummary = {
-        .valid = valid;
-        .invalid = invalid;
-        .bytes_reencoded = bytes_reencoded;
-        .checksum = checksum;
-    };
-    res
-} else {
+) -> BenchSummary = if idx >= n_frames { { valid:, invalid:, bytes_reencoded:, checksum: } } else {
     (next_s, raw_len, raw1) = generate_raw_frame(idx, lcg, raw_buf);
     parsed = parse_and_validate(raw1, raw_len, payload_buf);
     if parsed.ok {

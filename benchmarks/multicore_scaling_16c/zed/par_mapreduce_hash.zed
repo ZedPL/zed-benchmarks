@@ -9,54 +9,79 @@ local type ItemCount = int[16..=2000000];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Default per-shard item count when no CLI argument is supplied.
 local DEFAULT_ITEMS = 32768;
 
+/// Small per-shard item count used by `--test`.
 local TEST_ITEMS = 512;
 
+/// Minimum per-shard item count after CLI clamping.
 local MIN_ITEMS = 16;
 
+/// Maximum per-shard item count after CLI clamping.
 local MAX_ITEMS = 2000000;
 
+/// Number of independent parallel hash-aggregation shards (`16`).
 local NUM_SHARDS = 16;
 
+/// Power-of-two hash bucket count per shard (`64`).
 local NUM_BUCKETS = 64;
 
+/// Bitmask mapping hash keys into `0..<NUM_BUCKETS`.
 local BUCKET_MASK = 63;
 
+/// Base deterministic 31-bit LCG seed shared across shards.
 local LCG_SEED_BASE = 987654321;
 
+/// Per-shard prime seed stride ensuring distinct streams per shard.
 local SHARD_SEED_STRIDE = 65521;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MULT = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Right-shift extracting hash-bucket key bits from the LCG state.
 local KEY_SHIFT = 14;
 
+/// Right-shift extracting payload value bits from the LCG state.
 local VAL_SHIFT = 6;
 
+/// Prime modulus bounding per-item payload values (`1..=251`).
 local VAL_MOD = 251;
 
+/// Rolling checksum polynomial multiplier.
 local CHK_MULT = 31;
 
+/// Per-bucket count weight mixed into the rolling checksum.
 local CNT_WEIGHT = 7;
 
+/// Unsigned 56-bit checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_BASE = 16;
 
+/// Number of lowercase hex digits in a 56-bit digest.
 local HEX_DIGITS = 14;
 
+/// Low 4-bit nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 15;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII code for `'9'`.
 local ASCII_NINE = 57;
 
+/// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A_OFF = 87;
 
 /// Per-shard hash-aggregation summary.
@@ -123,8 +148,8 @@ local run_shard(sid: int, items: ItemCount) -> HashShardDigest {
         nr = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
         b = bitAnd(shr(nr, KEY_SHIFT), BUCKET_MASK);
         val = shr(nr, VAL_SHIFT) mod VAL_MOD + 1;
-        old_s = if b >= 0 && b < bsum.len { bsum[b] } else { 0 };
-        old_c = if b >= 0 && b < bcnt.len { bcnt[b] } else { 0 };
+        old_s = bsum[b] else #outOfBounds -> @sentinel 0;
+        old_c = bcnt[b] else #outOfBounds -> @sentinel 0;
         bsum' = if b >= 0 && b < bsum.len { bsum.set(b, old_s + val) } else { bsum };
         bcnt' = if b >= 0 && b < bcnt.len { bcnt.set(b, old_c + 1) } else { bcnt };
         rng' = nr;
@@ -134,9 +159,9 @@ local run_shard(sid: int, items: ItemCount) -> HashShardDigest {
         initial .tsum = 0;
         initial .mb = 0;
         initial .chk: U56 = 0;
-        while b < NUM_BUCKETS;
-        bs = if b < fin.bsum.len { fin.bsum[b] } else { 0 };
-        bc = if b < fin.bcnt.len { fin.bcnt[b] } else { 0 };
+        while b < fin.bsum.len && b < fin.bcnt.len;
+        bs = fin.bsum[b];
+        bc = fin.bcnt[b];
         tcnt' = tcnt + bc;
         tsum' = tsum + bs;
         mb' = if bs > mb { bs } else { mb };

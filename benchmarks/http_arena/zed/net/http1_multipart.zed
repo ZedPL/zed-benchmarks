@@ -25,9 +25,8 @@ local struct MpPartHdrs {
     ok: bool = false,
 }
 
-local mp_byte(buf: [int], idx: int, fallback: int) -> int = if idx >= 0 && idx < buf.len { buf[idx] } else {
-    fallback
-};
+/// Reads byte [idx] from [buf], returning [fallback] when out of bounds.
+local mp_byte(buf: [int], idx: int, fallback: int) -> int = buf[idx] else #outOfBounds -> @sentinel fallback;
 
 /// Parses a quoted parameter `key="value"` inside a part header line `[start, end)`.
 local mp_extract_quoted(buf: [int], start: int, end: int, key_eq: [int]) -> [int] {

@@ -34,44 +34,63 @@ struct ZipCdHdr grammar {
     local_hdr_off: u32 with endian(#little)
 }
 
+/// Bounded iteration count (`0..=2_000_000`).
 local type Cnt = int[0..=2000000];
 
+/// Non-negative 31-bit LCG state (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
+/// Modular rolling digest value (`0..=10^9 + 6`).
 local type HashVal = int[0..=1000000006];
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MUL = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`0x7FFF_FFFF`).
 local U31_MASK: U31 = 0x7FFF_FFFF;
 
+/// Rolling polynomial digest modulus (`10^9 + 7`).
 local HASH_MOD = 1000000007;
 
+/// Rolling polynomial digest base multiplier (`31`).
 local HASH_MUL = 31;
 
+/// Maximum CLI iteration count (`2_000_000`).
 local MAX_N: Cnt = 2000000;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII `'0'` codepoint (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII `'9'` codepoint (`57`).
 local ASCII_NINE = 57;
 
+/// HTTP/2 reserved stream-ID MSB (`2^31`) injected to test invalid frames.
 local R_BIT = 2147483648;
 
+/// Canonical PKWARE ZIP central-directory header signature (`0x02014B50`).
 local ZIP_CD_SIG = 0x02014B50;
 
+/// Corrupted ZIP signature injected periodically to exercise validation (`0x02014B51`).
 local BAD_ZIP_SIG = 0x02014B51;
 
+/// Maps decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
+/// Formats non-negative integer [v] in base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
     fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
+/// Formats signed integer [v] in base-10 ASCII.
 local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(-v) } else { fmt_nonneg(v) };
 
+/// Parses a leading non-negative integer from [s] clamped to `0..=MAX_N`, or [fallback] if empty.
 local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
     len = s.byte_len;
     if len <= 0 { fallback } else {
@@ -95,6 +114,7 @@ local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
     }
 }
 
+/// Runs Workload 3 (`w3_h2`): [n] HTTP/2 9-byte binary frame header serialize/parse round-trips.
 local run_w3_h2(n: Cnt) -> Utf8String {
     short = Bytes(0, 0, 16, 1, 4);
     bad_h = Http2FrameHdr.parseBytes(short)
@@ -156,6 +176,7 @@ local run_w3_h2(n: Cnt) -> Utf8String {
         ++ "\n"
 }
 
+/// Constructs a zeroed [ZipCdHdr] sentinel with signature [sig_v].
 local empty_zip_hdr(sig_v: int) -> ZipCdHdr = ZipCdHdr(
     sig: sig_v,
     ver_made: 0,
@@ -176,6 +197,7 @@ local empty_zip_hdr(sig_v: int) -> ZipCdHdr = ZipCdHdr(
     local_hdr_off: 0,
 );
 
+/// Runs Workload 4 (`w4_zip`): [n] 46-byte ZIP central-directory header serialize/parse round-trips.
 local run_w4_zip(n: Cnt) -> Utf8String {
     short = Bytes(0x50, 0x4B, 0x01, 0x02, 20, 0, 20, 0, 0, 0, 8, 0);
     bad_z = ZipCdHdr.parseBytes(short) else #syntaxError(_) -> @sentinel empty_zip_hdr(99);
@@ -239,6 +261,7 @@ local run_w4_zip(n: Cnt) -> Utf8String {
         ++ "\n"
 }
 
+/// CLI entry point selecting `--test`, `w3`, `w4`, or `all` from `m.args[1]` and count from `m.args[2]`.
 main(m: MainArgs) {
     mode = if 1 < m.args.len { m.args[1] } else { "all" };
     arg2 = if 2 < m.args.len { m.args[2] } else { "" };

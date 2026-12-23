@@ -5,20 +5,28 @@
 
 import util.{U32_MASK, ct_select};
 
+/// Little-endian 256-bit word representation (`8 x u32`) for scalars and u-coordinates.
 struct W8 { w0: int, w1: int, w2: int, w3: int, w4: int, w5: int, w6: int, w7: int }
 
+/// Ref10 10-limb alternating 26/25-bit radix-`2^25.5` element of `GF(2^255 - 19)`.
 struct Fe { f0: int, f1: int, f2: int, f3: int, f4: int, f5: int, f6: int, f7: int, f8: int, f9: int }
 
+/// Pair of field elements returned by constant-time conditional swap [fe_cswap].
 struct FePair { a: Fe, b: Fe }
 
+/// Five-limb partial product half used to split [fe_mul] register pressure cleanly.
 local struct FeHalf { v0: int, v1: int, v2: int, v3: int, v4: int }
 
+/// 26-bit limb mask (`2^26 - 1`).
 local M26 = 0x03FF_FFFF;
 
+/// 25-bit limb mask (`2^25 - 1`).
 local M25 = 0x01FF_FFFF;
 
+/// Curve25519 Montgomery ladder constant `(A - 2) / 4 = 121665`.
 local A24 = 121665;
 
+/// Adds two field elements [a] and [b] limb-wise without carry propagation.
 @cryptosafe
 fe_add(a: Fe, b: Fe) -> Fe = Fe(
     f0: a.f0 + b.f0,
@@ -33,6 +41,7 @@ fe_add(a: Fe, b: Fe) -> Fe = Fe(
     f9: a.f9 + b.f9,
 );
 
+/// Subtracts field element [b] from [a] limb-wise without carry propagation.
 @cryptosafe
 fe_sub(a: Fe, b: Fe) -> Fe = Fe(
     f0: a.f0 - b.f0,
@@ -47,6 +56,7 @@ fe_sub(a: Fe, b: Fe) -> Fe = Fe(
     f9: a.f9 - b.f9,
 );
 
+/// Propagates signed carries across 10 unreduced limbs with `2^255 == 19` wrap-around.
 @cryptosafe
 fe_carry(h0: int, h1: int, h2: int, h3: int, h4: int, h5: int, h6: int, h7: int, h8: int, h9: int) -> Fe {
     c0 = shr(h0 + shl(1, 25), 26);
@@ -97,6 +107,7 @@ fe_carry(h0: int, h1: int, h2: int, h3: int, h4: int, h5: int, h6: int, h7: int,
     )
 }
 
+/// Computes lower 5 unreduced product limbs `(h0..h4)` of `f * g`.
 @cryptosafe
 local fe_mul_lo(f: Fe, g: Fe) -> FeHalf {
     f1_2 = 2 * f.f1;
@@ -166,6 +177,7 @@ local fe_mul_lo(f: Fe, g: Fe) -> FeHalf {
     FeHalf(v0: h0, v1: h1, v2: h2, v3: h3, v4: h4)
 }
 
+/// Computes upper 5 unreduced product limbs `(h5..h9)` of `f * g`.
 @cryptosafe
 local fe_mul_hi(f: Fe, g: Fe) -> FeHalf {
     f1_2 = 2 * f.f1;
@@ -230,6 +242,7 @@ local fe_mul_hi(f: Fe, g: Fe) -> FeHalf {
     FeHalf(v0: h5, v1: h6, v2: h7, v3: h8, v4: h9)
 }
 
+/// Multiplies field elements [f] and [g] modulo `2^255 - 19` in constant time.
 @cryptosafe
 fe_mul(f: Fe, g: Fe) -> Fe {
     lo = fe_mul_lo(f, g);
@@ -237,9 +250,11 @@ fe_mul(f: Fe, g: Fe) -> Fe {
     fe_carry(lo.v0, lo.v1, lo.v2, lo.v3, lo.v4, hi.v0, hi.v1, hi.v2, hi.v3, hi.v4)
 }
 
+/// Squares field element [f] modulo `2^255 - 19`.
 @cryptosafe
 fe_sq(f: Fe) -> Fe = fe_mul(f, f);
 
+/// Repeatedly squares field element [f] exactly [cnt] times.
 @cryptosafe
 fe_sq_n(f: Fe, cnt: int[1..=100]) -> Fe = loop i {
     initial .x = f;
@@ -247,6 +262,7 @@ fe_sq_n(f: Fe, cnt: int[1..=100]) -> Fe = loop i {
     x' = fe_sq(x);
 }.x;
 
+/// Multiplies field element [f] by Curve25519 constant `A24 = 121665` with carry reduction.
 @cryptosafe
 fe_mul_a24(f: Fe) -> Fe = fe_carry(
     f.f0 * A24,
@@ -261,6 +277,7 @@ fe_mul_a24(f: Fe) -> Fe = fe_carry(
     f.f9 * A24,
 );
 
+/// Constant-time conditional swap of field elements [a] and [b] controlled by bit [bit].
 @cryptosafe
 fe_cswap(a: Fe, b: Fe, bit: int) -> FePair {
     m = 0 - bitAnd(bit, 1);
@@ -292,6 +309,7 @@ fe_cswap(a: Fe, b: Fe, bit: int) -> FePair {
     )
 }
 
+/// Computes multiplicative inverse `z^(p - 2) mod (2^255 - 19)` via fixed addition chain.
 @cryptosafe
 fe_invert(z: Fe) -> Fe {
     z2 = fe_sq(z);
@@ -308,6 +326,7 @@ fe_invert(z: Fe) -> Fe {
     fe_mul(fe_sq_n(z2_250_0, 5), z11)
 }
 
+/// Unpacks a little-endian 256-bit [W8] u-coordinate into a 10-limb [Fe] (masking MSB bit 255).
 @cryptosafe
 fe_from_w8(u: W8) -> Fe {
     u7 = bitAnd(u.w7, 0x7FFF_FFFF);
@@ -325,6 +344,7 @@ fe_from_w8(u: W8) -> Fe {
     )
 }
 
+/// Canonically reduces field element [h] modulo `2^255 - 19` and packs it into [W8].
 @cryptosafe
 fe_to_w8(h: Fe) -> W8 {
     r = fe_carry(h.f0, h.f1, h.f2, h.f3, h.f4, h.f5, h.f6, h.f7, h.f8, h.f9);

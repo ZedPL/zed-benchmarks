@@ -1,10 +1,13 @@
 //! Fail-closed negative controls for `graph_and_dp_suite`. Proves the Core-0 PMU scaling harness rejects
 //! quadratic O(N^2) blowups (`quad`) and per-step O(N) heap copy traps (`alloc`).
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII code for `'9'`.
 local ASCII_NINE = 57;
 
 /// Deliberately quadratic O(N^2) all-pairs DP scan (`~64x` on 1x -> 8x).
@@ -38,7 +41,7 @@ local run_alloc(n: int) -> int = loop {
         k' = k + 1;
         buf'
     };
-    v = if step >= 0 && step < snap.len { snap[step] } else { 0 };
+    v = snap[step] else #outOfBounds -> @sentinel 0;
     acc' = acc + v;
     step' = step + 1;
     acc'

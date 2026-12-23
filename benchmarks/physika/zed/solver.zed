@@ -7,23 +7,31 @@
 import math.{fabs, fclamp, fmax};
 import state.{ContactArena, SUBSTEP_DT, WorldState};
 
+/// Baumgarte position-stabilization factor applied to penetrating contacts.
 local BAUMGARTE = 0.2;
 
+/// Precomputed Baumgarte velocity bias rate (`BAUMGARTE / SUBSTEP_DT`).
 local BAUM_INV_DT = BAUMGARTE / SUBSTEP_DT;
 
+/// Penetration allowance (`m`) tolerated without Baumgarte correction.
 local SLOP = 0.0001;
 
+/// Coulomb dry-friction coefficient bounding tangential impulses.
 local FRIC_MU = 0.45;
 
+/// Scalar half (`0.5`) for equal-mass impulse splitting (`1 / (inv_m_a + inv_m_b)`).
 local HALF = 0.5;
 
+/// Minimum impulse magnitude below which updates are skipped as converged.
 local IMP_EPS = 1.0e-12;
 
+/// Maximum per-sweep impulse delta below which PGS exits early.
 local PGS_CONV_EPS = 1.0e-4;
 
 /// Result of one PGS contact solve pass returning owned `WorldState` and `ContactArena` (`rc == 1`).
 struct ContactSolveResult { world: WorldState, ca: ContactArena }
 
+/// Updated SoA velocities, accumulated normal impulses, sleep timers, and peak impulse delta from one sweep.
 local struct PgsSweepResult {
     vx: [f64],
     vy: [f64],
@@ -34,12 +42,16 @@ local struct PgsSweepResult {
     max_imp: f64,
 }
 
-local fget(xs: [f64], i: int, d: f64) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { d };
+/// Reads float [i] from [xs], returning [d] when out of bounds.
+local fget(xs: [f64], i: int, d: f64) -> f64 = xs[i] else #outOfBounds -> @sentinel d;
 
-local iget(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+/// Reads integer [i] from [xs], returning `0` when out of bounds.
+local iget(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel 0;
 
+/// Updates float [i] in [xs] to [v] in place (`rc == 1`) when in bounds.
 local fset1(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
+/// Updates integer [i] in [xs] to [v] in place (`rc == 1`) when in bounds.
 local iset1(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 /// Updates two indices of an `f64` array sequentially without aliasing the original array (`rc == 1`).

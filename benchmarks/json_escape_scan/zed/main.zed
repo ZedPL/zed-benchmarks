@@ -47,20 +47,28 @@ local type ScanMode = int[0..=4];
 /// Carry-propagated byte-lane multiplier `256^k` (`1..=256^6`) inside a 7-byte `[U56]` word.
 local type ByteMul = int[1..=281474976710656];
 
+/// Number of pre-generated synthetic JSON records in the contiguous pool.
 local POOL_SIZE = 2048;
 
+/// 56-bit rolling checksum and 7-byte chunk mask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// High-byte lane divisor (`2^48`) used for overflow-free 56-bit checksum multiplication.
 local SPLIT48_DIV = 281474976710656;
 
+/// Low 48-bit mask (`2^48 - 1`) paired with `SPLIT48_DIV`.
 local SPLIT48_MASK = 281474976710655;
 
+/// Span-word multiplier shifting `chunk_start` above the 8-bit record length.
 local SPAN_SHIFT = 256;
 
+/// Low 8-bit mask extracting record length from a packed `[SpanWord]`.
 local SPAN_MASK = 255;
 
+/// Escape character ASCII bytes (`"`, `\`, `n`, `t`, `r`, `b`, `f`, `/`) emitted in synthetic strings.
 local ESC_CHARS = [34, 92, 110, 116, 114, 98, 102, 47];
 
+/// Structural punctuation ASCII bytes emitted inside synthetic JSON strings.
 local PUNCT_CHARS = [123, 125, 91, 93, 58, 44, 32, 45];
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -150,7 +158,7 @@ local build_pool() -> ([U56], [SpanWord]) {
             };
         };
         rec_raw = msg.mbuf.push(34).push(125);
-        rlen = min(rec_raw.len(), 255);
+        rlen = min(rec_raw.len, 255);
         c_start = c_cur;
         pk = loop pos {
             initial .chunk: U56 = 0;
@@ -158,8 +166,8 @@ local build_pool() -> ([U56], [SpanWord]) {
             initial .cnt: int[0..=6] = 0;
             initial .pchunks: [U56] = chunks;
             initial .pcur: ChunkPos = c_cur;
-            while pos < rlen;
-            b = if pos < rec_raw.len { rec_raw[pos] } else { 0 };
+            while pos < rlen && pos < rec_raw.len;
+            b = rec_raw[pos];
             cand = chunk + b * bmul;
             nchunk = if cand <= MASK56 then cand else chunk;
             if cnt == 6 {
@@ -201,11 +209,11 @@ local scan_all_records(raw_n: RecIdx, pl: [U56], sp: [SpanWord]) = loop i {
     initial .ck: U56 = 0;
     while i < raw_n;
     sidx = bitAnd(i * 131 + shr(i, 4), 2047);
-    sword = if sidx >= 0 && sidx < sp.len { sp[sidx] } else { 0 };
+    sword = sp[sidx] else #outOfBounds -> @sentinel 0;
     c0: ChunkPos = min(shr(sword, 8), 30000);
     rec = loop step {
         initial .cp: ChunkPos = min(c0 + 1, 30000);
-        initial .ch: U56 = if c0 < pl.len { pl[c0] } else { 0 };
+        initial .ch: U56 = pl[c0] else #outOfBounds -> @sentinel 0;
         initial .rc: int[1..=7] = 7;
         initial .m: ScanMode = 0;
         initial .na: NumAcc = 0;
@@ -218,7 +226,7 @@ local scan_all_records(raw_n: RecIdx, pl: [U56], sp: [SpanWord]) = loop i {
         while step < bitAnd(sword, SPAN_MASK);
         b = bitAnd(ch, 255);
         if rc <= 1 {
-            ch' = if cp < pl.len { pl[cp] } else { 0 };
+            ch' = pl[cp] else #outOfBounds -> @sentinel 0;
             cp' = min(cp + 1, 30000);
             rc' = 7;
         } else {
@@ -306,7 +314,7 @@ run_bench(raw_n: int[0..=100000000]) -> Utf8String {
 /// ## Params
 /// - [m]: Capability handle providing argv and raw UTF-8 stdout stream.
 main(m: MainArgs) {
-    raw_n = if 1 < m.args.len { m.args[1] } else { "50000" };
+    raw_n = if m.args.len > 1 { m.args[1] } else { "50000" };
     n = parse_nonneg_int(raw_n, 50000);
     out = run_bench(n);
     m.stdout <- out;

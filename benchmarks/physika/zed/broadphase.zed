@@ -8,12 +8,16 @@ import state.{WorldState, make_int_arr};
 /// Power-of-two hash table size (`4096` buckets, mask `4095`).
 HASH_BUCKETS = 4096;
 
+/// Bitmask wrapping hash keys into `0..<HASH_BUCKETS`.
 local HASH_MASK = 4095;
 
+/// Spatial-hash X-axis mixing prime.
 local PRIME_X = 73856093;
 
+/// Spatial-hash Y-axis mixing prime.
 local PRIME_Y = 19349663;
 
+/// Spatial-hash Z-axis mixing prime.
 local PRIME_Z = 83492791;
 
 /// Maximum candidate pairs stored per body in the preallocated pair arena.
@@ -25,8 +29,10 @@ FAT_MARGIN = 0.035;
 /// Total pairwise AABB inflation (`2 * FAT_MARGIN + 0.005 m` Baumgarte buffer).
 FAT_PAIR_PAD = 0.075;
 
+/// Maximum linked-list nodes walked per spatial-hash bucket.
 local MAX_BUCKET_CHAIN = 16;
 
+/// Consecutive low-velocity substeps before a body is skipped as asleep.
 local SLEEP_SKIP_TICKS = 16;
 
 /// Preallocated spatial hash grid and Fat-AABB candidate pair arena (reused in place across substeps).
@@ -54,6 +60,7 @@ struct BroadphaseArena {
     pb: [int],
 }
 
+/// Cached grid occupancy bounds and body half-extent maxima for Fat-AABB cell probing.
 local struct BpBounds {
     inv: f64,
     max_hx: f64,
@@ -69,13 +76,14 @@ local struct BpBounds {
     any_slp: bool,
 }
 
+/// Clamped inclusive 3D grid cell range `[x0..=x1] x [y0..=y1] x [z0..=z1]` probed for one body.
 local struct CellBox { x0: int, x1: int, y0: int, y1: int, z0: int, z1: int }
 
 /// Reads float [i] from [xs], returning `0.0` when out of bounds.
-local get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> @sentinel 0.0;
 
 /// Reads int [i] from [xs], returning [d] when out of bounds.
-local get_i(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
+local get_i(xs: [int], i: int, d: int) -> int = xs[i] else #outOfBounds -> @sentinel d;
 
 /// Updates int [i] in [xs] to [v] in place when in bounds.
 local set_i(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };

@@ -75,10 +75,11 @@ local build_wave(wave_id: int[0..=1000000]) -> WaveNode {
 /// Reduces a wave-scoped cluster [node] to a scalar digest before cluster drop.
 local wave_digest(node: WaveNode) -> int[0..=2147483647] {
     (m_sum, m_prod) = node.meta;
+    payload = node.payload;
     body_sum: int[0..=2147483647] = loop j {
         initial acc: int[0..=2147483647] = 0;
-        while j < PAYLOAD_LEN;
-        elem: int[0..=250] = if j < node.payload.len { node.payload[j] } else { 0 };
+        while j < PAYLOAD_LEN && j < payload.len;
+        elem: int[0..=250] = payload[j];
         acc' = bitAnd(acc + elem * (j + 1), DIGEST_MASK);
         acc'
     };
@@ -142,7 +143,7 @@ run_bench(raw_n: int[0..=1000000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-    raw_n = if 1 < m.args.len { m.args[1] } else { "16384" };
+    raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
     n = parse_nonneg_int(raw_n, DEFAULT_N);
     m.stdout <- run_bench(n);
 }

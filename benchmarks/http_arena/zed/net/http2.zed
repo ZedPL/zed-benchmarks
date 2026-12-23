@@ -131,7 +131,7 @@ struct H2RespFramesOut {
 }
 
 /// Safely indexes [xs] at [idx], returning default `H2Stream()` when out of bounds.
-local st_at(xs: [H2Stream], idx: int) -> H2Stream = if idx >= 0 && idx < xs.len then xs[idx] else H2Stream();
+local st_at(xs: [H2Stream], idx: int) -> H2Stream = xs[idx] else #outOfBounds -> @sentinel H2Stream();
 
 /// Constructs an [H2Frame] from type [t], flags [fl], stream [sid], and payload [p].
 local mk(t: int, fl: int, sid: int, p: [int]) -> H2Frame = H2Frame(

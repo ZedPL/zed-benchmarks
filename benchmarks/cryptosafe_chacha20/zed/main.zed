@@ -2,70 +2,103 @@
 //! constant-time annotations, bounded 32-bit refinement types, and zero-allocation block loop
 //! (`benchmarks/cryptosafe_chacha20/zed/main.zed`).
 
+/// Minimum allowed ChaCha20 block count.
 local MIN_N = 1;
 
+/// Maximum allowed ChaCha20 block count.
 local MAX_N = 5000000;
 
+/// Default CLI ChaCha20 block count when no argument is supplied.
 local DEFAULT_N = 200000;
 
+/// Bitmask for unsigned 32-bit ChaCha20 state words (`0xFFFF_FFFF`).
 local MASK32 = 4294967295;
 
+/// Bitmask for the 56-bit rolling verification checksum (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Pre-shift 16-bit mask for 32-bit left rotation by 16 bits.
 local MASK16 = 65535;
 
+/// Pre-shift 20-bit mask for 32-bit left rotation by 12 bits.
 local MASK20 = 1048575;
 
+/// Pre-shift 24-bit mask for 32-bit left rotation by 8 bits.
 local MASK24 = 16777215;
 
+/// Pre-shift 25-bit mask for 32-bit left rotation by 7 bits.
 local MASK25 = 33554431;
 
+/// Number of ChaCha20 double-rounds per block (20 quarter-round stages).
 local DOUBLE_ROUNDS = 10;
 
+/// Multiplicative base for the rolling 56-bit block digest.
 local CHK_MUL = 31;
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// Hexadecimal radix for digest formatting.
 local HEX_BASE = 16;
 
+/// Low 4-bit mask for extracting a hexadecimal nibble.
 local HEX_MASK = 15;
 
+/// Fixed hex output width for a 32-bit keystream word.
 local HEX_W32 = 8;
 
+/// Fixed hex output width for the 56-bit rolling checksum.
 local HEX_W56 = 14;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII offset mapping nibble values `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A_OFF = 87;
 
+/// RFC 8439 constant word 0 (`"expa"` in little-endian).
 local C0 = 1634760805;
 
+/// RFC 8439 constant word 1 (`"nd 3"` in little-endian).
 local C1 = 857760878;
 
+/// RFC 8439 constant word 2 (`"2-by"` in little-endian).
 local C2 = 2036477234;
 
+/// RFC 8439 constant word 3 (`"te k"` in little-endian).
 local C3 = 1797285236;
 
+/// RFC 8439 test vector 256-bit key word 0 (`0x03020100`).
 local K0 = 50462976;
 
+/// RFC 8439 test vector 256-bit key word 1 (`0x07060504`).
 local K1 = 117835012;
 
+/// RFC 8439 test vector 256-bit key word 2 (`0x0b0a0908`).
 local K2 = 185207048;
 
+/// RFC 8439 test vector 256-bit key word 3 (`0x0f0e0d0c`).
 local K3 = 252579084;
 
+/// RFC 8439 test vector 256-bit key word 4 (`0x13121110`).
 local K4 = 319951120;
 
+/// RFC 8439 test vector 256-bit key word 5 (`0x17161514`).
 local K5 = 387323156;
 
+/// RFC 8439 test vector 256-bit key word 6 (`0x1b1a1918`).
 local K6 = 454695192;
 
+/// RFC 8439 test vector 256-bit key word 7 (`0x1f1e1d1c`).
 local K7 = 522067228;
 
+/// RFC 8439 test vector 96-bit nonce word 0 (`0x09000000`).
 local N0 = 150994944;
 
+/// RFC 8439 test vector 96-bit nonce word 1 (`0x4a000000`).
 local N1 = 1241513984;
 
+/// RFC 8439 test vector 96-bit nonce word 2 (`0x00000000`).
 local N2 = 0;
 
 /// Final 56-bit rolling digest and last block's first two 32-bit keystream words.
@@ -205,10 +238,12 @@ local run_blocks(n: int[0..=5000000]) -> BlockFold {
             initial .x14: int[0..=4294967295] = N1;
             initial .x15: int[0..=4294967295] = N2;
             while r < DOUBLE_ROUNDS;
+            // Column quarter-rounds.
             (a0, b0, c0, d0) = chacha_qr(x0, x4, x8, x12);
             (a1, b1, c1, d1) = chacha_qr(x1, x5, x9, x13);
             (a2, b2, c2, d2) = chacha_qr(x2, x6, x10, x14);
             (a3, b3, c3, d3) = chacha_qr(x3, x7, x11, x15);
+            // Diagonal quarter-rounds.
             (x0', x5', x10', x15') = chacha_qr(a0, b1, c2, d3);
             (x1', x6', x11', x12') = chacha_qr(a1, b2, c3, d0);
             (x2', x7', x8', x13') = chacha_qr(a2, b3, c0, d1);

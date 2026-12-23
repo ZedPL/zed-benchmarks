@@ -73,17 +73,11 @@ c_free: (ptr: i64) -> () | #lost;
 struct CmdResult { exit_code: int, stdout: Utf8String, stderr: Utf8String, wall_ms: f64 }
 
 /// Returns `true` iff `s` contains an embedded NUL byte (`0x00`).
-local has_nul_byte(s: Utf8String) -> bool {
-    n = s.byte_len;
-    loop {
-        initial i = IDX_ZERO;
-        initial .found = false;
-        while i < n && !found;
-        b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { STEP_ONE };
-        found' = b == IDX_ZERO;
-        i' = i + STEP_ONE;
-    }.found
-}
+local has_nul_byte(s: Utf8String) -> bool = loop i {
+    initial .found = false;
+    while i < s.byte_len && !found;
+    found' = s.byte_at(i) == IDX_ZERO;
+}.found;
 
 /// Copies `s` into a NUL-terminated heap C string buffer (fail-closed on overflow or embedded NUL).
 local to_cstr(s: Utf8String, cap: int[1..=65536]) -> i64 {
@@ -91,15 +85,13 @@ local to_cstr(s: Utf8String, cap: int[1..=65536]) -> i64 {
     if n < IDX_ZERO || n > cap || has_nul_byte(s) { IDX_ZERO } else {
         buf = c_calloc(n + STEP_ONE, STEP_ONE) else #lost -> @sentinel IDX_ZERO;
         if buf == IDX_ZERO { IDX_ZERO } else {
-            _ = loop {
-                initial i = IDX_ZERO;
+            // Copy each byte into the zero-initialized buffer; trailing NUL is already 0.
+            _ = loop i {
                 initial .acc = IDX_ZERO;
-                while i < n;
-                b = if i >= 0 && i < s.byte_len { s.byte_at(i) } else { IDX_ZERO };
+                while i < s.byte_len;
                 addr = max(min(buf + i, PTR_MAX), PTR_MIN);
-                p = c_memset(addr, b, STEP_ONE) else #lost -> @sentinel IDX_ZERO;
+                p = c_memset(addr, s.byte_at(i), STEP_ONE) else #lost -> @sentinel IDX_ZERO;
                 acc' = acc + if p == IDX_ZERO { IDX_ZERO } else { STEP_ONE };
-                i' = i + STEP_ONE;
             }.acc;
             buf
         }
@@ -157,18 +149,14 @@ read_text_or(path: Utf8String, fallback: Utf8String) -> Utf8String {
 write_text(path: Utf8String, body: Utf8String) -> bool {
     fp = c_open_file(path, "wb");
     if fp == IDX_ZERO { false } else {
-        n = body.byte_len;
-        wrote = loop {
-            initial i = IDX_ZERO;
+        wrote = loop i {
             initial .acc = IDX_ZERO;
-            while i < n;
-            b = if i >= 0 && i < body.byte_len { body.byte_at(i) } else { IDX_ZERO };
-            rc = c_fputc(b, fp) else #lost -> @sentinel -1;
+            while i < body.byte_len;
+            rc = c_fputc(body.byte_at(i), fp) else #lost -> @sentinel -1;
             acc' = acc + if rc < IDX_ZERO { IDX_ZERO } else { STEP_ONE };
-            i' = i + STEP_ONE;
         }.acc;
         _ = c_fclose(fp) else #lost -> @sentinel IDX_ZERO;
-        wrote == n
+        wrote == body.byte_len
     }
 }
 
@@ -222,8 +210,8 @@ run_perf_stat(cmd: Utf8String, pin_cores: Utf8String, tag: Utf8String) -> PmuCou
         ++ shell_quote(pinned)
         ++ " 2>&1 >/dev/null | awk -F, '/instructions/{i=$1}/cycles/{c=$1}END{print int(i+0), int(c+0)}'";
     parts = shell_line(aw, tag, "0 0").split(" ");
-    p0 = if parts.len > IDX_ZERO { parts[IDX_ZERO] } else { "0" };
-    p1 = if parts.len > STEP_ONE { parts[STEP_ONE] } else { "0" };
+    p0 = parts[IDX_ZERO] else #outOfBounds -> @sentinel "0";
+    p1 = parts[STEP_ONE] else #outOfBounds -> @sentinel "0";
     ins = parse_int(p0) else #invalidInt -> @sentinel IDX_ZERO;
     cyc = parse_int(p1) else #invalidInt -> @sentinel IDX_ZERO;
     ipc = if cyc > IDX_ZERO { f64(ins) / f64(cyc) } else { 0.0 };

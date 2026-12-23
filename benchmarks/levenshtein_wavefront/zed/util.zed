@@ -16,7 +16,7 @@ local LCG_INC = 12345;
 local LCG_MASK = 2147483647;
 
 /// Reads integer element [i] from [xs], defaulting to `0` out of bounds.
-get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel 0;
 
 /// Sets element [i] of [xs] to [v] in place when unique (`RC == 1`).
 set_i(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };

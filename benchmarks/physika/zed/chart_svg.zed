@@ -4,6 +4,7 @@
 //! against our pure-Zed port (Round 3 vs Round 4 closure on `zedc a1456e29d`), Peak RSS, multicore
 //! determinism (`1, 2, 4, 8` threads), and `1x -> 8x` Core-0 PMU scaling gates with zero Python.
 
+/// SVG root element, stylesheet, background, and main title banner.
 local SVG_HEADER = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"540"
     ++ "\" viewBox=\"0 0 960 540\">\n"
     ++ "<style>\n"
@@ -25,6 +26,7 @@ local SVG_HEADER = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" heig
     ++ "in, glued) | 80.51B total insns (-23.1% vs R3, -82.8% vs R1) | 5.85"
     ++ "x native | 2.1x-6.2x lower RSS</text>\n";
 
+/// Left panel comparing C++ native vs. Zed R3/R4 PMU instructions and footprint.
 local PANEL_A = "<rect class=\"card\" x=\"24\" y=\"74\" width=\"448\" height=\"442\" rx=\"10\"/>\n"
     ++ "<text class=\"lbl\" x=\"42\" y=\"100\">Panel A: C++ Native vs Zed R3"
     ++ " vs Zed R4 (PMU Instructions)</text>\n"
@@ -80,6 +82,7 @@ local PANEL_A = "<rect class=\"card\" x=\"24\" y=\"74\" width=\"448\" height=\"4
     ++ "><text class=\"val\" x=\"90\" y=\"500\">Zed glued RSS: 2.45 MB (6.2x"
     ++ " lower)</text>\n";
 
+/// Right panel comparing multicore determinism and `1x -> 8x` PMU scaling controls.
 local PANEL_B = "<rect class=\"card\" x=\"488\" y=\"74\" width=\"448\" height=\"442\" rx=\"10\"/>\n"
     ++ "<text class=\"lbl\" x=\"506\" y=\"100\">Panel B: Multicore Determini"
     ++ "sm &amp; 1x-&gt;8x PMU Scaling</text>\n"
@@ -130,6 +133,7 @@ local PANEL_B = "<rect class=\"card\" x=\"488\" y=\"74\" width=\"448\" height=\"
     ++ "<text class=\"sub\" x=\"506\" y=\"498\">Next bottleneck: RecordMake "
     ++ "per-field atom-taint + AVX2/vsqrtsd</text>\n";
 
+/// Closing SVG root tag.
 local SVG_FOOTER = "</svg>\n";
 
 /// CLI entry point writing the complete SVG chart to stdout.

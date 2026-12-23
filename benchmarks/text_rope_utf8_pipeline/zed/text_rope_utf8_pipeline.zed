@@ -8,36 +8,52 @@
 //! 4. 4-codepoint UTF-8 prefix slicing
 //! 5. `'-'` joining and 31-bit polynomial byte-digest folding.
 
+/// Default record count when no CLI argument is provided (`8192`).
 local DEFAULT_N: int[0..=500000] = 8192;
 
+/// Record count used by `--test` smoke mode (`64`).
 local TEST_N: int[0..=500000] = 64;
 
+/// Maximum record count accepted from CLI (`500_000`).
 local MAX_N: int[0..=500000] = 500000;
 
+/// Minimum UTF-8 codepoint length required to retain a token (`3`).
 local MIN_WORD_CP: int[0..=64] = 3;
 
+/// Maximum UTF-8 codepoint prefix length kept per retained token (`4`).
 local SLICE_CP: int[0..=64] = 4;
 
+/// Rolling polynomial digest modulus (`10^9 + 7`).
 local HASH_MOD = 1000000007;
 
+/// Rolling polynomial digest base multiplier (`31`).
 local HASH_MUL = 31;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII `'0'` codepoint (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII `'9'` codepoint (`57`).
 local ASCII_NINE = 57;
 
+/// ASCII space delimiter byte (`32`).
 local ASCII_SPACE: int[0..=255] = 32;
 
+/// ASCII horizontal tab byte (`9`).
 local ASCII_TAB: int[0..=255] = 9;
 
+/// ASCII line-feed byte (`10`).
 local ASCII_LF: int[0..=255] = 10;
 
+/// ASCII carriage-return byte (`13`).
 local ASCII_CR: int[0..=255] = 13;
 
+/// ASCII hyphen join separator byte (`45`).
 local ASCII_DASH: int[0..=255] = 45;
 
+/// Fixed byte capacity of the reusable per-record scratch buffer (`64`).
 local BUF_CAP: int[0..=64] = 64;
 
 /// Maps decimal digit `0..=9` to its single ASCII character.
@@ -131,31 +147,27 @@ local sub64(a: int[0..=64], b: int[0..=64]) -> int[0..=64] {
 }
 
 /// Returns the first non-whitespace byte offset in `raw[0..rlim]`.
-local trim_start(raw: [int[0..=255]], rlim: int[0..=64]) -> int[0..=64] {
-    r_len = raw.len;
-    loop s {
-        initial .done = false;
-        initial .pos: int[0..=64] = 0;
-        while !done && s < rlim;
-        c = if s < r_len { raw[s] } else { 0 };
-        if c == ASCII_SPACE || c == ASCII_TAB || c == ASCII_LF || c == ASCII_CR {
-            pos' = if s + 1 <= 64 { s + 1 } else { 64 };
-        } else {
-            done' = true;
-        };
-    }.pos
-}
+local trim_start(raw: [int[0..=255]], rlim: int[0..=64]) -> int[0..=64] = loop s {
+    initial .done = false;
+    initial .pos: int[0..=64] = 0;
+    while !done && s < rlim && s < raw.len;
+    c = raw[s];
+    if c == ASCII_SPACE || c == ASCII_TAB || c == ASCII_LF || c == ASCII_CR {
+        pos' = if s + 1 <= 64 { s + 1 } else { 64 };
+    } else {
+        done' = true;
+    };
+}.pos;
 
 /// Returns the exclusive end offset after stripping trailing ASCII whitespace in `raw[tstart..rlim]`.
 local trim_end(raw: [int[0..=255]], tstart: int[0..=64], rlim: int[0..=64]) -> int[0..=64] {
-    r_len = raw.len;
     rem = sub64(rlim, tstart);
     loop d {
         initial .done = false;
         initial .end_p: int[0..=64] = rlim;
         while !done && d < rem;
         idx = rlim - 1 - d;
-        c = if idx >= 0 && idx < r_len { raw[idx] } else { 0 };
+        c = raw[idx] else #outOfBounds -> @sentinel 0;
         if c == ASCII_SPACE || c == ASCII_TAB || c == ASCII_LF || c == ASCII_CR {
             end_p' = if idx >= 0 { idx } else { 0 };
         } else {
@@ -172,13 +184,12 @@ local hash_slice(
     seed: int[0..=1000000006],
     sep: bool,
 ) -> int[0..=1000000006] {
-    r_len = raw.len;
     h0: int[0..=1000000006] = if sep { (seed * HASH_MUL + ASCII_DASH + 1) mod HASH_MOD } else { seed };
     loop k {
         initial acc: int[0..=1000000006] = h0;
         while k < pref;
         src = start + k;
-        v = if src < r_len { raw[src] } else { 0 };
+        v = raw[src] else #outOfBounds -> @sentinel 0;
         acc' = (acc * HASH_MUL + v + 1) mod HASH_MOD;
         acc'
     }
@@ -187,9 +198,6 @@ local hash_slice(
 /// Runs the 5-stage UTF-8 text pipeline over [n] generated records with RC=1 buffer reuse.
 local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=1000000006]) {
     (tdata, toffs, tlens) = build_token_table();
-    td_len = tdata.len;
-    to_len = toffs.len;
-    tl_len = tlens.len;
     res = loop i {
         initial .raw = alloc_buf(BUF_CAP);
         initial .words: int[0..=2000000] = 0;
@@ -201,14 +209,14 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
             initial .pos: int[0..=64] = 2;
             while seg < 4;
             k = bitAnd(i * (seg * 2 + 1) + seg, 7);
-            off: int[0..=64] = if k < to_len { toffs[k] } else { 0 };
-            len: int[0..=16] = if k < tl_len { tlens[k] } else { 0 };
+            off: int[0..=64] = toffs[k] else #outOfBounds -> @sentinel 0;
+            len: int[0..=16] = tlens[k] else #outOfBounds -> @sentinel 0;
             buf' = loop j {
                 initial b = buf;
                 while j < len;
                 src = off + j;
                 dst = pos + j;
-                v = if src < td_len { tdata[src] } else { 0 };
+                v = tdata[src] else #outOfBounds -> @sentinel 0;
                 b' = if dst < b.len { b.set(dst, v) } else { b };
                 b'
             };
@@ -216,8 +224,7 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
         };
         p4 = fill.pos;
         raw1 = if p4 < fill.buf.len { fill.buf.set(p4, ASCII_SPACE) } else { fill.buf };
-        r_len = raw1.len;
-        rlim = clamp64(p4 + 1, r_len);
+        rlim = clamp64(p4 + 1, raw1.len);
         tstart = trim_start(raw1, rlim);
         tend = trim_end(raw1, tstart, rlim);
         st = loop iter {
@@ -234,7 +241,7 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
                 initial .done = false;
                 while !done && d < rem;
                 q = p + d;
-                b = if q < r_len { raw1[q] } else { ASCII_SPACE };
+                b = raw1[q] else #outOfBounds -> @sentinel ASCII_SPACE;
                 if b == ASCII_SPACE {
                     done' = true;
                 } else {

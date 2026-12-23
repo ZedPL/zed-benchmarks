@@ -65,8 +65,8 @@ local merge_run(src: [int], dst0: [int], lo: int, mid: int, hi: int) -> [int] {
         initial .dst: [int] = dst0;
         while i < mid || j < hi;
         if i < mid && j < hi {
-            vi = if i >= 0 && i < src.len { src[i] } else { 0 };
-            vj = if j >= 0 && j < src.len { src[j] } else { 0 };
+            vi = src[i] else #outOfBounds -> @sentinel 0;
+            vj = src[j] else #outOfBounds -> @sentinel 0;
             if vi <= vj {
                 dst' = dst.push(vi);
                 i' = i + 1;
@@ -75,11 +75,11 @@ local merge_run(src: [int], dst0: [int], lo: int, mid: int, hi: int) -> [int] {
                 j' = j + 1;
             };
         } else if i < mid {
-            vi = if i >= 0 && i < src.len { src[i] } else { 0 };
+            vi = src[i] else #outOfBounds -> @sentinel 0;
             dst' = dst.push(vi);
             i' = i + 1;
         } else {
-            vj = if j >= 0 && j < src.len { src[j] } else { 0 };
+            vj = src[j] else #outOfBounds -> @sentinel 0;
             dst' = dst.push(vj);
             j' = j + 1;
         };
@@ -120,8 +120,8 @@ local verify_sorted(xs: [int], n: int) -> (int, int) {
         initial .ok = 1;
         initial .prev = -1;
         initial .chk = MD_C[#fnvOff];
-        while i < n;
-        v = if i < xs.len { xs[i] } else { 0 };
+        while i < n && i < xs.len;
+        v = xs[i];
         ok' = if i > 0 && prev > v then 0 else ok;
         prev' = v;
         chk' = fnv1a_step(chk, v);
@@ -179,7 +179,7 @@ local heap_push(h0: [int], item: int) -> [int] {
         initial .done = false;
         while idx > 0 && !done;
         p = (idx - 1) div 2;
-        pv = if p >= 0 && p < h.len { h[p] } else { 0 };
+        pv = h[p] else #outOfBounds -> @sentinel 0;
         if pv <= item {
             done' = true;
         } else {
@@ -192,36 +192,38 @@ local heap_push(h0: [int], item: int) -> [int] {
 
 /// Pops the minimum packed item from min-heap [h0], returning `(new_heap, top_item)`.
 local heap_pop(h0: [int]) -> ([int], int) {
-    emp: [int] = [];
-    top = if h0.len > 0 { h0[0] } else { 0 };
-    (h1, last) = h0.pop() else #empty -> @sentinel ((emp, 0));
-    len = h1.len;
-    if len == 0 { (h1, top) } else {
-        res = loop {
-            initial .h: [int] = h1;
-            initial .idx = 0;
-            initial .done = false;
-            while !done;
-            l = idx * 2 + 1;
-            if l >= len {
-                done' = true;
-            } else {
-                r = l + 1;
-                lv = if l >= 0 && l < h.len { h[l] } else { 0 };
-                rv = if r >= 0 && r < len && r < h.len then h[r] else lv;
-                best = if r < len && rv < lv then r else l;
-                bv = if best == r then rv else lv;
-                if last <= bv {
+    if h0.len > 0 {
+        top = h0[0];
+        (h1, last) = h0.pop();
+        len = h1.len;
+        if len == 0 { (h1, top) } else {
+            // Sift the former tail element down to restore the binary min-heap invariant.
+            res = loop {
+                initial .h: [int] = h1;
+                initial .idx = 0;
+                initial .done = false;
+                while !done;
+                l = idx * 2 + 1;
+                if l >= len {
                     done' = true;
                 } else {
-                    h' = if idx >= 0 && idx < h.len { h.set(idx, bv) } else { h };
-                    idx' = best;
+                    r = l + 1;
+                    lv = h[l] else #outOfBounds -> @sentinel 0;
+                    rv = h[r] else #outOfBounds -> @sentinel lv;
+                    best = if r < len && rv < lv then r else l;
+                    bv = if best == r then rv else lv;
+                    if last <= bv {
+                        done' = true;
+                    } else {
+                        h' = if idx >= 0 && idx < h.len { h.set(idx, bv) } else { h };
+                        idx' = best;
+                    };
                 };
             };
-        };
-        hf = if res.idx >= 0 && res.idx < res.h.len { res.h.set(res.idx, last) } else { res.h };
-        (hf, top)
-    }
+            hf = if res.idx >= 0 && res.idx < res.h.len { res.h.set(res.idx, last) } else { res.h };
+            (hf, top)
+        }
+    } else { (h0, 0) }
 }
 
 /// Relaxes the 4 outgoing edges of vertex [u] at distance [du].
@@ -232,10 +234,10 @@ local relax_edges(edges: [int], dist0: [int], heap0: [int], u: int, du: int) -> 
         initial .heap: [int] = heap0;
         while e < MD_C[#outDeg];
         ei = base + e;
-        pk = if ei >= 0 && ei < edges.len { edges[ei] } else { 0 };
+        pk = edges[ei] else #outOfBounds -> @sentinel 0;
         v = pk div MD_C[#wtShift];
         nd = du + bitAnd(pk, MD_C[#wtMask]);
-        dv = if v >= 0 && v < dist.len { dist[v] } else { MD_C[#infDist] };
+        dv = dist[v] else #outOfBounds -> @sentinel MD_C[#infDist];
         if nd < dv {
             dist' = if v >= 0 && v < dist.len { dist.set(v, nd) } else { dist };
             heap' = heap_push(heap, nd * MD_C[#nodeShift] + v);
@@ -253,7 +255,7 @@ local run_dijkstra_core(edges: [int], n: int) -> [int] {
         (h1, top) = heap_pop(heap);
         d = top div MD_C[#nodeShift];
         u = bitAnd(top, MD_C[#nodeMask]);
-        du = if u >= 0 && u < dist.len { dist[u] } else { MD_C[#infDist] };
+        du = dist[u] else #outOfBounds -> @sentinel MD_C[#infDist];
         if d > du {
             heap' = h1;
         } else {
@@ -272,8 +274,8 @@ local summarize_dist(dist: [int], n: int) -> (int, int, int, int) {
         initial .max_d = 0;
         initial .sum_d = 0;
         initial .chk = 0;
-        while v < n;
-        dv = if v < dist.len { dist[v] } else { MD_C[#infDist] };
+        while v < n && v < dist.len;
+        dv = dist[v];
         chk' = bitAnd(chk * MD_C[#chkMul] + dv, MD_C[#mask56]);
         if dv < MD_C[#infDist] {
             reach' = reach + 1;
@@ -334,9 +336,9 @@ run_mergesort(n: int[0..=2000000]) -> Utf8String {
     (sorted_ok, chk) = verify_sorted(sorted_xs, n);
     first = if n > 0 && sorted_xs.len > 0 then sorted_xs[0] else 0;
     mi = n div 2;
-    mid_v = if n > 0 && mi >= 0 && mi < sorted_xs.len then sorted_xs[mi] else 0;
+    mid_v = sorted_xs[mi] else #outOfBounds -> @sentinel 0;
     li = n - 1;
-    last = if n > 0 && li >= 0 && li < sorted_xs.len then sorted_xs[li] else 0;
+    last = sorted_xs[li] else #outOfBounds -> @sentinel 0;
     chk_u: int[0..] = if chk >= 0 then chk else 0;
     "workload=mergesort n="
         ++ fmt_int(n)

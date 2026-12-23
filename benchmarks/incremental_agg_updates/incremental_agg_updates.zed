@@ -35,68 +35,100 @@ local type MetaWord = int[0..=144115188075855871];
 /// Decimal digit (`0..=9`).
 local type Digit = int[0..=9];
 
+/// Hash-table slot count (`8192`, power of two).
 local TABLE_SIZE: SlotCnt = 8192;
 
+/// Slot index bitmask (`TABLE_SIZE - 1`).
 local TABLE_MASK: SlotIdx = 8191;
 
+/// 13-bit key field bitmask within [MetaWord].
 local KEY_MASK: SlotIdx = 8191;
 
+/// Hot-key subset bitmask (`256` hot groups).
 local HOT_KEY_MASK: GroupKey = 255;
 
+/// Full key-space bitmask (`4096` total groups).
 local FULL_KEY_MASK: GroupKey = 4095;
 
+/// Bitmask selecting hot-key skew (75% hot, 25% full).
 local HOT_SELECT_MASK: U31 = 3;
 
+/// Raw metric value bitmask (`0..=4095`).
 local VAL_MASK: MetricVal = 4095;
 
+/// Signed centering offset subtracted from raw metric observations (`2048`).
 local VAL_OFFSET: MetricVal = 2048;
 
+/// Event opcode selector bitmask (`0..=15`).
 local OP_MASK: U31 = 15;
 
+/// Opcode threshold selecting `ADJUST` events (`>= 14`).
 local ADJUST_THRESH: U31 = 14;
 
+/// Signed centering offset subtracted from `ADJUST` deltas (`512`).
 local ADJ_OFFSET: MetricVal = 512;
 
+/// Q8 fixed-point EWMA scaling factor (`256`).
 local EWMA_SCALE: MetricVal = 256;
 
+/// Prior-EWMA retention weight for `ADD` events (`7/8`).
 local EWMA_ADD_KEEP: MetricVal = 7;
 
+/// Prior-EWMA retention weight for `ADJUST` events (`15/16`).
 local EWMA_ADJ_KEEP: MetricVal = 15;
 
+/// Bit-shift multiplier for `min_v` inside [MetaWord] (`2^13`).
 local MIN_MUL: MetaWord = 8192;
 
+/// Bit-shift multiplier for `max_v` inside [MetaWord] (`2^25`).
 local MAX_MUL: MetaWord = 33554432;
 
+/// Bit-shift multiplier for `ewma` inside [MetaWord] (`2^37`).
 local EWMA_MUL: MetaWord = 137438953472;
 
+/// Mask retaining low 37 bits (`key | min_v | max_v`) of [MetaWord].
 local LOW37_MASK: MetaWord = 137438953471;
 
+/// Periodic snapshot query interval bitmask (every `64` events).
 local SNAP_MASK: EventCnt = 63;
 
+/// Default streaming event count when CLI arg is omitted (`100_000`).
 local DEFAULT_EVENTS: EventCnt = 100000;
 
+/// Maximum CLI streaming event count (`100_000_000`).
 local MAX_EVENTS: EventCnt = 100000000;
 
+/// Lower saturation bound for [AggSum].
 local MIN_AGG_SUM: AggSum = -204800000000;
 
+/// Upper saturation bound for [AggSum].
 local MAX_AGG_SUM: AggSum = 204800000000;
 
+/// Deterministic initial LCG seed.
 local LCG_SEED: U31 = 987654321;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MUL: U31 = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC: U31 = 12345;
 
+/// 31-bit non-negative mask (`2^31 - 1`).
 local U31_MASK: U31 = 2147483647;
 
+/// Knuth multiplicative hash constant for open-addressed slot hashing.
 local HASH_MUL: int[0..=4294967295] = 2654435761;
 
+/// Rolling 31-bit checksum polynomial multiplier (`31`).
 local CHECKSUM_MUL: U31 = 31;
 
+/// ASCII `'0'` codepoint (`48`).
 local ASCII_ZERO: int[0..=255] = 48;
 
+/// ASCII `'9'` codepoint (`57`).
 local ASCII_NINE: int[0..=255] = 57;
 
+/// Decimal radix (`10`).
 local DECIMAL_BASE: int[0..=255] = 10;
 
 /// Bit-packed 3-array hash table (`meta` packs `key:13 | min:12 | max:12 | ewma:20`).
@@ -189,7 +221,7 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
         lcg' = s2;
         (key, val, is_adjust) = decode_event(s1, s2);
         slot0: SlotIdx = bitAnd(key * HASH_MUL, TABLE_MASK);
-        w0 = if slot0 < meta.len { meta[slot0] } else { 0 };
+        w0 = meta[slot0] else #outOfBounds -> @sentinel 0;
         k0 = bitAnd(w0, KEY_MASK);
         (slot, cur_w) = if k0 == 0 || k0 == key { (slot0, w0) } else {
             probed = loop p {
@@ -197,7 +229,7 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
                 initial .pw: MetaWord = 0;
                 initial .found = false;
                 while !found && p < TABLE_SIZE;
-                w = if pslot < meta.len { meta[pslot] } else { 0 };
+                w = meta[pslot] else #outOfBounds -> @sentinel 0;
                 k = bitAnd(w, KEY_MASK);
                 if k == 0 || k == key {
                     pw' = w;
@@ -219,7 +251,7 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
                 checksum' = fold_group(checksum, key, 1, delta, val, val, val_q8);
             };
         } else if is_adjust {
-            cur_sum = if slot < sums.len { sums[slot] } else { 0 };
+            cur_sum = sums[slot] else #outOfBounds -> @sentinel 0;
             s_v = clamp_sum(cur_sum + shr(val, 2) - ADJ_OFFSET);
             oew: EwmaVal = bitAnd(shr(cur_w, 37), 1048575);
             ew_v: EwmaVal = shr(oew * EWMA_ADJ_KEEP + val_q8, 4);
@@ -227,14 +259,14 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
             meta' = if slot < meta.len { meta.set(slot, nm) } else { meta };
             sums' = if slot < sums.len { sums.set(slot, s_v) } else { sums };
             if is_snap {
-                oc = if slot < counts.len { counts[slot] } else { 0 };
+                oc = counts[slot] else #outOfBounds -> @sentinel 0;
                 omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
                 omx: MetricVal = bitAnd(shr(cur_w, 25), VAL_MASK);
                 checksum' = fold_group(checksum, key, oc, s_v, omn, omx, ew_v);
             };
         } else {
-            cur_c = if slot < counts.len { counts[slot] } else { 0 };
-            cur_s = if slot < sums.len { sums[slot] } else { 0 };
+            cur_c = counts[slot] else #outOfBounds -> @sentinel 0;
+            cur_s = sums[slot] else #outOfBounds -> @sentinel 0;
             c_v = min(cur_c + 1, MAX_EVENTS);
             s_v = clamp_sum(cur_s + val - VAL_OFFSET);
             omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
@@ -266,13 +298,13 @@ local reduce_table(tbl: AggTable, snap_ck: U31) -> BenchSummary {
         initial .total_count: EventCnt = 0;
         initial .total_sum: AggSum = 0;
         initial .checksum: U31 = snap_ck;
-        while slot < TABLE_SIZE;
-        w = if slot < tbl.meta.len { tbl.meta[slot] } else { 0 };
+        while slot < TABLE_SIZE && slot < tbl.meta.len && slot < tbl.counts.len && slot < tbl.sums.len;
+        w = tbl.meta[slot];
         if w != 0 {
             k_raw = bitAnd(w, KEY_MASK);
             k: GroupKey = if k_raw is GroupKey { k_raw } else { 0 };
-            c = if slot < tbl.counts.len { tbl.counts[slot] } else { 0 };
-            sm = if slot < tbl.sums.len { tbl.sums[slot] } else { 0 };
+            c = tbl.counts[slot];
+            sm = tbl.sums[slot];
             mn: MetricVal = bitAnd(shr(w, 13), VAL_MASK);
             mx: MetricVal = bitAnd(shr(w, 25), VAL_MASK);
             ew: EwmaVal = bitAnd(shr(w, 37), 1048575);

@@ -55,7 +55,7 @@ proto_decode_varint(buf: [int], off: int) -> ProtoVarint | #protoTruncated | #pr
 
             p = off + step;
             is_eof = p >= n;
-            b = if p >= 0 && p < buf.len { bitAnd(buf[p], 0xFF) } else { 0 };
+            b = bitAnd(buf[p] else #outOfBounds -> @sentinel 0, 0xFF);
             cont = bitAnd(b, 0x80) != 0;
             ovf = !is_eof && step == 9 && (cont || b > 1);
             err' = if is_eof { 1 } else if ovf { 2 } else { 0 };
@@ -69,48 +69,49 @@ proto_decode_varint(buf: [int], off: int) -> ProtoVarint | #protoTruncated | #pr
     }
 }
 
+/// Encodes a 32-bit unsigned integer [val] as 4 little-endian Protobuf `fixed32` bytes.
 proto_encode_fixed32(val: int) -> [int] = for i in 0..<4 {
     bitAnd(shr(bitAnd(val, 0xFFFF_FFFF), i * 8), 0xFF)
 };
 
+/// Encodes a 64-bit integer [val] as 8 little-endian Protobuf `fixed64` bytes.
 proto_encode_fixed64(val: int) -> [int] = for i in 0..<8 { bitAnd(shr(val, i * 8), 0xFF) };
 
+/// Decodes a little-endian 32-bit Protobuf `fixed32` value starting at [off] in [buf].
 proto_decode_fixed32(buf: [int], off: int) -> int | #protoTruncated {
-    if off < 0 || off + 4 > buf.len() { #protoTruncated } else {
-        p1 = off + 1;
-        p2 = off + 2;
-        p3 = off + 3;
-        b0 = if off >= 0 && off < buf.len { bitAnd(buf[off], 0xFF) } else { 0 };
-        b1 = if p1 >= 0 && p1 < buf.len { bitAnd(buf[p1], 0xFF) } else { 0 };
-        b2 = if p2 >= 0 && p2 < buf.len { bitAnd(buf[p2], 0xFF) } else { 0 };
-        b3 = if p3 >= 0 && p3 < buf.len { bitAnd(buf[p3], 0xFF) } else { 0 };
+    if off < 0 || off + 4 > buf.len { #protoTruncated } else {
+        b0 = bitAnd(buf[off], 0xFF);
+        b1 = bitAnd(buf[off + 1], 0xFF);
+        b2 = bitAnd(buf[off + 2], 0xFF);
+        b3 = bitAnd(buf[off + 3], 0xFF);
         bitOr(bitOr(b0, shl(b1, 8)), bitOr(shl(b2, 16), shl(b3, 24)))
     }
 }
 
+/// Decodes a little-endian 64-bit Protobuf `fixed64` value starting at [off] in [buf].
 proto_decode_fixed64(buf: [int], off: int) -> int | #protoTruncated {
-    if off < 0 || off + 8 > buf.len() { #protoTruncated } else {
+    if off < 0 || off + 8 > buf.len { #protoTruncated } else {
         lp = loop i {
             initial .acc = 0;
             while i < 8;
-            pi = off + i;
-            b = if pi >= 0 && pi < buf.len { bitAnd(buf[pi], 0xFF) } else { 0 };
+            b = bitAnd(buf[off + i] else #outOfBounds -> @sentinel 0, 0xFF);
             acc' = bitOr(acc, shl(b, i * 8));
         };
         lp.acc
     }
 }
 
+/// Appends octet-masked bytes of [b] onto [a].
 proto_append(a: [int], b: [int]) -> [int] {
     lp = loop i {
         initial .out = a;
-        while i < b.len();
-        bv = if i < b.len { b[i] } else { 0 };
-        out' = out.push(bitAnd(bv, 0xFF));
+        while i < b.len;
+        out' = out.push(bitAnd(b[i], 0xFF));
     };
     lp.out
 }
 
+/// Encodes a length-delimited Protobuf field (`wire_type = 2`) for [field_num] and [payload].
 proto_encode_len_field(field_num: int, payload: [int]) -> [int]
     | #protoInvalidTag
     | #protoInvalidWireType
@@ -128,14 +129,16 @@ proto_encode_len_field(field_num: int, payload: [int]) -> [int]
 
 // --- 3. Single-Pass O(N) Field Scanner ---
 
+/// Single-step scanner outcome carrying next byte offset [next] and error code [e].
 struct ProtoScanStep { next: int = 0, e: int = 0 }
 
+/// Decodes a varint at [off] in [buf], returning sentinel `next_off` `-1` (truncated) or `-2` (overflow).
 proto_decode_varint_tagged(buf: [int], off: int) -> ProtoVarint = proto_decode_varint(buf, off)
     else #protoTruncated -> @sentinel proto_varint_err(-1),
         #protoVarintOverflow -> @sentinel proto_varint_err(-2);
 
-// Iteratively skips nested Protobuf groups (depth cap 64); returns `ProtoScanStep.e`:
-// `0=ok, 1=truncated, 2=invalid/mismatched tag, 3=bad wire type, 4=varint overflow, 5=depth exceeded`.
+/// Iteratively skips nested Protobuf groups (depth cap 64); returns `ProtoScanStep.e`:
+/// `0=ok, 1=truncated, 2=invalid/mismatched tag, 3=bad wire type, 4=varint overflow, 5=depth exceeded`.
 local proto_skip_group(buf: [int], start_pos: int, open_fnum: int, n: int) -> ProtoScanStep {
     lp = loop step {
         initial .p = start_pos;
@@ -167,8 +170,7 @@ local proto_skip_group(buf: [int], start_pos: int, open_fnum: int, n: int) -> Pr
                             sp' = sp + 1;
                         },
                         4 -> {
-                            top_i = sp - 1;
-                            top_v = if top_i >= 0 && top_i < stk.len { stk[top_i] } else { -1 };
+                            top_v = stk[sp - 1] else #outOfBounds -> @sentinel -1;
                             if top_v != fn {
                                 err' = 2;
                             } else {
@@ -281,7 +283,7 @@ proto_scan_fields(buf: [int]) -> int
 
 // --- 4. Benchmark Entrypoint & Self-Check ---
 
-// Strictly O(N) Protobuf message build + single-pass field scan across `n` fields.
+/// Strictly O(N) Protobuf message build + single-pass field scan across [n] fields.
 proto_bench_scan_linear(n: int) -> int {
     count = if n < 0 { 0 } else { n };
     pbuf = loop i {
@@ -297,6 +299,7 @@ proto_bench_scan_linear(n: int) -> int {
         | #protoDepthExceeded) -> @sentinel 0
 }
 
+/// Standalone self-check verifying varint, ZigZag, fixed32/64, length-delimited, and scanner codecs.
 main() -> int {
     v300: [int] = proto_encode_varint(300) else #protoVarintOverflow -> @sentinel [];
     dv300 = proto_decode_varint(v300, 0)

@@ -4,13 +4,17 @@
 //! Runs multi-stage parameterized affine closures through `.where`, `.whereMap`, and `.fold` over a
 //! deterministic range `0..<n` and computes a canonical wrapped digest.
 
+/// Default range length for standalone execution (`16384`).
 local DEFAULT_N: int[0..=1048576] = 16384;
 
+/// Prime modulus applied to pipeline values and fold digest (`1_000_003`).
 local VAL_MOD: int[1..=1000003] = 1000003;
 
+/// Returns a parameterized affine transform closure `x -> (a * x + b) mod VAL_MOD`.
 local make_affine(a: int[0..=100], b: int[0..=100]) -> int[0..=1048576] -> int[0..=1000002] = x -> (a * x + b)
     mod VAL_MOD;
 
+/// Executes one fused `.where`/`.whereMap`/`.fold` pass over `0..<n` using two affine closures.
 local run_round(
     n: int[0..=1048576],
     a1: int[0..=100],
@@ -32,6 +36,7 @@ local run_round(
         .fold(0, (acc, v) -> (acc * 31 + v) mod VAL_MOD)
 }
 
+/// Benchmark entry point combining three parameterized closure pipeline rounds over `0..<n`.
 bench_closure_pipeline(n: int[0..=1048576]) -> int[0..=1000002] {
     r0 = run_round(n, 3, 17, 5, 29, 3);
     r1 = run_round(n, 5, 28, 9, 36, 4);
@@ -39,4 +44,5 @@ bench_closure_pipeline(n: int[0..=1048576]) -> int[0..=1000002] {
     (r0 + r1 * 3 + r2 * 7) mod VAL_MOD
 }
 
+/// Standalone entry point returning the default-size (`16384`) pipeline digest.
 main() -> int = bench_closure_pipeline(DEFAULT_N);

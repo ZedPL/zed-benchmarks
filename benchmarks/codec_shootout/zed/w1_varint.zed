@@ -58,17 +58,17 @@ local push_varint_u64(out: [int], lo: int, hi: int) -> [int] {
 }
 
 /// Decodes one unsigned 64-bit LEB128 varint at [pos] in [raw], returning `(lo32, hi32, next_pos)`.
-local decode_varint_u64(raw: [int], pos: int, n_bytes: int) -> (int, int, int) {
-    b0 = if pos >= 0 && pos < raw.len { raw[pos] } else { 0 };
+local decode_varint_u64(raw: [int], pos: int[0..]) -> (int, int, int[0..]) {
+    b0 = raw[pos] else #outOfBounds -> @sentinel 0;
     if b0 < CONT_BIT { (b0, 0, pos + 1) } else {
         res = loop {
-            initial .p = pos + 1;
+            initial .p: int[0..] = pos + 1;
             initial .lo = bitAnd(b0, PAY_MASK);
             initial .hi = 0;
             initial .sh: int[0..] = 7;
             initial .done = false;
-            while !done && p < n_bytes;
-            b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
+            while !done && p < raw.len;
+            b = raw[p];
             d = bitAnd(b, PAY_MASK);
             if sh < 32 {
                 lo' = bitOr(lo, bitAnd(shl(d, sh), MASK32));
@@ -99,12 +99,12 @@ run_w1_varint(n: int) -> Utf8String {
     }.buf;
     enc_len = encoded.len();
     fin = loop i {
-        initial .pos = 0;
+        initial .pos: int[0..] = 0;
         initial .sum = 0;
         initial .h = 17;
         initial .ok = true;
         while i < n;
-        (d_lo, d_hi, next_p) = decode_varint_u64(encoded, pos, enc_len);
+        (d_lo, d_hi, next_p) = decode_varint_u64(encoded, pos);
         (e_lo, e_hi) = gen_varint_pair(i);
         pos' = next_p;
         ok' = ok && d_lo == e_lo && d_hi == e_hi;

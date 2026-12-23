@@ -13,56 +13,82 @@ local type KeyIdx = int[0..=31];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Default per-shard batch count when no CLI argument is supplied.
 local DEFAULT_BATCHES = 8192;
 
+/// Reduced batch count selected by `--test`.
 local TEST_BATCHES = 64;
 
+/// Minimum allowed per-shard batch count.
 local MIN_BATCHES = 1;
 
+/// Maximum allowed per-shard batch count.
 local MAX_BATCHES = 1000000;
 
+/// Number of independent key-partitioned DBSP shards (`16`).
 local NUM_SHARDS = 16;
 
+/// Number of Z-set keys tracked per shard (`32`).
 local KEYS_PER_SHARD = 32;
 
+/// Number of `(Delta R, Delta S)` updates applied per batch (`8`).
 local BATCH_UPDATES = 8;
 
+/// Base seed for per-shard deterministic LCG streams.
 local LCG_SEED_BASE = 123456789;
 
+/// Per-shard seed stride separating the 16 LCG streams.
 local SHARD_SEED_STRIDE = 104729;
 
+/// LCG multiplier (`1664525`).
 local LCG_MULT = 1664525;
 
+/// LCG increment (`1013904223`).
 local LCG_INC = 1013904223;
 
+/// 30-bit LCG modulus (`2^30`).
 local LCG_MOD = 1073741824;
 
+/// Divisor extracting high bits for key selection.
 local KEY_DIV = 65536;
 
+/// Divisor extracting middle bits for signed Z-set weight deltas.
 local DELTA_DIV = 256;
 
+/// Span of signed Z-set weight deltas (`-5..=5`).
 local DELTA_SPAN = 11;
 
+/// Centering bias subtracted from delta samples (`5`).
 local DELTA_BIAS = 5;
 
+/// Rolling checksum polynomial multiplier (`31`).
 local CHK_MULT = 31;
 
+/// Weight factor combining `R` and `S` snapshots (`17`).
 local SNAP_WEIGHT = 17;
 
+/// 56-bit rolling checksum mask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Decimal formatting radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal formatting radix (`16`).
 local HEX_BASE = 16;
 
+/// Fixed lowercase hex digit width (`14`) for the 56-bit checksum.
 local HEX_DIGITS = 14;
 
+/// 4-bit hex nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 15;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
+/// ASCII offset (`'a' - 10`) for lowercase hex nibbles `10..=15`.
 local ASCII_HEX_A_OFF = 87;
 
 /// Per-shard incremental equijoin digest.
@@ -125,8 +151,8 @@ local make_zeros(len: int[0..=32]) -> [int] = loop i {
 local compute_snapshot(rw: [int], sw: [int]) -> int = loop k {
     initial .snap = 0;
     while k < KEYS_PER_SHARD;
-    rk = if k < rw.len { rw[k] } else { 0 };
-    sk = if k < sw.len { sw[k] } else { 0 };
+    rk = rw[k] else #outOfBounds -> @sentinel 0;
+    sk = sw[k] else #outOfBounds -> @sentinel 0;
     snap' = snap + (k + 1) * (rk * SNAP_WEIGHT + sk);
 }.snap;
 
@@ -147,8 +173,8 @@ local run_join_shard(shard_id: int, batches: BatchCount) -> JoinShardDigest {
         s2 = (s1 * LCG_MULT + LCG_INC) mod LCG_MOD;
         ds = s2 div DELTA_DIV mod DELTA_SPAN - DELTA_BIAS;
 
-        old_r = if k >= 0 && k < rw.len { rw[k] } else { 0 };
-        old_s = if k >= 0 && k < sw.len { sw[k] } else { 0 };
+        old_r = rw[k] else #outOfBounds -> @sentinel 0;
+        old_s = sw[k] else #outOfBounds -> @sentinel 0;
         dj = dr * old_s + old_r * ds + dr * ds;
         nj = join_total + dj;
         mag = if nj < 0 { 0 - nj } else { nj };
@@ -201,7 +227,7 @@ run_bench(batches: BatchCount) -> Utf8String {
 
 /// CLI entry point: `dbsp_inc_join [--test | BATCHES]`.
 main(m: MainArgs) {
-    arg1 = if 1 < m.args.len { m.args[1] } else { "8192" };
+    arg1 = if m.args.len > 1 { m.args[1] } else { "8192" };
     n: BatchCount = if arg1 == "--test" { TEST_BATCHES } else { parse_batches(arg1, DEFAULT_BATCHES) };
     m.stdout <- run_bench(n);
 }

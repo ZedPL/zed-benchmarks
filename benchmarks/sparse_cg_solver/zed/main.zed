@@ -5,85 +5,116 @@
 //! updates over unboxed `FlatI64` / `FlatF64` arrays (zero `RC=2` fallback captures and zero heap allocations
 //! per CG iteration).
 
+/// Default Poisson grid side length (`128`).
 local DEFAULT_M = 128;
 
+/// Minimum Poisson grid side length (`4`).
 local MIN_M = 4;
 
+/// Maximum Poisson grid side length (`128`).
 local MAX_M = 128;
 
+/// Maximum unknown count (`128 * 128 = 16384`).
 local MAX_N = 16384;
 
+/// Upper bound on CSR non-zero entries (`100_000`).
 local MAX_NNZ = 100000;
 
+/// Maximum Conjugate Gradient iterations (`2000`).
 local MAX_ITERS = 2000;
 
+/// Deterministic LCG seed for RHS generation.
 local LCG_SEED = 20261218;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MUL = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`0x7FFF_FFFF`).
 local LCG_MASK = 0x7FFF_FFFF;
 
+/// Integer span for symmetric RHS sampling (`2001`).
 local RHS_SPAN = 2001;
 
+/// Centering bias subtracted from sampled RHS integers (`1000`).
 local RHS_BIAS = 1000;
 
+/// Scale converting centered RHS integers into `[-1.0, 1.0]`.
 local RHS_SCALE = 0.001;
 
+/// Target relative L2 residual tolerance (`1.0e-12`).
 local REL_TOL = 1.0e-12;
 
+/// 32-bit FNV-1a offset basis.
 local FNV1A_OFFSET_32 = 0x811C_9DC5;
 
+/// 32-bit FNV-1a prime multiplier.
 local FNV1A_PRIME_32 = 0x0100_0193;
 
+/// 32-bit unsigned bitmask (`0xFFFF_FFFF`).
 local U32_MASK = 0xFFFF_FFFF;
 
+/// Low-byte extraction mask (`0xFF`).
 local BYTE_MASK = 0xFF;
 
+/// Decimal radix (`10`).
 local DEC_RADIX = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_RADIX = 16;
 
+/// 4-bit hex nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 0xF;
 
+/// Fixed output width for 32-bit hex digests (`8`).
 local HEX32_DIGITS = 8;
 
+/// ASCII `'0'` codepoint (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII `'9'` codepoint (`57`).
 local ASCII_NINE = 57;
 
+/// ASCII lowercase hex offset (`'a' - 10 = 87`).
 local ASCII_HEX_ALPHA_BIAS = 87;
 
+/// Fixed-point integer scale for 6-decimal formatting (`10^6`).
 local FMT_SCALE = 1000000;
 
+/// Floating-point scale for 6-decimal formatting (`10^6`).
 local FMT_SCALE_F = 1000000.0;
 
+/// Number of IEEE-754 significand bits extracted during float truncation (`53`).
 local BIT_LOOP_53 = 53;
 
+/// Top significand bit value as `f64` (`2^52`).
 local BIT_F_52 = 4503599627370496.0;
 
+/// Top significand bit value as `int` (`2^52`).
 local BIT_I_52 = 4503599627370496;
 
-/// Advances the deterministic 31-bit LCG state by one step.
-local get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+/// Returns `xs[i]` or `0.0` when out of bounds.
+local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> @sentinel 0.0;
 
-local get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+/// Returns `xs[i]` or `0` when out of bounds.
+local get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel 0;
 
-local get_ptr(xs: [int[0..=100000]], i: int) -> int[0..=100000] = if i >= 0 && i < xs.len { xs[i] } else {
-    0
-};
+/// Returns bounded CSR row pointer `xs[i]` or `0` when out of bounds.
+local get_ptr(xs: [int[0..=100000]], i: int) -> int[0..=100000] = xs[i] else #outOfBounds -> @sentinel 0;
 
+/// Updates `xs[i]` in place when in bounds, preserving Perceus `RC == 1`.
 local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
+/// Advances the deterministic 31-bit LCG state [s] by one step.
 local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 
 /// Folds one integer value into the 32-bit FNV-1a rolling digest.
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
 
 /// Builds the 2D 5-point Poisson Laplacian CSR matrix `(row_ptr, col_idx, values, nnz)` for [m] x [m]. Seeds
-/// non-empty literals for row `0` (`m >= 2`) so `row_ptr`/`col_idx` allocate as `FlatI64` and `values`
-/// allocates as `FlatF64`.
+/// row `0` (`m >= 2`) so arrays allocate directly as unboxed `FlatI64` / `FlatF64`.
 local build_poisson_csr(m: int[2..=128]) -> ([int[0..=100000]], [int[0..=16384]], [f64], int[0..=100000]) {
     n: int[1..=16384] = m * m;
     res = loop {
@@ -209,8 +240,7 @@ local csr_spmv_tco(
     csr_spmv_tco(min(i + 1, MAX_N), n, end, row_ptr, col_idx, values, x, y1)
 };
 
-/// Tail-recursive 4x-unrolled fused `x += alpha * p`, `r -= alpha * ap`, and `rs_new = dot(r, r)`
-/// (`RC == 1`).
+/// Tail-recursive 4x-unrolled fused `x += alpha * p`, `r -= alpha * ap`, and `dot(r, r)` (`RC == 1`).
 local cg_update_xr_tco(
     i: int[0..=16384],
     n: int[1..=16384],
@@ -264,8 +294,7 @@ local xpay_tco(i: int[0..=16384], n: int[1..=16384], p: [f64], r: [f64], beta: f
     xpay_tco(min(i + 1, MAX_N), n, np, r, beta)
 } else { p };
 
-/// Initializes RHS `b` and working CG vectors `(x, r, p, ap)` plus `b_norm_sq`. Seeds each vector with
-/// element `0` so all 5 arrays allocate directly as unboxed `FlatF64`.
+/// Initializes RHS `b`, CG vectors `(x, r, p, ap)` as unboxed `FlatF64`, and `b_norm_sq`.
 local build_cg_state(n: int[1..=16384]) -> ([f64], [f64], [f64], [f64], [f64], f64) {
     s0 = next_rng(LCG_SEED);
     b0 = f64(s0 mod RHS_SPAN - RHS_BIAS) * RHS_SCALE;

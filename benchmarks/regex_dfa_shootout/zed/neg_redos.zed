@@ -6,6 +6,7 @@
 
 import dfa_core.{Byte, ByteBuf, Pos, int_to_str};
 
+/// Builds an adversarial [n]-byte `"a"^(n-1) + "!"` input that forces worst-case backtracking.
 local make_adversarial(n: Pos) -> ByteBuf {
     loop i {
         initial b: ByteBuf = [];
@@ -25,8 +26,8 @@ local bad_quad_scan(buf: ByteBuf) -> int {
         found = loop j {
             initial pos: Pos = i;
             initial ok = false;
-            while pos < n && !ok && j < 1048575;
-            b: Byte = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+            while pos < n && pos < buf.len && !ok && j < 1048575;
+            b: Byte = buf[pos];
             if b == 97 {
                 pos' = min(pos + 1, 1048575);
             } else if b == 98 && pos > i {
@@ -41,6 +42,7 @@ local bad_quad_scan(buf: ByteBuf) -> int {
     }
 }
 
+/// Measures retired instructions for `bad_quad_scan` on an adversarial input of length [n].
 local measure_bad(fd: int, n: Pos) -> int {
     buf = make_adversarial(n);
     _ = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
@@ -50,6 +52,7 @@ local measure_bad(fd: int, n: Pos) -> int {
     }
 }
 
+/// CLI entry point verifying that `bad_quad_scan` fails the `1x -> 8x` (`<= 10.5x`) scaling gate.
 main(m: MainArgs) -> int {
     fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
     i1 = measure_bad(fd, 64);

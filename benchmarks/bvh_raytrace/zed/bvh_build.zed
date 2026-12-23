@@ -3,22 +3,31 @@
 //! Builds the deterministic 2048-triangle Structure-of-Arrays [Mesh] and flat-array 3-plane SAH [Bvh] using a
 //! preallocated 64-entry iterative worklist with zero `RC=2` fallback captures.
 
+/// Total triangle count generated for the benchmark mesh (`2048`).
 NUM_TRIS = 2048;
 
+/// Maximum flat-array BVH node capacity (`4096`).
 local MAX_NODES = 4096;
 
+/// Maximum triangles stored directly in a BVH leaf node (`4`).
 local LEAF_MAX = 4;
 
+/// Fixed iterative traversal and build worklist stack capacity (`64`).
 STACK_CAP = 64;
 
+/// Sentinel infinity ray hit distance (`1.0e30`).
 INF_T = 1.0e30;
 
+/// Minimum centroid extent threshold below which a node becomes a leaf (`1.0e-9`).
 local EPS_T = 1.0e-9;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MUL = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit non-negative integer mask (`2^31 - 1`).
 I31_MASK = 2147483647;
 
 /// Structure-of-Arrays triangle mesh with precomputed edges, per-triangle AABBs, and centroids.
@@ -59,30 +68,39 @@ struct Bvh {
     num_nodes: int,
 }
 
+/// Returns the smaller of two `f64` values [a] and [b].
 fmin2(a: f64, b: f64) -> f64 = if a < b then a else b;
 
+/// Returns the larger of two `f64` values [a] and [b].
 fmax2(a: f64, b: f64) -> f64 = if a > b then a else b;
 
-get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+/// Returns `xs[i]` or `0.0` when out of bounds.
+get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> @sentinel 0.0;
 
-get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+/// Returns `xs[i]` or `0` when out of bounds.
+get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel 0;
 
+/// Updates `xs[i]` in place when in bounds, preserving Perceus `RC == 1`.
 local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
+/// Updates `xs[i]` in place when in bounds, preserving Perceus `RC == 1`.
 set_i(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
+/// Allocates a length-[n] `[f64]` array filled with [v].
 local fill_f(n: int, v: f64) -> [f64] = loop i {
     initial .out: [f64] = [];
     while i < n;
     out' = out.push(v);
 }.out;
 
+/// Allocates a length-[n] `[int]` array filled with [v].
 fill_i(n: int, v: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
     out' = out.push(v);
 }.out;
 
+/// Advances the deterministic 31-bit LCG state [s] by one step.
 lcg_next(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, I31_MASK);
 
 /// Generates the deterministic 2048-triangle SoA [Mesh].
@@ -176,6 +194,7 @@ build_mesh() -> Mesh {
     )
 }
 
+/// Returns the centroid coordinate of triangle [ti] along axis [ax] (`0=x`, `1=y`, `2=z`).
 local centroid_axis(m: Mesh, ti: int, ax: int) -> f64 = if ax == 0 { get_f(m.cx, ti) } else if ax == 1 {
     get_f(m.cy, ti)
 } else { get_f(m.cz, ti) };

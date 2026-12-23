@@ -4,16 +4,22 @@
 //! singleton-key sign map, incrementally maintaining per-vertex out-degree, in-degree, and the exact bilinear
 //! DBSP degree-product join `sum_v (out_deg[v] * in_deg[v])` in `O(1)` per delta.
 
+/// Streaming Z-set edge update polarity (`#ins` insertion or `#del` deletion).
 local type DeltaOp = #ins | #del;
 
+/// Total singleton-key map from `DeltaOp` to signed Z-set weight (`+1` or `-1`).
 local DELTA_SIGN = { #ins -> 1, #del -> -1 };
 
+/// Default delta event count for standalone execution (`16384`).
 local DEFAULT_N: int[0..=1048576] = 16384;
 
+/// Fixed vertex table cardinality (`64`).
 local NUM_VERTS: int[1..=64] = 64;
 
+/// Prime modulus applied to the rolling join-sum digest (`1_000_000_007`).
 local DIGEST_MOD: int[1..=1000000007] = 1000000007;
 
+/// Allocates a zero-initialized `[int]` array of length [len].
 local make_zeros(len: int[0..=64]) -> [int] {
     res = loop i {
         initial .arr: [int] = [];
@@ -23,13 +29,16 @@ local make_zeros(len: int[0..=64]) -> [int] {
     res.arr
 }
 
+/// Returns `#del` on every 5th step (`i mod 5 == 4`) and `#ins` otherwise.
 local op_for_step(i: int[0..=1048576]) -> DeltaOp = if i mod 5 == 4 { #del } else { #ins };
 
+/// Wraps signed integer [v] into the canonical residue `0..=1_000_000_006`.
 local wrap_mod(v: int) -> int[0..=1000000006] {
     r = v mod DIGEST_MOD;
     if r < 0 { r + DIGEST_MOD } else { r }
 }
 
+/// Benchmark entry point streaming [n] Z-set edge deltas and incrementally updating the degree-product join.
 bench_dbsp_graph_delta(n: int[0..=1048576]) -> int[0..=1000000006] {
     res = loop i {
         initial out_deg = make_zeros(NUM_VERTS);
@@ -41,12 +50,13 @@ bench_dbsp_graph_delta(n: int[0..=1048576]) -> int[0..=1000000006] {
         v: int[0..=63] = (i * 29 + 11) mod NUM_VERTS;
         op = op_for_step(i);
         d: int[-1..=1] = DELTA_SIGN[op];
-        old_out_u = if u < out_deg.len { out_deg[u] } else { 0 };
-        old_in_u = if u < in_deg.len { in_deg[u] } else { 0 };
-        old_out_v = if v < out_deg.len { out_deg[v] } else { 0 };
-        old_in_v = if v < in_deg.len { in_deg[v] } else { 0 };
+        old_out_u = out_deg[u] else #outOfBounds -> @sentinel 0;
+        old_in_u = in_deg[u] else #outOfBounds -> @sentinel 0;
+        old_out_v = out_deg[v] else #outOfBounds -> @sentinel 0;
+        old_in_v = in_deg[v] else #outOfBounds -> @sentinel 0;
         new_out_u = old_out_u + d;
         new_in_v = old_in_v + d;
+        // Exact bilinear DBSP delta for `sum_w (out_deg[w] * in_deg[w])`.
         delta_join = if u == v { d * old_in_u + old_out_u * d + d * d } else { d * old_in_u + old_out_v * d };
         next_sum = join_sum + delta_join;
         out_deg' = if u < out_deg.len { out_deg.set(u, new_out_u) } else { out_deg };
@@ -57,4 +67,5 @@ bench_dbsp_graph_delta(n: int[0..=1048576]) -> int[0..=1000000006] {
     res.acc
 }
 
+/// Standalone entry point returning the default-size (`16384`) DBSP join digest.
 main() -> int = bench_dbsp_graph_delta(DEFAULT_N);

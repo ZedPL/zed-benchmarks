@@ -1,44 +1,64 @@
 //! Iterative Split-Radix Complex FFT (`N = 4096 -> 32768`) + 2D 5-Point Jacobi Heat Stencil (`RC == 1`
 //! double-buffered grids) strict-IEEE shootout (`benchmarks/fft_dsp_shootout/zed/main.zed`).
 
+/// Default FFT length when no CLI argument is provided.
 local DEFAULT_N = 4096;
 
+/// Minimum supported power-of-two FFT length (`16`).
 local MIN_N = 16;
 
+/// Maximum supported power-of-two FFT length (`65536`).
 local MAX_N = 65536;
 
+/// Number of Jacobi stencil relaxation iterations (`40`).
 local STENCIL_STEPS = 40;
 
+/// Initial deterministic LCG seed matching the C11 reference.
 local LCG_SEED = 20261218;
 
+/// LCG multiplier (POSIX `rand`).
 local LCG_MUL = 1103515245;
 
+/// LCG additive increment.
 local LCG_INC = 12345;
 
+/// 31-bit unsigned LCG state mask (`0x7FFF_FFFF`).
 local LCG_MASK = 0x7FFF_FFFF;
 
+/// Full-circle constant `2 * pi`.
 local TWO_PI = 6.283185307179586476925286766559;
 
+/// Quarter-circle constant `pi / 2`.
 local HALF_PI = 1.5707963267948966192313216916398;
 
+/// Eighth-circle constant `pi / 4`.
 local QUARTER_PI = 0.7853981633974483096156608458199;
 
+/// 32-bit FNV-1a offset basis (`0x811C_9DC5`).
 local FNV_OFFSET = 0x811C_9DC5;
 
+/// 32-bit FNV-1a prime (`0x0100_0193`).
 local FNV_PRIME = 0x0100_0193;
 
+/// 32-bit unsigned word mask (`0xFFFF_FFFF`).
 local U32_MASK = 0xFFFF_FFFF;
 
+/// IEEE-754 `f64` significand bit count (`53`) for truncation.
 local BIT_LOOP_53 = 53;
 
+/// Highest bit magnitude `2^52` as `f64` for binary truncation.
 local BIT_F_52 = 4503599627370496.0;
 
+/// Highest bit magnitude `2^52` as `int` for binary truncation.
 local BIT_I_52 = 4503599627370496;
 
+/// Advances the 31-bit deterministic LCG state [s] by one step.
 local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 
+/// Folds the low byte of [v] into 32-bit FNV-1a accumulator [h].
 local fnv_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, 0xFF)) * FNV_PRIME, U32_MASK);
 
+/// Folds four little-endian bytes of [v] into 32-bit FNV-1a accumulator [h0].
 local fnv_fold_i64(h0: int, v: int) -> int {
     h1 = fnv_step(h0, v);
     h2 = fnv_step(h1, v div 256);
@@ -46,8 +66,10 @@ local fnv_fold_i64(h0: int, v: int) -> int {
     fnv_step(h3, v div 16777216)
 }
 
-local get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+/// Reads element [i] of [xs], returning `0.0` when out of bounds.
+local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> @sentinel 0.0;
 
+/// Updates element [i] of [xs] in place when in bounds (`RC == 1`).
 local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 /// Truncates a finite `f64` toward zero into an exact signed integer.
@@ -105,6 +127,7 @@ local sincos_pair(theta: f64) -> (f64, f64) {
     if q == 0 { (c, s) } else if q == 1 { (-s, c) } else if q == 2 { (-c, -s) } else { (s, -c) }
 }
 
+/// Clamps [raw] into `16..=65536` and rounds down to the largest power of two.
 local clamp_pow2(raw: int) -> int[16..=65536] {
     c = if raw < MIN_N { MIN_N } else if raw > MAX_N { MAX_N } else { raw };
     p = loop {
@@ -115,6 +138,7 @@ local clamp_pow2(raw: int) -> int[16..=65536] {
     if p is int[16..=65536] then p else MIN_N
 }
 
+/// Computes `log2(n)` for a power-of-two FFT length [n].
 local calc_bits(n: int[16..=65536]) -> int = loop {
     initial .x = n;
     initial .k = 0;
@@ -373,6 +397,7 @@ local run_heat_stencil(n: int[16..=65536]) -> (f64, int) {
     (res.sum, res.chk)
 }
 
+/// Formats signed integer [n] in canonical base-10 ASCII.
 local fmt_int(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_int(-n) } else {
     loop {
         initial .x = n;
@@ -383,6 +408,7 @@ local fmt_int(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ f
     }.s
 };
 
+/// Formats finite `f64` [v] rounded to 6 fixed fractional decimal places.
 local fmt_f6(v: f64) -> Utf8String {
     neg = v < 0.0;
     av = if neg then -v else v;
@@ -399,6 +425,7 @@ local fmt_f6(v: f64) -> Utf8String {
     (if neg && q > 0 then "-" else "") ++ fmt_int(ip) ++ "." ++ pad
 }
 
+/// Formats the low 32 bits of [v] as 8 zero-padded lowercase hex digits.
 local fmt_hex8(v: int) -> Utf8String = loop k {
     initial .x = bitAnd(v, U32_MASK);
     initial .s = "";
@@ -409,6 +436,7 @@ local fmt_hex8(v: int) -> Utf8String = loop k {
     x' = x div 16;
 }.s;
 
+/// Parses decimal digits from [s], returning [fallback] if none are present.
 local parse_int_arg(s: Utf8String, fallback: int) -> int {
     if s.byte_len <= 0 { fallback } else {
         lp = loop i {

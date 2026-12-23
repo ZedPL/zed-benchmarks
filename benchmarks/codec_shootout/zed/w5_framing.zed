@@ -78,12 +78,12 @@ local rev_emit_frame(rev: [int], idx: int) -> [int] {
 
 /// Reverses [rev] once in `O(N)` to obtain canonical forward wire bytes.
 local rev_finish(rev: [int]) -> [int] {
-    total = rev.len();
+    total = rev.len;
     loop i {
         initial .out: [int] = [];
         while i < total;
         idx = total - 1 - i;
-        v = if idx >= 0 && idx < rev.len { rev[idx] } else { 0 };
+        v = rev[idx] else #outOfBounds -> @sentinel 0;
         out' = out.push(v);
     }.out
 }
@@ -97,12 +97,12 @@ run_w5_framing(n: int) -> Utf8String {
         buf' = rev_emit_frame(buf, idx);
     }.buf;
     wire = rev_finish(rev);
-    total = wire.len();
+    total = wire.len;
     fin = loop k {
         initial .sum = 0;
         initial .h = 37;
         while k < total;
-        b = if k < wire.len { wire[k] } else { 0 };
+        b = wire[k];
         sum' = bitAnd(sum + b, HASH_MASK);
         h' = if bitAnd(k, 3) == 0 { mix_hash(h, b) } else { h };
     };

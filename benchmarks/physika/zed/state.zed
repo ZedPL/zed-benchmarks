@@ -98,13 +98,13 @@ make_int_arr(n: int, val: int) -> [int] = loop i {
 };
 
 /// Safe indexed read on `[f64]` returning `0.0` if out of bounds.
-fget(xs: [f64], idx: int) -> f64 = if idx >= 0 && idx < xs.len { xs[idx] } else { 0.0 };
+fget(xs: [f64], idx: int) -> f64 = xs[idx] else #outOfBounds -> @sentinel 0.0;
 
 /// Safe indexed write on `[f64]` (in-place when `rc == 1`).
 fset(xs: [f64], idx: int, v: f64) -> [f64] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else { [] };
 
 /// Safe indexed read on `[int]` returning `0` if out of bounds.
-iget(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+iget(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
 
 /// Safe indexed write on `[int]` (in-place when `rc == 1`).
 iset(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else { [] };

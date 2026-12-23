@@ -23,17 +23,22 @@ import net.protobuf.{
     proto_make_tag,
 };
 
-/// Canonical gRPC status codes.
+/// Canonical gRPC status code `OK` (`0`).
 GRPC_OK = 0;
 
+/// Canonical gRPC status code `INVALID_ARGUMENT` (`3`).
 GRPC_INVALID_ARGUMENT = 3;
 
+/// Canonical gRPC status code `NOT_FOUND` (`5`).
 GRPC_NOT_FOUND = 5;
 
+/// Canonical gRPC status code `RESOURCE_EXHAUSTED` (`8`).
 GRPC_RESOURCE_EXHAUSTED = 8;
 
+/// Canonical gRPC status code `UNIMPLEMENTED` (`12`).
 GRPC_UNIMPLEMENTED = 12;
 
+/// Canonical gRPC status code `INTERNAL` (`13`).
 GRPC_INTERNAL = 13;
 
 /// Single decoded gRPC length-prefixed message frame.
@@ -271,8 +276,7 @@ grpc_parse_route(path: [int]) -> GrpcRoute | #grpcUnimplemented {
             loop i {
                 initial .found = false;
                 while sl + 1 + i < path.len && !found;
-                idx = sl + 1 + i;
-                found' = if idx >= 0 && idx < path.len { path[idx] } else { 0 } == 47;
+                found' = path[sl + 1 + i] == 47;
             }.found
         };
         if sl <= 1 || sl + 1 >= path.len || extra_sl { #grpcUnimplemented } else {

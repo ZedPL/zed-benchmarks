@@ -4,66 +4,97 @@
 //! `RC == 1` in-place `.set` updates (zero `RC=2` fallback captures). Verifies Parseval energy conservation
 //! and FFT -> IFFT round-trip error (`<= 1e-12`) up to `N = 65536`.
 
+/// Default power-of-two FFT length when no CLI argument is supplied.
 local DEFAULT_N = 65536;
 
+/// Minimum allowed power-of-two FFT length.
 local MIN_N = 16;
 
+/// Maximum allowed power-of-two FFT length.
 local MAX_N = 65536;
 
+/// Deterministic LCG seed for complex signal generation.
 local LCG_SEED = 20261218;
 
+/// 31-bit LCG multiplier (`1103515245`).
 local LCG_MUL = 1103515245;
 
+/// 31-bit LCG increment (`12345`).
 local LCG_INC = 12345;
 
+/// 31-bit LCG modulus mask (`2^31 - 1`).
 local LCG_MASK = 0x7FFF_FFFF;
 
+/// Integer signal sample span (`-1000..=1000`).
 local SIG_SPAN = 2001;
 
+/// Centering bias subtracted from LCG signal samples.
 local SIG_BIAS = 1000;
 
+/// Scale factor mapping centered integers into `[-1.0, 1.0]`.
 local SIG_SCALE = 0.001;
 
+/// Mathematical constant `pi`.
 local PI = 3.1415926535897932384626433832795;
 
+/// Mathematical constant `2 * pi`.
 local TWO_PI = 6.283185307179586476925286766559;
 
+/// Mathematical constant `pi / 2`.
 local HALF_PI = 1.5707963267948966192313216916398;
 
+/// Mathematical constant `pi / 4`.
 local QUARTER_PI = 0.7853981633974483096156608458199;
 
+/// Parseval and FFT/IFFT round-trip error tolerance (`1e-12`).
 local ERR_TOL = 1.0e-12;
 
+/// 32-bit FNV-1a offset basis (`0x811C_9DC5`).
 local FNV1A_OFFSET_32 = 0x811C_9DC5;
 
+/// 32-bit FNV-1a prime multiplier (`0x0100_0193`).
 local FNV1A_PRIME_32 = 0x0100_0193;
 
+/// Unsigned 32-bit mask (`0xFFFF_FFFF`).
 local U32_MASK = 0xFFFF_FFFF;
 
+/// Low-byte mask (`0xFF`).
 local BYTE_MASK = 0xFF;
 
+/// Decimal formatting radix (`10`).
 local DEC_RADIX = 10;
 
+/// Hexadecimal formatting radix (`16`).
 local HEX_RADIX = 16;
 
+/// 4-bit hex nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 0xF;
 
+/// Fixed lowercase hex digit width (`8`) for the 32-bit checksum.
 local HEX32_DIGITS = 8;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
+/// ASCII offset (`'a' - 10`) for lowercase hex nibbles `10..=15`.
 local ASCII_HEX_ALPHA_BIAS = 87;
 
+/// Integer scale factor (`10^6`) for 6-decimal formatting.
 local FMT_SCALE = 1000000;
 
+/// Floating-point scale factor (`1e6`) for 6-decimal formatting.
 local FMT_SCALE_F = 1000000.0;
 
+/// IEEE-754 significand bit count (`53`) extracted by `trunc_f64`.
 local BIT_LOOP_53 = 53;
 
+/// Top significand bit value (`2^52`) as `f64` for `trunc_f64`.
 local BIT_F_52 = 4503599627370496.0;
 
+/// Top significand bit value (`2^52`) as `int` for `trunc_f64`.
 local BIT_I_52 = 4503599627370496;
 
 /// Advances the deterministic 31-bit LCG state by one step.
@@ -73,9 +104,9 @@ local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
 
 /// Reads an `f64` element from [xs] with fail-closed `#outOfBounds` fallback.
-local get_f(xs: [f64], idx: int) -> f64 = if idx >= 0 && idx < xs.len { xs[idx] } else { 0.0 };
+local get_f(xs: [f64], idx: int) -> f64 = xs[idx] else #outOfBounds -> @sentinel 0.0;
 
-/// Writes an `f64` element into [xs] in place when `RC == 1` (`[]` fallback avoids receiver capture).
+/// Writes an `f64` element into [xs] in place when `RC == 1` with bounds-guarded no-op fallback.
 local set_f(xs: [f64], idx: int, v: f64) -> [f64] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
     xs
 };
@@ -425,7 +456,7 @@ run_bench(raw_n: int) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-    raw_n = if 1 < m.args.len { m.args[1] } else { "65536" };
+    raw_n = if m.args.len > 1 { m.args[1] } else { "65536" };
     n = parse_nonneg_int(raw_n, DEFAULT_N);
     m.stdout <- run_bench(n);
 }

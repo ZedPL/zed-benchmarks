@@ -3,56 +3,82 @@
 //! Exploits 4-byte SWAR word-parallel scanning over `Bytes` and `RC == 1` in-place `[int]` tape writes (zero
 //! per-pass heap allocations, zero tuple allocations in hot loops).
 
+/// Error code indicating successful JSON scan/validation.
 ERR_OK = 0;
 
+/// Error code for an unterminated JSON string literal.
 ERR_UNCLOSED_STR = 1;
 
+/// Error code for an invalid backslash escape sequence.
 ERR_BAD_ESCAPE = 2;
 
+/// Error code for an unescaped control byte (`< 0x20`) inside a string.
 ERR_CTRL_IN_STR = 3;
 
+/// Error code for a trailing comma inside an object or array.
 ERR_TRAILING_COMMA = 4;
 
+/// Error code for mismatched or unclosed container brackets.
 ERR_MISMATCH_BRACKET = 5;
 
+/// Error code for an unquoted JSON object key.
 ERR_UNQUOTED_KEY = 6;
 
+/// Error code for a missing colon after an object key.
 ERR_MISSING_COLON = 7;
 
+/// Error code for a malformed JSON literal (`true`/`false`/`null`).
 ERR_BAD_LITERAL = 8;
 
+/// Error code for a malformed RFC 8259 JSON number.
 ERR_BAD_NUMBER = 9;
 
+/// Error code for trailing non-whitespace bytes after the root value.
 ERR_TRAILING_GARBAGE = 10;
 
+/// Error code for exceeding the maximum container nesting depth.
 ERR_DEPTH_OVERFLOW = 11;
 
+/// Structural token kind for `{`.
 TOK_LBRACE = 1;
 
+/// Structural token kind for `}`.
 TOK_RBRACE = 2;
 
+/// Structural token kind for `[`.
 TOK_LBRACK = 3;
 
+/// Structural token kind for `]`.
 TOK_RBRACK = 4;
 
+/// Structural token kind for `:`.
 TOK_COLON = 5;
 
+/// Structural token kind for `,`.
 TOK_COMMA = 6;
 
+/// Structural token kind marking the opening quote of a string.
 TOK_STR_START = 7;
 
+/// Structural token kind marking the closing quote of a string.
 TOK_STR_END = 8;
 
+/// SWAR low-bit broadcast constant (`0x0101_0101`).
 local SWAR_LO = 0x0101_0101;
 
+/// SWAR high-bit broadcast constant (`0x8080_8080`).
 local SWAR_HI = 0x8080_8080;
 
+/// SWAR 4-byte broadcast of ASCII `'"'` (`0x22`).
 local SWAR_QUOTE = 0x2222_2222;
 
+/// SWAR 4-byte broadcast of ASCII `'\\'` (`0x5C`).
 local SWAR_BSLASH = 0x5C5C_5C5C;
 
+/// SWAR 4-byte broadcast of control-character threshold `0x20`.
 local SWAR_CTRL_SUB = 0x2020_2020;
 
+/// 32-bit unsigned bitmask (`0xFFFF_FFFF`).
 local U32_MASK = 0xFFFF_FFFF;
 
 /// Returns true iff byte [b] is JSON whitespace (` `, `\t`, `\n`, `\r`).
@@ -66,7 +92,8 @@ struct_kind(b: int) -> int = if b == 123 { TOK_LBRACE } else if b == 125 { TOK_R
     TOK_LBRACK
 } else if b == 93 { TOK_RBRACK } else if b == 58 { TOK_COLON } else if b == 44 { TOK_COMMA } else { 0 };
 
-local byte_or0(bs: Bytes, i: int) -> int = if i >= 0 && i < bs.len { bs[i] } else { 0 };
+/// Reads byte [i] from [bs], returning `0` when out of bounds.
+local byte_or0(bs: Bytes, i: int) -> int = bs[i] else #outOfBounds -> @sentinel 0;
 
 /// Validates a backslash escape sequence starting at [i], returning next index or `-1`.
 local check_escape(bs: Bytes, i: int, n: int) -> int {
@@ -208,8 +235,10 @@ trim_ws_end(bs: Bytes, lo: int, hi: int) -> int {
 /// Returns true iff `[lo, hi)` is strictly whitespace (fast-paths empty spans in O(1)).
 all_ws(bs: Bytes, lo: int, hi: int) -> bool = if lo >= hi { true } else { skip_ws(bs, lo, hi) >= hi };
 
+/// 32-bit FNV-1a offset basis.
 FNV_OFFSET = 0x811C_9DC5;
 
+/// 32-bit FNV-1a prime multiplier.
 local FNV_PRIME = 0x0100_0193;
 
 /// Folds one byte into the 32-bit FNV-1a digest.

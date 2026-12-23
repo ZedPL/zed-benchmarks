@@ -33,13 +33,14 @@ local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
     hn = haystack.byte_len;
     nn = needle.byte_len;
     if nn == 0 { true } else if nn > hn { false } else {
+        // `i <= hn - nn` and `j < nn` statically bound `i + j < haystack.byte_len`.
         loop i {
             initial .found = false;
             while i <= hn - nn && !found;
             matched = loop j {
                 initial .ok = true;
                 while j < nn && ok;
-                hb = if i + j >= 0 && i + j < haystack.byte_len { haystack.byte_at(i + j) } else { -1 };
+                hb = haystack.byte_at(i + j);
                 nb = needle.byte_at(j);
                 ok' = hb == nb;
             }.ok;
@@ -86,7 +87,8 @@ local CORE_FIXTURE = "{\"results\":{\"nbody\":{\"domain\":\"numeric\",\"n\":5000
 /// Minimal valid `scaling_1to16.json` fixture.
 local SCALING_FIXTURE = "{\"results\":{\"nbody\":{\"points\":[{\"cores\":1,\"speedup\":1.0,"
     ++ "\"efficiency\":1.0,\"insn_inflation\":1.0},{\"cores\":4,\"speedup\":3.9,\"efficiency\":0.975,"
-    ++ "\"insn_inflation\":1.02},{\"cores\":16,\"speedup\":15.2,\"efficiency\":0.95,\"insn_inflation\":1.04}]},"
+    ++ "\"insn_inflation\":1.02},{\"cores\":16,\"speedup\":15.2,\"efficiency\":0.95,"
+    ++ "\"insn_inflation\":1.04}]},"
     ++ "\"mandelbrot\":{\"points\":[{\"cores\":1,\"speedup\":1.0,\"efficiency\":1.0,\"insn_inflation\":1.0},"
     ++ "{\"cores\":4,\"speedup\":3.8,\"efficiency\":0.95,\"insn_inflation\":1.01},{\"cores\":16,"
     ++ "\"speedup\":14.8,\"efficiency\":0.925,\"insn_inflation\":1.03}]}}}";
@@ -94,12 +96,14 @@ local SCALING_FIXTURE = "{\"results\":{\"nbody\":{\"points\":[{\"cores\":1,\"spe
 /// Minimal valid `http_arena.json` fixture.
 local HTTP_FIXTURE = "{\"build\":{\"stripped_sizes_bytes\":{\"zed\":640000,\"c\":48000,\"rust\":920000}},"
     ++ "\"workloads\":[{\"label\":\"H1 Plaintext\",\"protocol\":\"HTTP/1.1\",\"languages\":"
-    ++ "{\"zed\":{\"throughput_req_s\":520000,\"latency_ns\":{\"p99\":14000},\"pmu\":{\"instructions\":10500}},"
+    ++ "{\"zed\":{\"throughput_req_s\":520000,\"latency_ns\":{\"p99\":14000},"
+    ++ "\"pmu\":{\"instructions\":10500}},"
     ++ "\"c\":{\"throughput_req_s\":500000,\"latency_ns\":{\"p99\":15000},\"pmu\":{\"instructions\":10000}},"
     ++ "\"rust\":{\"throughput_req_s\":490000,\"latency_ns\":{\"p99\":16000},"
     ++ "\"pmu\":{\"instructions\":11000}}}},"
     ++ "{\"label\":\"H2 Multiplex\",\"protocol\":\"HTTP/2\",\"languages\":"
-    ++ "{\"zed\":{\"throughput_req_s\":310000,\"latency_ns\":{\"p99\":22000},\"pmu\":{\"instructions\":18000}},"
+    ++ "{\"zed\":{\"throughput_req_s\":310000,\"latency_ns\":{\"p99\":22000},"
+    ++ "\"pmu\":{\"instructions\":18000}},"
     ++ "\"c\":{\"throughput_req_s\":300000,\"latency_ns\":{\"p99\":24000},\"pmu\":{\"instructions\":17500}},"
     ++ "\"rust\":{\"throughput_req_s\":295000,\"latency_ns\":{\"p99\":25000},"
     ++ "\"pmu\":{\"instructions\":18500}}}}],"
@@ -111,7 +115,8 @@ local HTTP_FIXTURE = "{\"build\":{\"stripped_sizes_bytes\":{\"zed\":640000,\"c\"
 local ML_FIXTURE = "{\"summary\":{\"geomean_zed_over_c\":1.04},\"benchmarks\":[{\"id\":\"ml_llama_q4_gemv\","
     ++ "\"short_label\":\"Llama Q4 GEMV\",\"zed_over_c_ratio\":1.02,\"c\":{\"median_ms\":14.0,"
     ++ "\"binary_bytes\":24000},\"zed\":{\"median_ms\":14.3,\"binary_bytes\":610000},\"scaling\":"
-    ++ "[{\"threads\":1,\"speedup\":1.0},{\"threads\":4,\"speedup\":3.8},{\"threads\":16,\"speedup\":14.1}]}]}";
+    ++ "[{\"threads\":1,\"speedup\":1.0},{\"threads\":4,\"speedup\":3.8},"
+    ++ "{\"threads\":16,\"speedup\":14.1}]}]}";
 
 /// Verifies all core chart generators pass `audit_scene` and emit editorial v2 SVG.
 test_core_generators_pass_audit() -> bool {
@@ -206,8 +211,10 @@ test_core_charts_include_cpp_and_julia() -> bool {
         ++ "\"pmu\":{\"instructions\":1050000}},"
         ++ "\"go\":{\"cold\":{\"median_ms\":16.0},\"peak_rss_kib\":4800,\"stripped_binary_bytes\":1800000,"
         ++ "\"pmu\":{\"instructions\":1800000}},"
-        ++ "\"java\":{\"cold\":{\"median_ms\":45.0},\"peak_rss_kib\":32000,\"pmu\":{\"instructions\":4200000}},"
-        ++ "\"julia\":{\"cold\":{\"median_ms\":85.0},\"peak_rss_kib\":96000,\"pmu\":{\"instructions\":8100000}},"
+        ++ "\"java\":{\"cold\":{\"median_ms\":45.0},\"peak_rss_kib\":32000,"
+        ++ "\"pmu\":{\"instructions\":4200000}},"
+        ++ "\"julia\":{\"cold\":{\"median_ms\":85.0},\"peak_rss_kib\":96000,"
+        ++ "\"pmu\":{\"instructions\":8100000}},"
         ++ "\"python\":{\"cold\":{\"median_ms\":240.0},\"peak_rss_kib\":12000,"
         ++ "\"pmu\":{\"instructions\":21000000}}"
         ++ "}}}}";

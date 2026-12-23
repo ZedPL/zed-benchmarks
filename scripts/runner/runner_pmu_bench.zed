@@ -41,12 +41,16 @@ local make_elf64_n_sections(n_sec: int) -> [int] {
     }.out
 }
 
+/// Opens a hardware instruction counter FD, or returns `-1` if unavailable.
 local open_pmu() -> int = pmu_open() else #pmuUnavailable -> @sentinel -1;
 
+/// Resets and starts counting on hardware PMU descriptor `fd`.
 local start_pmu(fd: int) -> () = pmu_start(fd) else #pmuUnavailable -> @sentinel (());
 
+/// Stops and reads hardware PMU descriptor `fd`, returning `-1` if unavailable or multiplexed.
 local stop_pmu(fd: int) -> int = pmu_stop_read(fd) else (#pmuUnavailable | #pmuMultiplexed) -> @sentinel -1;
 
+/// Closes hardware PMU descriptor `fd`.
 local close_pmu(fd: int) -> () = pmu_close(fd) else #pmuUnavailable -> @sentinel (());
 
 /// Measures `PERF_COUNT_HW_INSTRUCTIONS` of `sha256_str_hex(payload)`.
@@ -132,12 +136,10 @@ local pmu_neg_quad_alloc(n: int) -> int {
             initial i = IDX_ZERO;
             initial .cur: [int] = [];
             while i < n;
-            rebuilt = loop {
-                initial j = IDX_ZERO;
+            rebuilt = loop j {
                 initial .tmp: [int] = [];
                 while j < cur.len;
-                tmp' = tmp.push(if j >= IDX_ZERO && j < cur.len { cur[j] } else { IDX_ZERO });
-                j' = j + STEP_ONE;
+                tmp' = tmp.push(cur[j]);
             }.tmp;
             cur' = rebuilt.push(i);
             i' = i + STEP_ONE;

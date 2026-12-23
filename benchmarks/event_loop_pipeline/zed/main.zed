@@ -28,122 +28,181 @@ local type U31 = int[0..=2147483647];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Default event count when no CLI argument is supplied.
 local DEFAULT_EVENTS = 65536;
 
+/// Minimum allowed event count after CLI clamping.
 local MIN_EVENTS = 16;
 
+/// Maximum allowed event count after CLI clamping.
 local MAX_EVENTS = 10000000;
 
+/// Per-priority ring-buffer capacity (`64` slots).
 local Q_CAP = 64;
 
+/// Ring-buffer wrap bitmask (`Q_CAP - 1`).
 local Q_MASK = 63;
 
+/// Bit width of the occupancy field in packed `QState`.
 local Q_LEN_BITS = 7;
 
+/// Bitmask extracting occupancy from packed `QState`.
 local Q_LEN_MASK = 127;
 
+/// Full bitmask bounding packed `QState` (`13` bits).
 local Q_ST_MASK = 8191;
 
+/// Stage-1 to stage-2 bounded channel capacity (`32` slots).
 local CHAN_CAP = 32;
 
+/// Channel ring-buffer wrap bitmask (`CHAN_CAP - 1`).
 local CHAN_MASK = 31;
 
+/// Bit width of the occupancy field in packed `ChanState`.
 local CH_LEN_BITS = 6;
 
+/// Bitmask extracting occupancy from packed `ChanState`.
 local CH_LEN_MASK = 63;
 
+/// Full bitmask bounding packed `ChanState` (`11` bits).
 local CH_ST_MASK = 2047;
 
+/// Slab base offset for the high-priority ring buffer.
 local HI_OFF = 0;
 
+/// Slab base offset for the medium-priority ring buffer.
 local MID_OFF = 64;
 
+/// Slab base offset for the low-priority ring buffer.
 local LO_OFF = 128;
 
+/// Slab base offset for the inter-stage channel ring buffer.
 local CH_OFF = 192;
 
+/// Slab state slot storing high-priority `QState`.
 local ST_HQ = 224;
 
+/// Slab state slot storing medium-priority `QState`.
 local ST_MQ = 225;
 
+/// Slab state slot storing low-priority `QState`.
 local ST_LQ = 226;
 
+/// Slab state slot storing the 31-bit LCG state.
 local ST_RNG = 227;
 
+/// Slab state slot storing the cumulative ingress event count.
 local ST_ING = 228;
 
+/// Slab state slot storing the dropped event count.
 local ST_DROP = 229;
 
+/// Total slot count of the flat ring-buffer + state slab.
 local SLAB_LEN = 230;
 
+/// Channel high watermark triggering ingress pause backpressure.
 local CHAN_HI_WM = 24;
 
+/// Channel low watermark releasing ingress pause backpressure.
 local CHAN_LO_WM = 8;
 
+/// Maximum events admitted per ingress tick.
 local INGRESS_BURST = 2;
 
+/// Maximum events dequeued by stage 1 per tick.
 local STAGE1_BATCH = 2;
 
+/// Stage-2 drain batch size during normal operation.
 local STAGE2_NORMAL = 1;
 
+/// Stage-2 drain batch size while ingress is paused.
 local STAGE2_PAUSED = 2;
 
+/// Number of priority classes (`3`: high, medium, low).
 local NUM_PRIOS = 3;
 
+/// Priority tag for high-priority events (`0`).
 local PRIO_HI = 0;
 
+/// Priority tag for medium-priority events (`1`).
 local PRIO_MID = 1;
 
+/// Priority tag for low-priority events (`2`).
 local PRIO_LO = 2;
 
+/// Right-shift extracting priority bits from the LCG state.
 local PRIO_SHIFT = 16;
 
+/// Right-shift extracting payload bits from the LCG state.
 local PAYLOAD_SHIFT = 8;
 
+/// 10-bit payload bitmask (`0..=1023`).
 local PAYLOAD_MASK = 1023;
 
+/// 16-bit value/tick wrap mask (`0..=65535`).
 local VAL_MASK = 65535;
 
+/// Low-bit width reserved for priority in packed channel messages.
 local MSG_PRIO_BITS = 2;
 
+/// Bitmask extracting priority from packed channel messages.
 local MSG_PRIO_MASK = 3;
 
+/// Base multiplier offset applied per priority in stage-1 transform.
 local PRIO_MULT_BASE = 3;
 
+/// Rolling checksum polynomial multiplier.
 local CHK_MULT = 31;
 
+/// Priority weight mixed into the rolling checksum.
 local PRIO_CHK_WEIGHT = 17;
 
+/// Bit shift of the pause counter in packed `ColdCounts`.
 local PAUSE_SHIFT = 24;
 
+/// Additive increment for the upper pause counter (`1 << 24`).
 local PAUSE_STEP = 16777216;
 
+/// 24-bit mask extracting the resume counter from `ColdCounts`.
 local RESUME_MASK = 16777215;
 
+/// 48-bit mask bounding packed `ColdCounts`.
 local COLD_MASK = 281474976710655;
 
+/// Initial deterministic 31-bit LCG seed.
 local LCG_SEED = 777;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MULT = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Unsigned 56-bit checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_BASE = 16;
 
+/// Number of lowercase hex digits in a 56-bit digest.
 local HEX_DIGITS = 14;
 
+/// Low 4-bit nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 15;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A_OFF = 87;
 
+/// CLI argument index for the event count.
 local ARGV_EVENTS = 1;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -228,9 +287,9 @@ local step_ingress(
     lq0: QState,
     total_events: EventCount,
 ) -> [SlotVal] {
-    rng0 = if ST_RNG < slab.len { slab[ST_RNG] } else { 0 };
-    ing0 = if ST_ING < slab.len { slab[ST_ING] } else { 0 };
-    drop0 = if ST_DROP < slab.len { slab[ST_DROP] } else { 0 };
+    rng0 = slab[ST_RNG] else #outOfBounds -> @sentinel 0;
+    ing0 = slab[ST_ING] else #outOfBounds -> @sentinel 0;
+    drop0 = slab[ST_DROP] else #outOfBounds -> @sentinel 0;
     r = loop k {
         initial .b: [SlotVal] = slab;
         initial .hq_i: QState = hq0;
@@ -289,10 +348,10 @@ local run_event_loop(total_events: EventCount) = loop {
         || bitAnd(cq, CH_LEN_MASK) > 0;
     do_in = !paused && ing < total_events;
     b_in = if do_in then step_ingress(buf, hq, mq, lq, total_events) else buf;
-    hq_in = if do_in && ST_HQ < b_in.len then bitAnd(b_in[ST_HQ], Q_ST_MASK) else hq;
-    mq_in = if do_in && ST_MQ < b_in.len then bitAnd(b_in[ST_MQ], Q_ST_MASK) else mq;
-    lq_in = if do_in && ST_LQ < b_in.len then bitAnd(b_in[ST_LQ], Q_ST_MASK) else lq;
-    ing_in = if do_in && ST_ING < b_in.len then b_in[ST_ING] else ing;
+    hq_in = if do_in then bitAnd(b_in[ST_HQ] else #outOfBounds -> @sentinel hq, Q_ST_MASK) else hq;
+    mq_in = if do_in then bitAnd(b_in[ST_MQ] else #outOfBounds -> @sentinel mq, Q_ST_MASK) else mq;
+    lq_in = if do_in then bitAnd(b_in[ST_LQ] else #outOfBounds -> @sentinel lq, Q_ST_MASK) else lq;
+    ing_in = if do_in then (b_in[ST_ING] else #outOfBounds -> @sentinel ing) else ing;
     r_s1 = loop k {
         initial .b: [SlotVal] = b_in;
         initial .hq_s: QState = hq_in;
@@ -308,7 +367,7 @@ local run_event_loop(total_events: EventCount) = loop {
         sp = if hl_s > 0 then PRIO_HI else if ml_s > 0 then PRIO_MID else PRIO_LO;
         ri = if hl_s > 0 then HI_OFF + shr(hq_s, Q_LEN_BITS) else if ml_s > 0 then MID_OFF
             + shr(mq_s, Q_LEN_BITS) else LO_OFF + shr(lq_s, Q_LEN_BITS);
-        pl = if ri >= 0 && ri < b.len { b[ri] } else { 0 };
+        pl = b[ri] else #outOfBounds -> @sentinel 0;
         msg = bitOr(shl(bitAnd(pl * (sp + PRIO_MULT_BASE) + t16, VAL_MASK), MSG_PRIO_BITS), sp);
         wi = CH_OFF + bitAnd(shr(cq_s, CH_LEN_BITS) + bitAnd(cq_s, CH_LEN_MASK), CHAN_MASK);
         b' = if wi >= 0 && wi < b.len { b.set(wi, msg) } else { b };
@@ -329,7 +388,7 @@ local run_event_loop(total_events: EventCount) = loop {
         initial .chk_c: U56 = chk;
         while k < (if mid_paused then STAGE2_PAUSED else STAGE2_NORMAL) && bitAnd(cq_c, CH_LEN_MASK) > 0;
         mi = CH_OFF + shr(cq_c, CH_LEN_BITS);
-        msg = if mi >= 0 && mi < r_s1.b.len { r_s1.b[mi] } else { 0 };
+        msg = r_s1.b[mi] else #outOfBounds -> @sentinel 0;
         cq_c' = ch_pop_one(cq_c);
         proc_c' = if proc_c < MAX_EVENTS then proc_c + 1 else MAX_EVENTS;
         chk_c' = chk_step(chk_c, msg);
@@ -352,7 +411,7 @@ local run_event_loop(total_events: EventCount) = loop {
 /// Executes `event_loop_pipeline` for [total_events] and formats the canonical digest line.
 run_bench(total_events: EventCount) -> Utf8String {
     st = run_event_loop(total_events);
-    dropped = if ST_DROP < st.buf.len { st.buf[ST_DROP] } else { 0 };
+    dropped = st.buf[ST_DROP] else #outOfBounds -> @sentinel 0;
     pauses = shr(st.pr, PAUSE_SHIFT);
     resumes = bitAnd(st.pr, RESUME_MASK);
     "events="
@@ -372,7 +431,7 @@ run_bench(total_events: EventCount) -> Utf8String {
 
 /// CLI entry point reading `N` (`m.args[1]`, default `65536`) and writing to `m.stdout`.
 main(m: MainArgs) {
-    raw = if ARGV_EVENTS < m.args.len { m.args[ARGV_EVENTS] } else { "65536" };
+    raw = if m.args.len > ARGV_EVENTS { m.args[ARGV_EVENTS] } else { "65536" };
     n = parse_events(raw, DEFAULT_EVENTS);
     m.stdout <- run_bench(n);
 }

@@ -13,7 +13,7 @@
 //! - Countdown tests use masked threshold checks (`bitAnd(cnt, p16 * 15) >= p16 * 2`) with a dedicated
 //!   `r == 1` fast path covering 50% of all permutation advances.
 //! - For `13 <= n <= 20`, falls back to a general persistent-array `[Elem]` path (`[fannkuch_arr]`) with
-//!   Perceus `RC=1` in-place `.set(...) else #outOfBounds -> []` updates.
+//!   Perceus `RC=1` in-place `.set` updates.
 
 /// Bounded permutation element `0..=19` for the general `13 <= n <= 20` fallback path.
 local type Elem = int[0..=19];
@@ -33,8 +33,10 @@ local type Parity = int[0..=1];
 /// Bounded alternating-sign checksum accumulator staying strictly inside unboxed `i64`.
 local type ChkSum = int[-100000000000000..=100000000000000];
 
+/// Bitmask (`2^60 - 1`) keeping the 15-nibble countdown register inside `[U60]`.
 local U60_MASK = 1152921504606846975;
 
+/// Packed 15-nibble initial cycle counts (`c[k] = k + 1` for `k = 1..=14`).
 local FULL_CNT15 = 1147797409030816544;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -204,7 +206,7 @@ local fannkuch12(
     }
 };
 
-/// Uniquely-owned (`RC=1`) array update on a permutation `[Elem]` with empty `#outOfBounds` fallback.
+/// Uniquely-owned (`RC=1`) bounds-guarded array update on a permutation `[Elem]`.
 local set_perm(a: [Elem], i: Elem, v: Elem) -> [Elem] = if i >= 0 && i < a.len { a.set(i, v) } else { a };
 
 /// Uniquely-owned (`RC=1`) array update on a countdown array `[int[0..=20]]`.
@@ -229,8 +231,8 @@ local fill_counts(r: int[1..=20], count: [int[0..=20]]) -> [int[0..=20]] = if r
 
 /// Reverses closed prefix `perm[lo..=hi]` in place via Perceus uniquely-owned updates.
 local reverse_prefix(perm: [Elem], lo: Elem, hi: Elem) -> [Elem] = if lo >= hi { perm } else {
-    a = if lo >= 0 && lo < perm.len { perm[lo] } else { 0 };
-    b = if hi >= 0 && hi < perm.len { perm[hi] } else { 0 };
+    a = perm[lo] else #outOfBounds -> @sentinel 0;
+    b = perm[hi] else #outOfBounds -> @sentinel 0;
     reverse_prefix(set_perm(set_perm(perm, lo, b), hi, a), lo + 1, hi - 1)
 };
 
@@ -245,7 +247,7 @@ local rotate_left(perm1: [Elem], i: Elem, r: int[1..=19], p0: Elem) -> [Elem] = 
     set_perm(perm1, r, p0)
 } else {
     ip1 = i + 1;
-    nxt = if ip1 >= 0 && ip1 < perm1.len { perm1[ip1] } else { 0 };
+    nxt = perm1[ip1] else #outOfBounds -> @sentinel 0;
     rotate_left(set_perm(perm1, i, nxt), i + 1, r, p0)
 };
 
@@ -257,7 +259,7 @@ local advance_arr(perm1: [Elem], count: [int[0..=20]], r: int[1..=20], n: int[13
 ) = if r >= n { (perm1, count, n) } else {
     p0 = if perm1.len > 0 { perm1[0] } else { 0 };
     p_rot = rotate_left(perm1, 0, r, p0);
-    c_cur = if r >= 0 && r < count.len { count[r] } else { 0 };
+    c_cur = count[r] else #outOfBounds -> @sentinel 0;
     c_next = if c_cur > 0 then c_cur - 1 else 0;
     c_upd = set_cnt(count, r, c_next);
     if c_next > 0 then (p_rot, c_upd, r) else advance_arr(p_rot, c_upd, r + 1, n)

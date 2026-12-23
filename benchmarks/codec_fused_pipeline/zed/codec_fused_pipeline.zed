@@ -4,22 +4,31 @@
 //! high-priority records, and aggregates summary statistics (`valid`, `kept`, `sum`, `min`, `max`,
 //! `rolling_hash`) with `0 B` intermediate heap allocation under UMP.
 
+/// Default packet count for CLI runs.
 local DEFAULT_N = 65536;
 
+/// Minimum supported packet count.
 local MIN_N = 8;
 
+/// Maximum supported packet count.
 local MAX_N = 1000000;
 
+/// Modulus for generated telemetry payload values.
 local VAL_MOD = 1000000;
 
+/// Minimum payload threshold for high-priority packet retention.
 local KEEP_THRESH = 100000;
 
+/// Prime modulus for the rolling telemetry hash.
 local HASH_MOD = 1000000007;
 
+/// Base-10 decimal radix.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
 /// Computes the expected 8-bit packet checksum for `(tag, val, flags)`.
@@ -60,14 +69,14 @@ local build_framed_stream(n: int) -> [int] = loop p {
 };
 
 /// Decodes one LEB128 varint starting at [pos] in [raw], returning `(value, next_pos)`.
-local decode_varint(raw: [int], pos: int, raw_len: int) -> (int, int) {
+local decode_varint(raw: [int], pos: int[0..]) -> (int, int[0..]) {
     res = loop {
-        initial .p = pos;
+        initial .p: int[0..] = pos;
         initial .val = 0;
         initial .shift: int[0..] = 0;
         initial .done = false;
-        while !done && p < raw_len;
-        b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
+        while !done && p < raw.len;
+        b = raw[p];
         val' = val + shl(bitAnd(b, 127), shift);
         p' = p + 1;
         if bitAnd(b, 128) == 0 {
@@ -92,9 +101,8 @@ local normalize_metric(tag: int, val: int, flags: int) -> int = val * (tag + 2) 
 /// Runs the fused 4-stage decode -> validate -> filter -> aggregate pipeline with `0 B` intermediate heap.
 local run_bench(n: int) -> (int, int, int, int, int, int) {
     raw = build_framed_stream(n);
-    raw_len = raw.len;
     fin = loop {
-        initial .pos = 0;
+        initial .pos: int[0..] = 0;
         initial .count = 0;
         initial .valid = 0;
         initial .kept = 0;
@@ -102,12 +110,12 @@ local run_bench(n: int) -> (int, int, int, int, int, int) {
         initial .min_v = 0;
         initial .max_v = 0;
         initial .hash = 17;
-        while pos < raw_len && count < n;
-        tag = if pos >= 0 && pos < raw.len { raw[pos] } else { 0 };
-        (val, p1) = decode_varint(raw, pos + 1, raw_len);
-        flags = if p1 >= 0 && p1 < raw.len { raw[p1] } else { 0 };
+        while pos < raw.len && count < n;
+        tag = raw[pos];
+        (val, p1) = decode_varint(raw, pos + 1);
+        flags = raw[p1] else #outOfBounds -> @sentinel 0;
         p2 = p1 + 1;
-        chk = if p2 >= 0 && p2 < raw.len { raw[p2] } else { 0 };
+        chk = raw[p2] else #outOfBounds -> @sentinel 0;
         pos' = p1 + 2;
         count' = count + 1;
         if is_valid_packet(tag, val, flags, chk) {

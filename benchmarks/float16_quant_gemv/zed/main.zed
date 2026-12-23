@@ -135,10 +135,10 @@ local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
 
 /// Reads an integer element from [xs] with fail-closed `#outOfBounds` fallback.
-local get_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+local get_i(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
 
 /// Reads a float element from [xs] with fail-closed `#outOfBounds` fallback.
-local get_f(xs: [f64], idx: int) -> f64 = if idx >= 0 && idx < xs.len { xs[idx] } else { 0.0 };
+local get_f(xs: [f64], idx: int) -> f64 = xs[idx] else #outOfBounds -> @sentinel 0.0;
 
 /// Computes exact `2^e` in `f64` with an `O(1)` fast-path for active `f16` exponents (`-5..=3`).
 local pow2_f64(e: int) -> f64 = match e {

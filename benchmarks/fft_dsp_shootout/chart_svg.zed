@@ -1,20 +1,28 @@
 //! Pure-Zed Okabe-Ito colorblind-safe SVG chart generator for the Split-Radix FFT + 2D 5-Point Jacobi Heat
 //! Stencil Core-0 PMU shootout (`benchmarks/fft_dsp_shootout/chart_svg.zed`).
 
+/// Okabe-Ito blue bar color for Zed AOT measurements.
 local OKABE_BLUE = "#0072B2";
 
+/// Okabe-Ito orange bar color for C11 reference measurements.
 local OKABE_ORANGE = "#E69F00";
 
+/// Okabe-Ito bluish-green bar color for scaling ratio bars.
 local OKABE_GREEN = "#009E73";
 
+/// Canvas background hex color.
 local BG = "#FFFFFF";
 
+/// Primary foreground ink hex color.
 local INK = "#1F2937";
 
+/// Secondary muted caption ink hex color.
 local MUTED = "#6B7280";
 
+/// Horizontal section divider stroke hex color.
 local GRID = "#E5E7EB";
 
+/// Formats signed integer [n] in canonical base-10 ASCII.
 local fmt_int(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_int(-n) } else {
     loop {
         initial .x = n;
@@ -25,6 +33,7 @@ local fmt_int(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ f
     }.s
 };
 
+/// Emits one labeled horizontal SVG bar at `([x], [y])` of dimensions `[w] x [h]`.
 local svg_bar(
     x: int,
     y: int,
@@ -53,6 +62,7 @@ local svg_bar(
     ++ label
     ++ "</text>\n";
 
+/// Emits a bold section header [title] and horizontal rule at vertical offset [y].
 local svg_section(y: int, title: Utf8String) -> Utf8String = "  <text x=\"28\" y=\""
     ++ fmt_int(y)
     ++ "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"700\" fill=\""

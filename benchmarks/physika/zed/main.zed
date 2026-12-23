@@ -26,28 +26,40 @@ import state.{
     make_f64_arr,
 };
 
+/// Upper bound on body count accepted from CLI.
 local MAX_N = 100000;
 
+/// Upper bound on frame count accepted from CLI.
 local MAX_FRAMES = 500;
 
+/// Default body count for the `pile` scene.
 local DEFAULT_PILE_N = 512;
 
+/// Default frame count for the `pile` scene.
 local DEFAULT_PILE_FRAMES = 40;
 
+/// Default body count for the `dominoes` scene.
 local DEFAULT_DOMINOES_N = 400;
 
+/// Default frame count for the `dominoes` scene.
 local DEFAULT_DOMINOES_FRAMES = 60;
 
+/// Default body count for the `rain` thin-plate scene.
 local DEFAULT_RAIN_N = 512;
 
+/// Default frame count for the `rain` thin-plate scene.
 local DEFAULT_RAIN_FRAMES = 60;
 
+/// Default cube side length (`8^3 = 512` bodies) for the `glued` fracture scene.
 local DEFAULT_GLUED_SIDE = 8;
 
+/// Default frame count for the `glued` fracture scene.
 local DEFAULT_GLUED_FRAMES = 48;
 
+/// Preallocated contact-arena capacity multiplier per body.
 local CONTACT_MULT = 16;
 
+/// Maximum consecutive substeps between forced spatial-hash broadphase rebuilds.
 local MAX_BP_AGE = 8;
 
 /// Final simulation snapshot and invariant counters for one scene run.
@@ -172,8 +184,8 @@ local run_neg_alloc(n: int) -> Utf8String {
         };
         s = loop k {
             initial .tot = 0.0;
-            while k < n;
-            tot' = tot + if k >= 0 && k < tmp.len { tmp[k] } else { 0.0 };
+            while k < tmp.len;
+            tot' = tot + tmp[k];
         };
         acc' = acc + s.tot;
     };

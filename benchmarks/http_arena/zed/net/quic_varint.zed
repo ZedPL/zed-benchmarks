@@ -5,7 +5,7 @@
 import net.http_types.{http_append_bytes};
 
 /// Reads octet [idx] from [buf], masked to `0..=255`, returning `0` when out of bounds.
-q_byte(buf: [int], idx: int) -> int = if idx >= 0 && idx < buf.len { bitAnd(buf[idx], 255) } else { 0 };
+q_byte(buf: [int], idx: int) -> int = bitAnd(buf[idx] else #outOfBounds -> @sentinel 0, 255);
 
 /// Encodes a 62-bit unsigned integer [val] (`0 ..= 2^62 - 1`) in RFC 9000 §16 format onto [dst].
 q_append_varint_impl(dst: [int], val: int) -> [int] | #quicVarintOverflow {

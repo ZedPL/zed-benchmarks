@@ -1,6 +1,6 @@
-import wire.{ByteBuf, Pos};
-
 //! Thin POSIX binary file I/O adapter for wire-format cross-interop (`--dump-wire` / `--verify-wire`).
+
+import wire.{ByteBuf, Pos};
 
 /// Maximum C path length in bytes.
 local MAX_PATH_BYTES = 4096;
@@ -8,29 +8,37 @@ local MAX_PATH_BYTES = 4096;
 /// Maximum wire file length in bytes (1 MiB safety cap).
 local MAX_WIRE_BYTES = 1048576;
 
-/// Signed 64-bit pointer bounds.
+/// Minimum signed 64-bit pointer address bound.
 local PTR_MIN = -9223372036854775808;
 
+/// Maximum signed 64-bit pointer address bound.
 local PTR_MAX = 9223372036854775807;
 
+/// C standard library `calloc` foreign binding.
 @foreign("c", "calloc")
 c_calloc: (nmemb: u64, size: u64) -> i64 | #lost;
 
+/// C standard library `memset` foreign binding.
 @foreign("c", "memset")
 c_memset: (dst: i64, c: i32, n: u64) -> i64 | #lost;
 
+/// C standard library `fopen` foreign binding.
 @foreign("c", "fopen")
 c_fopen: (path: i64, mode: i64) -> i64 | #lost;
 
+/// C standard library `fgetc` foreign binding.
 @foreign("c", "fgetc")
 c_fgetc: (fp: i64) -> i32 | #lost;
 
+/// C standard library `fputc` foreign binding.
 @foreign("c", "fputc")
 c_fputc: (ch: i32, fp: i64) -> i32 | #lost;
 
+/// C standard library `fclose` foreign binding.
 @foreign("c", "fclose")
 c_fclose: (fp: i64) -> i32 | #lost;
 
+/// C standard library `free` foreign binding.
 @foreign("c", "free")
 c_free: (ptr: i64) -> () | #lost;
 
@@ -76,7 +84,7 @@ write_wire_slice(path: Utf8String, buf: ByteBuf, start: Pos, end: Pos) -> int {
             initial idx = start;
             initial acc = 0;
             while idx < end;
-            b = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+            b = buf[idx] else #outOfBounds -> @sentinel 0;
             rc = c_fputc(bitAnd(b, 255), fp64) else #lost -> @sentinel -1;
             acc' = acc + if rc < 0 { 0 } else { 1 };
             idx' = idx + 1;

@@ -31,84 +31,124 @@ local type U31 = int[0..=2147483647];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Default telemetry frame count when no CLI argument is supplied.
 local DEFAULT_FRAMES = 65536;
 
+/// Minimum telemetry frame count accepted by the benchmark.
 local MIN_FRAMES = 16;
 
+/// Maximum telemetry frame count accepted from CLI (`10_000_000`).
 local MAX_FRAMES = 10000000;
 
+/// 4-bit opcode bitmask (`0xF`).
 local OPCODE_MASK = 15;
 
+/// Bit shift of the 4-bit opcode field in a 32-bit packed frame.
 local OPCODE_SHIFT = 28;
 
+/// 12-bit device ID bitmask (`0xFFF`).
 local DEV_MASK = 4095;
 
+/// Bit shift of the 12-bit device ID field in a 32-bit packed frame.
 local DEV_SHIFT = 16;
 
+/// 10-bit unsigned delta bitmask (`0x3FF`).
 local DELTA_MASK = 1023;
 
+/// Bit shift of the 10-bit signed delta field in a 32-bit packed frame.
 local DELTA_SHIFT = 6;
 
+/// Sign bit value (`512`) for 10-bit two's-complement delta decoding.
 local DELTA_SIGN_BIT = 512;
 
+/// Full 10-bit two's-complement wrap modulus (`1024`).
 local DELTA_RANGE = 1024;
 
+/// Bit shift of the opcode field inside the 26-bit CRC payload word.
 local PAYLOAD_OP_SHIFT = 22;
 
+/// Bit shift of the device ID field inside the 26-bit CRC payload word.
 local PAYLOAD_DEV_SHIFT = 10;
 
+/// 6-bit CRC-6/ITU remainder mask (`0x3F`).
 local CRC6_MASK = 63;
 
+/// Right shift aligning the top 4 bits of the 6-bit CRC state for nibble lookup.
 local CRC6_SHIFT2 = 2;
 
+/// 4-bit nibble mask (`0xF`).
 local NIBBLE_MASK = 15;
 
+/// Bit width of one CRC-6 lookup nibble (`4`).
 local NIBBLE_BITS = 4;
 
+/// Number of 4-bit nibbles covering the 26-bit telemetry payload (`7`).
 local PAYLOAD_NIBBLES = 7;
 
+/// Deterministic single-bit fault-injection period (`17`).
 local CORRUPT_MOD = 17;
 
+/// Initial 31-bit LCG seed for deterministic telemetry generation.
 local LCG_SEED = 5150;
 
+/// 31-bit LCG multiplier.
 local LCG_MULT = 1103515245;
 
+/// 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG mask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Bit shift extracting synthetic opcode bits from LCG state `s1`.
 local GEN_OP_SHIFT = 16;
 
+/// Bit shift extracting synthetic device ID bits from LCG state `s1`.
 local GEN_DEV_SHIFT = 4;
 
+/// Bit shift extracting synthetic delta bits from LCG state `s2`.
 local GEN_DELTA_SHIFT = 10;
 
+/// First XOR-fold shift (`16`) for 32-bit word parity.
 local PARITY_SHIFT16 = 16;
 
+/// Second XOR-fold shift (`8`) for 32-bit word parity.
 local PARITY_SHIFT8 = 8;
 
+/// Third XOR-fold shift (`4`) for 32-bit word parity.
 local PARITY_SHIFT4 = 4;
 
+/// Fourth XOR-fold shift (`2`) for 32-bit word parity.
 local PARITY_SHIFT2 = 2;
 
+/// Rolling polynomial checksum multiplier (`31`).
 local CHK_MULT = 31;
 
+/// 32-bit unsigned packed frame bitmask (`2^32 - 1`).
 local FRAME_MASK = 4294967295;
 
+/// 56-bit unsigned rolling checksum mask (`2^56 - 1`).
 MASK56 = 72057594037927935;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_BASE = 16;
 
+/// Number of hex digits formatted for a 56-bit checksum (`14`).
 local HEX_DIGITS = 14;
 
+/// 4-bit hex nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 15;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A_OFF = 87;
 
+/// CLI argument index for the frame count override (`m.args[1]`).
 local ARGV_FRAMES = 1;
 
 /// Auto-total `S0` constant map of per-opcode scale factors (`1..=8`).
@@ -243,12 +283,12 @@ local pack_frame(opcode: Opcode, dev_id: DevId, delta: SignedDelta) -> PackedFra
 
 /// Unpacks a 32-bit telemetry word [word] into exact sub-byte fields with 10-bit sign extension.
 local unpack_frame(word: PackedFrame) -> TelemetryFrame {
-    op: Opcode = bitAnd(shr(word, OPCODE_SHIFT), OPCODE_MASK);
-    dev: DevId = bitAnd(shr(word, DEV_SHIFT), DEV_MASK);
+    opcode: Opcode = bitAnd(shr(word, OPCODE_SHIFT), OPCODE_MASK);
+    dev_id: DevId = bitAnd(shr(word, DEV_SHIFT), DEV_MASK);
     raw10 = bitAnd(shr(word, DELTA_SHIFT), DELTA_MASK);
     delta: SignedDelta = if raw10 >= DELTA_SIGN_BIT then raw10 - DELTA_RANGE else raw10;
-    crc: Crc6 = bitAnd(word, CRC6_MASK);
-    { opcode: op, dev_id: dev, delta: delta, crc6: crc }
+    crc6: Crc6 = bitAnd(word, CRC6_MASK);
+    { opcode:, dev_id:, delta:, crc6: }
 }
 
 /// Computes odd parity (`0` or `1`) of a 32-bit telemetry frame word [word].

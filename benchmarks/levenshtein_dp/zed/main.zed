@@ -27,8 +27,10 @@ local type U31 = int[0..=2147483647];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Unsigned 56-bit checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Maximum supported sequence length (`100_000`).
 local MAX_N = 100000;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -82,22 +84,21 @@ local gen_seq(len: int[0..=100000], seed: U31) = loop i {
 /// Evaluates the edit-distance recurrence of [a] (rows) against [b] (columns) in `O(min(m, n))` space.
 ///
 /// ## Params
-/// - [a]: Row sequence of length [m].
+/// - [a]: Row sequence of length `m`.
 /// - [b]: Column sequence of length [n] (the shorter sequence).
-/// - [m]: Row count.
-/// - [n]: Column count.
+/// - [n]: Column count (`b.len`).
 ///
 /// ## Returns
 /// Final row `D[m][0..=n]` and the checksum `col_chk` folded over the final column `D[0..=m][n]`.
-local edit_rows(a: [Sym], b: [Sym], m: int[0..=100000], n: int[0..=100000]) = loop i {
+local edit_rows(a: [Sym], b: [Sym], n: int[0..=100000]) = loop i {
     initial .row: [Cost] = loop j {
         initial .out: [Cost] = [];
         while j <= n;
         out' = out.push(min(j, MAX_N));
     }.out;
     initial .col_chk: U56 = n;
-    while i < m;
-    ai = if i < a.len { a[i] } else { 0 };
+    while i < a.len;
+    ai = a[i];
     first = min(i + 1, MAX_N);
     diag0 = if row.len > 0 { row[0] } else { 0 };
     row0: [Cost] = if row.len > 0 { row.set(0, first) } else { row };
@@ -106,10 +107,10 @@ local edit_rows(a: [Sym], b: [Sym], m: int[0..=100000], n: int[0..=100000]) = lo
         initial .cur: [Cost] = row0;
         initial .diag: Cost = diag0;
         initial .left: Cost = first;
-        while j < n;
+        while j < b.len;
         j1 = j + 1;
-        up = if j1 < cur.len { cur[j1] } else { 0 };
-        bj = if j < b.len { b[j] } else { 0 };
+        up = cur[j1] else #outOfBounds -> @sentinel 0;
+        bj = b[j];
         v = min(min(min(up, left) + 1, diag + (if ai == bj then 0 else 1)), MAX_N);
         cur' = if j1 < cur.len { cur.set(j1, v) } else { cur };
         diag' = up;
@@ -140,8 +141,8 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
     n = max(m - m div 4, 0);
     sa = gen_seq(m, 42);
     sb = gen_seq(n, sa.state);
-    table = edit_rows(sa.syms, sb.syms, m, n);
-    dist = if n >= 0 && n < table.row.len { table.row[n] } else { 0 };
+    table = edit_rows(sa.syms, sb.syms, n);
+    dist = table.row[n] else #outOfBounds -> @sentinel 0;
     "m="
         ++ fmt_nonneg(m)
         ++ " n="

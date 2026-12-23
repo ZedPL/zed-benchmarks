@@ -5,30 +5,41 @@
 //! recurrence with `RC == 1` in-place state updates, and statically verified SI units (`with units(...)` /
 //! `without units(...)` erased to raw `f64` at compile time).
 
+/// Feature dimension per batched sample (`16`).
 local DIM = 16;
 
+/// Flat element count across all 32 batched samples (`32 * 16 = 512`).
 local BATCH_ELEMS = 512;
 
+/// Diagonal SSM/RNN hidden state width (`32`).
 local STATE = 32;
 
+/// Kinematics integration timestep in seconds (`0.02 s`).
 local DT = 0.02;
 
+/// 64-bit FNV-1a offset basis.
 local FNV_OFFSET = 1469598103934665603;
 
+/// 64-bit FNV-1a prime multiplier.
 local FNV_PRIME = 1099511628211;
 
+/// 31-bit non-negative mask (`2^31 - 1`) applied to quantized checksum inputs.
 local I31_MASK = 2147483647;
 
+/// Integer scale factor (`10^6`) for 6-decimal formatting.
 local FMT_SCALE = 1000000;
 
+/// Floating-point scale factor (`1e6`) for 6-decimal formatting.
 local FMT_SCALE_F = 1000000.0;
 
+/// Allocates an [n]-element `[f64]` array initialized to [v].
 local fill_f(n: int, v: f64) -> [f64] = loop i {
     initial .out: [f64] = [];
     while i < n;
     out' = out.push(v);
 }.out;
 
+/// Truncates finite `f64` [x] toward zero into an exact signed integer.
 local trunc_i(x: f64) -> int {
     neg = x < 0.0;
     mag = if neg then 0.0 - x else x;
@@ -56,6 +67,7 @@ local trunc_i(x: f64) -> int {
     if neg then 0 - res else res
 }
 
+/// Rounds finite `f64` [x] half-away-from-zero to nearest integer.
 local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
 
 /// Analytic derivative of the anharmonic potential `0.5*x^2 + 0.1*x^4 - 0.25*x`.
@@ -72,6 +84,7 @@ local step_kinematics(pos_m: f64, vel_ms: f64, acc_ms2: f64, dt_s: f64) -> (f64,
     (p_next, v_next)
 }
 
+/// Maps a decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int) -> Utf8String = match d {
     0 -> "0",
     1 -> "1",
@@ -85,6 +98,7 @@ local dec_digit(d: int) -> Utf8String = match d {
     _ -> "9",
 };
 
+/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_digit(d: int) -> Utf8String = match d {
     0 -> "0",
     1 -> "1",
@@ -104,10 +118,12 @@ local hex_digit(d: int) -> Utf8String = match d {
     _ -> "f",
 };
 
+/// Formats signed integer [n] in base-10 ASCII.
 local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < 10 {
     dec_digit(n)
 } else { int_dec(n div 10) ++ dec_digit(n mod 10) };
 
+/// Formats finite `f64` [x] to 6 decimal places (`%.6f`).
 local fmt_f6(x: f64) -> Utf8String {
     neg = x < 0.0;
     q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
@@ -123,12 +139,14 @@ local fmt_f6(x: f64) -> Utf8String {
     (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
 }
 
+/// Formats 64-bit hash [h] as 16 lowercase hexadecimal characters.
 local fmt_hex64(h: int) -> Utf8String = loop i {
     initial .s = "";
     while i < 16;
     s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
 }.s;
 
+/// Parses a strictly positive decimal integer from [s], returning [fallback] if invalid.
 local parse_pos_int(s: Utf8String, fallback: int) -> int {
     if s.byte_len <= 0 { fallback } else {
         lp = loop i {
@@ -161,16 +179,16 @@ local run_vmap_energy(n_steps: int) -> f64 {
         while it < vmap_iters;
         cur' = loop idx {
             initial .arr = cur;
-            while idx < BATCH_ELEMS;
-            x = if idx < arr.len { arr[idx] } else { 0.0 };
+            while idx < arr.len;
+            x = arr[idx];
             dj = potential_grad_scalar(x);
-            arr' = if idx < arr.len { arr.set(idx, x - 0.05 * dj) } else { arr };
+            arr' = arr.set(idx, x - 0.05 * dj);
         }.arr;
     }.cur;
     loop idx {
         initial .s = 0.0;
-        while idx < BATCH_ELEMS;
-        x = if idx < batch_f.len { batch_f[idx] } else { 0.0 };
+        while idx < batch_f.len;
+        x = batch_f[idx];
         s' = s + 0.5 * x * x + 0.1 * x * x * x * x - 0.25 * x;
     }.s
 }
@@ -201,10 +219,10 @@ local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
             initial .y = 0.0;
             while i < STATE;
             u = f64((t * 17 + i * 11 + 3) mod 29 - 14) * 0.05;
-            ai = if i < a_diag.len { a_diag[i] } else { 0.0 };
-            hvi = if i < hv.len { hv[i] } else { 0.0 };
-            bi = if i < b_diag.len { b_diag[i] } else { 0.0 };
-            ci = if i < c_diag.len { c_diag[i] } else { 0.0 };
+            ai = a_diag[i] else #outOfBounds -> @sentinel 0.0;
+            hvi = hv[i] else #outOfBounds -> @sentinel 0.0;
+            bi = b_diag[i] else #outOfBounds -> @sentinel 0.0;
+            ci = c_diag[i] else #outOfBounds -> @sentinel 0.0;
             hi = ai * hvi + bi * u;
             hv' = if i < hv.len { hv.set(i, hi) } else { hv };
             y' = y + ci * hi + 0.05 * u;
@@ -218,7 +236,7 @@ local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
         initial .vel = 0.25;
         while t < n_steps;
         hidx = t mod STATE;
-        acc = if hidx < h_final.len { h_final[hidx] } else { 0.0 } * 0.1;
+        acc = (h_final[hidx] else #outOfBounds -> @sentinel 0.0) * 0.1;
         (np, nv) = step_kinematics(pos, vel, acc, DT);
         pos' = np;
         vel' = nv;
@@ -226,14 +244,15 @@ local run_ssm_kinematics(n_steps: int) -> ([f64], f64, f64) {
     (h_final, scan_res.y_sq, kin.pos)
 }
 
+/// CLI entry point reading step count from `m.args[1]` (default `50`) and writing to `m.stdout`.
 main(m: MainArgs) {
     n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 50) else 50;
     grad_energy = run_vmap_energy(n_steps);
     (h_final, y_sq, kin_pos) = run_ssm_kinematics(n_steps);
     chk = loop i {
         initial .h = FNV_OFFSET;
-        while i < STATE;
-        q = round_i(if i < h_final.len { h_final[i] } else { 0.0 } * FMT_SCALE_F);
+        while i < h_final.len;
+        q = round_i(h_final[i] * FMT_SCALE_F);
         h' = bitXor(h, bitAnd(q, I31_MASK)) * FNV_PRIME;
     }.h;
     chk2 = bitXor(chk, bitAnd(round_i(kin_pos * FMT_SCALE_F), I31_MASK)) * FNV_PRIME;

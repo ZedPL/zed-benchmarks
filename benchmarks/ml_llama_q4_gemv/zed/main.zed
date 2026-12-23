@@ -4,50 +4,73 @@
 //! Position Embeddings (RoPE with hoisted `inv_freq` and per-step `sin`/`cos` tables), rolling KV-cache
 //! causal attention (flat `RC == 1` `kv_k`/`kv_v` buffers without struct-extraction CoW), and SwiGLU MLP.
 
+/// Model embedding dimension (`128`).
 local D = 128;
 
+/// SwiGLU MLP hidden dimension (`256`).
 local H = 256;
 
+/// Number of multi-head attention heads (`4`).
 local N_HEADS = 4;
 
+/// Per-head attention dimension (`D / N_HEADS = 32`).
 local HEAD_DIM = 32;
 
+/// GGUF Q4_0 / Q8_0 quantization block size (`32`).
 local QK32 = 32;
 
+/// Rolling causal KV-cache window length (`32` tokens).
 local KV_WIN = 32;
 
+/// RMSNorm numerical stability epsilon (`1e-6`).
 local EPS = 1.0e-6;
 
+/// Mathematical constant `pi`.
 local PI = 3.141592653589793;
 
+/// Mathematical constant `2 * pi`.
 local TWO_PI = 6.283185307179586;
 
+/// Natural logarithm `ln(2)`.
 local LN2 = 0.6931471805599453;
 
+/// Reciprocal `1 / ln(2)` for `exp_f` range reduction.
 local INV_LN2 = 1.4426950408889634;
 
+/// Natural log of RoPE base `ln(10000)`.
 local ROPE_LN_BASE = 9.210340371976184;
 
+/// XXHash prime 1 used for deterministic Q4_0 scale generation.
 local XXH_PRIME1 = 2654435761;
 
+/// XXHash prime 2 used for deterministic Q4_0 scale generation.
 local XXH_PRIME2 = 2246822519;
 
+/// Low-nibble LCG multiplier for Q4_0 weight generation.
 local LCG0_MUL = 1103515245;
 
+/// Low-nibble LCG increment for Q4_0 weight generation.
 local LCG0_INC = 12345;
 
+/// High-nibble LCG multiplier for Q4_0 weight generation.
 local LCG1_MUL = 1664525;
 
+/// High-nibble LCG increment for Q4_0 weight generation.
 local LCG1_INC = 1013904223;
 
+/// 64-bit FNV-1a offset basis for final output checksum.
 local FNV_OFFSET = 1469598103934665603;
 
+/// 64-bit FNV-1a prime multiplier.
 local FNV_PRIME = 1099511628211;
 
+/// 31-bit mask (`2^31 - 1`) applied to quantized checksum inputs.
 local I31_MASK = 2147483647;
 
+/// Integer scale factor (`10^6`) for 6-decimal formatting.
 local FMT_SCALE = 1000000;
 
+/// Floating-point scale factor (`1e6`) for 6-decimal formatting.
 local FMT_SCALE_F = 1000000.0;
 
 /// Packed GGUF Q4_0 matrix: [rows] x [cols] stored as `[rows * (cols / 32)]` scales and `[rows * (cols / 2)]`
@@ -57,18 +80,23 @@ struct Q4Matrix { rows: int, cols: int, scales: [f64], qs: [int] }
 /// Activation quantized to GGUF Q8_0 (`[n / 32]` block scales + `[n]` signed integers in `-127..=127`).
 struct Q8Vec { scales: [f64], qs: [int] }
 
-local get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+/// Reads element [i] from `f64` array [xs], returning `0.0` when out of bounds.
+local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> @sentinel 0.0;
 
-local get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+/// Reads element [i] from `int` array [xs], returning `0` when out of bounds.
+local get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel 0;
 
+/// Updates element [i] of [xs] in place when `RC == 1` with bounds-guarded no-op fallback.
 local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
+/// Allocates an [n]-element `[f64]` array initialized to [v].
 local fill_f(n: int, v: f64) -> [f64] = loop i {
     initial .out: [f64] = [];
     while i < n;
     out' = out.push(v);
 }.out;
 
+/// Truncates finite `f64` [x] toward zero into an exact signed integer.
 local trunc_i(x: f64) -> int {
     neg = x < 0.0;
     mag = if neg then 0.0 - x else x;
@@ -96,8 +124,10 @@ local trunc_i(x: f64) -> int {
     if neg then 0 - res else res
 }
 
+/// Rounds finite `f64` [x] half-away-from-zero to nearest integer.
 local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
 
+/// Evaluates `2^exp` via binary exponentiation for integer exponent [exp].
 local pow2_f(exp: int) -> f64 {
     neg = exp < 0;
     ae = if neg then 0 - exp else exp;
@@ -112,33 +142,17 @@ local pow2_f(exp: int) -> f64 {
     }.acc
 }
 
+/// Evaluates `exp(x)` via `ln(2)` range reduction and a degree-10 Horner polynomial.
 local exp_f(x: f64) -> f64 {
     cx = if x < -700.0 then -700.0 else if x > 700.0 then 700.0 else x;
     k = round_i(cx * INV_LN2);
     r = cx - f64(k) * LN2;
-    poly = 1.0
-        + r
-            * (1.0
-                + r
-                    * (0.5
-                        + r
-                            * (1.0 / 6.0
-                                + r
-                                    * (1.0 / 24.0
-                                        + r
-                                            * (1.0 / 120.0
-                                                + r
-                                                    * (1.0 / 720.0
-                                                        + r
-                                                            * (1.0 / 5040.0
-                                                                + r
-                                                                    * (1.0 / 40320.0
-                                                                        + r
-                                                                            * (1.0 / 362880.0
-                                                                                + r / 3628800.0)))))))));
+    t5 = 1.0 / 720.0 + r * (1.0 / 5040.0 + r * (1.0 / 40320.0 + r * (1.0 / 362880.0 + r / 3628800.0)));
+    poly = 1.0 + r * (1.0 + r * (0.5 + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / 120.0 + r * t5)))));
     poly * pow2_f(k)
 }
 
+/// Evaluates `(sin(ang), cos(ang))` via `[-pi/2, pi/2]` reduction and Horner series.
 local sin_cos_f(ang: f64) -> (f64, f64) {
     k = round_i(ang / TWO_PI);
     r = ang - f64(k) * TWO_PI;
@@ -148,34 +162,22 @@ local sin_cos_f(ang: f64) -> (f64, f64) {
         (0.0 - PI - r1, -1.0)
     } else { (r1, 1.0) };
     t2 = t * t;
-    s = t
-        * (1.0
-            - t2
-                * (1.0 / 6.0
-                    - t2 * (1.0 / 120.0 - t2 * (1.0 / 5040.0 - t2 * (1.0 / 362880.0 - t2 / 39916800.0)))));
-    c = flip
-        * (1.0
-            - t2
-                * (0.5
-                    - t2
-                        * (1.0 / 24.0
-                            - t2
-                                * (1.0 / 720.0
-                                    - t2 * (1.0 / 40320.0 - t2 * (1.0 / 3628800.0 - t2 / 479001600.0))))));
+    st = 1.0 / 120.0 - t2 * (1.0 / 5040.0 - t2 * (1.0 / 362880.0 - t2 / 39916800.0));
+    s = t * (1.0 - t2 * (1.0 / 6.0 - t2 * st));
+    ct = 1.0 / 720.0 - t2 * (1.0 / 40320.0 - t2 * (1.0 / 3628800.0 - t2 / 479001600.0));
+    c = flip * (1.0 - t2 * (0.5 - t2 * (1.0 / 24.0 - t2 * ct)));
     (s, c)
 }
 
+/// Evaluates the SiLU activation `x / (1 + exp(-x))`.
 local silu_f(x: f64) -> f64 = x / (1.0 + exp_f(0.0 - x));
 
 /// Precomputes constant RoPE inverse-frequency table (`HEAD_DIM / 2` entries) once before decoding.
-local mk_rope_inv_freq() -> [f64] {
-    half = HEAD_DIM div 2;
-    loop i {
-        initial .out: [f64] = [];
-        while i < half;
-        out' = out.push(exp_f(0.0 - ROPE_LN_BASE * f64(2 * i) / f64(HEAD_DIM)));
-    }.out
-}
+local mk_rope_inv_freq() -> [f64] = loop i {
+    initial .out: [f64] = [];
+    while i < HEAD_DIM div 2;
+    out' = out.push(exp_f(0.0 - ROPE_LN_BASE * f64(2 * i) / f64(HEAD_DIM)));
+}.out;
 
 /// Computes per-step `(sin_tab, cos_tab)` once per token [pos] for reuse across all heads and `q`/`k`.
 local mk_rope_sincos(inv_freq: [f64], pos: int) -> ([f64], [f64]) {
@@ -291,6 +293,7 @@ local gemv_q4_q8(w: Q4Matrix, x: Q8Vec) -> [f64] {
     }.out
 }
 
+/// Applies RMSNorm to activation vector [x] with per-channel scale weights [w].
 local rms_norm(x: [f64], w: [f64]) -> [f64] {
     n = x.len;
     ss = loop i {
@@ -307,6 +310,7 @@ local rms_norm(x: [f64], w: [f64]) -> [f64] {
     }.out
 }
 
+/// Computes multi-head causal attention for query [q] over rolling KV-cache window [win_len].
 local attn_step(q: [f64], kv_k: [f64], kv_v: [f64], win_len: int) -> [f64] {
     scale = 1.0 / sqrt(f64(HEAD_DIM));
     loop h {
@@ -349,17 +353,21 @@ local attn_step(q: [f64], kv_k: [f64], kv_v: [f64], win_len: int) -> [f64] {
     }.out
 }
 
+/// Maps a decimal digit `0..=9` (clamped) to its single ASCII character.
 local dec_digit(d: int) -> Utf8String = from_codepoint(48 + (if d < 0 then 0 else if d > 9 then 9 else d));
 
+/// Maps a 4-bit nibble `0..=15` (clamped) to its lowercase ASCII hex character.
 local hex_digit(d: int) -> Utf8String {
     c = if d < 0 then 0 else if d > 15 then 15 else d;
     from_codepoint(if c < 10 then 48 + c else 87 + c)
 }
 
+/// Formats signed integer [n] in base-10 ASCII.
 local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < 10 {
     dec_digit(n)
 } else { int_dec(n div 10) ++ dec_digit(n mod 10) };
 
+/// Formats finite `f64` [x] to 6 decimal places (`%.6f`).
 local fmt_f6(x: f64) -> Utf8String {
     neg = x < 0.0;
     q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
@@ -375,12 +383,14 @@ local fmt_f6(x: f64) -> Utf8String {
     (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
 }
 
+/// Formats 64-bit hash [h] as 16 lowercase hexadecimal characters.
 local fmt_hex64(h: int) -> Utf8String = loop i {
     initial .s = "";
     while i < 16;
     s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
 }.s;
 
+/// Parses a strictly positive decimal integer from [s], returning [fallback] if invalid.
 local parse_pos_int(s: Utf8String, fallback: int) -> int {
     if s.byte_len <= 0 { fallback } else {
         lp = loop i {
@@ -388,11 +398,8 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
             initial .ok = true;
             while i < s.byte_len && ok;
             b = s.byte_at(i);
-            if b is int[48..=57] {
-                acc' = acc * 10 + (b - 48);
-            } else {
-                ok' = false;
-            };
+            acc' = if b is int[48..=57] then acc * 10 + (b - 48) else acc;
+            ok' = b is int[48..=57];
         };
         if lp.ok && lp.acc > 0 then lp.acc else fallback
     }
@@ -411,17 +418,11 @@ local format_llama_result(n_steps: int, final_x: [f64]) -> Utf8String {
         sm' = sm + v;
         chk' = bitXor(chk, bitAnd(q, I31_MASK)) * FNV_PRIME;
     };
-    "steps="
-        ++ int_dec(n_steps)
-        ++ " dim=128 hidden=256 l2="
-        ++ fmt_f6(sqrt(stats.l2))
-        ++ " sum="
-        ++ fmt_f6(stats.sm)
-        ++ " chk="
-        ++ fmt_hex64(stats.chk)
-        ++ "\n"
+    head = "steps=" ++ int_dec(n_steps) ++ " dim=128 hidden=256 l2=" ++ fmt_f6(sqrt(stats.l2));
+    head ++ " sum=" ++ fmt_f6(stats.sm) ++ " chk=" ++ fmt_hex64(stats.chk) ++ "\n"
 }
 
+/// CLI entry point reading decode step count from `m.args[1]` (default `20`) and writing to `m.stdout`.
 main(m: MainArgs) {
     n_steps = if m.args.len > 1 then parse_pos_int(m.args[1], 20) else 20;
     wq = mk_q4_matrix(D, D, 101);

@@ -95,11 +95,12 @@ local geomean_panel(
     n = if langs.len > 0 { langs.len } else { 1 };
     row_h = (ph - 16.0) / int_to_f64(n);
     bh = if row_h * 0.56 > 24.0 { 24.0 } else { row_h * 0.56 };
+    // Render one log-scaled horizontal bar and pill label per language.
     bars = loop i {
         initial .acc: [SceneNode] = [];
         while i < langs.len;
         lk = langs[i];
-        v = if i < vals.len { vals[i] } else { 0.0 };
+        v = vals[i] else #outOfBounds -> @sentinel 0.0;
         yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
         cl = if v > 220.0 { 220.0 } else if v < 0.7 { 0.7 } else { v };
         bw = if v > 0.0 { scale_map(sc, cl) - px } else { 4.0 };
@@ -184,11 +185,12 @@ render_binary_size_svg(doc: JsonDoc) -> AuditedSvg {
         .push(line_node(ref_x, py, ref_x, py + ph, dashed_style(COLORS[#zed], 1.4)));
     n = if langs.len > 0 { langs.len } else { 1 };
     row_h = (ph - 16.0) / int_to_f64(n);
+    // Render one log-scaled horizontal bar per compiled language against the 1 MB target line.
     bars = loop i {
         initial .acc: [SceneNode] = [];
         while i < langs.len;
         lk = langs[i];
-        sz = if i < sizes.len { sizes[i] } else { 0.0 };
+        sz = sizes[i] else #outOfBounds -> @sentinel 0.0;
         yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
         bw = if sz > 8192.0 { scale_map(sc, sz) - px } else { 4.0 };
         is_z = lk == "zed";

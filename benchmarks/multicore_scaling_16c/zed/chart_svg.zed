@@ -4,12 +4,16 @@
 //! OpenMP/pthreads; right: Core-0 Hardware-PMU `1x -> 8x` instruction scaling bars) with zero
 //! Python/Seaborn/Matplotlib dependencies (`PortCaps = [stdio]`).
 
+/// SVG canvas width in pixels (`1120`).
 local SVG_W = 1120;
 
+/// SVG canvas height in pixels (`440`).
 local SVG_H = 440;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
 /// Okabe-Ito colorblind-safe hex palette.
@@ -40,7 +44,7 @@ local svg_polyline(xs: [int], ys: [int], color: Utf8String, dashed: bool) -> Utf
         initial .out: [Utf8String] = [];
         while i < xs.len;
         x = xs[i];
-        y = if i < ys.len { ys[i] } else { 0 };
+        y = ys[i] else #outOfBounds -> @sentinel 0;
         out' = out.push(fmt_i(x) ++ "," ++ fmt_i(y));
     }.out;
     dash_attr = if dashed { " stroke-dasharray=\"6,4\"" } else { "" };

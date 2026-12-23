@@ -3,27 +3,34 @@
 
 import util.{fmt_hex14, fmt_nonneg, fmt_signed, mix_chk, quantize_f64};
 
-/// Incremental attitude rotor components (normalized once before loop).
+/// Incremental attitude rotor scalar `w` component (normalized once before loop).
 local DQ_W = 0.9998;
 
+/// Incremental attitude rotor `x` component.
 local DQ_X = 0.011;
 
+/// Incremental attitude rotor `y` component.
 local DQ_Y = -0.013;
 
+/// Incremental attitude rotor `z` component.
 local DQ_Z = 0.010;
 
-/// Body-frame reference vector `(1.0, 0.5, -0.25)`.
+/// Body-frame reference vector `x` component.
 local BX = 1.0;
 
+/// Body-frame reference vector `y` component.
 local BY = 0.5;
 
+/// Body-frame reference vector `z` component.
 local BZ = -0.25;
 
-/// Target unit direction `(1/sqrt(3), 1/sqrt(3), 1/sqrt(3))`.
+/// Target unit direction `x` component (`1/sqrt(3)`).
 local TX = 0.5773502691896257;
 
+/// Target unit direction `y` component (`1/sqrt(3)`).
 local TY = 0.5773502691896257;
 
+/// Target unit direction `z` component (`1/sqrt(3)`).
 local TZ = 0.5773502691896257;
 
 /// Gradient-descent attitude-tracking step size.

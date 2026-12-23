@@ -2,20 +2,28 @@
 //! (`p = produce(xs); sum_all(p) + max_all(p)`) exercising zero-RAM `cross_fn_fuse` deforestation
 //! (`benchmarks/fusion_horizontal_fanout/zed/main.zed`).
 
+/// Minimum allowed input array length.
 local MIN_N = 8;
 
+/// Maximum allowed input array length.
 local MAX_N = 20000000;
 
+/// Default CLI input length when no argument is supplied.
 local DEFAULT_N = 2000000;
 
+/// Prime modulus used to synthesize deterministic input values.
 local INPUT_MOD = 251;
 
+/// Affine multiplier applied by `produce`.
 local PROD_MUL = 2;
 
+/// Affine additive bias applied by `produce`.
 local PROD_ADD = 3;
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).

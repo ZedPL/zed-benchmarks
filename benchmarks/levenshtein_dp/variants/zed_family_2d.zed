@@ -17,8 +17,10 @@ local type U31 = int[0..=2147483647];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Unsigned 56-bit checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Maximum supported sequence length (`100_000`).
 local MAX_N = 100000;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -70,7 +72,7 @@ local gen_seq(len: int[0..=100000], seed: U31) = loop i {
 };
 
 /// Reads symbol [idx] from [xs], returning `0` when out of bounds.
-local sym_at(xs: [Sym], idx: int) -> Sym = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+local sym_at(xs: [Sym], idx: int) -> Sym = xs[idx] else #outOfBounds -> @sentinel 0;
 
 /// Evaluates the full 2D edit-distance indexed family of [a] (rows) against [b] (columns).
 ///

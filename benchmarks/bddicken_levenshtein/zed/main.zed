@@ -6,6 +6,7 @@
 //! scratch across `distance` calls, and in-place Perceus `rc == 1` row reuse (no redundant `curr -> prev`
 //! copy loop).
 
+/// Maximum number of corpus words evaluated (`72`).
 local MAX_WORDS = 72;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -211,12 +212,12 @@ local load_words(count: int[2..=72]) -> [Utf8String] {
     loop i {
         initial .out: [Utf8String] = [];
         while i < count;
-        w = if i < 36 { if i < p0.len { p0[i] } else { "" } } else if i < 66 {
+        w = if i < 36 { p0[i] else #outOfBounds -> @sentinel "" } else if i < 66 {
             k1 = i - 36;
-            if k1 < p1.len { p1[k1] } else { "" }
+            p1[k1] else #outOfBounds -> @sentinel ""
         } else {
             k2 = i - 66;
-            if k2 < p2.len { p2[k2] } else { "" }
+            p2[k2] else #outOfBounds -> @sentinel ""
         };
         out' = out.push(w);
     }.out
@@ -237,12 +238,16 @@ local type Pack4B = int[0..=4294967295];
 /// Packed 4-cell DP row word (`0..=2^56 - 1`, 14 bits per `Cell`).
 local type Pack4C = int[0..=72057594037927935];
 
+/// 14-bit DP cell bitmask (`2^14 - 1`).
 local C_MASK = 16383;
 
+/// Shift factor for lane 1 (`2^14`) in a 4-cell packed DP word.
 local C_S1 = 16384;
 
+/// Shift factor for lane 2 (`2^28`) in a 4-cell packed DP word.
 local C_S2 = 268435456;
 
+/// Shift factor for lane 3 (`2^42`) in a 4-cell packed DP word.
 local C_S3 = 4398046511104;
 
 /// Unpacks the bytes of [s] into dense 4-byte `[Pack4B]` words (`ceil(n / 4)` words).
@@ -252,10 +257,10 @@ local pack_bytes4(s: Utf8String, n: Cost) -> [Pack4B] {
         initial .acc: [Pack4B] = [];
         while w < wcnt;
         base = w * 4;
-        b0 = if base >= 0 && base < s.byte_len { s.byte_at(base) } else { 0 };
-        b1 = if base + 1 >= 0 && base + 1 < s.byte_len { s.byte_at(base + 1) } else { 0 };
-        b2 = if base + 2 >= 0 && base + 2 < s.byte_len { s.byte_at(base + 2) } else { 0 };
-        b3 = if base + 3 >= 0 && base + 3 < s.byte_len { s.byte_at(base + 3) } else { 0 };
+        b0 = s.byte_at(base) else #outOfBounds -> @sentinel 0;
+        b1 = s.byte_at(base + 1) else #outOfBounds -> @sentinel 0;
+        b2 = s.byte_at(base + 2) else #outOfBounds -> @sentinel 0;
+        b3 = s.byte_at(base + 3) else #outOfBounds -> @sentinel 0;
         acc' = acc.push(b0 + b1 * 256 + b2 * 65536 + b3 * 16777216);
     }.acc
 }
@@ -287,9 +292,9 @@ local step_row4(sb4: [Pack4B], wcnt: Cost, cb: Byte, row_idx: Cost, row: [Pack4C
     initial .r: [Pack4C] = row;
     initial .prev_diag: Cell = row_idx;
     initial .left: Cell = row_idx + 1;
-    while w < wcnt;
-    rw = if w < r.len { r[w] } else { 0 };
-    sw = if w < sb4.len { sb4[w] } else { 0 };
+    while w < wcnt && w < r.len && w < sb4.len;
+    rw = r[w];
+    sw = sb4[w];
     u0: Cell = bitAnd(rw, C_MASK);
     u1: Cell = bitAnd(shr(rw, 14), C_MASK);
     u2: Cell = bitAnd(shr(rw, 28), C_MASK);
@@ -299,7 +304,7 @@ local step_row4(sb4: [Pack4B], wcnt: Cost, cb: Byte, row_idx: Cost, row: [Pack4C
     d2 = wf_cell(bitAnd(shr(sw, 16), 255), cb, u2, d1, u1);
     d3 = wf_cell(bitAnd(shr(sw, 24), 255), cb, u3, d2, u2);
     nrw = d0 + d1 * C_S1 + d2 * C_S2 + d3 * C_S3;
-    r' = if w < r.len { r.set(w, nrw) } else { r };
+    r' = r.set(w, nrw);
     prev_diag' = u3;
     left' = d3;
 }.r;
@@ -317,9 +322,9 @@ local step_4rows4(sb4: [Pack4B], wcnt: Cost, lw: Pack4B, i0: Cost, row: [Pack4C]
         initial .l1: Cell = i0 + 2;
         initial .l2: Cell = i0 + 3;
         initial .l3: Cell = i0 + 4;
-        while w < wcnt;
-        rw = if w < r.len { r[w] } else { 0 };
-        sw = if w < sb4.len { sb4[w] } else { 0 };
+        while w < wcnt && w < r.len && w < sb4.len;
+        rw = r[w];
+        sw = sb4[w];
         c0 = bitAnd(sw, 255);
         c1 = bitAnd(shr(sw, 8), 255);
         c2 = bitAnd(shr(sw, 16), 255);
@@ -345,7 +350,7 @@ local step_4rows4(sb4: [Pack4B], wcnt: Cost, lw: Pack4B, i0: Cost, row: [Pack4C]
         f2 = wf_cell(c2, cb3, e2, f1, e1);
         f3 = wf_cell(c3, cb3, e3, f2, e2);
         nrw = f0 + f1 * C_S1 + f2 * C_S2 + f3 * C_S3;
-        r' = if w < r.len { r.set(w, nrw) } else { r };
+        r' = r.set(w, nrw);
         pd0' = u3;
         l0' = a3;
         l1' = b3;
@@ -366,11 +371,10 @@ local distance(s1: Utf8String, s2: Utf8String) -> Cost {
         wcnt: Cost = (m + 3) div 4;
         sb4 = pack_bytes4(short_s, m);
         lb4 = pack_bytes4(long_s, n);
-        lwcnt = (n + 3) div 4;
         fin = loop wi {
             initial .row: [Pack4C] = init_row4(m);
-            while wi < lwcnt;
-            lw = if wi < lb4.len { lb4[wi] } else { 0 };
+            while wi < lb4.len;
+            lw = lb4[wi];
             i0: Cost = min(wi * 4, 4096);
             row' = if i0 + 3 < n { step_4rows4(sb4, wcnt, lw, i0, row) } else {
                 r1 = step_row4(sb4, wcnt, bitAnd(lw, 255), i0, row);
@@ -384,7 +388,7 @@ local distance(s1: Utf8String, s2: Utf8String) -> Cost {
         };
         last_w = (m - 1) div 4;
         lane = (m - 1) mod 4;
-        rw_end = if last_w >= 0 && last_w < fin.row.len { fin.row[last_w] } else { 0 };
+        rw_end = fin.row[last_w] else #outOfBounds -> @sentinel 0;
         raw = if lane == 0 { bitAnd(rw_end, C_MASK) } else if lane == 1 {
             bitAnd(shr(rw_end, 14), C_MASK)
         } else if lane == 2 { bitAnd(shr(rw_end, 28), C_MASK) } else { bitAnd(shr(rw_end, 42), C_MASK) };
@@ -403,7 +407,7 @@ local distances(words: [Utf8String]) -> [int] {
             initial .out: [int] = acc;
             while j + i + 1 < cnt;
             jidx = j + i + 1;
-            wj = if jidx < words.len { words[jidx] } else { "" };
+            wj = words[jidx];
             out' = out.push(distance(wi, wj));
         }.out;
         acc' = row_acc;

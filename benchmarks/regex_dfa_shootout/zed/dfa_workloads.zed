@@ -7,30 +7,43 @@
 
 import dfa_core.{Byte, ByteBuf, ChunkBuf, HASH_SEED, MASK48, Pos, State, U48, U56, U62, mix_span};
 
+/// Unboxed 62-bit packed DFA result (`(matches << 48) | span_hash`).
 type PackedRes = int[0..=4611686018427387903];
 
+/// Loop-carried inner chunk state for `dfa_redos_ab`.
 local struct StepState { s: State, ms: Pos, mc: Pos, hh: U48 }
 
+/// Packed 7-byte `'aaaaaaa'` word (`0x61` repeated 7 times) for fast-skip scanning.
 local SEVEN_A: U56 = 27410143614427489;
 
+/// Low ASCII bitmask (`0..=61`) for HTTP request path characters (`[0-9/_-]`).
 local PATH_LO: U62 = 288124823035445248;
 
+/// High ASCII bitmask (`65..=126`) for HTTP request path characters (`[a-z_]`).
 local PATH_HI: U62 = 288230372930486272;
 
+/// Low ASCII bitmask (`0..=61`) for email local-part characters (`[0-9+.-]`).
 local LOCAL_LO: U62 = 288063250384289792;
 
+/// High ASCII bitmask (`65..=126`) for email local-part characters (`[a-z_]`).
 local LOCAL_HI: U62 = 288230372930486272;
 
+/// Low ASCII bitmask (`0..=61`) for email domain label characters (`[0-9-]`).
 local DOM_LO: U62 = 287984085547089920;
 
+/// High ASCII bitmask (`65..=126`) for email domain label characters (`[a-z]`).
 local DOM_HI: U62 = 288230371856744448;
 
+/// Low ASCII bitmask (`0..=61`) for URL host characters (`[0-9.-]`).
 local HOST_LO: U62 = 288054454291267584;
 
+/// High ASCII bitmask (`65..=126`) for URL host characters (`[a-z]`).
 local HOST_HI: U62 = 288230371856744448;
 
+/// Low ASCII bitmask (`0..=61`) for URL body characters (`[0-9/._-]`).
 local URL_LO: U62 = 288195191779622912;
 
+/// High ASCII bitmask (`65..=126`) for URL body characters (`[a-z_~]`).
 local URL_HI: U62 = 2594073382144180224;
 
 /// Packs `(matches, hash)` into an unboxed `U62` (`matches` in bits `48..61`).
@@ -52,8 +65,10 @@ local in_cls(b: Byte, lo: U62, hi: U62) -> bool {
     } else { false }
 }
 
+/// Returns `true` if byte [b] is an ASCII uppercase letter (`'A'..'Z'`).
 local is_upper(b: Byte) -> bool = b >= 65 && b <= 90;
 
+/// Returns `true` if byte [b] is an ASCII decimal digit (`'0'..'9'`).
 local is_digit(b: Byte) -> bool = b >= 48 && b <= 57;
 
 /// Single-pass compiled DFA for structured HTTP access logs.
@@ -64,8 +79,8 @@ dfa_log_parse(buf: ByteBuf) -> PackedRes {
         initial mstart: Pos = 0;
         initial matches: Pos = 0;
         initial h: U48 = HASH_SEED;
-        while i < n;
-        b: Byte = if i < buf.len { buf[i] } else { 0 };
+        while i < n && i < buf.len;
+        b: Byte = buf[i];
         if st == 8 {
             if in_cls(b, PATH_LO, PATH_HI) {
                 st' = 8;
@@ -149,7 +164,7 @@ dfa_email_url(buf: ByteBuf) -> PackedRes {
         initial matches: Pos = 0;
         initial h: U48 = HASH_SEED;
         while i < lim;
-        b: Byte = if i < n && i < buf.len { buf[i] } else { 0 };
+        b: Byte = if i < n { buf[i] else #outOfBounds -> @sentinel 0 } else { 0 };
         if st == 1 {
             st' = if in_cls(b, LOCAL_LO, LOCAL_HI) { 1 } else if b == 64 { 2 } else { 0 };
         } else if st == 18 {
@@ -200,8 +215,8 @@ dfa_redos_ab(chunks: ChunkBuf, nbytes: Pos) -> PackedRes {
         initial mstart: Pos = 0;
         initial matches: Pos = 0;
         initial h: U48 = HASH_SEED;
-        while w < nwords;
-        word: U56 = if w < chunks.len { chunks[w] } else { 0 };
+        while w < nwords && w < chunks.len;
+        word: U56 = chunks[w];
         if w < full_words && word == SEVEN_A {
             if st == 0 {
                 st' = 1;

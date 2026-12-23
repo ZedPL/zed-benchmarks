@@ -1,20 +1,17 @@
 //! Thin loopback TCP/HTTP probe adapter for `scripts/run_http_arena.zed`.
 
-import runner.str_util.{BYTE_CR, BYTE_LF, BYTE_SPACE, IDX_ZERO, STEP_ONE, str_starts_with};
+import runner.str_util.{BYTE_CR, BYTE_LF, BYTE_SPACE, str_starts_with};
 
 /// Maximum HTTP response probe buffer size in bytes.
 HTTP_RECV_MAX_BYTES = 4096;
 
 /// Returns `true` iff `req_path` is a safe single-line HTTP request target starting with `'/'`.
 local is_safe_http_path(req_path: Utf8String) -> bool = if !str_starts_with(req_path, "/") { false } else {
-    n = req_path.byte_len;
-    loop {
-        initial i = IDX_ZERO;
+    loop i {
         initial .ok = true;
-        while i < n && ok;
-        b = if i >= 0 && i < req_path.byte_len { req_path.byte_at(i) } else { IDX_ZERO };
+        while i < req_path.byte_len && ok;
+        b = req_path.byte_at(i);
         ok' = b > BYTE_SPACE && b != BYTE_CR && b != BYTE_LF && b < 127;
-        i' = i + STEP_ONE;
     }.ok
 };
 

@@ -26,15 +26,11 @@ import runner.str_util.{
 };
 
 /// Writes little-endian `u16` `v` into `buf` at byte offset `off`.
-local set_u16_le(buf: [int], off: int, v: int) -> [int] = loop {
-    initial i = IDX_ZERO;
+local set_u16_le(buf: [int], off: int, v: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < buf.len;
-    b = if i == off { bitAnd(v, 255) } else if i == off + STEP_ONE { bitAnd(shr(v, 8), 255) } else {
-        if i >= 0 && i < buf.len { buf[i] } else { IDX_ZERO }
-    };
+    b = if i == off { bitAnd(v, 255) } else if i == off + STEP_ONE { bitAnd(shr(v, 8), 255) } else { buf[i] };
     out' = out.push(b);
-    i' = i + STEP_ONE;
 }.out;
 
 /// Writes little-endian `u32` `v` into `buf` at byte offset `off`.
@@ -59,16 +55,13 @@ local zero_bytes(n: int) -> [int] = loop {
 }.out;
 
 /// Writes an ASCII string plus trailing NUL into `buf` at `off`.
-local write_ascii(buf: [int], off: int, s: Utf8String) -> [int] = loop {
-    initial i = IDX_ZERO;
+local write_ascii(buf: [int], off: int, s: Utf8String) -> [int] = loop i {
     initial .out: [int] = [];
     while i < buf.len;
     b = if i >= off && i < off + s.byte_len {
-        s_off = i - off;
-        if s_off >= 0 && s_off < s.byte_len { s.byte_at(s_off) } else { IDX_ZERO }
-    } else { if i >= 0 && i < buf.len { buf[i] } else { IDX_ZERO } };
+        s.byte_at(i - off) else #outOfBounds -> @sentinel IDX_ZERO
+    } else { buf[i] };
     out' = out.push(b);
-    i' = i + STEP_ONE;
 }.out;
 
 /// Builds a valid minimal ELF64 buffer with optional `DT_RPATH`, `.debug_info`, and `SHT_SYMTAB`.
@@ -350,8 +343,8 @@ test_report_scaling_schema_and_csv() -> bool {
     str_contains(sc_md, "4.00x") && str_contains(sc_csv, "\"a,b\",")
 }
 
-@test
 /// Verifies UTF-8 multi-byte safety across string matching, line splitting, and JSON round-trip.
+@test
 test_utf8_multibyte_str_and_json() -> bool {
     em = "—";
     row = "| a | " ++ em ++ " | **FAIL** |";

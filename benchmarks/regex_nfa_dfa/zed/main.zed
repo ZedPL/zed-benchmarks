@@ -55,89 +55,130 @@ local type ChunkLen = int[0..=7];
 /// Severity or key index (`0..=3`).
 local type TagIdx = int[0..=3];
 
+/// Default generated log line count when no CLI argument is supplied.
 local DEFAULT_LINES = 65536;
 
+/// Minimum allowed generated log line count.
 local MIN_LINES = 16;
 
+/// Maximum allowed generated log line count.
 local MAX_LINES = 10000000;
 
+/// Initial 31-bit LCG seed for deterministic log synthesis.
 local LCG_SEED = 4096;
 
+/// POSIX-style 31-bit LCG multiplier.
 local LCG_MULT = 1103515245;
 
+/// POSIX-style 31-bit LCG additive increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state mask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Line-index period controlling malformed log injection.
 local MALFORMED_MOD = 7;
 
+/// Remainder class (`idx mod 7 == 3`) emitting truncated hex IDs.
 local MALFORMED_HEX_KIND = 3;
 
+/// Multiplicative base for the rolling 56-bit line-match checksum.
 local CHK_MULT = 31;
 
+/// Bitmask for the unsigned 56-bit rolling checksum (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Accepting state of the 19-byte ISO-8601 timestamp DFA.
 local TS_LEN = 19;
 
+/// Accepting state of the severity-tag DFA.
 local SEV_ACCEPT = 17;
 
+/// Accepting state of the hex-ID DFA after a trailing delimiter.
 local HEX_ACCEPT = 15;
 
+/// Minimum end-of-line hex-ID DFA state (4 hex digits) that accepts.
 local HEX_MIN_OK = 9;
 
+/// Maximum end-of-line hex-ID DFA state (8 hex digits) that accepts.
 local HEX_MAX_OK = 13;
 
+/// Key-value DFA initial state awaiting a lowercase key character.
 local KV_START = 0;
 
+/// Key-value DFA state scanning lowercase key characters.
 local KV_KEY = 1;
 
+/// Key-value DFA state right after `'='` awaiting the first digit.
 local KV_EQ = 2;
 
+/// Key-value DFA state scanning decimal value digits.
 local KV_VAL = 3;
 
+/// CLI argument index for the line count override.
 local ARGV_LINES = 1;
 
-// Little-endian 7-byte packed ASCII literal chunks (`U56`).
+/// Little-endian packed ASCII chunk `"2026-"` (5 bytes).
 local CHUNK_2026_DASH = 194182787122;
 
+/// Little-endian packed ASCII chunk `"2026/"` (5 bytes).
 local CHUNK_2026_SLASH = 202772721714;
 
+/// Little-endian packed ASCII chunk `"[INFO]"` (6 bytes).
 local CHUNK_SEV_INFO = 102595063335259;
 
+/// Little-endian packed ASCII chunk `"[WARN]"` (6 bytes).
 local CHUNK_SEV_WARN = 102590968846171;
 
+/// Little-endian packed ASCII chunk `"[ERROR]"` (7 bytes).
 local CHUNK_SEV_ERROR = 26267673471108443;
 
+/// Little-endian packed ASCII chunk `"[FATAL]"` (7 bytes).
 local CHUNK_SEV_FATAL = 26261016304240219;
 
+/// Little-endian packed ASCII chunk `" id=0x"` (6 bytes).
 local CHUNK_HEX_PFX = 132148583754016;
 
+/// Little-endian packed ASCII chunk `"[debug]"` (7 bytes).
 local CHUNK_DEBUG = 26290926693737563;
 
+/// Little-endian packed ASCII chunk `" id=0xa"` (7 bytes).
 local CHUNK_AB_TAIL = 27435221324687648;
 
+/// Little-endian packed ASCII chunk `"b "` (2 bytes).
 local CHUNK_B_SP = 8290;
 
+/// Little-endian packed ASCII chunk `"err"` (3 bytes).
 local CHUNK_ERR = 7500389;
 
+/// Little-endian packed ASCII chunk `"lat="` (4 bytes).
 local CHUNK_KEY_LAT = 1031037292;
 
+/// Little-endian packed ASCII chunk `"code="` (5 bytes).
 local CHUNK_KEY_CODE = 263694085987;
 
+/// Little-endian packed ASCII chunk `"retry="` (6 bytes).
 local CHUNK_KEY_RETRY = 67591820567922;
 
+/// Little-endian packed ASCII chunk `"bytes="` (6 bytes).
 local CHUNK_KEY_BYTES = 67565832665442;
 
+/// Byte-lane multiplier (`2^8`) for byte index 1 in a packed chunk.
 local SHIFT_1B = 256;
 
+/// Byte-lane multiplier (`2^16`) for byte index 2 in a packed chunk.
 local SHIFT_2B = 65536;
 
+/// Byte-lane multiplier (`2^24`) for byte index 3 in a packed chunk.
 local SHIFT_3B = 16777216;
 
+/// Byte-lane multiplier (`2^32`) for byte index 4 in a packed chunk.
 local SHIFT_4B = 4294967296;
 
+/// Byte-lane multiplier (`2^40`) for byte index 5 in a packed chunk.
 local SHIFT_5B = 1099511627776;
 
+/// Byte-lane multiplier (`2^48`) for byte index 6 in a packed chunk.
 local SHIFT_6B = 281474976710656;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).

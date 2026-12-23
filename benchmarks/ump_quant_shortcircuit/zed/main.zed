@@ -66,9 +66,9 @@ local count_mono_windows(xs: [int]) -> int {
         initial acc = 0;
         while i < wins.len;
         w: [int] = wins[i];
-        a = if 0 < w.len { w[0] } else { 0 };
-        b = if 1 < w.len { w[1] } else { 0 };
-        c = if 2 < w.len { w[2] } else { 0 };
+        a = w[0] else #outOfBounds -> @sentinel 0;
+        b = w[1] else #outOfBounds -> @sentinel 0;
+        c = w[2] else #outOfBounds -> @sentinel 0;
         acc' = if a < b && b < c { acc + 1 } else { acc };
         acc'
     }
@@ -154,7 +154,7 @@ run_bench(raw_n: int[0..=1000000]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `16384`) and writing to `m.stdout`.
 main(m: MainArgs) {
-    raw_n = if 1 < m.args.len { m.args[1] } else { "16384" };
+    raw_n = if m.args.len > 1 { m.args[1] } else { "16384" };
     n = parse_nonneg_int(raw_n, DEFAULT_N);
     m.stdout <- run_bench(n);
 }

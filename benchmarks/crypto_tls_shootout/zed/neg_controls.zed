@@ -5,6 +5,7 @@
 
 import util.{fmt_nonneg, parse_uint};
 
+/// Negative control (`quad`): deliberate `O(N^2)` nested loop (`> 10.5x` on `1x -> 8x`).
 local run_quad(n: int) -> int = loop i {
     initial .acc = 0;
     while i < n;
@@ -16,6 +17,7 @@ local run_quad(n: int) -> int = loop i {
     acc' = acc + inner.s;
 }.acc;
 
+/// Negative control (`alloc`): deliberate per-step `O(N)` heap allocation inside an `O(N)` loop.
 local run_alloc(n: int) -> int = loop step {
     initial .acc = 0;
     while step < n;
@@ -27,12 +29,13 @@ local run_alloc(n: int) -> int = loop step {
     };
     sum = loop k {
         initial .tot = 0;
-        while k < n;
-        tot' = tot + if k < buf.len { buf[k] } else { 0 };
+        while k < buf.len;
+        tot' = tot + buf[k];
     };
     acc' = acc + sum.tot;
 }.acc;
 
+/// CLI entry point dispatching `quad` or `alloc` negative control for size `N` (`m.args[2]`).
 main(m: MainArgs) {
     mode = if m.args.len > 1 { m.args[1] } else { "quad" };
     arg_n = if m.args.len > 2 { m.args[2] } else { "128" };

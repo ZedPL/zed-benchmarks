@@ -33,34 +33,49 @@ import swar_stage1.{
     trim_ws_end,
 };
 
+/// Stage 2 parser stack frame tag for JSON objects.
 local CTX_OBJ = 1;
 
+/// Stage 2 parser stack frame tag for JSON arrays.
 local CTX_ARR = 2;
 
+/// Maximum permitted JSON container nesting depth.
 local MAX_DEPTH = 64;
 
+/// 31-bit deterministic LCG multiplier.
 local LCG_MUL = 1103515245;
 
+/// 31-bit deterministic LCG additive increment.
 local LCG_INC = 12345;
 
+/// 31-bit deterministic LCG bitmask.
 local LCG_MASK = 0x7FFF_FFFF;
 
+/// Base-10 decimal radix.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
+/// ASCII codepoint for `'A'`.
 local ASCII_A = 65;
 
+/// Offset mapping hex nibbles `10..=15` to lowercase ASCII `'a'..'f'`.
 local ASCII_HEX_BIAS = 87;
 
+/// Default CLI record count.
 local DEFAULT_N = 1024;
 
+/// Default CLI repeat pass count.
 local DEFAULT_R = 25;
 
+/// Maximum supported record count.
 local MAX_N = 65536;
 
+/// Maximum supported repeat pass count.
 local MAX_R = 1000;
 
 /// Advances the 31-bit deterministic LCG state.
@@ -86,15 +101,18 @@ local fmt_hex8(v: int, rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem 
     fmt_hex8(shr(v, 4), rem - 1, nib ++ acc)
 };
 
-/// Parses a bounded unsigned integer CLI argument.
-local b_at(bs: Bytes, idx: int) -> int = if idx >= 0 && idx < bs.len { bs[idx] } else { 0 };
+/// Reads byte [idx] from [bs], returning `0` when out of bounds.
+local b_at(bs: Bytes, idx: int) -> int = bs[idx] else #outOfBounds -> @sentinel 0;
 
-local i_at(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+/// Reads integer [idx] from [xs], returning `0` when out of bounds.
+local i_at(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
 
+/// Writes [v] at [idx] in [xs] in place when unique (`RC == 1`), preserving [xs] if out of bounds.
 local i_set(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
     xs
 };
 
+/// Parses a bounded unsigned integer CLI argument from [s], clamped to [hi].
 local parse_uint(s: Utf8String, fallback: int, hi: int) -> int {
     len = s.byte_len;
     if len <= 0 { fallback } else {

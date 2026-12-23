@@ -41,13 +41,13 @@ local sum_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
         initial pos: Pos = start;
         initial sum: U62 = 0;
         while pos < end && step < 1048575;
-        b0 = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        b0 = buf[pos] else #outOfBounds -> @sentinel 0;
         if b0 < VARINT_CONT {
             sum' = min(sum + b0, 4611686018427387903);
             pos' = min(pos + 1, 1048575);
         } else {
             p1 = pos + 1;
-            b1 = if p1 >= 0 && p1 < buf.len { buf[p1] } else { 0 };
+            b1 = buf[p1] else #outOfBounds -> @sentinel 0;
             if b1 < VARINT_CONT {
                 sum' = min(sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 4611686018427387903);
                 pos' = min(pos + 2, 1048575);
@@ -61,7 +61,7 @@ local sum_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
                     initial sh: int[14..=63] = 14;
                     initial done = false;
                     while !done && j < end && sh < 42 && vi < 10;
-                    b = if j >= 0 && j < buf.len { buf[j] } else { 0 };
+                    b = buf[j] else #outOfBounds -> @sentinel 0;
                     acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), sh)), MASK_U42);
                     j' = min(j + 1, 1048575);
                     sh' = min(sh + 7, 63);
@@ -148,10 +148,10 @@ dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         initial prio: U62 = 0;
         initial msum: U62 = 0;
         while pos < end && step < 1048575;
-        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tb = buf[pos] else #outOfBounds -> @sentinel 0;
         tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
             tp1 = pos + 1;
-            tb1 = if tp1 >= 0 && tp1 < buf.len { buf[tp1] } else { 0 };
+            tb1 = buf[tp1] else #outOfBounds -> @sentinel 0;
             if tb1 < VARINT_CONT {
                 shl(min(pos + 2, 1048575), 42) + bitOr(bitAnd(tb, VARINT_MASK), shl(tb1, 7))
             } else { dec_varint_u42(buf, pos, end) }
@@ -170,7 +170,7 @@ dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
             pos' = min(shr(pk, 42), 1048575);
         } else if fnum == 18 {
             if wtype == WIRE_LEN {
-                lb = if p0 >= 0 && p0 < buf.len { buf[p0] } else { 0 };
+                lb = buf[p0] else #outOfBounds -> @sentinel 0;
                 lpk = if lb < VARINT_CONT { shl(min(p0 + 1, 1048575), 42) + lb } else {
                     dec_varint_u42(buf, p0, end)
                 };
@@ -184,7 +184,7 @@ dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
                 pos' = min(shr(pk, 42), 1048575);
             };
         } else if wtype == WIRE_LEN {
-            lb = if p0 >= 0 && p0 < buf.len { buf[p0] } else { 0 };
+            lb = buf[p0] else #outOfBounds -> @sentinel 0;
             pos' = if lb < VARINT_CONT { min(p0 + 1 + lb, 1048575) } else {
                 lpk = dec_varint_u42(buf, p0, end);
                 min(shr(lpk, 42) + bitAnd(lpk, 1048575), 1048575)
@@ -194,10 +194,10 @@ dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         } else if wtype == WIRE_I32 {
             pos' = min(p0 + 4, 1048575);
         } else if wtype == WIRE_VARINT {
-            vb = if p0 >= 0 && p0 < buf.len { buf[p0] } else { 0 };
+            vb = buf[p0] else #outOfBounds -> @sentinel 0;
             pos' = if vb < VARINT_CONT { min(p0 + 1, 1048575) } else {
                 vp1 = p0 + 1;
-                vb1 = if vp1 >= 0 && vp1 < buf.len { buf[vp1] } else { 0 };
+                vb1 = buf[vp1] else #outOfBounds -> @sentinel 0;
                 if vb1 < VARINT_CONT { min(p0 + 2, 1048575) } else { dec_varint_next(buf, p0, end) }
             };
         } else {

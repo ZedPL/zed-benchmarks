@@ -7,24 +7,34 @@ import broadphase.{BroadphaseArena};
 import math.{fabs, fclamp};
 import state.{ContactArena, SHAPE_SPHERE, WorldState};
 
+/// Degenerate squared-distance tolerance guarding normal division by zero.
 local EPS = 1.0e-9;
 
+/// Two-bit contact-graph coloring mask (`0..=3`).
 local COLOR_MASK = 3;
 
+/// Floor/plate vertical bounce restitution coefficient.
 local RESTITUTION = 0.15;
 
+/// Impact speed threshold below which resting bounce is clamped to zero.
 local REST_VEL_THRESH = 0.15;
 
+/// Tangential floor/plate velocity damping factor applied on contact.
 local FLOOR_FRIC = 0.85;
 
+/// Consecutive calm substeps before a body is skipped as asleep.
 local SLEEP_SKIP_TICKS = 16;
 
-local fget(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+/// Reads float [i] from [xs], returning `0.0` when out of bounds.
+local fget(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> @sentinel 0.0;
 
-local iget(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+/// Reads integer [i] from [xs], returning `0` when out of bounds.
+local iget(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel 0;
 
+/// Updates float [i] in [xs] to [v] in place (`rc == 1`) when in bounds.
 local fset(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
+/// Updates integer [i] in [xs] to [v] in place (`rc == 1`) when in bounds.
 local iset(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 /// Result of testing a single sphere-involving candidate pair for analytic contact.

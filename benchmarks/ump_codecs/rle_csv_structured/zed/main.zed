@@ -50,23 +50,23 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         cur = loop step {
             initial acc = chunks;
             while acc.len > 1;
-            n = acc.len;
-            next = loop i {
+            next = loop {
+                initial idx: int[0..] = 0;
                 initial out: [Bytes] = [];
-                while i * 2 < n;
-                idx = i * 2;
-                left = if idx < acc.len { acc[idx] } else { Bytes() };
-                merged = if idx + 1 < n {
+                while idx < acc.len;
+                left = acc[idx];
+                merged = if idx + 1 < acc.len {
                     right = acc[idx + 1];
                     left.concat(right)
                 } else { left };
                 out' = out.push(merged);
+                idx' = idx + 2;
                 out'
             };
             acc' = next;
             acc'
         };
-        if 0 < cur.len { cur[0] } else { Bytes() }
+        if cur.len > 0 { cur[0] } else { Bytes() }
     }
 }
 
@@ -102,16 +102,15 @@ local repeat_byte(cnt: int, b: int[0..=255]) -> Bytes {
 
 /// Stage 1 (1-to-N): expands `(count, byte)` RLE `Bytes` into uncompressed CSV `Bytes` in `O(N log N)`.
 local rle_expand(compressed: Bytes) -> Bytes {
-    pairs = compressed.len div 2;
-    chunks = loop i {
+    chunks = loop {
+        initial i0: int[0..] = 0;
         initial out: [Bytes] = [];
-        while i < pairs;
-        i0 = i * 2;
-        cnt = if i0 < compressed.len { compressed[i0] } else { 0 };
-        i1 = i * 2 + 1;
-        raw_b = if i1 < compressed.len { compressed[i1] } else { 0 };
+        while i0 + 1 < compressed.len;
+        cnt = compressed[i0];
+        raw_b = compressed[i0 + 1];
         b: int[0..=255] = if raw_b is int[0..=255] { raw_b } else { 0 };
         out' = out.push(repeat_byte(cnt, b));
+        i0' = i0 + 2;
         out'
     };
     concat_bytes_balanced(chunks)
@@ -217,7 +216,7 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {
-    raw_n = if 1 < m.args.len { m.args[1] } else { "4096" };
+    raw_n = if m.args.len > 1 { m.args[1] } else { "4096" };
     n = parse_nonneg_int(raw_n, DEFAULT_N);
     m.stdout <- run_bench(n);
 }

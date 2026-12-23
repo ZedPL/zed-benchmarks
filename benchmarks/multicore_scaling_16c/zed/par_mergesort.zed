@@ -6,34 +6,49 @@
 /// Bounded element count (`16..=4_000_000`).
 local type ElemCount = int[16..=4000000];
 
+/// Default total element count when no CLI argument is supplied.
 local DEFAULT_N = 131072;
 
+/// Small total element count used by `--test`.
 local TEST_N = 1024;
 
+/// Minimum total element count after CLI clamping.
 local MIN_N = 16;
 
+/// Maximum total element count after CLI clamping.
 local MAX_N = 4000000;
 
+/// Number of independent parallel sort chunks (`16`).
 local NUM_CHUNKS = 16;
 
+/// Base deterministic 31-bit LCG seed shared across chunks.
 local LCG_SEED_BASE = 1337;
 
+/// Per-chunk prime seed stride ensuring distinct streams per chunk.
 local CHUNK_SEED_STRIDE = 7919;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MULT = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Prime modulus bounding generated sort keys (`0..<999_983`).
 local KEY_MOD = 999983;
 
+/// Prime modulus (`10^9 + 7`) for the weighted sorted-order verification digest.
 local HASH_MOD = 1000000007;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII code for `'9'`.
 local ASCII_NINE = 57;
 
 /// Per-chunk sorted summary (`min_v`, `max_v`, weighted `digest`, and `sorted_ok` flag).
@@ -89,8 +104,10 @@ local gen_chunk(cid: int, clen: int[1..]) -> ([int], [int]) {
     (st.src, st.dst)
 }
 
-local get_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+/// Reads integer element [idx] from [xs], returning `0` when out of bounds.
+local get_i(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
 
+/// Updates element [idx] in [xs] to [v] in place (`RC == 1`), returning [xs] unchanged when out of bounds.
 local set_i(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
     xs
 };
@@ -142,9 +159,9 @@ local sort_chunk(cid: int, clen: int[1..]) -> ChunkDigest {
     chk = loop i {
         initial .ok = 1;
         initial .dig = 0;
-        while i < clen;
-        cur = get_i(sorted, i);
-        if i > 0 && get_i(sorted, i - 1) > cur {
+        while i < sorted.len;
+        cur = sorted[i];
+        if i > 0 && sorted[i - 1] > cur {
             ok' = 0;
         };
         dig' = (dig + (i + 1) * cur) mod HASH_MOD;
@@ -196,7 +213,7 @@ run_mergesort(n: ElemCount) -> Utf8String {
 
 /// CLI entry point: `par_mergesort [--test | N]`.
 main(m: MainArgs) {
-    arg1 = if 1 < m.args.len { m.args[1] } else { "131072" };
+    arg1 = if m.args.len > 1 { m.args[1] } else { "131072" };
     n: ElemCount = if arg1 == "--test" { TEST_N } else { parse_n(arg1, DEFAULT_N) };
     m.stdout <- run_mergesort(n);
 }

@@ -24,7 +24,7 @@ lev_ring2(a_in: [int], b_in: [int]) -> int {
                 initial .diag = p0;
                 while j < n;
                 j1 = j + 1;
-                up = if j1 < prev.len { prev[j1] } else { 0 };
+                up = prev[j1] else #outOfBounds -> @sentinel 0;
                 bj = b[j];
                 sub = diag + (if ai == bj then 0 else 1);
                 ins_del = (if up < left then up else left) + 1;
@@ -33,9 +33,10 @@ lev_ring2(a_in: [int], b_in: [int]) -> int {
                 left' = best;
                 diag' = up;
             }.row;
+            // Swap row buffers in place (RC == 1 reuse, zero per-row allocation).
             prev' = next_row;
             curr' = prev;
         };
-        if n < res.prev.len { res.prev[n] } else { 0 }
+        res.prev[n] else #outOfBounds -> @sentinel 0
     }
 }

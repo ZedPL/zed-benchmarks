@@ -62,18 +62,18 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
             initial acc = chunks;
             while acc.len > 1;
             n = acc.len;
-            next = loop i {
-                initial out: [Bytes] = [];
-                while i * 2 < n;
-                idx = i * 2;
-                left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
+            next = loop {
+                initial .idx: int[0..] = 0;
+                initial .out: [Bytes] = [];
+                while idx < n;
+                left = acc[idx];
                 merged = if idx + 1 < n {
                     right = acc[idx + 1];
                     left.concat(right)
                 } else { left };
                 out' = out.push(merged);
-                out'
-            };
+                idx' = idx + 2;
+            }.out;
             acc' = next;
             acc'
         };
@@ -101,17 +101,16 @@ local expand_run(cnt: int, val: int[0..=255]) -> Bytes = if cnt <= 1 { Bytes(val
 
 /// Stage 1 (1-to-N): expands `(count, delta)` RLE `Bytes` into raw delta `Bytes`.
 local rle_expand(raw: Bytes) -> Bytes {
-    pairs = raw.len div 2;
-    chunks = loop i {
-        initial out: [Bytes] = [];
-        while i < pairs;
-        k0 = i * 2;
-        k1 = k0 + 1;
-        cnt = if k0 >= 0 && k0 < raw.len { raw[k0] } else { 1 };
-        val: int[0..=255] = if k1 >= 0 && k1 < raw.len { raw[k1] } else { 0 };
+    n = raw.len;
+    chunks = loop {
+        initial .k: int[0..] = 0;
+        initial .out: [Bytes] = [];
+        while k + 1 < n;
+        cnt = raw[k];
+        val: int[0..=255] = raw[k + 1];
         out' = out.push(expand_run(cnt, val));
-        out'
-    };
+        k' = k + 2;
+    }.out;
     concat_bytes_balanced(chunks)
 }
 

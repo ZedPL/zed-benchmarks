@@ -1,35 +1,51 @@
 //! Deterministic math, PRNG, and decimal formatting utilities for `benchmarks/physika/zed`.
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
+/// Scale factor (`10^6`) for 6-decimal fixed-point formatting.
 local SCALE_6 = 1000000.0;
 
+/// Number of fractional decimal digits emitted by `fmt_f64_6`.
 local FRAC_DIGITS_6 = 6;
 
+/// Bit count for exact 53-bit IEEE-754 mantissa extraction.
 local BIT_LOOP_53 = 53;
 
+/// Top mantissa extraction weight (`2^52`) as `f64`.
 local BIT_F_52 = 4503599627370496.0;
 
+/// Top mantissa extraction weight (`2^52`) as `int`.
 local BIT_I_52 = 4503599627370496;
 
+/// Midpoint threshold (`0.5`) for rounding and Newton inverse-sqrt steps.
 local HALF = 0.5;
 
+/// Guard threshold below which inverse square root returns `1.0`.
 local EPS = 1.0e-12;
 
+/// PCG/Knuth 64-bit LCG multiplier for deterministic PRNG steps.
 local LCG_MUL = 6364136223846793005;
 
+/// Odd LCG increment paired with `LCG_MUL`.
 local LCG_ADD = 1442695040888963407;
 
+/// 31-bit state mask (`2^31 - 1`) applied after each LCG step.
 local LCG_MASK = 2147483647;
 
+/// Normalization reciprocal (`1 / 2^31`) mapping LCG states to `[0, 1)`.
 local LCG_INV = 1.0 / 2147483648.0;
 
+/// Floating-point bias (`512.0`) shifting negative coordinates non-negative for `floor_cell`.
 local FLOOR_BIAS_F = 512.0;
 
+/// Integer bias (`512`) subtracted back after truncating cast in `floor_cell`.
 local FLOOR_BIAS_I = 512;
 
 /// Result of advancing the deterministic LCG PRNG.

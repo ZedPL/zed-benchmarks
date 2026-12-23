@@ -1,26 +1,37 @@
 //! Shared bounded domain types, deterministic byte corpora, `U56` 7-byte word packing, and span hashing for
 //! the Linear-Time ReDoS-Free Regex DFA Shootout.
 
+/// Unsigned ASCII/raw byte (`0..=255`).
 type Byte = int[0..=255];
 
+/// Bounded buffer offset or match count (`0..=1_048_575`).
 type Pos = int[0..=1048575];
 
+/// 48-bit unsigned rolling span hash (`0..=2^48 - 1`).
 type U48 = int[0..=281474976710655];
 
+/// 56-bit packed 7-byte word (`0..=2^56 - 1`).
 type U56 = int[0..=72057594037927935];
 
+/// 62-bit unsigned ASCII character-class bitmask (`0..=2^62 - 1`).
 type U62 = int[0..=4611686018427387903];
 
+/// Bounded DFA state index (`0..=31`).
 type State = int[0..=31];
 
+/// Token match kind tag (`0..=7`).
 type Kind = int[0..=7];
 
+/// Flat mutable byte buffer storing input corpora.
 type ByteBuf = [Byte];
 
+/// Flat buffer of 7-byte little-endian packed `U56` chunks.
 type ChunkBuf = [U56];
 
+/// 48-bit hash truncation mask (`2^48 - 1`).
 MASK48: U48 = 281474976710655;
 
+/// Deterministic 32-bit FNV-style initial span hash seed.
 HASH_SEED: U48 = 2166136261;
 
 /// Formats a non-negative integer as decimal ASCII.
@@ -58,8 +69,8 @@ local copy_str_at(dst: ByteBuf, offset: Pos, s: Utf8String) -> ByteBuf {
     slen: Pos = min(max(s.byte_len, 0), 1024);
     loop i {
         initial b: ByteBuf = dst;
-        while i < slen;
-        sb = if i < s.byte_len { s.byte_at(i) } else { 0 };
+        while i < slen && i < s.byte_len;
+        sb = s.byte_at(i);
         ch: Byte = bitAnd(sb, 255);
         p: Pos = min(offset + i, 1048575);
         b' = if p < b.len { b.set(p, ch) } else { b };
@@ -91,13 +102,13 @@ pack_bytes_u56(raw: ByteBuf) -> ChunkBuf {
         p4 = base + 4;
         p5 = base + 5;
         p6 = base + 6;
-        b0: U56 = if base < raw.len { raw[base] } else { 0 };
-        b1: U56 = if p1 < raw.len { raw[p1] } else { 0 };
-        b2: U56 = if p2 < raw.len { raw[p2] } else { 0 };
-        b3: U56 = if p3 < raw.len { raw[p3] } else { 0 };
-        b4: U56 = if p4 < raw.len { raw[p4] } else { 0 };
-        b5: U56 = if p5 < raw.len { raw[p5] } else { 0 };
-        b6: U56 = if p6 < raw.len { raw[p6] } else { 0 };
+        b0: U56 = raw[base] else #outOfBounds -> @sentinel 0;
+        b1: U56 = raw[p1] else #outOfBounds -> @sentinel 0;
+        b2: U56 = raw[p2] else #outOfBounds -> @sentinel 0;
+        b3: U56 = raw[p3] else #outOfBounds -> @sentinel 0;
+        b4: U56 = raw[p4] else #outOfBounds -> @sentinel 0;
+        b5: U56 = raw[p5] else #outOfBounds -> @sentinel 0;
+        b6: U56 = raw[p6] else #outOfBounds -> @sentinel 0;
         word: U56 = bitAnd(
             b0 + shl(b1, 8) + shl(b2, 16) + shl(b3, 24) + shl(b4, 32) + shl(b5, 40) + shl(b6, 48),
             72057594037927935,

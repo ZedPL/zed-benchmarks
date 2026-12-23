@@ -27,13 +27,14 @@ local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
     hn = haystack.byte_len;
     nn = needle.byte_len;
     if nn == 0 { true } else if nn > hn { false } else {
+        // `i <= hn - nn` and `j < nn` statically bound `i + j < haystack.byte_len`.
         loop i {
             initial .found = false;
             while i <= hn - nn && !found;
             matched = loop j {
                 initial .ok = true;
                 while j < nn && ok;
-                hb = if i + j >= 0 && i + j < haystack.byte_len { haystack.byte_at(i + j) } else { -1 };
+                hb = haystack.byte_at(i + j);
                 nb = needle.byte_at(j);
                 ok' = hb == nb;
             }.ok;

@@ -220,7 +220,7 @@ http1_find_header(raw: [int], req: HttpRequestView, name_lower: Utf8String) -> B
         h = req.headers[i];
         idx' = if http_span_eq_str(raw, h.name, name_lower, true) then i else -1;
     }.idx;
-    if lp >= 0 && lp < req.headers.len { req.headers[lp].value } else { #notFound }
+    req.headers[lp]?.value else #outOfBounds -> #notFound
 }
 
 /// Returns the request payload bytes (decoded body if chunked, or slice of [raw] otherwise).

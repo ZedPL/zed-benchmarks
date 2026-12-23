@@ -23,28 +23,40 @@ import bvh_build.{
     set_i,
 };
 
+/// Default ray count when no CLI argument is provided (`65536`).
 local DEFAULT_N = 65536;
 
+/// Minimum ray count accepted after clamping (`16`).
 local MIN_N = 16;
 
+/// Maximum ray count accepted from CLI (`1_000_000`).
 local MAX_N = 1000000;
 
+/// Determinant / ray-direction zero tolerance (`1.0e-12`).
 local EPS_DET = 1.0e-12;
 
+/// Minimum positive ray hit distance (`1.0e-9`).
 local EPS_T = 1.0e-9;
 
+/// 64-bit FNV-1a offset basis.
 local FNV_OFFSET = 1469598103934665603;
 
+/// 64-bit FNV-1a prime multiplier.
 local FNV_PRIME = 1099511628211;
 
+/// Fixed-point integer scale for 6-decimal formatting (`10^6`).
 local FMT_SCALE = 1000000;
 
+/// Floating-point scale for 6-decimal formatting (`10^6`).
 local FMT_SCALE_F = 1000000.0;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII `'0'` codepoint (`48`).
 local ASCII_ZERO = 48;
 
+/// Computes a clamped reciprocal `1.0 / d` avoiding division by near-zero ray directions.
 local safe_inv(d: f64) -> f64 = if d >= 0.0 && d < EPS_DET { 1.0 / EPS_DET } else if d < 0.0
     && d > 0.0 - EPS_DET { 0.0 - 1.0 / EPS_DET } else { 1.0 / d };
 
@@ -168,6 +180,7 @@ local trace_ray(m: Mesh, bvh: Bvh, stk: [int], ox: f64, oy: f64, oz: f64, dx: f6
     }
 }
 
+/// Truncates finite `f64` [x] toward zero into an exact signed integer.
 local trunc_i(x: f64) -> int {
     neg = x < 0.0;
     mag = if neg then 0.0 - x else x;
@@ -195,21 +208,26 @@ local trunc_i(x: f64) -> int {
     if neg then 0 - res else res
 }
 
+/// Rounds finite `f64` [x] half-away-from-zero to the nearest integer.
 local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
 
+/// Maps a clamped decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int) -> Utf8String = from_codepoint(
     ASCII_ZERO + (if d < 0 then 0 else if d > 9 then 9 else d),
 );
 
+/// Maps a clamped 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_digit(d: int) -> Utf8String {
     c = if d < 0 then 0 else if d > 15 then 15 else d;
     from_codepoint(if c < DEC_BASE then ASCII_ZERO + c else 87 + c)
 }
 
+/// Formats signed integer [n] in base-10 ASCII.
 local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < DEC_BASE {
     dec_digit(n)
 } else { int_dec(n div DEC_BASE) ++ dec_digit(n mod DEC_BASE) };
 
+/// Formats finite `f64` [x] with exactly 6 fractional decimal digits.
 local fmt_f6(x: f64) -> Utf8String {
     neg = x < 0.0;
     q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
@@ -225,12 +243,14 @@ local fmt_f6(x: f64) -> Utf8String {
     (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
 }
 
+/// Formats 64-bit integer [h] as 16 lowercase hexadecimal digits.
 local fmt_hex64(h: int) -> Utf8String = loop i {
     initial .s = "";
     while i < 16;
     s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
 }.s;
 
+/// Parses a leading non-negative integer from [s] clamped to `0..=MAX_N`, or [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
     len = s.byte_len;
     if len <= 0 { fallback } else {

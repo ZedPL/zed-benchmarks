@@ -42,9 +42,8 @@ local build_utf8_corpus(n: int) -> [int] = loop {
     };
 }.buf;
 
-local u8_at(buf: [int], idx: int, fallback: int) -> int = if idx >= 0 && idx < buf.len { buf[idx] } else {
-    fallback
-};
+/// Reads byte [idx] from [buf], returning [fallback] when out of bounds.
+local u8_at(buf: [int], idx: int, fallback: int) -> int = buf[idx] else #outOfBounds -> @sentinel fallback;
 
 /// Strict RFC 3629 UTF-8 validator returning total codepoint count (or `0` on invalid UTF-8).
 local validate_utf8(buf: [int], n: int) -> int {

@@ -2,22 +2,31 @@
 //! (`sum_all(keep_even(scale_up(xs)))`) exercising zero-RAM `cross_fn_fuse` deforestation
 //! (`benchmarks/fusion_pipeline_3stage/zed/main.zed`).
 
+/// Minimum allowed input array length.
 local MIN_N = 8;
 
+/// Maximum allowed input array length.
 local MAX_N = 20000000;
 
+/// Default CLI input length when no argument is supplied.
 local DEFAULT_N = 2000000;
 
+/// Prime modulus used to synthesize deterministic input values.
 local INPUT_MOD = 97;
 
+/// Stage-1 affine multiplier applied by `scale_up`.
 local SCALE_MUL = 3;
 
+/// Stage-1 affine additive bias applied by `scale_up`.
 local SCALE_ADD = 1;
 
+/// Stage-2 parity modulus used by `keep_even`.
 local EVEN_MOD = 2;
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).

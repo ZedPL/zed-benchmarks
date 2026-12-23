@@ -14,17 +14,22 @@ import net.http_types.{
     http_str_bytes,
 };
 
-/// RFC 6455 WebSocket frame opcodes.
+/// RFC 6455 continuation frame opcode (`0x0`).
 WS_CONT = 0;
 
+/// RFC 6455 UTF-8 text frame opcode (`0x1`).
 WS_TEXT = 1;
 
+/// RFC 6455 binary frame opcode (`0x2`).
 WS_BINARY = 2;
 
+/// RFC 6455 connection close control opcode (`0x8`).
 WS_CLOSE = 8;
 
+/// RFC 6455 ping control opcode (`0x9`).
 WS_PING = 9;
 
+/// RFC 6455 pong control opcode (`0xA`).
 WS_PONG = 10;
 
 /// Parsed or outbound RFC 6455 WebSocket frame.
@@ -48,9 +53,10 @@ struct WsDelivery { client_id: int = 0, frame: [int] = [] }
 /// Result of broadcasting to a [WsRoom]: incremented [room] and ordered [deliveries].
 struct WsBroadcastOut { room: WsRoom, deliveries: [WsDelivery] = [] }
 
-/// Adds two 32-bit unsigned words modulo 2^32.
-local at_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+/// Reads slot [idx] from [xs], returning `0` when out of bounds.
+local at_i(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
 
+/// Adds two 32-bit unsigned words modulo 2^32.
 local ws_u32_add(a: int, b: int) -> int = bitAnd(a + b, 4294967295);
 
 /// Rotates 32-bit unsigned word [x] left by [r] (`1..=31`) bits.

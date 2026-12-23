@@ -47,12 +47,10 @@ struct RouteMatch { handler_id: int = -1, params: [RouteParam] = [], wildcard: [
 struct StaticEntry { path: [int] = [], content_type: [int] = [], body: [int] = [], etag: [int] = [] }
 
 /// Reads byte [i] from [xs], returning [d] when out of bounds.
-local rt_byte(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
+local rt_byte(xs: [int], i: int, d: int) -> int = xs[i] else #outOfBounds -> @sentinel d;
 
 /// Reads node [i] from [nodes], returning a default `RouteNode` when out of bounds.
-local rt_node(nodes: [RouteNode], i: int) -> RouteNode = if i >= 0 && i < nodes.len { nodes[i] } else {
-    RouteNode()
-};
+local rt_node(nodes: [RouteNode], i: int) -> RouteNode = nodes[i] else #outOfBounds -> @sentinel RouteNode();
 
 /// Maps an HTTP method span [sp] in [buf] to `0=GET..6=PATCH`, or `-1` if unknown.
 router_method_id(buf: [int], sp: ByteSpan) -> int {
@@ -353,7 +351,7 @@ static_serve(files: [StaticEntry], rel_path: [int], if_none_match: [int]) -> Htt
                 hit' = if http_bytes_eq(f.path, clean, false) then i else -1;
             }.hit;
             if idx < 0 { #notFound } else {
-                ent = if idx >= 0 && idx < files.len { files[idx] } else { StaticEntry() };
+                ent = files[idx] else #outOfBounds -> @sentinel StaticEntry();
                 tag = if ent.etag.len > 0 then ent.etag else static_etag(ent.body);
                 ct = if ent.content_type.len > 0 then ent.content_type else static_mime_type(ent.path);
                 hdrs = [

@@ -10,44 +10,61 @@ local type NodeCount = int[16..=65536];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Default per-shard vertex count when no CLI argument is supplied.
 local DEFAULT_NODES = 2048;
 
+/// Small per-shard vertex count used by `--test`.
 local TEST_NODES = 128;
 
+/// Minimum per-shard vertex count after CLI clamping.
 local MIN_NODES = 16;
 
+/// Maximum per-shard vertex count after CLI clamping.
 local MAX_NODES = 65536;
 
+/// Number of independent parallel Dijkstra shards (`16`).
 local NUM_SHARDS = 16;
 
+/// Sentinel infinity distance (`10^9`) for unvisited vertices.
 local INF_DIST = 1000000000;
 
+/// Directed edge weight modulus (`1..=64`).
 local W_MOD = 64;
 
+/// Rolling checksum polynomial multiplier.
 local CHK_MULT = 31;
 
+/// Unsigned 56-bit checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_BASE = 16;
 
+/// Number of lowercase hex digits in a 56-bit digest.
 local HEX_DIGITS = 14;
 
+/// Low 4-bit nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 15;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII code for `'9'`.
 local ASCII_NINE = 57;
 
+/// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A_OFF = 87;
 
 /// Per-shard shortest-path summary.
 struct DijkstraDigest { reachable: int, dist_sum: int, max_dist: int, chk: U56 }
 
-/// Updates `xs[idx] = val` in-place (`RC == 1`), returning `[]` on out-of-bounds.
-local get_int(xs: [int], idx: int, dflt: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { dflt };
+/// Reads integer element [idx] from [xs], returning [dflt] when out of bounds.
+local get_int(xs: [int], idx: int, dflt: int) -> int = xs[idx] else #outOfBounds -> @sentinel dflt;
 
+/// Updates `xs[idx]` to [val] in place (`RC == 1`), returning [xs] unchanged when out of bounds.
 local set_int(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len {
     xs.set(idx, val)
 } else { xs };
@@ -220,8 +237,8 @@ local run_shard(sid: int, n: NodeCount) -> DijkstraDigest {
         initial .dsum = 0;
         initial .mdist = 0;
         initial .chk: U56 = 0;
-        while i < n;
-        di = get_int(fin.dist, i, INF_DIST);
+        while i < fin.dist.len;
+        di = fin.dist[i];
         if di < INF_DIST {
             reach' = reach + 1;
             dsum' = dsum + di;
@@ -274,7 +291,7 @@ run_dijkstra(nodes: NodeCount) -> Utf8String {
 
 /// CLI entry point: `par_dijkstra [--test | NODES_PER_SHARD]`.
 main(m: MainArgs) {
-    arg1 = if 1 < m.args.len { m.args[1] } else { "2048" };
+    arg1 = if m.args.len > 1 { m.args[1] } else { "2048" };
     n: NodeCount = if arg1 == "--test" { TEST_NODES } else { parse_nodes(arg1, DEFAULT_NODES) };
     m.stdout <- run_dijkstra(n);
 }

@@ -172,18 +172,15 @@ main(m: MainArgs) -> int {
     } else if cli_bool(a, "dry-run") {
         (IDX_ZERO, "DRY_RUN ml_benchmarks mode=" ++ mode ++ " n=" ++ show(n_val) ++ "\n")
     } else {
-        ran = loop {
-            initial i = IDX_ZERO;
+        ran = loop i {
             initial .kvs: [Utf8String] = [];
             initial .ok = true;
             initial .log = "";
             while i < ids.len;
-            cur_id = if i >= 0 && i < ids.len { ids[i] } else { "" };
-            one = run_one_ml(cur_id, n_val, warmup, samples, zbin, cli_bool(a, "skip-checks"));
+            one = run_one_ml(ids[i], n_val, warmup, samples, zbin, cli_bool(a, "skip-checks"));
             kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
             ok' = ok && one[STEP_ONE];
             log' = log ++ one[IDX_LOG];
-            i' = i + STEP_ONE;
         };
         ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "ml_ts", "unknown");
         out_path = cli_str(a, "out", "results/ml_benchmarks.json");

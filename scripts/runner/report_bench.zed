@@ -11,7 +11,7 @@ import runner.json_parse.{
     json_str_or,
 };
 import runner.stats.{geomean_f64};
-import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, is_finite_f64, str_join};
+import runner.str_util.{IDX_ZERO, fmt_fixed, is_finite_f64, str_join};
 
 /// Bytes per KiB conversion factor.
 BYTES_PER_KIB = 1024.0;
@@ -39,18 +39,12 @@ render_bench_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
     ts = json_str_or(meta, "timestamp", json_str_or(root, "timestamp_utc", "unknown"));
     b_arr = json_obj_or(root, "benchmarks").obj_v;
     benches = if b_arr.len > IDX_ZERO { b_arr } else { json_obj_or(root, "results").obj_v };
-    first_l = json_obj_or(
-        if IDX_ZERO < benches.len { benches[IDX_ZERO] } else { JsonField(key: "", val: j_null()) }.val,
-        "languages",
-    ).obj_v;
-    langs = loop {
-        initial i = IDX_ZERO;
+    first_val = (benches[IDX_ZERO] else #outOfBounds -> @sentinel JsonField(key: "", val: j_null())).val;
+    first_l = json_obj_or(first_val, "languages").obj_v;
+    langs = loop i {
         initial .out: [Utf8String] = [];
         while i < first_l.len;
-        out' = out.push(
-            if i >= 0 && i < first_l.len { first_l[i] } else { JsonField(key: "", val: j_null()) }.key,
-        );
-        i' = i + STEP_ONE;
+        out' = out.push(first_l[i].key);
     }.out;
     chart_blk = if charts_dir != "" {
         "\n## Charts\n\n![Wall Time Comparison](" ++ charts_dir ++ "/wall_time.svg)\n"
@@ -76,28 +70,23 @@ render_bench_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
 }
 
 /// Renders geometric-mean speedup table relative to Zed.
-local render_geomean(benches: [JsonField], langs: [Utf8String]) -> Utf8String = loop {
-    initial li = IDX_ZERO;
+local render_geomean(benches: [JsonField], langs: [Utf8String]) -> Utf8String = loop li {
     initial .out = "## Geometric-Mean Summary (Relative to Zed)\n\n"
         ++ "| Language | Shared | Geomean vs Zed |\n| :--- | ---: | ---: |\n";
     while li < langs.len;
-    lang = if li >= 0 && li < langs.len { langs[li] } else { "" };
-    rs = loop {
-        initial i = IDX_ZERO;
+    lang = langs[li];
+    rs = loop i {
         initial .acc: [f64] = [];
         while i < benches.len;
-        b_i = if i >= 0 && i < benches.len { benches[i] } else { JsonField(key: "", val: j_null()) };
-        lobj = json_obj_or(b_i.val, "languages");
+        lobj = json_obj_or(benches[i].val, "languages");
         z_ms = wall_ms(json_obj_or(lobj, "zed"));
         o_ms = wall_ms(json_obj_or(lobj, lang));
         acc' = if is_finite_f64(z_ms) && is_finite_f64(o_ms) && z_ms > 0.0 && o_ms > 0.0 {
             acc.push(o_ms / z_ms)
         } else { acc };
-        i' = i + STEP_ONE;
     }.acc;
     rs_s = if rs.len == IDX_ZERO { "—" } else { fmt_fixed(geomean_f64(rs), DEC_TWO) ++ "x" };
     out' = out ++ "| **" ++ lang ++ "** | " ++ show(rs.len) ++ " | `" ++ rs_s ++ "` |\n";
-    li' = li + STEP_ONE;
 }.out;
 
 /// Renders per-benchmark wall time (Zed vs C), PMU, ELF size, and SHA-256 parity table.
@@ -106,11 +95,10 @@ local render_rows(benches: [JsonField], langs: [Utf8String]) -> Utf8String {
     hdr = "## Per-Benchmark Median Wall Time (ms), PMU & SHA-256 Parity\n\n"
         ++ "| Benchmark | Zed (ms) | C (ms) | Zed/C | Zed Insns | Zed ELF (KiB) | SHA-256 | Parity |\n"
         ++ "| :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |\n";
-    loop {
-        initial bi = IDX_ZERO;
+    loop bi {
         initial .out = hdr;
         while bi < benches.len;
-        b = if bi >= 0 && bi < benches.len { benches[bi] } else { JsonField(key: "", val: j_null()) };
+        b = benches[bi];
         lobj = json_obj_or(b.val, "languages");
         z_ent = json_obj_or(lobj, "zed");
         z_ms = wall_ms(z_ent);
@@ -141,6 +129,5 @@ local render_rows(benches: [JsonField], langs: [Utf8String]) -> Utf8String {
             ++ "` | **"
             ++ ok_s
             ++ "** |\n";
-        bi' = bi + STEP_ONE;
     }.out
 }

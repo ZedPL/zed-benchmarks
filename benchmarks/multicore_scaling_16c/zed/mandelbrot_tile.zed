@@ -6,34 +6,49 @@
 /// Grid dimension (`16..=8192`).
 local type Dim = int[16..=8192];
 
+/// Default square grid dimension when no CLI argument is supplied.
 local DEFAULT_DIM = 512;
 
+/// Small square grid dimension used for `--test` smoke runs.
 local TEST_DIM = 64;
 
+/// Minimum allowed grid dimension.
 local MIN_DIM = 16;
 
+/// Maximum allowed grid dimension.
 local MAX_DIM = 8192;
 
+/// Number of horizontal tiles fanned out for parallel reduction.
 local NUM_TILES = 16;
 
+/// Maximum escape-time iterations per pixel.
 local MAX_ITER = 50;
 
+/// Q16.16 fixed-point unit scale (`2^16`).
 local SCALE = 65536;
 
+/// Squared escape radius (`4.0`) in Q16.16 fixed-point units.
 local ESCAPE_SQ = 262144;
 
+/// Minimum real coordinate (`-2.0`) in Q16.16 fixed-point units.
 local CR_MIN = -131072;
 
+/// Real-axis span (`3.0`) in Q16.16 fixed-point units.
 local CR_SPAN = 196608;
 
+/// Minimum imaginary coordinate (`-1.25`) in Q16.16 fixed-point units.
 local CI_MIN = -81920;
 
+/// Imaginary-axis span (`2.5`) in Q16.16 fixed-point units.
 local CI_SPAN = 163840;
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
 /// Per-tile reduction counters (`inside` pixel count and total escape `iters`).

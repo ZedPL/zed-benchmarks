@@ -112,9 +112,6 @@ local wrap_val(v: int) -> int = v mod VAL_MOD;
 /// Folds one integer value into the 32-bit FNV-1a rolling digest.
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
 
-/// Reads an integer element from [xs] with fail-closed `#outOfBounds` fallback.
-local get_elem(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
-
 /// Generates [n] deterministic signed input integers in `[-500..=500]`.
 local build_inputs(n: int) -> [int] {
     res = loop i {
@@ -134,23 +131,17 @@ local apply_composed_affine(x: int, a1: int, b1: int, a2: int, b2: int) -> int =
 );
 
 /// Executes one fused, zero-allocation round of compose + filter + dual fold over [inputs].
-local run_round(
-    inputs: [int],
-    n: int,
-    a1: int,
-    b1: int,
-    a2: int,
-    b2: int,
-    thresh: int,
-    salt: int,
-    init_chk: int,
-) -> (int, int, int) {
+local run_round(inputs: [int], a1: int, b1: int, a2: int, b2: int, thresh: int, salt: int, init_chk: int) -> (
+    int,
+    int,
+    int,
+) {
     res = loop i {
         initial .klen = 0;
         initial .r_sum = 0;
         initial .chk = init_chk;
-        while i < n;
-        y = apply_composed_affine(get_elem(inputs, i), a1, b1, a2, b2);
+        while i < inputs.len;
+        y = apply_composed_affine(inputs[i], a1, b1, a2, b2);
         if y mod FILTER_MOD >= thresh {
             klen' = klen + 1;
             r_sum' = wrap_val(r_sum + y);
@@ -174,7 +165,7 @@ local run_pipeline(n: int) -> (int, int, int) {
         b2 = AFFINE2_ADD_BASE + r * AFFINE2_ADD_STEP;
         thresh = FILTER_THRESH_BASE + r;
         salt = FOLD_SALT_BASE + r * FOLD_SALT_STEP;
-        (klen, r_sum, next_chk) = run_round(inputs, n, a1, b1, a2, b2, thresh, salt, chk);
+        (klen, r_sum, next_chk) = run_round(inputs, a1, b1, a2, b2, thresh, salt, chk);
         kept_tot' = kept_tot + klen;
         sum_tot' = wrap_val(sum_tot + r_sum);
         chk' = next_chk;

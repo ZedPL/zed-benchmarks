@@ -5,8 +5,10 @@
 
 import dfa_core.{Byte, ByteBuf, Pos, int_to_str};
 
+/// Reads cumulative heap bytes allocated so far (`0` when PMU counters are unavailable).
 local cur_heap() -> int = heap_alloc_bytes() else #pmuUnavailable -> @sentinel 0;
 
+/// Deliberately allocates a [n]-byte buffer inside the scan function to trip the `0 B` heap gate.
 local bad_alloc_scan(n: Pos) -> int {
     buf = loop i {
         initial b: ByteBuf = [];
@@ -18,6 +20,7 @@ local bad_alloc_scan(n: Pos) -> int {
     buf.len
 }
 
+/// CLI entry point verifying that `bad_alloc_scan` triggers fail-closed non-zero exit (`delta > 0`).
 main(m: MainArgs) -> int {
     h0 = cur_heap();
     _ = bad_alloc_scan(512);

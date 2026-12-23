@@ -6,17 +6,22 @@
 
 import util.{HASH_MASK, fmt_row, lcg_next, mix_hash};
 
+/// Number of boolean variables per 3-SAT instance.
 local NVARS = 10;
 
+/// Number of initial 3-literal clauses per instance.
 local NCLAUSES = 24;
 
+/// Maximum total clause budget including learned conflict clauses.
 local MAX_CLAUSES = 64;
 
 /// Makes a literal `var * 2 + neg` (`neg = 0` positive, `1` negated).
 local mk_lit(v: int, neg: int) -> int = v * 2 + neg;
 
-local iget(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
+/// Reads element [i] from [xs], returning [d] when out of bounds.
+local iget(xs: [int], i: int, d: int) -> int = xs[i] else #outOfBounds -> @sentinel d;
 
+/// Writes [v] at [i] in [xs] in place when unique (`RC == 1`), preserving [xs] if out of bounds.
 local iset(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 /// Evaluates literal [lit] under assignment [vals]: `1` true, `-1` false, `0` unassigned.

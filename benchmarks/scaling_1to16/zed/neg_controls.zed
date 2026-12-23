@@ -4,22 +4,31 @@
 //! `non_o1` = `O(n)` ~8x instruction growth violating `O(1)` `<= 1.5x` early-exit gate) so the PMU harness
 //! proves it rejects complexity regressions fail-closed.
 
+/// Default problem size `N` when no CLI argument is supplied.
 local DEFAULT_N = 512;
 
+/// Maximum allowed problem size `N`.
 local MAX_N = 100000;
 
+/// Outer loop index multiplier in the synthetic mixing kernel.
 local MIX_A = 17;
 
+/// Additive bias in the synthetic mixing kernel.
 local MIX_B = 3;
 
+/// Prime modulus applied to each per-iteration mix term.
 local MIX_MOD = 97;
 
+/// Prime modulus bounding the running accumulator hash.
 local HASH_MOD = 1000000007;
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
 /// Maps a single decimal digit `0..=9` to ASCII.

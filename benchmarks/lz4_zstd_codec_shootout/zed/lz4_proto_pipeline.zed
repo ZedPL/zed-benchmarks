@@ -4,6 +4,7 @@
 //! Pipeline: raw framed LZ4 bytes -> LZ4 block decompression -> Protobuf LEB128 varint record decode ->
 //! predicate filter (`(flags & 3) == 1 && metric >= 128`) -> statistical aggregation.
 
+/// Wire-format tags, LZ4 framing constants, and default benchmark parameters.
 local K = {
     .default_n = 256;
     .field1_tag = 8;
@@ -30,7 +31,7 @@ struct AggStats { count: int, sum: int, min_v: int, max_v: int }
 struct VarintRes { val: int, next_pos: int, ok: bool }
 
 /// Safe byte array lookup returning `0` on `#outOfBounds`.
-local g_u8(buf: [int], i: int) -> int = if i >= 0 && i < buf.len { buf[i] } else { 0 };
+local g_u8(buf: [int], i: int) -> int = buf[i] else #outOfBounds -> @sentinel 0;
 
 /// Appends unsigned LEB128 varint encoding of non-negative [v] onto [out].
 local push_varint(out: [int], v: int) -> [int] = if v < K.varint_cont { out.push(v) } else {
@@ -124,8 +125,8 @@ lz4_encode_frame(raw: [int]) -> [int] {
         o2: [int] = if n >= 15 then push_lz4_ext(o1, n - 15) else o1;
         loop j {
             initial .acc = o2;
-            while j < n;
-            acc' = acc.push(g_u8(raw, j));
+            while j < raw.len;
+            acc' = acc.push(raw[j]);
         }.acc
     }
 }

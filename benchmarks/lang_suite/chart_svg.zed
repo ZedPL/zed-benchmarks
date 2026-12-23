@@ -4,32 +4,46 @@
 //! C11 (`gcc -O3 -march=native`): Panel A shows Hardware-PMU Cycles & Wall-Time Ratios (piecewise-log scale)
 //! and Panel B shows Stripped AOT ELF Size (`< 1 MB` cap) and Core-0 PMU `1x -> 8x` scaling verdicts.
 
+/// SVG canvas width in pixels.
 local CANVAS_W = 1240;
 
+/// SVG canvas height in pixels.
 local CANVAS_H = 620;
 
+/// Left margin X coordinate for rows and headers.
 local LEFT_X = 40;
 
+/// Right-aligned workload label X coordinate.
 local LABEL_X = 230;
 
+/// Panel A ratio bar origin X coordinate.
 local BAR_X = 248;
 
+/// Maximum pixel width of a Panel A ratio bar.
 local BAR_MAX_W = 430;
 
+/// Panel B stripped ELF bar origin X coordinate.
 local ELF_BAR_X = 868;
 
+/// Maximum pixel width of a Panel B ELF size bar.
 local ELF_MAX_W = 272;
 
+/// Vertical pitch per workload row in pixels.
 local ROW_H = 56;
 
+/// Starting Y coordinate for the first workload row.
 local ROW_Y0 = 176;
 
+/// Hard stripped AOT ELF size budget in kilobytes (`1 MB`).
 local ELF_BUDGET_KB = 1024;
 
+/// Sans-serif CSS font stack for titles and labels.
 local FONT_SANS: Utf8String = "Inter,system-ui,-apple-system,sans-serif";
 
+/// Monospace CSS font stack for workload names.
 local FONT_MONO: Utf8String = "ui-monospace,SFMono-Regular,Menlo,monospace";
 
+/// Maps decimal digit [d] (`0..=9`) to its single-character ASCII string.
 local digit_str(d: int) -> Utf8String = match d {
     0 -> "0",
     1 -> "1",
@@ -43,14 +57,17 @@ local digit_str(d: int) -> Utf8String = match d {
     _ -> "9",
 };
 
+/// Recursively appends base-10 digits of positive integer [n] onto [acc].
 local fmt_i_pos(n: int, acc: Utf8String) -> Utf8String = if n <= 0 { acc } else {
     fmt_i_pos(n div 10, digit_str(n mod 10) ++ acc)
 };
 
+/// Formats signed integer [n] in canonical base-10 ASCII.
 local fmt_i(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_i_pos(-n, "") } else {
     fmt_i_pos(n, "")
 };
 
+/// Formats a milli-scaled ratio [milli] rounded to two decimal places with an `x` suffix.
 local fmt_ratio_x(milli: int) -> Utf8String {
     centi = (milli + 5) div 10;
     whole = centi div 100;
@@ -59,6 +76,7 @@ local fmt_ratio_x(milli: int) -> Utf8String {
     fmt_i(whole) ++ "." ++ pad ++ fmt_i(frac) ++ "x"
 }
 
+/// Emits an SVG `<rect>` element with optional corner radius [rx] and [stroke].
 local svg_rect(x: int, y: int, w: int, h: int, fill: Utf8String, rx: int, stroke: Utf8String) -> Utf8String {
     st = if stroke == "" then "" else " stroke=\"" ++ stroke ++ "\"";
     "<rect x=\""
@@ -78,6 +96,7 @@ local svg_rect(x: int, y: int, w: int, h: int, fill: Utf8String, rx: int, stroke
         ++ "/>\n"
 }
 
+/// Emits an SVG `<text>` element at `([x], [y])` with the given font styling and [body].
 local svg_text(
     x: int,
     y: int,
@@ -108,6 +127,7 @@ local svg_text(
         ++ "</text>\n"
 }
 
+/// Maps a milli-scaled C11 ratio [milli] onto a piecewise-logarithmic pixel bar width.
 local ratio_bar_w(milli: int) -> int {
     band_w = 70;
     if milli <= 250 { 14 } else if milli <= 500 { (milli - 250) * band_w div 250 } else if milli <= 1000 {
@@ -119,10 +139,12 @@ local ratio_bar_w(milli: int) -> int {
     } else { BAR_MAX_W }
 }
 
+/// Selects the severity tier hex color for milli-scaled C11 ratio [milli].
 local ratio_color(milli: int) -> Utf8String = if milli <= 1000 { "#2563EB" } else if milli <= 4000 {
     "#059669"
 } else if milli <= 15000 { "#D97706" } else { "#DC2626" };
 
+/// Renders a single legend pill badge with color swatch and [label].
 local legend_pill(
     x: int,
     y: int,
@@ -135,6 +157,7 @@ local legend_pill(
     ++ svg_rect(x + 10, y + 7, 14, 14, swatch, 3, "")
     ++ svg_text(x + 32, y + 19, 12, "600", "#0F172A", FONT_SANS, "", label);
 
+/// Renders the horizontal 5-badge legend bar across the top of the chart.
 local render_legend() -> Utf8String {
     y = 92;
     legend_pill(40, y, 224, "#EFF6FF", "#BFDBFE", "#2563EB", "&lt;= 1.00x (Beats C11)")
@@ -144,6 +167,7 @@ local render_legend() -> Utf8String {
         ++ legend_pill(976, y, 224, "#F1F5F9", "#CBD5E1", "#475569", "Stripped ELF (&lt; 1 MB)")
 }
 
+/// Renders one workload comparison row at slot [idx] for both Panels A and B.
 local render_row(
     idx: int,
     name: Utf8String,
@@ -170,6 +194,7 @@ local render_row(
         ++ svg_text(ELF_BAR_X + ew + 8, y + 32, 12, "600", "#334155", FONT_SANS, "", et)
 }
 
+/// Renders dashed vertical reference lines for `1.00x` C11 parity and the `1 MB` ELF cap.
 local render_guides() -> Utf8String {
     x_1x = BAR_X + ratio_bar_w(1000);
     x_1mb = ELF_BAR_X + ELF_MAX_W;
@@ -198,6 +223,7 @@ local render_guides() -> Utf8String {
     l1 ++ t1 ++ l2 ++ t2
 }
 
+/// Renders all six Language Coverage Suite workload rows sorted by wall-time ratio.
 local render_rows() -> Utf8String = render_row(
     0,
     "dbsp_graph_delta",
@@ -250,6 +276,7 @@ local render_rows() -> Utf8String = render_row(
         "4-way PASS",
     );
 
+/// Builds the complete two-panel Language Coverage Suite shootout SVG document.
 build_svg() -> Utf8String {
     sub = "Core-0 Hardware-PMU 5-run median (ZED_BENCH_REQUIRE_PMU=1, ZED_RT_ASSERT_UNIQUE=1)"
         ++ " | Zed AOT (--strip --no-dwarf --opt release) vs Naive C11 (gcc -O3 -march=native)";
@@ -296,6 +323,7 @@ build_svg() -> Utf8String {
     hdr ++ render_legend() ++ cols ++ render_rows() ++ render_guides() ++ ftr
 }
 
+/// CLI entry point writing the rendered SVG shootout chart to `m.stdout`.
 main(m: MainArgs) {
     m.stdout <- build_svg();
 }

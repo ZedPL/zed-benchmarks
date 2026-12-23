@@ -21,25 +21,23 @@ struct CliOpt { key: Utf8String, val: Utf8String }
 struct CliArgs { opts: [CliOpt], pos: [Utf8String] }
 
 /// Returns `true` iff `name` appears in the `bool_flags` list.
-local is_bool_flag(name: Utf8String, bool_flags: [Utf8String]) -> bool = loop {
-    initial i = IDX_ZERO;
+local is_bool_flag(name: Utf8String, bool_flags: [Utf8String]) -> bool = loop i {
     initial .found = false;
     while i < bool_flags.len && !found;
-    flg = if i >= 0 && i < bool_flags.len { bool_flags[i] } else { "" };
-    found' = flg == name;
-    i' = i + STEP_ONE;
+    found' = bool_flags[i] == name;
 }.found;
 
 /// Parses `argv` (skipping `argv[0]` program name when `skip_prog` is `true`) into `CliArgs`.
 cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliArgs {
     start = if skip_prog && argv.len > IDX_ZERO { STEP_ONE } else { IDX_ZERO };
+    // Explicit index loop because `--flag value` consumes two argv tokens at once.
     res = loop {
         initial .i = start;
         initial .opts: [CliOpt] = [];
         initial .pos: [Utf8String] = [];
         initial .after_dd = false;
         while i < argv.len;
-        tok = if i >= 0 && i < argv.len { argv[i] } else { "" };
+        tok = argv[i] else #outOfBounds -> @sentinel "";
         if after_dd {
             pos' = pos.push(tok);
             i' = i + STEP_ONE;
@@ -59,8 +57,7 @@ cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliA
                     opts' = opts.push(CliOpt(key: k, val: "true"));
                     i' = i + STEP_ONE;
                 } else {
-                    ni = i + STEP_ONE;
-                    nxt = if ni >= 0 && ni < argv.len { argv[ni] } else { "" };
+                    nxt = argv[i + STEP_ONE] else #outOfBounds -> @sentinel "";
                     opts' = opts.push(CliOpt(key: k, val: nxt));
                     i' = i + DASH_DASH_LEN;
                 }
@@ -77,23 +74,18 @@ cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliA
 }
 
 /// Returns `true` iff flag `key` was supplied on the command line.
-cli_has(a: CliArgs, key: Utf8String) -> bool = loop {
-    initial i = IDX_ZERO;
+cli_has(a: CliArgs, key: Utf8String) -> bool = loop i {
     initial .found = false;
     while i < a.opts.len && !found;
-    o = if i >= 0 && i < a.opts.len { a.opts[i] } else { CliOpt(key: "", val: "") };
-    found' = o.key == key;
-    i' = i + STEP_ONE;
+    found' = a.opts[i].key == key;
 }.found;
 
 /// Returns the last string value supplied for flag `key`, or `fallback` if absent.
-cli_str(a: CliArgs, key: Utf8String, fallback: Utf8String) -> Utf8String = loop {
-    initial i = IDX_ZERO;
+cli_str(a: CliArgs, key: Utf8String, fallback: Utf8String) -> Utf8String = loop i {
     initial .cur = fallback;
     while i < a.opts.len;
-    o = if i >= 0 && i < a.opts.len { a.opts[i] } else { CliOpt(key: "", val: "") };
+    o = a.opts[i];
     cur' = if o.key == key { o.val } else { cur };
-    i' = i + STEP_ONE;
 }.cur;
 
 /// Returns the integer value supplied for flag `key`, or `fallback` if absent or non-integer.
@@ -113,19 +105,15 @@ cli_csv(a: CliArgs, key: Utf8String) -> [Utf8String] {
     raw = cli_str(a, key, "");
     if raw == "" { [] } else {
         parts = raw.split(",");
-        loop {
-            initial i = IDX_ZERO;
+        loop i {
             initial .out: [Utf8String] = [];
             while i < parts.len;
-            p = if i >= 0 && i < parts.len { parts[i] } else { "" };
-            t = p.trim();
+            t = parts[i].trim();
             out' = if t.byte_len > IDX_ZERO { out.push(t) } else { out };
-            i' = i + STEP_ONE;
         }.out
     }
 }
 
 /// Returns the positional argument at `idx`, or `fallback` if out of bounds.
-cli_pos(a: CliArgs, idx: int, fallback: Utf8String) -> Utf8String = if idx < IDX_ZERO || idx >= a.pos.len {
-    fallback
-} else { a.pos[idx] };
+cli_pos(a: CliArgs, idx: int, fallback: Utf8String) -> Utf8String = a.pos[idx]
+    else #outOfBounds -> @sentinel fallback;

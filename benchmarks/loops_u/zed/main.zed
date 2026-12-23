@@ -2,10 +2,13 @@
 //! plus a non-hoistable dependent sibling (`b[i] = b[i] + (i + j) % u; b[i] += r`) exercising `nested_licm`,
 //! `iv_mod_sr`, SIMD, and multi-core parallelization (`benchmarks/loops_u/zed/main.zed`).
 
+/// 56-bit unsigned checksum mask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Maximum loop dimension `N` accepted from CLI.
 local MAX_N = 20000;
 
+/// Fixed inner-loop modulo divisor `u = 40`.
 local U_MOD = 40;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -87,8 +90,8 @@ run_bench(raw_n: int[0..=20000]) -> Utf8String {
     r: int[0..=20000] = bitAnd(42 * 1103515245 + 12345, 2147483647) mod n;
     a = run_classic_loops(n, U_MOD, r);
     b = run_dependent_loops(n, U_MOD, r);
-    classic_val = max(if r < a.len { a[r] } else { 0 }, 0);
-    dep_val = max(if r < b.len { b[r] } else { 0 }, 0);
+    classic_val = max(a[r] else #outOfBounds -> @sentinel 0, 0);
+    dep_val = max(b[r] else #outOfBounds -> @sentinel 0, 0);
     sum_a = sum_mask56(a);
     sum_b = sum_mask56(b);
     chk = bitAnd(sum_a * 31 + sum_b, MASK56);

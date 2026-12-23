@@ -20,20 +20,28 @@ struct Body { x: f64, y: f64, z: f64, vx: f64, vy: f64, vz: f64, mass: f64 }
 /// Complete 5-body solar system snapshot: Sun (`b0`) and Jupiter through Neptune (`b1`..`b4`).
 struct SolarSystem { b0: Body, b1: Body, b2: Body, b3: Body, b4: Body }
 
+/// Mathematical constant pi (`f64`).
 local PI = 3.141592653589793;
 
+/// Solar gravitational parameter `G * M_sun` (`4 * pi^2` AU^3/yr^2).
 local SOLAR_MASS = 4.0 * PI * PI;
 
+/// Sun gravitational mass (`b0`).
 local M0 = SOLAR_MASS;
 
+/// Jupiter gravitational mass (`b1`).
 local M1 = 9.54791938424326609e-04 * SOLAR_MASS;
 
+/// Saturn gravitational mass (`b2`).
 local M2 = 2.85885980666130812e-04 * SOLAR_MASS;
 
+/// Uranus gravitational mass (`b3`).
 local M3 = 4.36624404335156298e-05 * SOLAR_MASS;
 
+/// Neptune gravitational mass (`b4`).
 local M4 = 5.15138902046611451e-05 * SOLAR_MASS;
 
+/// Symplectic Euler integration timestep in years.
 local DT = 0.01;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).

@@ -2,42 +2,61 @@
 //!
 //! Matches `benchmarks/scaling_1to16/c/par_fork.c` bit-for-bit across all core counts (`1..16`).
 
+/// Default problem size `N` when no CLI argument is supplied.
 local DEFAULT_N = 200000;
 
+/// Small problem size used for `--test` smoke runs.
 local TEST_N = 1024;
 
+/// Maximum allowed problem size `N`.
 local MAX_N = 5000000;
 
+/// Number of independent parallel branches fanned out in `scan` mode.
 local NUM_BRANCHES = 16;
 
+/// Constant work cap evaluated in `O(1)` `early` short-circuit mode.
 local EARLY_WORK_CAP = 16;
 
+/// Prime seed stride separating per-branch iteration streams.
 local BRANCH_SEED_STRIDE = 7919;
 
+/// Prime stride advancing the seed across iterations within a branch.
 local ITEM_STRIDE = 131;
 
+/// Additive bias applied to each per-iteration seed.
 local ITEM_BIAS = 17;
 
+/// 31-bit mask (`2^31 - 1`) bounding synthesized branch seeds.
 local LCG_MASK = 2147483647;
 
+/// Prime modulus bounding each Collatz seed offset.
 local COLLATZ_MOD = 4093;
 
+/// Additive bias ensuring every Collatz seed starts at least at `3`.
 local COLLATZ_BIAS = 3;
 
+/// Fixed iteration cap per inner Collatz walk.
 local COLLATZ_STEPS = 12;
 
+/// Odd-step multiplier (`3n + 1`) in the Collatz recurrence.
 local COLLATZ_MUL = 3;
 
+/// Even-step divisor (`2`) in the Collatz recurrence.
 local EVEN_DIV = 2;
 
+/// Rolling digest multiplier combining per-iteration Collatz results.
 local MIX_MULT = 31;
 
+/// Prime modulus bounding branch and aggregate digests.
 local HASH_MOD = 1000000007;
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
 /// Maps a single decimal digit `0..=9` to ASCII.

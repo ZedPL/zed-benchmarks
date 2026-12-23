@@ -18,7 +18,6 @@ import runner.json_emit.{json_escape, json_stringify};
 import runner.json_parse.{
     JsonField,
     JsonVal,
-    j_null,
     j_obj,
     json_arr_or,
     json_int_or,
@@ -64,26 +63,23 @@ struct RunCfg {
 struct SampleRun { times: [f64], ts_s: [Utf8String], last_sha: Utf8String, all_ok: bool }
 
 /// Checks whether string `needle` appears in array `hay`.
-local str_in_list(hay: [Utf8String], needle: Utf8String) -> bool = loop {
-    initial i = IDX_ZERO;
+local str_in_list(hay: [Utf8String], needle: Utf8String) -> bool = loop i {
     initial .found = false;
     while i < hay.len && !found;
-    found' = if i >= 0 && i < hay.len { hay[i] } else { "" } == needle;
-    i' = i + STEP_ONE;
+    found' = hay[i] == needle;
 }.found;
 
 /// Resolves template tokens `{root}`, `{build}`, `{bench}`, `{n}` in a manifest command array.
 local format_cmd(tokens: [JsonVal], bench: Utf8String, n_val: int, zedc_bin: Utf8String) -> Utf8String {
     n_s = show(n_val);
-    parts = loop {
-        initial i = IDX_ZERO;
+    parts = loop i {
         initial .out: [Utf8String] = [];
         while i < tokens.len;
-        raw = if i >= 0 && i < tokens.len { tokens[i] } else { j_null() }.str_v;
+        raw = tokens[i].str_v;
+        // Substitute explicit zedc binary path only for the leading executable token.
         t0 = if i == IDX_ZERO && raw == "zedc" { zedc_bin } else { raw };
         t1 = str_replace(str_replace(t0, "{root}", "."), "{build}", "build");
         out' = out.push(shell_quote(str_replace(str_replace(t1, "{bench}", bench), "{n}", n_s)));
-        i' = i + STEP_ONE;
     }.out;
     str_join(parts, " ")
 }
@@ -231,28 +227,24 @@ local run_one_bench(
         exp_sha = json_str_or(bf.val, if cfg.mode == "smoke" { "smoke_sha256" } else { "bench_sha256" }, "");
         dom = json_str_or(bf.val, "domain", "");
         base_l = json_obj_or(json_obj_or(merge_res, bf.key), "languages").obj_v;
-        kept = loop {
-            initial i = IDX_ZERO;
+        // Retain un-selected languages from the optional `--merge-from` baseline JSON.
+        kept = loop i {
             initial .kvs: [Utf8String] = [];
             while i < base_l.len;
-            f = if i >= 0 && i < base_l.len { base_l[i] } else { JsonField(key: "", val: j_null()) };
+            f = base_l[i];
             kvs' = if str_in_list(sel_langs, f.key) { kvs } else {
                 kvs.push(json_escape(f.key) ++ ":" ++ json_stringify(f.val))
             };
-            i' = i + STEP_ONE;
         }.kvs;
-        ran = loop {
-            initial li = IDX_ZERO;
+        ran = loop li {
             initial .kvs = kept;
             initial .ok = true;
             initial .log_s = "";
             while li < sel_langs.len;
-            lang_k = if li >= 0 && li < sel_langs.len { sel_langs[li] } else { "" };
-            one = run_one_lang(cfg, langs_map, bf.key, n_val, exp_sha, lang_k);
+            one = run_one_lang(cfg, langs_map, bf.key, n_val, exp_sha, sel_langs[li]);
             kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
             ok' = ok && one[STEP_ONE];
             log_s' = log_s ++ one[IDX_LOG];
-            li' = li + STEP_ONE;
         };
         b_json = str_join(
             [
@@ -354,20 +346,15 @@ local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdi
             sel_l = if cl.len > IDX_ZERO { cl } else { ["zed", "c"] };
             langs_map = json_obj_or(manifest, "languages");
             benches = json_obj_or(manifest, "benchmarks").obj_v;
-            ran = loop {
-                initial bi = IDX_ZERO;
+            ran = loop bi {
                 initial .b_kvs: [Utf8String] = [];
                 initial .log_s = "";
                 initial .all_ok = true;
                 while bi < benches.len;
-                bf = if bi >= 0 && bi < benches.len { benches[bi] } else {
-                    JsonField(key: "", val: j_null())
-                };
-                one = run_one_bench(cfg, langs_map, merge_res, sel_b, sel_l, bf);
+                one = run_one_bench(cfg, langs_map, merge_res, sel_b, sel_l, benches[bi]);
                 b_kvs' = if one[IDX_ZERO] != "" { b_kvs.push(one[IDX_ZERO]) } else { b_kvs };
                 all_ok' = all_ok && one[STEP_ONE];
                 log_s' = log_s ++ one[IDX_LOG];
-                bi' = bi + STEP_ONE;
             };
             cpu_s = shell_line("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2", "cpu", "x86_64 Linux");
             ncpu = show(
@@ -408,9 +395,9 @@ main(m: MainArgs) -> int {
     res = if cli_bool(a, "help") {
         (
             IDX_ZERO,
-            "Usage: run_bench [--mode smoke|bench] [--benches a,b] [--langs zed,c] [--samples N] [--warmup N] "
-                ++ "[--pin-cores 0] [--no-build] [--skip-pmu] [--dry-run] [--merge-from F] [--out F] [--report F] "
-                ++ "[--render-only F]\n",
+            "Usage: run_bench [--mode smoke|bench] [--benches a,b] [--langs zed,c] "
+                ++ "[--samples N] [--warmup N] [--pin-cores 0] [--no-build] [--skip-pmu] "
+                ++ "[--dry-run] [--merge-from F] [--out F] [--report F] [--render-only F]\n",
         )
     } else if render_only != "" { run_render_only(render_only, report_path, cdir) } else {
         run_bench_suite(a, mode, report_path, cdir)

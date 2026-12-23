@@ -60,18 +60,18 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
             initial acc = chunks;
             while acc.len > 1;
             n = acc.len;
-            next = loop i {
-                initial out: [Bytes] = [];
-                while i * 2 < n;
-                idx = i * 2;
-                left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
+            next = loop {
+                initial .idx: int[0..] = 0;
+                initial .out: [Bytes] = [];
+                while idx < n;
+                left = acc[idx];
                 merged = if idx + 1 < n {
                     right = acc[idx + 1];
                     left.concat(right)
                 } else { left };
                 out' = out.push(merged);
-                out'
-            };
+                idx' = idx + 2;
+            }.out;
             acc' = next;
             acc'
         };
@@ -106,15 +106,15 @@ local build_raw_protobuf(n: int) -> Bytes {
 }
 
 /// Decodes one LEB128 varint starting at [pos], returning `(value, next_pos)`.
-local decode_one_varint(raw: Bytes, pos: int) -> (int, int) {
+local decode_one_varint(raw: Bytes, pos: int[0..]) -> (int, int[0..]) {
     n = raw.len;
     st = loop k {
         initial .acc = 0;
         initial .mult = 1;
-        initial .cur = pos;
+        initial .cur: int[0..] = pos;
         initial .done = false;
         while k < VARINT_MAX_BYTES && cur < n && !done;
-        b = if cur >= 0 && cur < raw.len { raw[cur] } else { 0 };
+        b = raw[cur];
         acc' = acc + bitAnd(b, VARINT_MASK) * mult;
         mult' = mult * VARINT_BASE;
         cur' = cur + 1;
@@ -127,7 +127,7 @@ local decode_one_varint(raw: Bytes, pos: int) -> (int, int) {
 local decode_varints(raw: Bytes) -> [int] {
     n = raw.len;
     loop step {
-        initial pos = 0;
+        initial pos: int[0..] = 0;
         initial out: [int] = [];
         while pos < n;
         (val, next_pos) = decode_one_varint(raw, pos);
@@ -139,19 +139,18 @@ local decode_varints(raw: Bytes) -> [int] {
 
 /// Stage 2: parses paired `(tag, value)` varint integers into structured `[Metric]` records.
 local parse_pb_records(vals: [int]) -> [Metric] {
-    pairs = vals.len div 2;
-    loop i {
-        initial out: [Metric] = [];
-        while i < pairs;
-        k0 = i * 2;
-        k1 = k0 + 1;
-        tag = if k0 >= 0 && k0 < vals.len { vals[k0] } else { 0 };
-        value = if k1 >= 0 && k1 < vals.len { vals[k1] } else { 0 };
+    n = vals.len;
+    loop {
+        initial .k: int[0..] = 0;
+        initial .out: [Metric] = [];
+        while k + 1 < n;
+        tag = vals[k];
+        value = vals[k + 1];
         kind = tag div TAG_SHIFT;
         wire_type = tag mod TAG_SHIFT;
         out' = out.push(Metric(kind:, wire_type:, value:));
-        out'
-    }
+        k' = k + 2;
+    }.out
 }
 
 /// Stage 3 (consumer): filters [records] by [target_kind] and folds `(matched_count, value_sum)`.

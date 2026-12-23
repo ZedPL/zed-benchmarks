@@ -4,12 +4,16 @@
 //! allocation inside an O(N) loop) that MUST be rejected (`> 10.5x` on `1x -> 8x` PMU scaling) by the
 //! C-parity verification gate.
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII `'0'` (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII `'9'` (`57`).
 local ASCII_NINE = 57;
 
+/// Upper bound on CLI size `N`.
 local MAX_N = 100000;
 
 /// Maps decimal digit `0..=9` to its ASCII character.
@@ -72,8 +76,8 @@ local run_alloc(n: int) -> int {
         };
         sum = loop k {
             initial .tot = 0;
-            while k < n;
-            v = if k < buf.len { buf[k] } else { 0 };
+            while k < buf.len;
+            v = buf[k];
             tot' = tot + v;
         };
         acc' = acc + sum.tot;

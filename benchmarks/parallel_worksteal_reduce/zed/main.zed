@@ -4,40 +4,58 @@
 //! items using a pure comprehension and associative parallel fold `>< (+)` (`PortCaps = []`, zero magic
 //! numbers).
 
+/// Minimum allowed item count.
 local MIN_N = 1;
 
+/// Maximum allowed item count.
 local MAX_N = 5000000;
 
+/// Default CLI item count when no argument is supplied.
 local DEFAULT_N = 200000;
 
+/// Base offset added to each item's Collatz starting value.
 local COLLATZ_OFFSET = 100000;
 
+/// Bitmask bounding the per-item Collatz starting value span (`2^16 - 1`).
 local COLLATZ_SPAN_MASK = 65535;
 
+/// Maximum Collatz trajectory steps evaluated per item.
 local COLLATZ_MAX_STEPS = 512;
 
+/// Odd-step multiplier (`3n + 1`) in the Collatz recurrence.
 local COLLATZ_MUL = 3;
 
+/// Odd-step additive increment (`3n + 1`) in the Collatz recurrence.
 local COLLATZ_ADD = 1;
 
+/// Low-bit mask testing Collatz parity (`v & 1`).
 local EVEN_MASK = 1;
 
+/// Right-shift count for dividing even Collatz values by two.
 local HALF_SHIFT = 1;
 
+/// Horner polynomial weight applied to the Collatz step count.
 local HORNER_A = 131;
 
+/// Horner polynomial multiplier applied before mixing the item index.
 local HORNER_B = 17;
 
+/// Horner polynomial weight applied to the reduced item index.
 local HORNER_C = 31;
 
+/// Prime modulus applied to each trajectory's peak value.
 local PEAK_MOD = 65521;
 
+/// Prime modulus applied to each item's index.
 local IDX_MOD = 1021;
 
+/// Prime modulus bounding each item's final Horner digest.
 local POLY_MOD = 1000003;
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
 /// Formats a single decimal digit `0..=9` as ASCII.

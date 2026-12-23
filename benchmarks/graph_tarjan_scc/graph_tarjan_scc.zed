@@ -5,80 +5,118 @@
 //! 2-edge-per-iteration pair stepping, scalar active-frame lowlink tracking eliminating `low[]` and
 //! `on_stack[]`, and Perceus `RC=1` hoisted `FlatI64` arrays), and emits the canonical digest line.
 
+/// Bounded 22-bit vertex index (`0..=2^22 - 1`).
 local type VIdx = int[0..=4194303];
 
+/// Discovery timestamp (`0` = unvisited, `1..=4_194_303` = active, `4_194_304` = finished).
 local type DiscVal = int[0..=4194304];
 
+/// Two 22-bit destination vertex indices packed into a single 44-bit CSR word.
 local type PackedEdge = int[0..=17592186044415];
 
+/// Packed iterative DFS frame: `(u | (edge_idx << 22) | (lowlink << 25))`.
 local type CallFrame = int[0..=140737488355327];
 
+/// Packed `(scc_count | (max_scc << 22))` aggregate summary.
 local type ScMs = int[0..=17592186044415];
 
+/// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Scalar Tarjan DFS state tuple `(root, timer, t_len, sc_ms, chk)`.
 local type DfsState = (VIdx, VIdx, VIdx, ScMs, U56);
 
+/// Owned return bundle `(disc, t_stack, call_stack, dfs_state)` preserving `RC == 1`.
 local type DfsOut = ([DiscVal], [VIdx], [CallFrame], DfsState);
 
+/// Default vertex count when no CLI argument is supplied.
 local DEFAULT_V = 4096;
 
+/// Minimum vertex count accepted after CLI clamping.
 local MIN_V = 3;
 
+/// Maximum vertex count accepted after CLI clamping.
 local MAX_V = 4000000;
 
+/// Maximum representable 22-bit vertex/timer index (`2^22 - 1`).
 local MAX_IDX = 4194303;
 
+/// Sentinel discovery value marking vertices already popped into a completed SCC.
 local FINISHED_DISC = 4194304;
 
+/// Fixed out-degree per vertex (`4` directed edges per vertex).
 local OUT_DEGREE = 4;
 
+/// DFS state-machine mode indicating active SCC popping from Tarjan's stack.
 local POP_MODE = 5;
 
+/// DFS state-machine mode indicating traversal completion for the current root.
 local DONE_MODE = 6;
 
+/// Initial deterministic 31-bit LCG seed for CSR graph synthesis.
 local LCG_SEED = 42;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MUL = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Low-bit mask selecting global random jump edges (`1/8` probability).
 local GLOBAL_JUMP_MASK = 7;
 
+/// Local-neighborhood offset window span (`[-16..=+16]`, width `33`).
 local LOCAL_WINDOW = 33;
 
+/// Half-width bias centering local-neighborhood edge offsets around zero.
 local LOCAL_HALF = 16;
 
+/// Barrett reciprocal multiplier for fast division by `LOCAL_WINDOW` (`33`).
 local BARRETT_33_MUL = 1041204193;
 
+/// Barrett right-shift for fast division by `LOCAL_WINDOW` (`33`).
 local BARRETT_33_SHIFT = 35;
 
+/// Bit shift separating paired 22-bit vertex fields in `PackedEdge` and `ScMs`.
 local EDGE_SHIFT = 22;
 
+/// 22-bit mask extracting a single vertex index or SCC count.
 local EDGE_MASK = 4194303;
 
+/// Bit shift of the edge-cursor field inside packed `CallFrame`.
 local EI_SHIFT = 22;
 
+/// Bit shift of the lowlink field inside packed `CallFrame`.
 local LOW_SHIFT = 25;
 
+/// Unsigned 56-bit checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Per-vertex multiplier mixed into the rolling SCC checksum.
 local CHK_NODE_MUL = 31;
 
+/// Per-SCC multiplier mixed into the rolling SCC checksum.
 local CHK_SCC_MUL = 131;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII code for `'9'`.
 local ASCII_NINE = 57;
 
+/// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A = 87;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_BASE = 16;
 
+/// Number of lowercase hex digits in a 56-bit digest.
 local HEX_DIGITS = 14;
 
 /// Builds the packed CSR edge array (`2 * v` words) for `v > 16` without local-window division.
@@ -190,12 +228,12 @@ local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st
         while cur_ei < DONE_MODE;
         if cur_ei < OUT_DEGREE {
             e_idx = cur_u * 2 + shr(cur_ei, 1);
-            pair = if e_idx >= 0 && e_idx < e.len { e[e_idx] } else { 0 };
+            pair = e[e_idx] else #outOfBounds -> @sentinel 0;
             w1: VIdx = shr(pair, EDGE_SHIFT);
-            dw1 = if w1 < d.len { d[w1] } else { FINISHED_DISC };
+            dw1 = d[w1] else #outOfBounds -> @sentinel FINISHED_DISC;
             (dw, w, nei, nlow) = if bitAnd(cur_ei, 1) == 0 {
                 w0: VIdx = bitAnd(pair, EDGE_MASK);
-                dw0 = if w0 < d.len { d[w0] } else { FINISHED_DISC };
+                dw0 = d[w0] else #outOfBounds -> @sentinel FINISHED_DISC;
                 if dw0 == 0 { (0, w0, cur_ei + 1, cur_low) } else { (dw1, w1, cur_ei + 2, min(dw0, cur_low)) }
             } else { (dw1, w1, cur_ei + 1, cur_low) };
             if dw == 0 {
@@ -214,13 +252,13 @@ local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st
                 cur_low' = min(dw, nlow);
             };
         } else if cur_ei == OUT_DEGREE {
-            d_cur = if cur_u < d.len { d[cur_u] } else { FINISHED_DISC };
+            d_cur = d[cur_u] else #outOfBounds -> @sentinel FINISHED_DISC;
             if cur_low == d_cur {
                 cur_ei' = POP_MODE;
                 psz' = 0;
             } else if cl > 0 {
                 cm1 = cl - 1;
-                pf = if cm1 >= 0 && cm1 < cs.len { cs[cm1] } else { 0 };
+                pf = cs[cm1] else #outOfBounds -> @sentinel 0;
                 cur_u' = bitAnd(pf, EDGE_MASK);
                 cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
                 cur_low' = min(cur_low, shr(pf, LOW_SHIFT));
@@ -230,7 +268,7 @@ local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st
             };
         } else {
             ntl: VIdx = if tl > 0 then tl - 1 else 0;
-            member = if ntl < ts.len { ts[ntl] } else { 0 };
+            member = ts[ntl] else #outOfBounds -> @sentinel 0;
             d' = if member < d.len { d.set(member, FINISHED_DISC) } else { d };
             tl' = ntl;
             npsz: VIdx = min(psz + 1, MAX_IDX);
@@ -240,7 +278,7 @@ local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st
                 ck' = bitAnd(nck * CHK_SCC_MUL + npsz, MASK56);
                 if cl > 0 {
                     cm1 = cl - 1;
-                    pf = if cm1 >= 0 && cm1 < cs.len { cs[cm1] } else { 0 };
+                    pf = cs[cm1] else #outOfBounds -> @sentinel 0;
                     cur_u' = bitAnd(pf, EDGE_MASK);
                     cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
                     cur_low' = min(cur_low, shr(pf, LOW_SHIFT));
@@ -268,7 +306,7 @@ local run_tarjan_scc(v: int[3..=4000000], edges: [PackedEdge]) -> (VIdx, VIdx, U
         initial .sc_ms: ScMs = 0;
         initial .chk: U56 = 0;
         while root < v;
-        d_root = if root < disc.len { disc[root] } else { FINISHED_DISC };
+        d_root = disc[root] else #outOfBounds -> @sentinel FINISHED_DISC;
         if d_root == 0 {
             disc1: [DiscVal] = if root < disc.len { disc.set(root, timer) } else { disc };
             ts1: [VIdx] = if t_len < t_stack.len { t_stack.set(t_len, root) } else { t_stack };

@@ -46,7 +46,7 @@ local fmt_nonneg(v: int[0..]) -> Utf8String {
             initial .out: [Utf8String] = [];
             while i < n;
             idx = n - 1 - i;
-            ch = if idx >= 0 && idx < rev.len { rev[idx] } else { "0" };
+            ch = rev[idx] else #outOfBounds -> @sentinel "0";
             out' = out.push(ch);
         }.out;
         fwd.concat("")

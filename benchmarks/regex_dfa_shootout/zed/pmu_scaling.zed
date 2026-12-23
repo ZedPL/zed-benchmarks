@@ -13,6 +13,7 @@ import dfa_core.{
 };
 import dfa_workloads.{PackedRes, dfa_email_url, dfa_log_parse, dfa_redos_ab};
 
+/// Formats the ratio `hi / lo` to 2 decimal places (`0.00` when `lo <= 0`).
 local fmt_ratio(hi: int, lo: int) -> Utf8String {
     scaled = if lo > 0 { (hi * 100 + lo / 2) / lo } else { 0 };
     whole = scaled / 100;
@@ -21,14 +22,18 @@ local fmt_ratio(hi: int, lo: int) -> Utf8String {
     int_to_str(whole) ++ "." ++ fstr
 }
 
+/// Reads cumulative heap bytes allocated so far (`0` when PMU counters are unavailable).
 local cur_heap() -> int = heap_alloc_bytes() else #pmuUnavailable -> @sentinel 0;
 
+/// Starts hardware PMU counting on file descriptor [fd] when active (`fd > 0`).
 local pmu_go(fd: int) -> () = if fd > 0 { pmu_start(fd) else #pmuUnavailable -> @sentinel (()) } else { () };
 
+/// Stops and reads retired instructions from PMU file descriptor [fd] (`0` on fallback).
 local pmu_rd(fd: int) -> int = if fd > 0 {
     pmu_stop_read(fd) else #pmuUnavailable -> @sentinel 0, #pmuMultiplexed -> @sentinel 0
 } else { 0 };
 
+/// Measures `[insns, heap_delta]` for `dfa_log_parse` at [scale] over [iters] iterations.
 local measure_log(fd: int, scale: Pos, iters: int) -> [int] {
     raw = build_log_corpus(min(256 * scale, 32768));
     _ = dfa_log_parse(raw);
@@ -45,6 +50,7 @@ local measure_log(fd: int, scale: Pos, iters: int) -> [int] {
     [ins, h1 - h0]
 }
 
+/// Measures `[insns, heap_delta]` for `dfa_email_url` at [scale] over [iters] iterations.
 local measure_eu(fd: int, scale: Pos, iters: int) -> [int] {
     raw = build_email_url_corpus(min(128 * scale, 16384));
     _ = dfa_email_url(raw);
@@ -61,6 +67,7 @@ local measure_eu(fd: int, scale: Pos, iters: int) -> [int] {
     [ins, h1 - h0]
 }
 
+/// Measures `[insns, heap_delta]` for `dfa_redos_ab` at [scale] over [iters] iterations.
 local measure_redos(fd: int, scale: Pos, iters: int) -> [int] {
     raw = build_redos_corpus(min(2048 * scale, 131072));
     nbytes: Pos = min(max(raw.len, 0), 1048575);
@@ -79,8 +86,10 @@ local measure_redos(fd: int, scale: Pos, iters: int) -> [int] {
     [ins, h1 - h0]
 }
 
-local get_i(xs: [int], idx: int, dflt: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { dflt };
+/// Returns `xs[idx]` or [dflt] when out of bounds.
+local get_i(xs: [int], idx: int, dflt: int) -> int = xs[idx] else #outOfBounds -> @sentinel dflt;
 
+/// Formats one `PMU_SCALE` summary row comparing `1x` ([m1]) and `8x` ([m8]) measurements.
 local fmt_line(name: Utf8String, m1: [int], m8: [int], ok: bool) -> Utf8String {
     i1 = get_i(m1, 0, 0);
     i8 = get_i(m8, 0, 0);
@@ -100,6 +109,7 @@ local fmt_line(name: Utf8String, m1: [int], m8: [int], ok: bool) -> Utf8String {
         ++ "\n"
 }
 
+/// CLI entry point running `1x -> 8x` PMU scaling and `0 B` heap checks across all 3 DFA workloads.
 main(m: MainArgs) -> int {
     fd = pmu_open() else #pmuUnavailable -> @sentinel 0;
     l1 = measure_log(fd, 1, 20);

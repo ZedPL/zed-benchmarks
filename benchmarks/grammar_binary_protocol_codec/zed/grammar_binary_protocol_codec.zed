@@ -12,10 +12,13 @@ struct TelemetryHeader grammar {
     timestamp: u64 with endian(#big)
 }
 
+/// Bounded frame count (`0..=2_000_000`).
 local type FrameCnt = int[0..=2000000];
 
+/// 31-bit non-negative LCG state (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
+/// Rolling checksum modulo `10^9 + 7` (`0..=1_000_000_006`).
 local type HashVal = int[0..=1000000006];
 
 /// Expected protocol magic (`"ZL"` = `0x5A4C`).

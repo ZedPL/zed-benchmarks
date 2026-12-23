@@ -5,8 +5,10 @@
 
 import util.{add32, fmt_hex32_le, fmt_nonneg, rotr32};
 
+/// 8-word (256-bit) BLAKE3 chaining value / digest (`v0..v7`).
 struct B3Cv { v0: int, v1: int, v2: int, v3: int, v4: int, v5: int, v6: int, v7: int }
 
+/// Unboxed 16-word BLAKE3 compression state matrix (`s0..s15`).
 local struct B3State {
     s0: int,
     s1: int,
@@ -26,6 +28,7 @@ local struct B3State {
     s15: int,
 }
 
+/// Unboxed 16-word (64-byte) BLAKE3 message block (`m0..m15`).
 local struct B3Msg {
     m0: int,
     m1: int,
@@ -45,26 +48,37 @@ local struct B3Msg {
     m15: int,
 }
 
+/// Output 4-word tuple returned by the BLAKE3 quarter-round mixing function [b3_g].
 local struct G4 { a: int, b: int, c: int, d: int }
 
+/// BLAKE3 initialization vector word 0.
 local IV0 = 0x6A09_E667;
 
+/// BLAKE3 initialization vector word 1.
 local IV1 = 0xBB67_AE85;
 
+/// BLAKE3 initialization vector word 2.
 local IV2 = 0x3C6E_F372;
 
+/// BLAKE3 initialization vector word 3.
 local IV3 = 0xA54F_F53A;
 
+/// BLAKE3 initialization vector word 4.
 local IV4 = 0x510E_527F;
 
+/// BLAKE3 initialization vector word 5.
 local IV5 = 0x9B05_688C;
 
+/// BLAKE3 initialization vector word 6.
 local IV6 = 0x1F83_D9AB;
 
+/// BLAKE3 initialization vector word 7.
 local IV7 = 0x5BE0_CD19;
 
+/// Domain flags for a single-chunk root block (`CHUNK_START | CHUNK_END | ROOT = 11`).
 local FLAGS_SINGLE_ROOT = 11;
 
+/// Executes the BLAKE3 `G` mixing quarter-round on `(a0, b0, c0, d0)` with message words `(mx, my)`.
 @cryptosafe
 local b3_g(a0: int, b0: int, c0: int, d0: int, mx: int, my: int) -> G4 {
     a1 = add32(add32(a0, b0), mx);
@@ -78,6 +92,7 @@ local b3_g(a0: int, b0: int, c0: int, d0: int, mx: int, my: int) -> G4 {
     G4(a: a2, b: b2, c: c2, d: d2)
 }
 
+/// Executes one full BLAKE3 round (4 column + 4 diagonal `G` steps) on [x] with message [m].
 @cryptosafe
 local b3_round(x: B3State, m: B3Msg) -> B3State {
     q0 = b3_g(x.s0, x.s4, x.s8, x.s12, m.m0, m.m1);
@@ -108,6 +123,7 @@ local b3_round(x: B3State, m: B3Msg) -> B3State {
     )
 }
 
+/// Applies the fixed BLAKE3 inter-round message word permutation to [m].
 @cryptosafe
 local b3_permute(m: B3Msg) -> B3Msg = B3Msg(
     m0: m.m2,
@@ -128,6 +144,7 @@ local b3_permute(m: B3Msg) -> B3Msg = B3Msg(
     m15: m.m8,
 );
 
+/// Runs the 7-round BLAKE3 compression function on [cv] and [msg], returning the new [B3Cv].
 @cryptosafe
 local b3_compress(cv: B3Cv, msg: B3Msg, ctr_lo: int, ctr_hi: int, blen: int, fl: int) -> B3Cv {
     st0 = B3State(
@@ -173,6 +190,7 @@ local b3_compress(cv: B3Cv, msg: B3Msg, ctr_lo: int, ctr_hi: int, blen: int, fl:
     )
 }
 
+/// Verifies the official BLAKE3 empty-input test vector (`1` = exact match, `0` = mismatch).
 @cryptosafe
 local verify_blake3_vec() -> int[0..=1] {
     iv = B3Cv(v0: IV0, v1: IV1, v2: IV2, v3: IV3, v4: IV4, v5: IV5, v6: IV6, v7: IV7);
@@ -208,6 +226,7 @@ local verify_blake3_vec() -> int[0..=1] {
     if diff == 0 { 1 } else { 0 }
 }
 
+/// Runs Workload 2 (`w2_blake3`) for [n] chained compressions and formats the canonical output line.
 run_w2_blake3(n: int[0..=1000000]) -> Utf8String {
     vec_ok = verify_blake3_vec();
     res = loop i {

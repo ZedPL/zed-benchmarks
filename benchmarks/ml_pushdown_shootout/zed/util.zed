@@ -22,10 +22,10 @@ local LN2 = 0.6931471805599453;
 local INV_LN2 = 1.4426950408889634;
 
 /// Reads element [i] from `f64` array [xs], defaulting to `0.0` out of bounds.
-get_f(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> @sentinel 0.0;
 
 /// Reads element [i] from `int` array [xs], defaulting to `0` out of bounds.
-get_i(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+get_i(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel 0;
 
 /// Updates element [i] of `f64` array [xs] in place when unique (`RC == 1`).
 set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { [] };

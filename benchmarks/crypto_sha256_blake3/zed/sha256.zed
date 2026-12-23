@@ -1,9 +1,12 @@
 //! Constant-time `@cryptosafe` FIPS 180-4 SHA-256 primitives and shared 8-word hash state.
 
+/// 32-bit unsigned word mask (`0xFFFF_FFFF`).
 local MASK32 = 4294967295;
 
+/// SHA-256 block size in bytes (`64`).
 local BLOCK_LEN = 64;
 
+/// FIPS 180-4 SHA-256 64-round additive constants (cube roots of the first 64 primes).
 local SHA256_K: [int] = [
     0x428a_2f98,
     0x7137_4491,
@@ -74,6 +77,7 @@ local SHA256_K: [int] = [
 /// Eight 32-bit state/chaining-value words (`0..=0xFFFF_FFFF`).
 struct Hash8 { h0: int, h1: int, h2: int, h3: int, h4: int, h5: int, h6: int, h7: int }
 
+/// Shared FIPS 180-4 / BLAKE3 initial 8-word chaining vector.
 IV_WORDS = Hash8(
     h0: 0x6a09_e667,
     h1: 0xbb67_ae85,
@@ -85,6 +89,7 @@ IV_WORDS = Hash8(
     h7: 0x5be0_cd19,
 );
 
+/// Zero-initialized 8-word sentinel hash value.
 ZERO_HASH = Hash8(h0: 0, h1: 0, h2: 0, h3: 0, h4: 0, h5: 0, h6: 0, h7: 0);
 
 /// Constant-time 32-bit right rotation by [r] (`l == 32 - r`).
@@ -93,7 +98,7 @@ rotr32(v: int, r: int[1..=31], l: int[1..=31]) -> int = bitAnd(bitOr(shr(v, r), 
 
 /// Reads byte [idx] from [buf], returning `0` when out of bounds.
 @cryptosafe
-local get_byte(buf: [int], idx: int) -> int = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+local get_byte(buf: [int], idx: int) -> int = buf[idx] else #outOfBounds -> @sentinel 0;
 
 /// Loads one big-endian 32-bit word from [buf] at byte offset [i].
 @cryptosafe
@@ -143,10 +148,10 @@ local sha256_compress(st: Hash8, buf: [int], off: int) -> Hash8 {
         initial .w13 = load_be32(buf, off + 52);
         initial .w14 = load_be32(buf, off + 56);
         initial .w15 = load_be32(buf, off + 60);
-        while r < BLOCK_LEN;
+        while r < SHA256_K.len;
         s1_e = bitXor(bitXor(rotr32(e, 6, 26), rotr32(e, 11, 21)), rotr32(e, 25, 7));
         ch = bitXor(g, bitAnd(e, bitXor(f, g)));
-        kr = if r >= 0 && r < SHA256_K.len { SHA256_K[r] } else { 0 };
+        kr = SHA256_K[r];
         t1 = bitAnd(hh + s1_e + ch + kr + w0, MASK32);
         s0_a = bitXor(bitXor(rotr32(a, 2, 30), rotr32(a, 13, 19)), rotr32(a, 22, 10));
         maj = bitOr(bitAnd(a, b), bitAnd(c, bitOr(a, b)));

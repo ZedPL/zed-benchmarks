@@ -1,6 +1,5 @@
-//! RFC 9114 HTTP/3 frame codec (`DATA`, `HEADERS`, `SETTINGS`, `GOAWAY`), RFC 9204 QPACK static+dynamic field
-//! section encoder/decoder, and QUIC-stream HTTP/3 message round-trips (`zed/lib/net/http3.zed`,
-//! `PortCaps = []`).
+//! RFC 9114 HTTP/3 frame codec, RFC 9204 QPACK static+dynamic encoder/decoder, and QUIC-stream HTTP/3 message
+//! round-trips (`zed/lib/net/http3.zed`, `PortCaps = []`).
 
 import net.hpack_huffman.{
     HpackHuffTable,
@@ -23,13 +22,16 @@ import net.quic_frame.{
     quic_encode_short_packet,
 };
 
-/// RFC 9114 HTTP/3 frame type constants (`DATA`, `HEADERS`, `SETTINGS`, `GOAWAY`).
+/// RFC 9114 HTTP/3 `DATA` frame type (`0x00`).
 H3_DATA = 0x00;
 
+/// RFC 9114 HTTP/3 `HEADERS` frame type (`0x01`).
 H3_HEADERS = 0x01;
 
+/// RFC 9114 HTTP/3 `SETTINGS` frame type (`0x04`).
 H3_SETTINGS = 0x04;
 
+/// RFC 9114 HTTP/3 `GOAWAY` frame type (`0x07`).
 H3_GOAWAY = 0x07;
 
 /// Decoded or outbound RFC 9114 HTTP/3 frame.
@@ -114,8 +116,7 @@ h3_encode_settings(s: H3Settings) -> [int] {
     h3_append_setting(p1, 0x07, s.qpack_blocked_streams)
 }
 
-/// Decodes an RFC 9114 `SETTINGS` payload [payload], rejecting HTTP/2 reserved IDs `0x02..=0x05` and
-/// duplicates.
+/// Decodes RFC 9114 `SETTINGS` [payload], rejecting reserved IDs `0x02..=0x05` and duplicates.
 h3_decode_settings(payload: [int]) -> H3Settings | #h3SettingsError {
     lp = loop {
         initial pos = 0;
@@ -180,7 +181,7 @@ qpack_table_insert(tbl: QpackTable, h: HttpHeader) -> QpackTable {
             initial .sz = tbl.cur_size;
             initial .dropped = tbl.dropped_count;
             while sz + esz > tbl.max_capacity && head < tbl.dyn.len;
-            old = if head >= 0 && head < tbl.dyn.len { tbl.dyn[head] } else { HttpHeader() };
+            old = tbl.dyn[head] else #outOfBounds -> @sentinel HttpHeader();
             sz' = sz - (old.name.len + old.value.len + 32);
             head' = head + 1;
             dropped' = dropped + 1;
@@ -250,7 +251,7 @@ local qp_find(tbl: QpackTable, h: HttpHeader) -> (int, int, int, int) {
             initial .nm = -1;
             while tbl.dyn_head + i < tbl.dyn.len && ex == -1;
             slot = tbl.dyn.len - 1 - i;
-            e = if slot >= 0 && slot < tbl.dyn.len { tbl.dyn[slot] } else { HttpHeader() };
+            e = tbl.dyn[slot] else #outOfBounds -> @sentinel HttpHeader();
             abs_i = tbl.insert_count - 1 - i;
             if http_bytes_eq(h.name, e.name, false) {
                 nm' = if nm == -1 then abs_i else nm;
@@ -310,7 +311,7 @@ local qp_resolve(tbl: QpackTable, is_static: bool, idx: int) -> HttpHeader | #qp
 
 /// Decodes one RFC 9204 §4.5 field line starting at [pos] under dynamic [base].
 local qp_decode_line(tbl: QpackTable, block: [int], pos: int, base: int) -> (HttpHeader, int) | #qpackError {
-    b = bitAnd(if pos >= 0 && pos < block.len { block[pos] } else { 0 }, 255);
+    b = bitAnd(block[pos] else #outOfBounds -> @sentinel 0, 255);
     if bitAnd(b, 0x80) != 0 || bitAnd(b, 0xF0) == 0x10 {
         is_st = bitAnd(b, 0x80) != 0 && bitAnd(b, 0x40) != 0;
         post = bitAnd(b, 0x80) == 0;
@@ -367,8 +368,7 @@ qpack_decode_headers(tbl: QpackTable, block: [int], max_headers: int) -> [HttpHe
                     cand = wrapped + ric_enc.value - 1;
                     if cand > max_v then if cand <= full then -1 else cand - full else cand
                 };
-                noff = ric_enc.next_off;
-                sign = bitAnd(if noff >= 0 && noff < block.len { block[noff] } else { 0 }, 0x80) != 0;
+                sign = bitAnd(block[ric_enc.next_off] else #outOfBounds -> @sentinel 0, 0x80) != 0;
                 base = if sign then ric - db.value - 1 else ric + db.value;
                 if ric < 0 || ric > tbl.insert_count || base < 0 { #qpackError } else {
                     lp = loop {

@@ -5,26 +5,37 @@
 //! 3. Weighted interval scheduling DP
 //! 4. W=8 banded edit-distance DP (rolling 17-entry rows)
 
+/// Prime modulus (`10^9 + 7`) used for path counts and final checksum.
 local MOD_P = 1000000007;
 
+/// Number of Bellman-Ford sparse relaxation rounds.
 local BF_ROUNDS = 4;
 
+/// Half-width of the edit-distance DP band (`W = 8`).
 local BAND_W = 8;
 
+/// Total rolling-row width for banded edit distance (`2 * BAND_W + 1 = 17`).
 local BAND_LEN = 17;
 
+/// Sentinel infinity distance (`10^9`) for unreachable or out-of-band states.
 local INF_DIST = 1000000000;
 
+/// Default problem size `N` when no CLI argument is supplied.
 local DEFAULT_N = 8192;
 
+/// Minimum problem size accepted after CLI clamping.
 local MIN_N = 8;
 
+/// Maximum problem size accepted after CLI clamping.
 local MAX_N = 1000000;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII code for `'9'`.
 local ASCII_NINE = 57;
 
 /// Deterministic positive edge weight for node [u] and edge class [kind].
@@ -40,13 +51,15 @@ local make_filled(n: int, fill_val: int) -> [int] = loop {
     arr'
 };
 
-/// Relaxes one DAG edge `(u -> v)` with weight `w`, updating `(best, ways)`.
-local get_i(xs: [int], idx: int, dflt: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { dflt };
+/// Reads integer element [idx] from [xs], returning [dflt] when out of bounds.
+local get_i(xs: [int], idx: int, dflt: int) -> int = xs[idx] else #outOfBounds -> @sentinel dflt;
 
+/// Updates element [idx] in [xs] to [v] in place (`RC == 1`) when in bounds.
 local set_i(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
     xs
 };
 
+/// Relaxes one DAG edge `(u -> v)` with candidate distance [cand], updating `(best, ways)`.
 local relax_dag_edge(best: [int], ways: [int], v: int, cand: int, wu: int, n: int) -> ([int], [int]) = if v
     < n {
     bv = get_i(best, v, 0);
@@ -112,13 +125,10 @@ local run_bellman_ford(n: int) -> int {
         r' = r + 1;
         dist'
     };
-    loop {
-        initial i = 0;
+    loop i {
         initial acc = 0;
-        while i < n;
-        di = get_i(final_dist, i, 0);
-        acc' = (acc + di) mod MOD_P;
-        i' = i + 1;
+        while i < final_dist.len;
+        acc' = (acc + final_dist[i]) mod MOD_P;
         acc'
     }
 }
@@ -275,7 +285,7 @@ local run_tests() -> Utf8String {
 
 /// CLI entry point: `graph_and_dp_suite_zed [--test | N]`.
 main(m: MainArgs) {
-    arg1 = if 1 < m.args.len { m.args[1] } else { "" };
+    arg1 = if m.args.len > 1 { m.args[1] } else { "" };
     if arg1 == "--test" {
         m.stdout <- run_tests();
     } else {

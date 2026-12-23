@@ -55,13 +55,16 @@ VARINT_MASK: int[127..=127] = 127;
 /// 7-bit LEB128 varint continuation flag (`0x80`).
 VARINT_CONT: int[128..=128] = 128;
 
-/// Protobuf wire types.
+/// Protobuf varint wire type (`0`).
 WIRE_VARINT: int[0..=5] = 0;
 
+/// Protobuf 64-bit fixed wire type (`1`).
 WIRE_I64: int[0..=5] = 1;
 
+/// Protobuf length-delimited wire type (`2`).
 WIRE_LEN: int[0..=5] = 2;
 
+/// Protobuf 32-bit fixed wire type (`5`).
 WIRE_I32: int[0..=5] = 5;
 
 /// Exact Mersenne `2^31 - 1` reduction for `0 <= x < 2^62` (pure leaf, unboxed `i64`).
@@ -154,13 +157,15 @@ make_zero_buf(cap: Pos) -> ByteBuf {
     }
 }
 
-/// Resets a preallocated buffer for a new reverse-encoding pass (`buf[0] = buf.len`).
-local buf_at(buf: ByteBuf, idx: int) -> Pos = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+/// Reads byte [idx] from [buf], returning `0` when out of bounds.
+local buf_at(buf: ByteBuf, idx: int) -> Pos = buf[idx] else #outOfBounds -> @sentinel 0;
 
+/// Writes [v] at [idx] in [buf] in place when unique (`RC == 1`), preserving [buf] if out of bounds.
 local buf_set(buf: ByteBuf, idx: int, v: Pos) -> ByteBuf = if idx >= 0 && idx < buf.len {
     buf.set(idx, v)
 } else { buf };
 
+/// Resets a preallocated buffer for a new reverse-encoding pass (`buf[0] = buf.len`).
 rev_reset(buf: ByteBuf) -> ByteBuf = buf_set(buf, 0, min(buf.len, 1048575));
 
 /// Commits the final reverse write cursor `pos` to `buf[0]`.

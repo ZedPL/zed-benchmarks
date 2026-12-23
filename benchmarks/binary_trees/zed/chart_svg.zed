@@ -4,18 +4,25 @@
 //! Instructions) at `N = 18` using an Okabe-Ito colorblind-safe palette, highlighting Zed's `0.41x` runtime
 //! and `0.45x` RSS win over naive C11 (`gcc -O3 -march=native`).
 
+/// SVG canvas width in pixels.
 local CANVAS_W = 1480;
 
+/// SVG canvas height in pixels.
 local CANVAS_H = 540;
 
+/// Top Y coordinate shared by all three comparison panels.
 local PANEL_Y0 = 104;
 
+/// Height of each comparison panel in pixels.
 local PANEL_H = 348;
 
+/// Vertical spacing between language bar rows in pixels.
 local ROW_STEP = 42;
 
+/// Sans-serif font stack for chart labels and titles.
 local FONT_SANS: Utf8String = "system-ui,-apple-system,sans-serif";
 
+/// Maps a single decimal digit `0..=9` to its ASCII string.
 local digit_str(d: int) -> Utf8String = match d {
     0 -> "0",
     1 -> "1",
@@ -29,14 +36,17 @@ local digit_str(d: int) -> Utf8String = match d {
     _ -> "9",
 };
 
+/// Recursively formats a positive integer [n] onto [acc] in base 10.
 local fmt_i_pos(n: int, acc: Utf8String) -> Utf8String = if n <= 0 { acc } else {
     fmt_i_pos(n div 10, digit_str(n mod 10) ++ acc)
 };
 
+/// Formats signed integer [n] in canonical base-10 ASCII.
 local fmt_i(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_i_pos(-n, "") } else {
     fmt_i_pos(n, "")
 };
 
+/// Emits an SVG `<rect>` element with optional corner radius [rx] and [stroke].
 local svg_rect(x: int, y: int, w: int, h: int, fill: Utf8String, rx: int, stroke: Utf8String) -> Utf8String {
     st = if stroke == "" then "" else " stroke=\"" ++ stroke ++ "\"";
     "<rect x=\""
@@ -56,6 +66,7 @@ local svg_rect(x: int, y: int, w: int, h: int, fill: Utf8String, rx: int, stroke
         ++ "/>\n"
 }
 
+/// Emits an SVG `<text>` element with typography and optional [anchor] alignment.
 local svg_text(
     x: int,
     y: int,
@@ -85,6 +96,7 @@ local svg_text(
         ++ "</text>\n"
 }
 
+/// Emits an SVG `<line>` element from `(x1, y1)` to `(x2, y2)`.
 local svg_line(
     x1: int,
     y1: int,
@@ -106,6 +118,7 @@ local svg_line(
     ++ w
     ++ "\"/>\n";
 
+/// Renders a panel backdrop, gridlines, axes, title, and two tick labels.
 local panel_frame(
     px: int,
     pw: int,
@@ -126,6 +139,7 @@ local panel_frame(
         ++ svg_text(tick2_x, yb + 20, 12, "500", "#475569", "middle", tick2)
 }
 
+/// Renders one horizontal language bar row at row index [idx].
 local bar_row(
     px: int,
     idx: int,
@@ -143,6 +157,7 @@ local bar_row(
         ++ svg_text(px + bw + 8, y + 17, 12, lw, lc, "start", val_label)
 }
 
+/// Renders Panel 1: cold wall-clock runtime comparison at `N = 18`.
 local render_runtime_panel() -> Utf8String {
     px = 92;
     pw = 384;
@@ -157,6 +172,7 @@ local render_runtime_panel() -> Utf8String {
         ++ bar_row(px, 7, "Python", 270, "#D55E00", "5.66s (ref)", false)
 }
 
+/// Renders Panel 2: peak RSS memory comparison at `N = 18`.
 local render_rss_panel() -> Utf8String {
     px = 584;
     pw = 384;
@@ -171,6 +187,7 @@ local render_rss_panel() -> Utf8String {
         ++ bar_row(px, 7, "Python", 42, "#D55E00", "42.2 MiB (ref)", false)
 }
 
+/// Renders Panel 3: hardware PMU instruction count comparison at `N = 18`.
 local render_pmu_panel() -> Utf8String {
     px = 1076;
     pw = 368;
@@ -185,6 +202,7 @@ local render_pmu_panel() -> Utf8String {
         ++ bar_row(px, 7, "Python", 260, "#D55E00", "84.62B (ref)", false)
 }
 
+/// Assembles the complete 3-panel `binary_trees` comparison SVG document.
 build_svg() -> Utf8String {
     sub = "Domain: memory-allocation-trees | N = 18"
         ++ " | Core-0 Hardware PMU 5-run median for Zed &amp; C11 -O3 | Lower is better";
@@ -218,6 +236,7 @@ build_svg() -> Utf8String {
         ++ "</svg>\n"
 }
 
+/// CLI entry point writing the generated `binary_trees` SVG to `m.stdout`.
 main(m: MainArgs) {
     m.stdout <- build_svg();
 }

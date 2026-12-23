@@ -2,52 +2,76 @@
 //! NLERP/normalization pose stepping in unboxed `f64` registers
 //! (`benchmarks/hurwitz_quat_rotate/zed/main.zed`).
 
+/// Minimum allowed pose count.
 local MIN_N = 1;
 
+/// Maximum allowed pose count.
 local MAX_N = 5000000;
 
+/// Default CLI pose count when no argument is supplied.
 local DEFAULT_N = 200000;
 
+/// Decimal radix for integer parsing and formatting.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// Scale factor (`10^6`) for 6-decimal fixed-point formatting.
 local SCALE_6 = 1000000.0;
 
+/// Number of fractional decimal digits emitted by `fmt_f64_6`.
 local FRAC_DIGITS_6 = 6;
 
+/// Bit count for exact 53-bit IEEE-754 mantissa extraction.
 local BIT_LOOP_53 = 53;
 
+/// Top mantissa extraction weight (`2^52`) as `f64`.
 local BIT_F_52 = 4503599627370496.0;
 
+/// Top mantissa extraction weight (`2^52`) as `int`.
 local BIT_I_52 = 4503599627370496;
 
+/// Midpoint threshold (`0.5`) for round-half-to-even conversion.
 local HALF = 0.5;
 
+/// NLERP interpolation weight `t` toward target pose.
 local BLEND_T = 0.125;
 
+/// Complementary NLERP weight `1 - t` on the current pose.
 local BLEND_OM = 0.875;
 
+/// Incremental attitude rotor `w` component prior to normalization.
 local DQ_W = 0.9998;
 
+/// Incremental attitude rotor `x` component prior to normalization.
 local DQ_X = 0.011;
 
+/// Incremental attitude rotor `y` component prior to normalization.
 local DQ_Y = -0.013;
 
+/// Incremental attitude rotor `z` component prior to normalization.
 local DQ_Z = 0.010;
 
+/// Even-step NLERP target quaternion `w` component.
 local QT0_W = 0.70710678;
 
+/// Even-step NLERP target quaternion `(x, y, z)` magnitude.
 local QT0_XYZ = 0.40824829;
 
+/// Odd-step NLERP target quaternion `w` component.
 local QT1_W = 0.86602540;
 
+/// Odd-step NLERP target quaternion `(x, y, z)` magnitude.
 local QT1_XYZ = 0.28867513;
 
+/// Initial 3D vector `x` coordinate.
 local V0_X = 1.0;
 
+/// Initial 3D vector `y` coordinate.
 local V0_Y = 0.5;
 
+/// Initial 3D vector `z` coordinate.
 local V0_Z = -0.25;
 
 /// Hurwitz quaternion `w + x*i + y*j + z*k` with `f64` coordinates.
@@ -153,6 +177,7 @@ local run_poses_loop(n: int, dq: Quat, qt0: Quat, qt1: Quat) -> PoseSums {
         initial .sy = 0.0;
         initial .sz = 0.0;
         while i < n;
+        // Advance orientation by `dq` and renormalize onto S^3.
         rw = qw * dqw - qx * dqx - qy * dqy - qz * dqz;
         rx = qw * dqx + qx * dqw + qy * dqz - qz * dqy;
         ry = qw * dqy - qx * dqz + qy * dqw + qz * dqx;
@@ -162,6 +187,7 @@ local run_poses_loop(n: int, dq: Quat, qt0: Quat, qt1: Quat) -> PoseSums {
         q1x = rx * inv1;
         q1y = ry * inv1;
         q1z = rz * inv1;
+        // Rotate vector `v` via Hamilton sandwich `q1 * v * conj(q1)`.
         aw = -q1x * vx - q1y * vy - q1z * vz;
         ax = q1w * vx + q1y * vz - q1z * vy;
         ay = q1w * vy - q1x * vz + q1z * vx;
@@ -169,6 +195,7 @@ local run_poses_loop(n: int, dq: Quat, qt0: Quat, qt1: Quat) -> PoseSums {
         v1x = aw * -q1x + ax * q1w + ay * -q1z - az * -q1y;
         v1y = aw * -q1y - ax * -q1z + ay * q1w + az * -q1x;
         v1z = aw * -q1z + ax * -q1y - ay * -q1x + az * q1w;
+        // Shortest-path NLERP toward alternating target quaternion `qt0`/`qt1`.
         is_even = bitAnd(i, 1) == 0;
         tw = if is_even { t0w } else { t1w };
         tx = if is_even { t0x } else { t1x };

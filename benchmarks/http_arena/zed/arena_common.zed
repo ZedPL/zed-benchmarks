@@ -162,9 +162,11 @@ per_req_ns(dt: int, steps: int, rpi: int) -> int {
     if d > 0 && dt > 0 then dt div d else 0
 }
 
-local at_s(xs: [Utf8String], idx: int) -> Utf8String = if idx >= 0 && idx < xs.len { xs[idx] } else { "" };
+/// Reads string slot [idx] from [xs], returning `""` when out of bounds.
+local at_s(xs: [Utf8String], idx: int) -> Utf8String = xs[idx] else #outOfBounds -> @sentinel "";
 
-local at_i(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+/// Reads integer slot [idx] from [xs], returning `0` when out of bounds.
+local at_i(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
 
 /// Computes exact quantiles from raw batch per-request latency samples [raw].
 summarize_latencies(acc: FnvAcc, elapsed_ns: int, raw: [int]) -> TimedOut {

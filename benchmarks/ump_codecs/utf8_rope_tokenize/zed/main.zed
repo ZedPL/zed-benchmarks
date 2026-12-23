@@ -54,17 +54,17 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
         cur = loop step {
             initial acc = chunks;
             while acc.len > 1;
-            n = acc.len;
-            next = loop i {
+            next = loop {
+                initial idx: int[0..] = 0;
                 initial out: [Utf8String] = [];
-                while i * 2 < n;
-                idx = i * 2;
-                left = if idx < acc.len { acc[idx] } else { "" };
-                merged = if idx + 1 < n {
+                while idx < acc.len;
+                left = acc[idx];
+                merged = if idx + 1 < acc.len {
                     right = acc[idx + 1];
                     left ++ right
                 } else { left };
                 out' = out.push(merged);
+                idx' = idx + 2;
                 out'
             };
             acc' = next;

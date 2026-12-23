@@ -211,9 +211,7 @@ local arena_h2_run(
                     }.acc;
                     if step.ready_stream_id > 0 {
                         slot = step.conn.stream_idx.get(step.ready_stream_id) else #notFound -> @sentinel -1;
-                        st = if slot >= 0 && slot < step.conn.streams.len { step.conn.streams[slot] } else {
-                            H2Stream()
-                        };
+                        st = step.conn.streams[slot] else #outOfBounds -> @sentinel H2Stream();
                         res = on_stream(step.conn, step.ready_stream_id, st);
                         c' = res.conn;
                         out' = http_append_bytes(o1, res.wire);

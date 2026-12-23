@@ -4,14 +4,19 @@
 //! matrix products using Zed's built-in arbitrary-precision `int` alongside exact `rat` arithmetic, folding
 //! each batch into a canonical modulo-`1000000007` digest.
 
+/// Default convergent batch count for standalone execution (`1024`).
 local DEFAULT_N: int[0..=1048576] = 1024;
 
+/// Number of continued-fraction matrix steps per convergent (`40`).
 local CF_STEPS: int[1..=64] = 40;
 
+/// Prime modulus applied to each convergent digest (`1_000_000_007`).
 local DIGEST_MOD: int[1..=1000000007] = 1000000007;
 
+/// Arbitrary-precision 2x2 integer matrix `[[a, b], [c, d]]`.
 struct Mat2 { a: int, b: int, c: int, d: int }
 
+/// Multiplies two 2x2 `BigInt` matrices [x] and [y].
 local mat2_mul(x: Mat2, y: Mat2) -> Mat2 = Mat2(
     a: x.a * y.a + x.b * y.c,
     b: x.a * y.b + x.b * y.d,
@@ -19,6 +24,7 @@ local mat2_mul(x: Mat2, y: Mat2) -> Mat2 = Mat2(
     d: x.c * y.b + x.d * y.d,
 );
 
+/// Evaluates a 40-step continued-fraction convergent for [seed] and folds it modulo `DIGEST_MOD`.
 local cf_convergent_digest(seed: int[0..=1048576]) -> int[0..=1000000006] {
     res = loop k {
         initial .m = Mat2(a: 1, b: 0, c: 0, d: 1);
@@ -33,13 +39,16 @@ local cf_convergent_digest(seed: int[0..=1048576]) -> int[0..=1000000006] {
     (p mod DIGEST_MOD + q mod DIGEST_MOD * 3 + prod mod DIGEST_MOD * 7) mod DIGEST_MOD
 }
 
+/// Divides exact rational [a] by [b], returning `0r` when [b] is zero.
 local rat_div(a: rat, b: rat) -> rat = if b != 0r { a / b } else { 0r };
 
+/// Computes an exact rational comparison bonus (`19` or `11`) for step [seed].
 local rat_step_bonus(seed: int[0..=1048576]) -> int[11..=19] {
     r2 = (1r + rat_div(1r, 2r) + rat_div(1r, 3r)) * rat_div(3r, 4r) + rat_div(1r, 5r);
     if r2 > 1r && seed mod 2 == 0 { 19 } else { 11 }
 }
 
+/// Benchmark entry point folding [n] exact `BigInt` continued-fraction convergents and `rat` bonuses.
 bench_exact_bigint_rat(n: int[0..=1048576]) -> int[0..=1000000006] {
     res = loop i {
         initial .acc: int[0..=1000000006] = 0;
@@ -51,4 +60,5 @@ bench_exact_bigint_rat(n: int[0..=1048576]) -> int[0..=1000000006] {
     res.acc
 }
 
+/// Standalone entry point returning the default-size (`1024`) exact arithmetic digest.
 main() -> int = bench_exact_bigint_rat(DEFAULT_N);

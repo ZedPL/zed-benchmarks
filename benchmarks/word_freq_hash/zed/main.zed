@@ -7,39 +7,56 @@
 //! allocation inside the probe loop). Phase 3 extracts the top-10 entries in a single streaming `O(U)` pass
 //! with count-threshold rejection.
 
+/// Unsigned 31-bit LCG state integer (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
+/// Unsigned 63-bit packed 8-byte corpus chunk (`0..=2^63 - 1`).
 local type U63 = int[0..=9223372036854775807];
 
+/// Bounded chunk index into the synthesized `[U63]` corpus.
 local type ChunkIdx = int[0..=30000000];
 
+/// Bounded word count (`0..=100_000_000`).
 local type WordCnt = int[0..=100000000];
 
+/// Packed 5-bit-per-character word key (`<= 9` lowercase ASCII letters).
 local type WordKey = int[0..=35184372088831];
 
+/// Packed hash-table entry storing `(WordKey << 17) | count`.
 local type EntryWord = int[0..=4611686018427387903];
 
+/// Bounded open-addressed hash table slot index (`0..=16_383`).
 local type SlotIdx = int[0..=16383];
 
+/// Bounded count of distinct words in the hash table (`0..=16_384`).
 local type UniqueCnt = int[0..=16384];
 
+/// Fixed power-of-two hash table capacity (`16_384` slots).
 local TABLE_SIZE = 16384;
 
+/// Bitmask for wrapping slot indices modulo `TABLE_SIZE` (`16_383`).
 local TABLE_MASK = 16383;
 
+/// Bit-shift multiplier separating packed key and 17-bit count (`2^17`).
 local CNT_SHIFT = 131072;
 
+/// Bitmask extracting the 17-bit frequency count from an `EntryWord`.
 local CNT_MASK = 131071;
 
+/// Divisor isolating the leading 5-bit letter slot of an aligned `WordKey` (`2^40`).
 local TOP_SLOT_DIV = 1099511627776;
 
+/// Bitmask clearing the leading 5-bit letter slot of an aligned `WordKey` (`2^40 - 1`).
 local TOP_SLOT_MASK = 1099511627775;
 
+/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
 
+/// Formats a non-negative integer in canonical base-10 ASCII.
 local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
     ++ dec_digit(v mod 10);
 
+/// Parses a leading non-negative word count from [s], clamped to `WordCnt`.
 local parse_nonneg_int(s: Utf8String, fallback: WordCnt) -> WordCnt {
     len = s.byte_len;
     if len <= 0 { fallback } else {
@@ -63,6 +80,7 @@ local parse_nonneg_int(s: Utf8String, fallback: WordCnt) -> WordCnt {
     }
 }
 
+/// Advances the deterministic 31-bit LCG state [s] by one step.
 local next_rng(s: U31) -> U31 = bitAnd(s * 1103515245 + 12345, 2147483647);
 
 /// Emits 7-, 8-, or 9-letter words plus delimiter and optional space into `[U63]` chunks.
@@ -167,12 +185,14 @@ local gen_corpus(nw: WordCnt) -> [U63] {
     res.buf
 }
 
+/// Allocates a zero-initialized `TABLE_SIZE`-slot open-addressed hash table.
 local init_table() -> [EntryWord] = loop i {
     initial .acc: [EntryWord] = [];
     while i < TABLE_SIZE;
     acc' = acc.push(0);
 }.acc;
 
+/// Hashes packed word key [ck] into an initial table slot in `0..=TABLE_MASK`.
 local hash_key(ck: WordKey) -> SlotIdx {
     lo = bitAnd(ck, 1073741823);
     hi = ck div 1073741824;
@@ -191,7 +211,7 @@ local scan_bytes(
     uq: UniqueCnt,
 ) -> ([EntryWord], WordCnt, UniqueCnt) = if cc == 0 {
     if wi < nc {
-        c = if wi >= 0 && wi < buf.len { buf[wi] } else { 0 };
+        c = buf[wi] else #outOfBounds -> @sentinel 0;
         nwi = min(wi + 1, 30000000);
         if ck == 0 {
             if c <= 64 { scan_bytes(buf, nwi, nc, 0, 0, ht, tw, uq) } else {
@@ -285,6 +305,7 @@ local scan_bytes(
     }
 };
 
+/// Linearly probes [ht] from [sl] to increment or insert word key [ck], then resumes scanning.
 local probe_slot(
     buf: [U63],
     wi: ChunkIdx,
@@ -315,6 +336,7 @@ local probe_slot(
     } else { (ht, tw, uq) }
 }
 
+/// Left-aligns packed word key [k] so its first letter occupies the top 5-bit slot for lexical tie-breaking.
 local align_key(k: WordKey) -> WordKey = if k == 0 || k >= TOP_SLOT_DIV { k } else {
     nk = k * 32;
     align_key(if nk >= 0 && nk <= 35184372088831 then nk else k)
@@ -346,7 +368,7 @@ local collect_top10(ht: [EntryWord]) -> ([WordKey], [WordCnt]) {
         initial .tc: [WordCnt] = tc0;
         initial .min_c: WordCnt = 0;
         while slot < TABLE_SIZE;
-        ew = if slot < ht.len { ht[slot] } else { 0 };
+        ew = ht[slot] else #outOfBounds -> @sentinel 0;
         if ew != 0 {
             c = bitAnd(ew, CNT_MASK);
             if c >= min_c {
@@ -361,6 +383,7 @@ local collect_top10(ht: [EntryWord]) -> ([WordKey], [WordCnt]) {
     (res.tk, res.tc)
 }
 
+/// Unpacks an aligned 5-bit-per-character [key] back into its lowercase ASCII word string.
 local unpack_word(key: WordKey, acc: Utf8String) -> Utf8String {
     slot = key div TOP_SLOT_DIV;
     if slot == 0 { acc } else {
@@ -371,6 +394,7 @@ local unpack_word(key: WordKey, acc: Utf8String) -> Utf8String {
     }
 }
 
+/// Formats the top [limit] `(word, count)` entries from [tk] and [tc] onto [acc].
 local format_top(
     i: int[0..=10],
     limit: int[0..=10],
@@ -378,12 +402,13 @@ local format_top(
     tc: [WordCnt],
     acc: Utf8String,
 ) -> Utf8String = if i >= limit { acc } else {
-    k = if i < tk.len { tk[i] } else { 0 };
-    c = if i < tc.len { tc[i] } else { 0 };
+    k = tk[i] else #outOfBounds -> @sentinel 0;
+    c = tc[i] else #outOfBounds -> @sentinel 0;
     line = fmt_nonneg(i + 1) ++ ":" ++ unpack_word(k, "") ++ "=" ++ fmt_nonneg(c) ++ "\n";
     format_top(i + 1, limit, tk, tc, acc ++ line)
 };
 
+/// Runs the full corpus generation, hash counting, and top-10 ranking pipeline over [raw_n] words.
 run_bench(raw_n: WordCnt) -> Utf8String {
     buf = gen_corpus(raw_n);
     n_chunks = min(buf.len(), 30000000);
@@ -395,6 +420,7 @@ run_bench(raw_n: WordCnt) -> Utf8String {
     format_top(0, top_n, tk, tc, header)
 }
 
+/// CLI entry point reading `N` from `m.args[1]` (default `50_000`) and writing results to `m.stdout`.
 main(m: MainArgs) {
     raw_n = if m.args.len > 1 { m.args[1] } else { "50000" };
     n = parse_nonneg_int(raw_n, 50000);

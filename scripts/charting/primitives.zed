@@ -162,7 +162,7 @@ header_legend(w: f64, top_y: f64, labels: [Utf8String], colors: [Utf8String]) ->
             cx = row_x0 + int_to_f64(c) * (pill_w + gap_x);
             ry = top_y + int_to_f64(r) * (ph + gap_y);
             lbl = labels[i];
-            clr = if i < colors.len { colors[i] } else { COLORS[#sub] };
+            clr = colors[i] else #outOfBounds -> @sentinel COLORS[#sub];
             acc' = acc.concat(legend_pill_nodes(cx, ry, pill_w, lbl, clr));
             ws' = ws.push(pill_w);
         };
@@ -252,7 +252,7 @@ y_axis_nodes(
         initial .acc: [SceneNode] = [];
         while i < ticks.len;
         tv = ticks[i];
-        lbl = if i < labels.len { labels[i] } else { "" };
+        lbl = labels[i] else #outOfBounds -> @sentinel "";
         ty = scale_map(sc, tv);
         acc' = acc.push(txt_node(px - 10.0, ty + 4.0, lbl, FONT_TICK, false, COLORS[#sub], #end));
     }.acc;
@@ -288,12 +288,13 @@ x_axis_nodes(
 ) -> [SceneNode] {
     xs = map_ticks(sc, ticks);
     plan = plan_x_ticks(xs, labels, FONT_TICK, 8.0);
+    // Emit only the collision-free subset of tick indices selected by `plan_x_ticks`.
     base = loop k {
         initial .acc: [SceneNode] = [];
         while k < plan.indices.len;
         idx = plan.indices[k];
-        tx = if idx >= 0 && idx < xs.len { xs[idx] } else { px };
-        lbl = if idx >= 0 && idx < labels.len { labels[idx] } else { "" };
+        tx = xs[idx] else #outOfBounds -> @sentinel px;
+        lbl = labels[idx] else #outOfBounds -> @sentinel "";
         acc' = acc.push(
             #text(
                 x: tx,

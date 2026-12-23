@@ -3,7 +3,6 @@
 import runner.json_parse.{
     JsonField,
     JsonVal,
-    j_null,
     json_arr_or,
     json_bool_or,
     json_f64_or,
@@ -11,7 +10,7 @@ import runner.json_parse.{
     json_obj_or,
     json_str_or,
 };
-import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, fmt_int_commas, is_finite_f64, str_join};
+import runner.str_util.{IDX_ZERO, fmt_fixed, fmt_int_commas, is_finite_f64, str_join};
 
 /// Bytes per KiB conversion factor.
 BYTES_PER_KIB = 1024.0;
@@ -37,13 +36,11 @@ render_arena_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
     w_obj = json_obj_or(root, "workloads").obj_v;
     w_arr = json_arr_or(root, "workloads");
     workloads = if w_obj.len > IDX_ZERO { w_obj } else {
-        loop {
-            initial i = IDX_ZERO;
+        loop i {
             initial .out: [JsonField] = [];
             while i < w_arr.len;
-            el = if i >= 0 && i < w_arr.len { w_arr[i] } else { j_null() };
+            el = w_arr[i];
             out' = out.push(JsonField(key: json_str_or(el, "id", ""), val: el));
-            i' = i + STEP_ONE;
         }.out
     };
     bins = json_obj_or(root, "binaries").obj_v;
@@ -67,13 +64,10 @@ render_arena_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
 }
 
 /// Appends every line of `b` onto `a`.
-local append_lines(a: [Utf8String], b: [Utf8String]) -> [Utf8String] = loop {
-    initial i = IDX_ZERO;
+local append_lines(a: [Utf8String], b: [Utf8String]) -> [Utf8String] = loop i {
     initial .out = a;
     while i < b.len;
-    elem = if i >= 0 && i < b.len { b[i] } else { "" };
-    out' = out.push(elem);
-    i' = i + STEP_ONE;
+    out' = out.push(b[i]);
 }.out;
 
 /// Renders the per-workload Zed vs C vs Rust comparison table.
@@ -84,11 +78,10 @@ local render_workload_table(workloads: [JsonField]) -> [Utf8String] {
         "| Workload | Zed (ms) | C (ms) | Rust (ms) | Zed vs C | Parity |",
         "| :--- | ---: | ---: | ---: | ---: | :--- |",
     ];
-    rows = loop {
-        initial i = IDX_ZERO;
+    rows = loop i {
         initial .out = base;
         while i < workloads.len;
-        w = if i >= 0 && i < workloads.len { workloads[i] } else { JsonField(key: "", val: j_null()) };
+        w = workloads[i];
         l_sub = json_obj_or(w.val, "languages");
         langs = if l_sub.obj_v.len > IDX_ZERO { l_sub } else { w.val };
         z_l = json_obj_or(langs, "zed");
@@ -118,7 +111,6 @@ local render_workload_table(workloads: [JsonField]) -> [Utf8String] {
             ++ if parity_ok { "PASS" } else { "FAIL" }
             ++ "** |";
         out' = out.push(row);
-        i' = i + STEP_ONE;
     }.out;
     rows.push("")
 }
@@ -131,11 +123,10 @@ local render_elf_audit_table(bins: [JsonField]) -> [Utf8String] = if bins.len ==
         "| Binary | Size (bytes) | Size (KiB) | Compiler Symbols | Status |",
         "| :--- | ---: | ---: | ---: | :--- |",
     ];
-    rows = loop {
-        initial i = IDX_ZERO;
+    rows = loop i {
         initial .out = base;
         while i < bins.len;
-        b = if i >= 0 && i < bins.len { bins[i] } else { JsonField(key: "", val: j_null()) };
+        b = bins[i];
         sz = json_int_or(b.val, "bytes", IDX_ZERO);
         leaks = json_int_or(b.val, "leaked_symbols", IDX_ZERO);
         ok = json_bool_or(b.val, "ok", sz > IDX_ZERO && sz < ELF_LIMIT_BYTES && leaks == IDX_ZERO);
@@ -151,7 +142,6 @@ local render_elf_audit_table(bins: [JsonField]) -> [Utf8String] = if bins.len ==
             ++ if ok { "PASS" } else { "FAIL" }
             ++ "** |";
         out' = out.push(row);
-        i' = i + STEP_ONE;
     }.out;
     rows.push("")
 };

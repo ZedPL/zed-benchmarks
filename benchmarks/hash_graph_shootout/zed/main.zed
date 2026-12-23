@@ -4,10 +4,13 @@
 //! Uses `DotAssign` loops and Perceus `RC=1` in-place `arr.set` updates (zero `RC=2` fallback captures)
 //! across parallel flat integer arrays, producing bit-exact integer/fixed-point checksums matching C11.
 
+/// Unsigned 31-bit LCG state integer (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
+/// Unsigned 56-bit rolling checksum integer (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Clamped benchmark problem size `N` (`0..=262_144`).
 local type NBound = int[0..=262144];
 
 local DEFAULT_N = 8192;
@@ -85,13 +88,15 @@ local make_filled(len: int, init_val: int) -> [int] = loop i {
     out'
 };
 
-/// Inserts `(key, val)` into the Robin-Hood table using Perceus `RC=1` in-place `set` updates.
-local at_i(xs: [int], idx: int, fb: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { fb };
+/// Reads `xs[idx]` with `#outOfBounds` fallback [fb].
+local at_i(xs: [int], idx: int, fb: int) -> int = xs[idx] else #outOfBounds -> @sentinel fb;
 
+/// Updates `xs[idx]` to [v] in place at `RC=1`, leaving [xs] unchanged when out of bounds.
 local set_i(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
     xs
 };
 
+/// Inserts `(key, val)` into the Robin-Hood table using Perceus `RC=1` in-place `set` updates.
 local rh_insert(keys: [int], vals: [int], dists: [int], mask: int, key: int, val: int) -> (
     [int],
     [int],

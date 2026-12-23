@@ -31,20 +31,25 @@ struct ParseState {
     err: int,
 }
 
-/// Parser expectation state codes
-/// (`0=val, 1=objKeyOrEnd, 2=objColon, 3=objCommaOrEnd, 4=arrValOrEnd, 5=arrCommaOrEnd, 6=done`).
+/// Parser expectation state: expecting any JSON value (`0`).
 local EX_VAL = 0;
 
+/// Parser expectation state: expecting an object key string or `}` (`1`).
 local EX_OBJ_KEY = 1;
 
+/// Parser expectation state: expecting `:` after an object key (`2`).
 local EX_OBJ_COLON = 2;
 
+/// Parser expectation state: expecting `,` or `}` after an object value (`3`).
 local EX_OBJ_COMMA = 3;
 
+/// Parser expectation state: expecting an array element or `]` (`4`).
 local EX_ARR_VAL = 4;
 
+/// Parser expectation state: expecting `,` or `]` after an array element (`5`).
 local EX_ARR_COMMA = 5;
 
+/// Parser expectation state: root value complete (`6`).
 local EX_DONE = 6;
 
 /// Maximum JSON container nesting depth.
@@ -62,9 +67,7 @@ local empty_node() -> JsonNode = JsonNode(
 );
 
 /// Returns the byte at `pos`, or `-1` at/past end of `src`.
-local json_byte(src: Utf8String, pos: int) -> int = if pos >= 0 && pos < src.byte_len {
-    src.byte_at(pos)
-} else { -1 };
+local json_byte(src: Utf8String, pos: int) -> int = src.byte_at(pos) else #outOfBounds -> @sentinel -1;
 
 /// Advances `pos` past JSON whitespace (`space`, `\t`, `\n`, `\r`).
 local skip_ws(src: Utf8String, pos: int) -> int = loop {
@@ -175,12 +178,12 @@ local arena_add(nodes: [JsonNode], parent: int, node: JsonNode) -> ([JsonNode], 
 
 /// Computes the next parser expectation state after completing a value.
 local next_expect(nodes: [JsonNode], stack: [int]) -> int {
-    if stack.len == 0 { EX_DONE } else {
-        s_idx = stack.len - 1;
-        top = if s_idx >= 0 && s_idx < stack.len { stack[s_idx] } else { -1 };
-        nd = if top >= 0 && top < nodes.len { nodes[top] } else { empty_node() };
+    // Non-empty stack proves `stack.len - 1` is statically in bounds; inspect enclosing container kind.
+    if stack.len > 0 {
+        top = stack[stack.len - 1];
+        nd = nodes[top] else #outOfBounds -> @sentinel empty_node();
         match nd.kind { #jObj -> EX_OBJ_COMMA, _ -> EX_ARR_COMMA }
-    }
+    } else { EX_DONE }
 }
 
 /// Appends a leaf node to `st` and advances `pos` to `next_pos`.
@@ -302,9 +305,7 @@ parse_json(src: Utf8String) -> JsonDoc | #invalidJson | #nestingTooDeep {
 }
 
 /// Returns the `JsonNode` at `idx`, or an empty `Null` sentinel when out of bounds.
-json_node(doc: JsonDoc, idx: int) -> JsonNode = if idx >= 0 && idx < doc.nodes.len { doc.nodes[idx] } else {
-    empty_node()
-};
+json_node(doc: JsonDoc, idx: int) -> JsonNode = doc.nodes[idx] else #outOfBounds -> @sentinel empty_node();
 
 /// Looks up direct child with key `k` inside object node `idx`, returning `-1` if absent.
 json_get(doc: JsonDoc, idx: int, k: Utf8String) -> int {

@@ -4,20 +4,28 @@
 //! `(key, delta)` stream updates across a fixed sliding window of `W = 64` events and `K = 16` keyed buckets
 //! using Perceus `RC=1` in-place persistent-array updates.
 
+/// Minimum accepted stream event count.
 local MIN_N = 1;
 
+/// Maximum accepted stream event count (`10_000_000`).
 local MAX_N = 10000000;
 
+/// Default stream event count when no CLI argument is supplied.
 local DEFAULT_N = 1000000;
 
+/// Fixed sliding-window ring buffer length (`W = 64` events).
 local WINDOW_W = 64;
 
+/// Fixed number of keyed aggregation buckets (`K = 16`).
 local NUM_KEYS = 16;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// Bounded bucket key index (`0..=15`).
 local type KeyIdx = int[0..=15];
 
 /// Summary of the reactive sliding-window pipeline after `N` stream updates.
@@ -78,8 +86,8 @@ local compute_snapshot(grp_sum: [int], grp_cnt: [int]) -> int {
     fin = loop k {
         initial .snap = 0;
         while k < NUM_KEYS;
-        gs = if k < grp_sum.len { grp_sum[k] } else { 0 };
-        gc = if k < grp_cnt.len { grp_cnt[k] } else { 0 };
+        gs = grp_sum[k] else #outOfBounds -> @sentinel 0;
+        gc = grp_cnt[k] else #outOfBounds -> @sentinel 0;
         snap' = snap + (k + 1) * (gs * 17 + gc);
     };
     fin.snap
@@ -103,8 +111,8 @@ local run_stream(n: int[0..]) -> WindowDigest {
         delta_in = nseed div 256 mod 201 - 100;
         slot: int[0..=63] = i mod WINDOW_W;
 
-        cur_gs = if key_in < grp_sum.len { grp_sum[key_in] } else { 0 };
-        cur_gc = if key_in < grp_cnt.len { grp_cnt[key_in] } else { 0 };
+        cur_gs = grp_sum[key_in] else #outOfBounds -> @sentinel 0;
+        cur_gc = grp_cnt[key_in] else #outOfBounds -> @sentinel 0;
         new_gs = cur_gs + delta_in;
         new_gc = cur_gc + 1;
         nwin_sum = win_sum + delta_in;
@@ -134,18 +142,19 @@ local run_stream(n: int[0..]) -> WindowDigest {
         delta_in = nseed div 256 mod 201 - 100;
         slot: int[0..=63] = j mod WINDOW_W;
 
-        old_k: KeyIdx = if slot < ring_key.len { ring_key[slot] } else { 0 };
-        old_d = if slot < ring_delta.len { ring_delta[slot] } else { 0 };
+        old_k: KeyIdx = ring_key[slot] else #outOfBounds -> @sentinel 0;
+        old_d = ring_delta[slot] else #outOfBounds -> @sentinel 0;
         ring_key' = if slot < ring_key.len { ring_key.set(slot, key_in) } else { ring_key };
         ring_delta' = if slot < ring_delta.len { ring_delta.set(slot, delta_in) } else { ring_delta };
 
-        prev_s = if old_k < grp_sum.len { grp_sum[old_k] } else { 0 };
+        // Evict the expired ring-buffer event before inserting the incoming event.
+        prev_s = grp_sum[old_k] else #outOfBounds -> @sentinel 0;
         gs1: [int] = if old_k < grp_sum.len { grp_sum.set(old_k, prev_s - old_d) } else { grp_sum };
-        prev_c = if old_k < grp_cnt.len { grp_cnt[old_k] } else { 0 };
+        prev_c = grp_cnt[old_k] else #outOfBounds -> @sentinel 0;
         gc1: [int] = if old_k < grp_cnt.len { grp_cnt.set(old_k, prev_c - 1) } else { grp_cnt };
 
-        cur_gs = if key_in < gs1.len { gs1[key_in] } else { 0 };
-        cur_gc = if key_in < gc1.len { gc1[key_in] } else { 0 };
+        cur_gs = gs1[key_in] else #outOfBounds -> @sentinel 0;
+        cur_gc = gc1[key_in] else #outOfBounds -> @sentinel 0;
         new_gs = cur_gs + delta_in;
         new_gc = cur_gc + 1;
         nwin_sum = win_sum - old_d + delta_in;
@@ -187,7 +196,7 @@ run_bench(raw_n: int[0..=10000000]) -> Utf8String {
         ++ "\n"
 }
 
-/// CLI entry point reading `N` from `m.args[1]` (default `200000`) and writing to `m.stdout`.
+/// CLI entry point reading `N` from `m.args[1]` (default `1000000`) and writing to `m.stdout`.
 main(m: MainArgs) {
     raw_n = if m.args.len > 1 { m.args[1] } else { "1000000" };
     n = parse_nonneg_int(raw_n, DEFAULT_N);

@@ -4,36 +4,52 @@
 //! `for ... where match`, `.partition`, `.chunks(4)`, and `.windows(3)` with bit-for-bit parity against the
 //! idiomatic C11 reference implementation.
 
+/// Default benchmark sequence length.
 local DEFAULT_N = 16384;
 
+/// Minimum supported sequence length.
 local MIN_N = 16;
 
+/// Maximum supported sequence length.
 local MAX_N = 1000000;
 
+/// Linear congruential multiplier for sequence generation.
 local GEN_MUL = 37;
 
+/// Linear congruential additive offset for sequence generation.
 local GEN_ADD = 13;
 
+/// Prime modulus for sequence generation.
 local GEN_MOD = 1009;
 
+/// Target value searched by the `.any` quantifier.
 local TARGET_ANY = 199;
 
+/// Split threshold used by `.partition`.
 local PART_THRESH = 500;
 
+/// Fixed chunk width for `.chunks`.
 local CHUNK_SIZE = 4;
 
+/// Fixed sliding window width for `.windows`.
 local WIN_SIZE = 3;
 
+/// Base-10 decimal radix.
 local DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
+/// Symbolic ALU operation tag for bijective map round-trips.
 type OpKind = #add | #sub | #mul | #div | #and | #or | #xor | #shl;
 
+/// Numeric opcode domain (`0..=7`) paired with [OpKind].
 type OpCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
+/// Tagged event stream element consumed by `for ... where match`.
 type TaggedEvent = #ok(int) | #err(int) | #skip;
 
 /// First-class total `BiMap` (`OpKind <-> OpCode`) with compile-time bijection and `.inv` reverse lookup.
@@ -48,6 +64,7 @@ local OP_BM: OpKind <-> OpCode = {
     #shl <-> 7,
 };
 
+/// Total weight table mapping each [OpCode] to its scoring multiplier.
 local CODE_WEIGHT = { 0 -> 10, 1 -> 25, 2 -> 40, 3 -> 60, 4 -> 85, 5 -> 110, 6 -> 150, 7 -> 200 };
 
 /// Picks a deterministic opcode from index [i].

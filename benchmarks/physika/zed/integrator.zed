@@ -6,19 +6,25 @@
 import math.{fabs, fast_inv_sqrt_near1, fmax};
 import state.{GRAVITY_Z, WorldState};
 
+/// Per-substep linear velocity damping multiplier.
 local LIN_DAMP = 0.9995;
 
+/// Per-substep angular velocity damping multiplier.
 local ANG_DAMP = 0.995;
 
+/// Squared combined linear/angular velocity threshold below which a resting body can sleep.
 local SLEEP_VEL_SQ = 1.0e-4;
 
+/// Consecutive calm substeps before a body is skipped during integration.
 local SLEEP_SKIP_TICKS = 16;
 
+/// Scalar half (`0.5`) used in quaternion derivative integration (`0.5 * dt`).
 local HALF = 0.5;
 
 /// Result of one body integration pass with maximum `L_inf` displacement for Verlet broadphase caching.
 struct IntegrateResult { world: WorldState, max_disp: f64 }
 
+/// Intermediate linear integration output flagging whether any awake body requires quaternion integration.
 local struct LinearIntegrateResult { world: WorldState, max_disp: f64, any_rot: bool }
 
 /// Returns true when body rests on floor/plate below sleep threshold with small tilt.

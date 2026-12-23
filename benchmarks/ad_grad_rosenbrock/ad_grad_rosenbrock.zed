@@ -5,48 +5,70 @@
 //! built-in reverse-mode `grad`/`vjp` over `STEPS = 100` fused gradient descent iterations, then emits a
 //! canonical quantized digest matching the C11 reference baseline.
 
+/// Default Rosenbrock problem dimension when no CLI argument is provided.
 local DEFAULT_N = 4096;
 
+/// Minimum allowed Rosenbrock dimension (`>= 2` for at least one adjacent pair).
 local MIN_N = 2;
 
+/// Maximum allowed Rosenbrock dimension accepted from CLI.
 local MAX_N = 1000000;
 
+/// Number of fused reverse-mode AD gradient descent iterations.
 local STEPS = 100;
 
+/// Bitmask (`0..=15`) shaping the deterministic initial point `x0`.
 local INIT_MASK = 15;
 
+/// Base offset (`-1.25`) of the deterministic initial vector `x0`.
 local INIT_BASE = -1.25;
 
+/// Per-lane step (`0.125`) added to `INIT_BASE` across `INIT_MASK`.
 local INIT_STEP = 0.125;
 
+/// Classic Rosenbrock valley curvature multiplier (`100.0`).
 local ROSEN_SCALE = 100.0;
 
+/// Gradient descent learning rate (`0.0005`).
 local STEP_SIZE = 0.0005;
 
+/// Micro-unit quantization multiplier (`1e6`).
 local QUANT_SCALE = 1000000.0;
 
+/// Non-negative offset (`1e9`) applied before folding quantized coordinates into the checksum.
 local QUANT_BIAS = 1000000000;
 
+/// 56-bit rolling checksum mask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Polynomial rolling checksum multiplier (`31`).
 local CHK_MUL = 31;
 
+/// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
 
+/// ASCII offset (`'a' - 10`) for lowercase hex nibbles `10..=15`.
 local ASCII_HEX_A = 87;
 
+/// Decimal formatting radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal formatting radix (`16`).
 local HEX_BASE = 16;
 
+/// Fixed lowercase hex digit width (`14`) for the 56-bit checksum.
 local HEX_DIGITS = 14;
 
+/// Floating-point rounding half (`0.5`).
 local HALF = 0.5;
 
+/// Floating-point unit constant (`1.0`).
 local ONE = 1.0;
 
+/// Floating-point zero constant (`0.0`).
 local ZERO = 0.0;
 
 /// Single pair term of the N-dimensional Rosenbrock objective.
@@ -66,7 +88,8 @@ local rosen_step(x: [f64], n: int[2..=1000000]) -> [f64] {
         initial .prev_db = ZERO;
         while i < last;
         ip1 = i + 1;
-        xn = if ip1 < xs.len { xs[ip1] } else { ZERO };
+        xn = xs[ip1] else #outOfBounds -> @sentinel ZERO;
+        // Reverse-mode AD yields exact partials (da, db) for pair (x[i], x[i+1]).
         (da, db) = grad(rosen_term, xi, xn);
         xs' = if i < xs.len { xs.set(i, xi - STEP_SIZE * (prev_db + da)) } else { xs };
         xi' = xn;
@@ -139,7 +162,8 @@ local rosen_eval_summary(x: [f64], n: int[2..=1000000]) -> (f64, f64, int[0..=72
         initial .chk: int[0..=72057594037927935] = 0;
         while i < last;
         ip1 = i + 1;
-        xn = if ip1 < x.len { x[ip1] } else { ZERO };
+        xn = x[ip1] else #outOfBounds -> @sentinel ZERO;
+        // Fused value-and-VJP pass accumulates objective, gradient norm^2, and checksum.
         (val, gpair) = vjp(rosen_term, xi, xn, ONE);
         (da, db) = gpair;
         gi = prev_db + da;

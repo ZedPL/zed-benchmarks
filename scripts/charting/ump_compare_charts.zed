@@ -156,12 +156,13 @@ local horiz_x_axis(
     labels: [Utf8String],
     x_title: Utf8String,
 ) -> [SceneNode] {
+    // `map_ticks` preserves length (`xs.len == ticks.len`), making `xs[i]` statically total.
     xs = map_ticks(sc_x, ticks);
     base = loop i {
         initial .acc: [SceneNode] = [];
-        while i < ticks.len;
-        tx = if i < xs.len { xs[i] } else { px };
-        lbl = if i < labels.len { labels[i] } else { "" };
+        while i < xs.len;
+        tx = xs[i];
+        lbl = labels[i] else #outOfBounds -> @sentinel "";
         acc' = acc.push(txt_node(tx, py + ph + 20.0, lbl, FONT_TICK, false, COLORS[#sub], #middle));
     }.acc;
     base.push(

@@ -75,7 +75,7 @@ http_hex_val(b: int) -> int = if b is int[48..=57] then b - 48 else if b is int[
 http_hex_digit(n: int[0..=15]) -> int = if n < 10 then 48 + n else 87 + n;
 
 /// Reads slot [idx] from [xs], returning [fb] when out of bounds.
-local at_i(xs: [int], idx: int, fb: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { fb };
+local at_i(xs: [int], idx: int, fb: int) -> int = xs[idx] else #outOfBounds -> @sentinel fb;
 
 /// Converts UTF-8 string [s] into an octet vector (`0..=255`).
 http_str_bytes(s: Utf8String) -> [int] = loop i {
@@ -173,6 +173,7 @@ http_slice_eq_str(buf: [int], off: int, len: int, target: Utf8String, ci: bool) 
     }
 }
 
+/// Compares span [sp] in [buf] against UTF-8 [target] (case-insensitively when [ci] is `true`).
 http_span_eq_str(buf: [int], sp: ByteSpan, target: Utf8String, ci: bool) -> bool = http_slice_eq_str(
     buf,
     sp.off,

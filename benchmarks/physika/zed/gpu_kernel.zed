@@ -3,17 +3,22 @@
 //! Designed for Zed's `--target gpu --gpu-backend spirv` and `--gpu-backend cuda` lowering with exact
 //! bit-identical CPU fallback parity (zero heap allocation, pure unboxed `f64` math).
 
+/// Standard downward gravitational acceleration along Z (`m/s^2`).
 local GRAVITY_Z = -9.81;
 
+/// Fixed physics substep duration (`1 / 240` s).
 local SUBSTEP_DT = 1.0 / 240.0;
 
+/// Per-substep linear velocity damping multiplier.
 local LIN_DAMP = 0.9995;
 
+/// Half-step factor (`0.5`) for quaternion angular velocity integration.
 local HALF = 0.5;
 
+/// Floor contact coefficient of restitution.
 local RESTITUTION = 0.15;
 
-/// Executes [steps] GPU-friendly SoA symplectic Euler + Hurwitz quaternion steps at frequency [hz].
+/// Executes [steps] GPU-friendly SoA symplectic Euler + Hurwitz quaternion steps with box half-height [hz].
 gpu_integrate_body(
     pz0: f64,
     vz0: f64,

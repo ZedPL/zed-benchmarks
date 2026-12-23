@@ -86,7 +86,7 @@ hpack_huff_lengths() -> [int] = [13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28,
     .concat([26, 27, 26, 26, 27, 27, 27, 27, 27, 28, 27, 27, 27, 27, 27, 26]);
 
 /// Reads slot [i] from integer array [xs], returning `0` when out of bounds.
-local hh_get(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+local hh_get(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel 0;
 
 /// Updates slot [idx] in integer array [xs] with unique `RC=1` in-place reuse.
 local hh_set(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, val) } else {

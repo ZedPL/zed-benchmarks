@@ -97,16 +97,17 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
             initial acc = chunks;
             while acc.len > 1;
             n = acc.len;
-            next = loop i {
+            next = loop {
+                initial idx: int[0..] = 0;
                 initial out: [Bytes] = [];
-                while i * 2 < n;
-                idx = i * 2;
-                left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
+                while idx < n;
+                left = acc[idx];
                 merged = if idx + 1 < n {
                     right = acc[idx + 1];
                     left.concat(right)
                 } else { left };
                 out' = out.push(merged);
+                idx' = idx + 2;
                 out'
             };
             acc' = next;
@@ -172,7 +173,8 @@ local build_raw_hex(n: int) -> Bytes {
     parts.concat("").bytes()
 }
 
-local b_at(bs: Bytes, idx: int) -> int[0..=255] = if idx >= 0 && idx < bs.len { bs[idx] } else { 0 };
+/// Returns byte `bs[idx]` or `0` when out of bounds.
+local b_at(bs: Bytes, idx: int) -> int[0..=255] = bs[idx] else #outOfBounds -> @sentinel 0;
 
 /// Stage 1 (2-to-1): decodes ASCII hex `Bytes` into binary TLV `Bytes`.
 local decode_hex(raw: Bytes) -> Bytes {

@@ -20,23 +20,19 @@ struct SvgAuditResult {
     first_overlap: Utf8String,
 }
 
-/// Empty fallback `TextBox` for total indexed access.
-local empty_box() -> TextBox = TextBox(x0: 0, y0: 0, x1: 0, y1: 0, font_px: 12, body: "");
-
 /// Returns the first byte index of `needle` in `haystack` starting at `start`, or `-1`.
 local find_from(haystack: Utf8String, needle: Utf8String, start: int) -> int {
     hn = haystack.byte_len;
     nn = needle.byte_len;
     if nn == 0 { start } else if start < 0 || start + nn > hn { -1 } else {
+        // `start >= 0`, `start + i <= hn - nn`, and `j < nn` statically bound `start + i + j`.
         loop i {
             initial .pos = -1;
             while start + i <= hn - nn && pos < 0;
             matched = loop j {
                 initial .ok = true;
                 while j < nn && ok;
-                hb = if start + i + j >= 0 && start + i + j < haystack.byte_len {
-                    haystack.byte_at(start + i + j)
-                } else { -1 };
+                hb = haystack.byte_at(start + i + j);
                 nb = needle.byte_at(j);
                 ok' = hb == nb;
             }.ok;
@@ -50,22 +46,24 @@ local contains(haystack: Utf8String, needle: Utf8String) -> bool = find_from(hay
 
 /// Parses a signed decimal integer (truncating any fractional part) starting at `pos`.
 local parse_num_at(s: Utf8String, pos: int) -> int {
-    n = s.byte_len;
-    b0 = if pos >= 0 && pos < s.byte_len { s.byte_at(pos) } else { 0 };
-    st = if pos < n && b0 == 45 { pos + 1 } else { pos };
-    sign = if st > pos { -1 } else { 1 };
-    val = loop i {
-        initial .acc = 0;
-        initial .done = false;
-        while st + i < n && !done;
-        b = if st + i >= 0 && st + i < s.byte_len { s.byte_at(st + i) } else { 0 };
-        if b >= 48 && b <= 57 {
-            acc' = acc * 10 + (b - 48);
-        } else {
-            done' = true;
-        };
-    }.acc;
-    sign * val
+    if pos < 0 || pos >= s.byte_len { 0 } else {
+        // Guarding `0 <= pos < s.byte_len` makes both the sign check and digit scan statically total.
+        b0 = s.byte_at(pos);
+        st = if b0 == 45 { pos + 1 } else { pos };
+        sign = if b0 == 45 { -1 } else { 1 };
+        val = loop i {
+            initial .acc = 0;
+            initial .done = false;
+            while st + i < s.byte_len && !done;
+            b = s.byte_at(st + i);
+            if b >= 48 && b <= 57 {
+                acc' = acc * 10 + (b - 48);
+            } else {
+                done' = true;
+            };
+        }.acc;
+        sign * val
+    }
 }
 
 /// Extracts an integer attribute value (e.g. `x="123"`) within `[tag_start, tag_end)`, or `fallback`.
@@ -199,15 +197,17 @@ audit_svg_string(svg: Utf8String) -> SvgAuditResult {
         initial .first = "";
         while i < boxes.len;
         a = boxes[i];
-        inner = loop j {
+        // Upper-triangular pairwise scan: `bi` runs `i + 1 .. boxes.len` with statically total indexing.
+        inner = loop {
+            initial .bi = i + 1;
             initial .c = 0;
             initial .f = "";
-            while i + 1 + j < boxes.len;
-            bi = i + 1 + j;
-            b = if bi < boxes.len { boxes[bi] } else { empty_box() };
+            while bi >= 0 && bi < boxes.len;
+            b = boxes[bi];
             hit = boxes_overlap(a, b);
             c' = if hit { c + 1 } else { c };
             f' = if hit && f == "" { a.body ++ " <-> " ++ b.body } else { f };
+            bi' = bi + 1;
         };
         cnt' = cnt + inner.c;
         first' = if first == "" && inner.f != "" { inner.f } else { first };
@@ -227,8 +227,10 @@ audit_svg_string(svg: Utf8String) -> SvgAuditResult {
 test_clean_light_svg_passes() -> bool {
     svg = "<svg><rect x=\"0\" y=\"0\" width=\"800\" height=\"400\" fill=\"#FFFFFF\" rx=\"0\"/>"
         ++ "<g id=\"legend\">"
-        ++ "<rect x=\"40\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
-        ++ "<rect x=\"170\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
+        ++ "<rect x=\"40\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" "
+        ++ "fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
+        ++ "<rect x=\"170\" y=\"60\" width=\"120\" height=\"26\" rx=\"6\" "
+        ++ "fill=\"#F8FAFC\" stroke=\"#E5E7EB\"/>"
         ++ "</g>"
         ++ "<text x=\"40\" y=\"40\" font-size=\"19\">Title</text>"
         ++ "<text x=\"40\" y=\"120\" font-size=\"13\">Subtitle</text></svg>";

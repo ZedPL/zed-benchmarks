@@ -14,62 +14,91 @@ local type U31 = int[0..=2147483647];
 /// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Default operation count when no CLI argument is supplied.
 local DEFAULT_OPS = 65536;
 
+/// Minimum allowed operation count after CLI clamping.
 local MIN_OPS = 16;
 
+/// Maximum allowed operation count after CLI clamping.
 local MAX_OPS = 10000000;
 
+/// Operation-kind modulus (`0`/`1` insert, `2` contains, `3` range_count).
 local OP_MOD = 4;
 
+/// Operation tag selecting membership lookup (`avl_contains`).
 local OP_CONTAINS = 2;
 
+/// Operation tag selecting ordered range count (`avl_range_count`).
 local OP_RANGE = 3;
 
+/// Right-shift extracting the operation-kind bits from the LCG state.
 local OP_SHIFT = 16;
 
+/// Right-shift extracting the key bits from the LCG state.
 local KEY_SHIFT = 4;
 
+/// Domain size (`2^18`) for generated integer keys.
 local KEY_DOMAIN = 262144;
 
+/// Right-shift extracting the range-span bits from the LCG state.
 local SPAN_SHIFT = 12;
 
+/// Modulus bounding the generated range-query span (`1..=4096`).
 local SPAN_MOD = 4096;
 
+/// Initial 31-bit LCG seed for deterministic workload generation.
 local LCG_SEED = 9001;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MULT = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Rolling checksum polynomial multiplier.
 local CHK_MULT = 31;
 
+/// Per-operation weight mixed into the rolling checksum.
 local OP_CHK_WEIGHT = 13;
 
+/// Unsigned 56-bit checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_BASE = 16;
 
+/// Number of lowercase hex digits in a 56-bit digest.
 local HEX_DIGITS = 14;
 
+/// Low 4-bit nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 15;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A_OFF = 87;
 
+/// Child direction tag for descending left in the AVL tree.
 local DIR_LEFT = 0;
 
+/// Child direction tag for descending right in the AVL tree.
 local DIR_RIGHT = 1;
 
+/// Arena index of the sentinel nil node (`0`).
 local NIL_NODE = 0;
 
+/// Upper bound on AVL tree traversal depth (`64`).
 local MAX_TREE_DEPTH = 64;
 
+/// CLI argument index for the operation count.
 local ARGV_OPS = 1;
 
 /// Arena-backed order-statistic AVL tree (node `0` is the sentinel nil node).
@@ -118,7 +147,8 @@ local parse_ops(s: Utf8String, fallback: OpCount) -> OpCount {
     }
 }
 
-local i_at(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else { 0 };
+/// Reads integer element [idx] from [xs], returning `0` when out of bounds.
+local i_at(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
 
 /// Creates an empty arena AVL tree with sentinel node `0` (`height = 0, sz = 0`).
 local new_avl() -> AvlArena = { keys: [0], left: [0], right: [0], height: [0], sz: [0], root: NIL_NODE };

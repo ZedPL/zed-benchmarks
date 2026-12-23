@@ -4,24 +4,32 @@
 
 import state.{GlueLinks, WorldState};
 
+/// Floor proximity tolerance (`m`) activating glued-cluster impact resolution.
 local FLOOR_EPS = 0.002;
 
+/// Positional error correction stiffness factor (`0.5` splits error evenly across linked bodies).
 local GLUE_STIFF = 0.5;
 
+/// Scalar half (`0.5`) for pairwise velocity averaging.
 local HALF = 0.5;
 
+/// Squared error/velocity deadband skipping converged glue links.
 local ZERO_EPS = 1.0e-18;
 
+/// Position-error-to-velocity conversion scale (`1 / SUBSTEP_DT = 240.0`).
 local GLUE_ERR_SCALE = 240.0;
 
+/// Squared position-error scale (`240.0^2 = 57600.0`) for Cauchy-Schwarz `sqrt` culling.
 local GLUE_ERR_SCALE_SQ = 57600.0;
 
 /// Result of one glue-cluster constraint and fracture evaluation pass.
 struct GlueStepResult { world: WorldState, glue: GlueLinks }
 
-local fget(arr: [f64], i: int, d: f64) -> f64 = if i >= 0 && i < arr.len { arr[i] } else { d };
+/// Reads float [i] from [arr], returning [d] when out of bounds.
+local fget(arr: [f64], i: int, d: f64) -> f64 = arr[i] else #outOfBounds -> @sentinel d;
 
-local iget(arr: [int], i: int, d: int) -> int = if i >= 0 && i < arr.len { arr[i] } else { d };
+/// Reads integer [i] from [arr], returning [d] when out of bounds.
+local iget(arr: [int], i: int, d: int) -> int = arr[i] else #outOfBounds -> @sentinel d;
 
 /// Updates two indices of an `f64` array sequentially without aliasing the original array (`rc == 1`).
 local fset2(arr: [f64], a: int, va: f64, b: int, vb: f64) -> [f64] {

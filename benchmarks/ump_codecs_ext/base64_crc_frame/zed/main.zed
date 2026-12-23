@@ -132,18 +132,18 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
             initial acc = chunks;
             while acc.len > 1;
             n = acc.len;
-            next = loop i {
-                initial out: [Bytes] = [];
-                while i * 2 < n;
-                idx = i * 2;
-                left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
+            next = loop {
+                initial .idx: int[0..] = 0;
+                initial .out: [Bytes] = [];
+                while idx < n;
+                left = acc[idx];
                 merged = if idx + 1 < n {
                     right = acc[idx + 1];
                     left.concat(right)
                 } else { left };
                 out' = out.push(merged);
-                out'
-            };
+                idx' = idx + 2;
+            }.out;
             acc' = next;
             acc'
         };
@@ -193,7 +193,8 @@ local build_base64_frames(n: int) -> Bytes {
     concat_bytes_balanced(chunks)
 }
 
-local b_at(bs: Bytes, idx: int) -> int[0..=255] = if idx >= 0 && idx < bs.len { bs[idx] } else { 0 };
+/// Reads byte [idx] from [bs], returning `0` when out of bounds.
+local b_at(bs: Bytes, idx: int) -> int[0..=255] = bs[idx] else #outOfBounds -> @sentinel 0;
 
 /// Stage 1 (4-to-3 stateful decoder): decodes Base64 ASCII `Bytes` into binary `Bytes`.
 local decode_base64(raw: Bytes) -> Bytes {

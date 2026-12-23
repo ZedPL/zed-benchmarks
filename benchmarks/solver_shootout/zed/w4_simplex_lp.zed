@@ -6,16 +6,22 @@
 
 import util.{HASH_MASK, fmt_row, lcg_next, mix_hash};
 
+/// Number of linear inequality constraints (`M = 8`).
 local LP_M = 8;
 
+/// Number of decision variables (`K = 8`).
 local LP_K = 8;
 
+/// Number of tableau columns (`M + K + 1 = 17`).
 local LP_COLS = 17;
 
+/// Number of tableau rows (`M + 1 = 9`).
 local LP_ROWS = 9;
 
+/// Strict floating-point optimality and pivot tolerance (`1e-9`).
 local EPS = 1.0e-9;
 
+/// Upper bound on Simplex pivot iterations per LP instance.
 local MAX_PIVOTS = 64;
 
 /// Builds a flat `(M + 1) * (M + K + 1)` initial Simplex tableau for instance [inst].
@@ -60,11 +66,13 @@ local build_tableau(inst: int) -> [f64] {
     }.t
 }
 
-/// Selects the entering column using Bland's rule (smallest index `c < M + K` with `obj[c] < -EPS`).
-local tab_at(t: [f64], idx: int, fb: f64) -> f64 = if idx >= 0 && idx < t.len { t[idx] } else { fb };
+/// Reads entry [idx] from flat tableau [t], returning [fb] when out of bounds.
+local tab_at(t: [f64], idx: int, fb: f64) -> f64 = t[idx] else #outOfBounds -> @sentinel fb;
 
+/// Writes [v] at [idx] in flat tableau [t] in place when unique (`RC == 1`), preserving [t] if out of bounds.
 local tab_set(t: [f64], idx: int, v: f64) -> [f64] = if idx >= 0 && idx < t.len { t.set(idx, v) } else { t };
 
+/// Selects the entering column using Bland's rule (smallest index `c < M + K` with `obj[c] < -EPS`).
 local pick_enter(tab: [f64]) -> int {
     obj_base = LP_M * LP_COLS;
     loop c {
@@ -127,8 +135,10 @@ local pivot(tab0: [f64], leave: int, enter: int) -> [f64] {
     }.t
 }
 
+/// Highest IEEE-754 `f64` integer power-of-two bit (`2^52`).
 local BIT_F_52 = 4503599627370496.0;
 
+/// Integer counterpart of [BIT_F_52] (`2^52`).
 local BIT_I_52 = 4503599627370496;
 
 /// Truncates a finite non-negative `f64` value toward zero into an exact integer.

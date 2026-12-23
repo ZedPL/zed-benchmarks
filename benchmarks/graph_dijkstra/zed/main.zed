@@ -5,88 +5,130 @@
 //! priority queue (Cherkassky-Goldberg-Silverstein 1999) with `DotAssign` loops and Perceus `RC=1` in-place
 //! array updates, and emits the canonical reachability, max/sum distance, and 56-bit rolling checksum.
 
+/// 31-bit non-negative LCG state (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
+/// Unsigned 56-bit rolling checksum (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Bounded vertex index (`0..=16_000_000`).
 local type VIdx = int[0..=16000000];
 
+/// Active radix bucket window base distance (`0..=INF_DIST`).
 local type BaseDist = int[0..=100000000000];
 
+/// Shortest-path distance value (`0..=INF_DIST + 5000`).
 local type Dist = int[0..=100000005000];
 
+/// Packed outgoing edge word (`v * 1024 + weight`).
 local type EdgeWord = int[0..=16384001023];
 
+/// Packed bucket pool entry (`u * 2^26 + (next + 1)`).
 local type PoolWord = int[0..=1073741891108863];
 
+/// Bounded sum of reachable shortest-path distances.
 local type DistSum = int[0..=1000000000000000000];
 
+/// Intrusive bucket linked-list index (`-1` = empty sentinel).
 local type LinkIdx = int[-1..=67108862];
 
+/// Bounded pool entry counter (`0..=MAX_LINK`).
 local type PoolCount = int[0..=67108862];
 
+/// Sentinel unreachable distance (`10^11`).
 local INF_DIST = 100000000000;
 
+/// 56-bit checksum bitmask (`2^56 - 1`).
 local MASK56 = 72057594037927935;
 
+/// Edge-word vertex shift (`2^10`).
 local WT_SHIFT = 1024;
 
+/// Edge-word weight bitmask (`2^10 - 1`).
 local WT_MASK = 1023;
 
+/// Pool-word vertex shift (`2^26`).
 local LINK_SHIFT = 67108864;
 
+/// Pool-word next-link bitmask (`2^26 - 1`).
 local LINK_MASK = 67108863;
 
+/// Maximum supported vertex count (`16_000_000`).
 local MAX_VIDX = 16000000;
 
+/// Maximum valid pool entry index (`2^26 - 2`).
 local MAX_LINK = 67108862;
 
+/// Saturating cap for total reachable distance sum (`10^18`).
 local MAX_DIST_SUM = 1000000000000000000;
 
+/// LCG multiplier (POSIX `rand`).
 local LCG_MUL = 1103515245;
 
+/// LCG additive increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state mask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// Deterministic initial LCG seed (`42`).
 local INIT_RNG = 42;
 
+/// Upper bound on random edge weight modulus (`1..=1000`).
 local WEIGHT_MOD = 1000;
 
+/// Fixed outgoing degree per vertex (`4`).
 local OUT_DEGREE = 4;
 
+/// Minimum graph vertex count (`3`).
 local MIN_N = 3;
 
+/// Default benchmark vertex count when no CLI argument is provided.
 local DEFAULT_N = 5000;
 
+/// Polynomial rolling checksum multiplier (`31`).
 local CHK_MUL = 31;
 
+/// Level-0 bucket span (`4096`).
 local BUCKET_BITS_1 = 4096;
 
+/// Level-1 bucket span (`4096^2`).
 local BUCKET_BITS_2 = 16777216;
 
+/// Level-2 bucket span (`4096^3`).
 local BUCKET_BITS_3 = 68719476736;
 
+/// Per-level 12-bit bucket index mask (`4095`).
 local BUCKET_MASK = 4095;
 
+/// Total bucket slots across all 4 radix levels (`4 * 4096`).
 local TOTAL_BUCKETS = 16384;
 
+/// Slot offset for radix level 1.
 local L1_OFF = 4096;
 
+/// Slot offset for radix level 2.
 local L2_OFF = 8192;
 
+/// Slot offset for radix level 3.
 local L3_OFF = 12288;
 
+/// ASCII `'0'` (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII offset (`'a' - 10`) for lowercase hex digits.
 local ASCII_HEX_A_OFF = 87;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_BASE = 16;
 
+/// Lower 4-bit hex nibble mask (`0xF`).
 local HEX_MASK = 15;
 
+/// Number of hex digits emitted for the 56-bit checksum (`14`).
 local HEX_DIGITS = 14;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
@@ -203,14 +245,14 @@ local pull_list(start: LinkIdx, base0: BaseDist, dist: [Dist], heads: [LinkIdx],
         initial .h = heads;
         initial .p = pool;
         while cur >= 0;
-        pw = if cur < p.len { p[cur] } else { 0 };
+        pw = p[cur] else #outOfBounds -> @sentinel 0;
         u = pw div LINK_SHIFT;
         nxt: LinkIdx = bitAnd(pw, LINK_MASK) - 1;
-        d = if u < dist.len { dist[u] } else { INF_DIST };
+        d = dist[u] else #outOfBounds -> @sentinel INF_DIST;
         cur' = nxt;
         if d >= base0 {
             slot = if d < base0 + BUCKET_BITS_1 then bitAnd(d, BUCKET_MASK) else bucket_slot_slow(d, base0);
-            old_h = if slot < h.len { h[slot] } else { -1 };
+            old_h = h[slot] else #outOfBounds -> @sentinel -1;
             npw = u * LINK_SHIFT + (old_h + 1);
             p' = if cur < p.len { p.set(cur, npw) } else { p };
             h' = if slot < h.len { h.set(slot, cur) } else { h };
@@ -225,7 +267,7 @@ local scan_nonempty(heads: [LinkIdx], off: int[0..=12288]) -> int[0..=4096] {
         initial .found: int[0..=4096] = BUCKET_BITS_1;
         while found == BUCKET_BITS_1 && idx < BUCKET_BITS_1;
         hi = off + idx;
-        h = if hi < heads.len { heads[hi] } else { -1 };
+        h = heads[hi] else #outOfBounds -> @sentinel -1;
         if h >= 0 {
             found' = idx;
         };
@@ -239,10 +281,10 @@ local find_min_in_list(start: LinkIdx, min_allowed: BaseDist, dist: [Dist], pool
         initial .cur: LinkIdx = start;
         initial .best: BaseDist = INF_DIST;
         while cur >= 0;
-        pw = if cur < pool.len { pool[cur] } else { 0 };
+        pw = pool[cur] else #outOfBounds -> @sentinel 0;
         u = pw div LINK_SHIFT;
         nxt: LinkIdx = bitAnd(pw, LINK_MASK) - 1;
-        d = if u < dist.len { dist[u] } else { INF_DIST };
+        d = dist[u] else #outOfBounds -> @sentinel INF_DIST;
         cur' = nxt;
         if d >= min_allowed && d < best {
             best' = min(d, INF_DIST);
@@ -272,16 +314,16 @@ local dijk_drain_l0(
         initial .plen: PoolCount = pool_len;
         while pend > 0 && off < BUCKET_BITS_1;
         slot = bitAnd(base0 + off, BUCKET_MASK);
-        head = if slot < h.len { h[slot] } else { -1 };
+        head = h[slot] else #outOfBounds -> @sentinel -1;
         if head < 0 {
             off' = off + 1;
         } else {
-            pw = if head < p.len { p[head] } else { 0 };
+            pw = p[head] else #outOfBounds -> @sentinel 0;
             nxt = bitAnd(pw, LINK_MASK) - 1;
             h0: [LinkIdx] = if slot < h.len { h.set(slot, nxt) } else { h };
             u = pw div LINK_SHIFT;
             cur_d = base0 + off;
-            du = if u < d.len { d[u] } else { INF_DIST };
+            du = d[u] else #outOfBounds -> @sentinel INF_DIST;
             if cur_d > du {
                 h' = h0;
                 pend' = if pend > 0 then pend - 1 else 0;
@@ -295,14 +337,14 @@ local dijk_drain_l0(
                     initial .rl: PoolCount = plen;
                     while k < OUT_DEGREE;
                     ei = base + k;
-                    pk = if ei < edges.len { edges[ei] } else { 0 };
+                    pk = edges[ei] else #outOfBounds -> @sentinel 0;
                     v = pk div WT_SHIFT;
                     nd = cur_d + bitAnd(pk, WT_MASK);
-                    dv = if v < rd.len { rd[v] } else { INF_DIST };
+                    dv = rd[v] else #outOfBounds -> @sentinel INF_DIST;
                     if nd < dv {
                         rd' = if v < rd.len { rd.set(v, nd) } else { rd };
                         bs = if nd < lim0 then bitAnd(nd, BUCKET_MASK) else bucket_slot_slow(nd, base0);
-                        oh = if bs < rh.len { rh[bs] } else { -1 };
+                        oh = rh[bs] else #outOfBounds -> @sentinel -1;
                         rp' = rp.push(v * LINK_SHIFT + (oh + 1));
                         rh' = if bs < rh.len { rh.set(bs, rl) } else { rh };
                         rq' = min(rq + 1, MAX_LINK);
@@ -362,7 +404,7 @@ local dijk_outer(edges: [EdgeWord], dist0: [Dist], heads0: [LinkIdx]) -> [Dist] 
                 going' = false;
             } else {
                 min_d = min(base0 + BUCKET_BITS_1, INF_DIST);
-                lst = if bk < h1.len { h1[bk] } else { -1 };
+                lst = h1[bk] else #outOfBounds -> @sentinel -1;
                 hc: [LinkIdx] = if bk < h1.len { h1.set(bk, -1) } else { h1 };
                 new_base = find_min_in_list(lst, min_d, d1, p1);
                 d' = d1;
@@ -384,14 +426,14 @@ local dijk_outer(edges: [EdgeWord], dist0: [Dist], heads0: [LinkIdx]) -> [Dist] 
 }
 
 /// Accumulates reachability, maximum distance, total distance sum, and 56-bit checksum across [dist].
-local summarize_dist(n: int[3..=16000000], dist: [Dist]) -> (VIdx, Dist, DistSum, U56) {
+local summarize_dist(dist: [Dist]) -> (VIdx, Dist, DistSum, U56) {
     res = loop idx {
         initial .reachable: VIdx = 0;
         initial .max_dist: Dist = 0;
         initial .sum_dist: DistSum = 0;
         initial .chk: U56 = 0;
-        while idx < n;
-        dv = if idx < dist.len { dist[idx] } else { INF_DIST };
+        while idx < dist.len;
+        dv = dist[idx];
         chk' = bitAnd(chk * CHK_MUL + dv, MASK56);
         if dv < INF_DIST {
             max_dist' = if dv > max_dist then dv else max_dist;
@@ -410,7 +452,7 @@ run_bench(raw_n: VIdx) -> Utf8String {
     dist0 = init_dist(n);
     heads0 = init_heads();
     dist_final = dijk_outer(edges, dist0, heads0);
-    (reachable, max_dist, sum_dist, chk) = summarize_dist(n, dist_final);
+    (reachable, max_dist, sum_dist, chk) = summarize_dist(dist_final);
     "vertices="
         ++ fmt_nonneg(n)
         ++ " edges="

@@ -4,24 +4,32 @@
 //! potential alongside Hurwitz quaternion Hamilton products (`alg_mul`, `conj`, `normSq`), emitting an exact
 //! quantized integer digest matching the C11 baseline.
 
+/// Default physics step count for standalone execution (`8192`).
 local DEFAULT_N = 8192;
 
+/// Gradient-descent learning rate (`0.01`).
 local LR = 0.01;
 
+/// Fixed-point quantization scale (`10^6`).
 local QUANT_SCALE = 1000000.0;
 
+/// Prime modulus applied to the final quantized digest (`1_000_000_007`).
 local DIGEST_MOD = 1000000007;
 
+/// IEEE-754 `f64` significand bit count (`53`) for binary truncation.
 local MANTISSA_BITS = 53;
 
+/// Evaluates the coupled quartic potential energy at `([x], [y])`.
 local energy(x: f64, y: f64) -> f64 {
     dx = x * x - 1.0;
     dy = y - 0.5 * x * x;
     0.25 * dx * dx + 0.5 * dy * dy + 0.1 * x * y
 }
 
+/// Computes the exact reverse-mode AD gradient `(dE/dx, dE/dy)` at `([x], [y])`.
 local energy_grad(x: f64, y: f64) -> (f64, f64) = grad(energy, x, y);
 
+/// Truncates finite `f64` [x] toward zero into an exact signed integer.
 local trunc_i(x: f64) -> int {
     neg = x < 0.0;
     mag = if neg { 0.0 - x } else { x };
@@ -49,6 +57,7 @@ local trunc_i(x: f64) -> int {
     if neg { 0 - res } else { res }
 }
 
+/// Quantizes `f64` [v] to `1e-6` precision and wraps the result modulo `DIGEST_MOD`.
 local quantize(v: f64) -> int {
     scaled = v * QUANT_SCALE;
     q = if scaled >= 0.0 { trunc_i(scaled + 0.5) } else { trunc_i(scaled - 0.5) };
@@ -56,6 +65,7 @@ local quantize(v: f64) -> int {
     if r < 0 { r + DIGEST_MOD } else { r }
 }
 
+/// Benchmark entry point running [n] reverse-mode AD gradient steps and Hurwitz quaternion rotations.
 bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
     dq = quat4(0.9998, 0.011, -0.013, 0.010);
     res = loop i {
@@ -92,4 +102,5 @@ bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
     quantize(res.sx + res.sy + res.px + res.py)
 }
 
+/// Standalone entry point returning the default-size (`8192`) physics digest.
 main() -> int = bench_hurwitz_ad_grad(DEFAULT_N);

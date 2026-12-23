@@ -13,7 +13,7 @@ import runner.host_io.{
     write_text,
 };
 import runner.json_emit.{json_escape};
-import runner.json_parse.{JsonField, j_null, json_int_or, json_obj_or, json_parse};
+import runner.json_parse.{JsonField, json_int_or, json_obj_or, json_parse};
 import runner.stats.{compute_stats};
 import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, parse_int, shell_quote, str_join};
 
@@ -56,14 +56,11 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
 } else {
     raw = cli_csv(a, "cores");
     if raw.len == IDX_ZERO { [1, 2, 4, 8, 12, 16] } else {
-        loop {
-            initial i = IDX_ZERO;
+        loop i {
             initial .out: [int] = [];
             while i < raw.len;
-            cell = if i >= IDX_ZERO && i < raw.len { raw[i] } else { "0" };
-            v = parse_int(cell) else #invalidInt -> @sentinel IDX_ZERO;
+            v = parse_int(raw[i]) else #invalidInt -> @sentinel IDX_ZERO;
             out' = if v > IDX_ZERO { out.push(v) } else { out };
-            i' = i + STEP_ONE;
         }.out
     }
 };
@@ -75,12 +72,10 @@ local cpu_mask_for(k: int, max_cpu: int) -> Utf8String {
 }
 
 /// Checks whether `needle` is in `hay`.
-local has_str(hay: [Utf8String], needle: Utf8String) -> bool = loop {
-    initial i = IDX_ZERO;
+local has_str(hay: [Utf8String], needle: Utf8String) -> bool = loop i {
     initial .ok = false;
     while i < hay.len && !ok;
-    ok' = if i >= IDX_ZERO && i < hay.len { hay[i] } else { "" } == needle;
-    i' = i + STEP_ONE;
+    ok' = hay[i] == needle;
 }.ok;
 
 /// Runs one `(bench, k)` scaling point and returns `(json_kv, csv_row, med_ms, sha, ok)`.
@@ -187,8 +182,7 @@ local sweep_one_bench(
             == IDX_ZERO;
         if !built { ("", false, "", "BUILD_FAIL " ++ bf.key ++ "\n") } else {
             n_val = json_int_or(bf.val, if mode == "smoke" { "smoke_n" } else { "bench_n" }, STEP_ONE);
-            sw = loop {
-                initial i = IDX_ZERO;
+            sw = loop i {
                 initial .kvs: [Utf8String] = [];
                 initial .csv_s = "";
                 initial .base_k = STEP_ONE;
@@ -196,7 +190,8 @@ local sweep_one_bench(
                 initial .base_sha = "";
                 initial .ok = true;
                 while i < cores.len;
-                k = if i >= IDX_ZERO && i < cores.len { cores[i] } else { STEP_ONE };
+                k = cores[i];
+                // Anchor speedup and stdout SHA-256 parity against the first swept core count.
                 bk = if i == IDX_ZERO { k } else { base_k };
                 pt = measure_point(
                     bf.key,
@@ -217,7 +212,6 @@ local sweep_one_bench(
                 base_ms' = if i == IDX_ZERO { pt[IDX_CSV] } else { base_ms };
                 base_sha' = if i == IDX_ZERO { pt[IDX_LOG] } else { base_sha };
                 ok' = ok && pt[IDX_OK];
-                i' = i + STEP_ONE;
             };
             b_kv = json_escape(bf.key)
                 ++ ":{\"n\":"
@@ -266,16 +260,14 @@ main(m: MainArgs) -> int {
                 warmup = max(cli_int(a, "warmup", DEFAULT_WARMUP), IDX_ZERO);
                 req_pmu = cli_bool(a, "require-pmu") && !cli_bool(a, "allow-wall-fallback");
                 benches = json_obj_or(manifest, "benchmarks").obj_v;
-                ran = loop {
-                    initial i = IDX_ZERO;
+                ran = loop i {
                     initial .kvs: [Utf8String] = [];
-                    initial .csv_all = "benchmark,cores,median_ms,speedup,efficiency_pct,instructions,parity_ok\n";
+                    initial .csv_all = "benchmark,cores,median_ms,speedup,"
+                        ++ "efficiency_pct,instructions,parity_ok\n";
                     initial .log = "";
                     initial .ok = true;
                     while i < benches.len;
-                    bf = if i >= IDX_ZERO && i < benches.len { benches[i] } else {
-                        JsonField(key: "", val: j_null())
-                    };
+                    bf = benches[i];
                     keep = sel.len == IDX_ZERO || has_str(sel, bf.key);
                     one = if keep {
                         sweep_one_bench(bf, mode, cores, max_cpu, warmup, samples, zbin, req_pmu)
@@ -284,7 +276,6 @@ main(m: MainArgs) -> int {
                     ok' = ok && one[STEP_ONE];
                     csv_all' = csv_all ++ one[IDX_CSV];
                     log' = log ++ one[IDX_LOG];
-                    i' = i + STEP_ONE;
                 };
                 out_json = cli_str(a, "out-json", "results/multicore_scaling.json");
                 out_csv = cli_str(a, "out-csv", "results/multicore_scaling.csv");

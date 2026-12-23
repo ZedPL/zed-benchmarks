@@ -7,46 +7,67 @@
 //!   2. `w2_distinct` : Non-linear incremental `distinct` (`H(z^-1(I), dI)`)
 //!   3. `w3_rolling_window` : Rolling window `I_W = integral(d - z^-W(d))` + incremental active count
 
+/// Z-set key space cardinality (`16384`).
 local STATE_S = 16384;
 
+/// Bitmask for wrapping keys into `0..STATE_S - 1`.
 local STATE_MASK = 16383;
 
+/// Number of streaming ticks simulated per circuit (`512`).
 local TICKS_T = 512;
 
+/// Rolling-window width in ticks for Circuit 3 (`64`).
 local WIN_W = 64;
 
+/// Minimum delta batch size per tick (`1`).
 local MIN_D = 1;
 
+/// Maximum delta batch size per tick (`64`).
 local MAX_D = 64;
 
+/// Default delta batch size when omitted from CLI (`16`).
 local DEFAULT_D = 16;
 
+/// Deterministic 31-bit LCG multiplier.
 local LCG_MUL = 1103515245;
 
+/// Deterministic 31-bit LCG increment.
 local LCG_INC = 12345;
 
+/// 31-bit LCG state bitmask (`0x7FFF_FFFF`).
 local LCG_MASK = 0x7FFF_FFFF;
 
+/// 32-bit FNV-1a offset basis.
 local FNV_OFFSET = 0x811C_9DC5;
 
+/// 32-bit FNV-1a prime multiplier.
 local FNV_PRIME = 0x0100_0193;
 
+/// 32-bit unsigned bitmask (`0xFFFF_FFFF`).
 local U32_MASK = 0xFFFF_FFFF;
 
+/// Low-byte extraction mask (`0xFF`).
 local BYTE_MASK = 0xFF;
 
+/// Decimal radix (`10`).
 local DEC_RADIX = 10;
 
+/// Hexadecimal radix (`16`).
 local HEX_RADIX = 16;
 
+/// 4-bit hex nibble mask (`0xF`).
 local HEX_NIBBLE_MASK = 0xF;
 
+/// Fixed output width for 32-bit hex digests (`8`).
 local HEX32_DIGITS = 8;
 
+/// ASCII `'0'` codepoint (`48`).
 local ASCII_ZERO = 48;
 
+/// ASCII `'9'` codepoint (`57`).
 local ASCII_NINE = 57;
 
+/// ASCII lowercase hex offset (`'a' - 10 = 87`).
 local ASCII_HEX_ALPHA_BIAS = 87;
 
 /// Advances the deterministic 31-bit LCG state by one step.
@@ -92,16 +113,16 @@ local w1_delta_tco(j: int[0..=64], d: int[1..=64], a: [int], b: [int], rng: int,
     ka_raw = bitAnd(r1 div 256, STATE_MASK);
     ka: int[0..=16383] = if ka_raw is int[0..=16383] then ka_raw else 0;
     da = r1 div 1048576 mod 5 - 2;
-    a_old = if ka < a.len { a[ka] } else { 0 };
-    b_old = if ka < b.len { b[ka] } else { 0 };
+    a_old = a[ka] else #outOfBounds -> @sentinel 0;
+    b_old = b[ka] else #outOfBounds -> @sentinel 0;
     dj1 = da * b_old;
     a1: [int] = if ka < a.len { a.set(ka, a_old + da) } else { a };
     r2 = next_rng(r1);
     kb_raw = bitAnd(r2 div 256, STATE_MASK);
     kb: int[0..=16383] = if kb_raw is int[0..=16383] then kb_raw else 0;
     db = r2 div 1048576 mod 5 - 2;
-    a_new = if kb < a1.len { a1[kb] } else { 0 };
-    b_prev = if kb < b.len { b[kb] } else { 0 };
+    a_new = a1[kb] else #outOfBounds -> @sentinel 0;
+    b_prev = b[kb] else #outOfBounds -> @sentinel 0;
     dj2 = a_new * db;
     b1: [int] = if kb < b.len { b.set(kb, b_prev + db) } else { b };
     nsum = jsum + dj1 + dj2;
@@ -161,7 +182,7 @@ local w2_delta_tco(j: int[0..=64], d: int[1..=64], wt: [int], rng: int, cnt: int
     k_raw = bitAnd(r1 div 256, STATE_MASK);
     k: int[0..=16383] = if k_raw is int[0..=16383] then k_raw else 0;
     dw = r1 div 1048576 mod 5 - 2;
-    w_old = if k < wt.len { wt[k] } else { 0 };
+    w_old = wt[k] else #outOfBounds -> @sentinel 0;
     w_new = w_old + dw;
     d_old = if w_old > 0 then 1 else 0;
     d_new = if w_new > 0 then 1 else 0;
@@ -223,7 +244,7 @@ local w3_delta_fill_tco(
     rk1: [int[0..=16383]] = if slot < rk.len { rk.set(slot, k) } else { rk };
     rv1: [int] = if slot < rv.len { rv.set(slot, v) } else { rv };
     rw1: [int] = if slot < rw.len { rw.set(slot, w) } else { rw };
-    w_cur = if k < aw.len { aw[k] } else { 0 };
+    w_cur = aw[k] else #outOfBounds -> @sentinel 0;
     w_nxt = w_cur + w;
     dd_in = (if w_nxt > 0 then 1 else 0) - (if w_cur > 0 then 1 else 0);
     aw1: [int] = if k < aw.len { aw.set(k, w_nxt) } else { aw };
@@ -247,10 +268,10 @@ local w3_delta_slide_tco(
 } else {
     slot_raw = base + j;
     slot: int[0..=4095] = if slot_raw is int[0..=4095] then slot_raw else 0;
-    ok = if slot < rk.len { rk[slot] } else { 0 };
-    ov = if slot < rv.len { rv[slot] } else { 0 };
-    ow = if slot < rw.len { rw[slot] } else { 0 };
-    w_prev = if ok < aw.len { aw[ok] } else { 0 };
+    ok = rk[slot] else #outOfBounds -> @sentinel 0;
+    ov = rv[slot] else #outOfBounds -> @sentinel 0;
+    ow = rw[slot] else #outOfBounds -> @sentinel 0;
+    w_prev = aw[ok] else #outOfBounds -> @sentinel 0;
     w_after = w_prev - ow;
     dd_ev = (if w_after > 0 then 1 else 0) - (if w_prev > 0 then 1 else 0);
     aw1: [int] = if ok < aw.len { aw.set(ok, w_after) } else { aw };
@@ -262,7 +283,7 @@ local w3_delta_slide_tco(
     rk1: [int[0..=16383]] = if slot < rk.len { rk.set(slot, k) } else { rk };
     rv1: [int] = if slot < rv.len { rv.set(slot, v) } else { rv };
     rw1: [int] = if slot < rw.len { rw.set(slot, w) } else { rw };
-    w_cur = if k < aw1.len { aw1[k] } else { 0 };
+    w_cur = aw1[k] else #outOfBounds -> @sentinel 0;
     w_nxt = w_cur + w;
     dd_in = (if w_nxt > 0 then 1 else 0) - (if w_cur > 0 then 1 else 0);
     aw2: [int] = if k < aw1.len { aw1.set(k, w_nxt) } else { aw1 };

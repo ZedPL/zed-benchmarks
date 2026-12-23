@@ -21,52 +21,67 @@ MAX_ELF_PHDRS = 4096;
 /// Safety cap on section header count to bound parsing work.
 MAX_ELF_SHDRS = 65535;
 
-/// ELF magic bytes: `0x7F`, `'E'`, `'L'`, `'F'`.
+/// ELF magic byte 0 (`0x7F`).
 ELF_MAG0 = 127;
 
+/// ELF magic byte 1 (`'E'`).
 ELF_MAG1 = 69;
 
+/// ELF magic byte 2 (`'L'`).
 ELF_MAG2 = 76;
 
+/// ELF magic byte 3 (`'F'`).
 ELF_MAG3 = 70;
 
-/// ELF64 class (`ELFCLASS64 = 2`) and little-endian data (`ELFDATA2LSB = 1`).
+/// ELF64 class identifier (`ELFCLASS64 = 2`).
 ELF_CLASS_64 = 2;
 
+/// ELF little-endian data encoding (`ELFDATA2LSB = 1`).
 ELF_DATA_LSB = 1;
 
-/// Program header types (`PT_DYNAMIC = 2`, `PT_INTERP = 3`).
+/// Program header type for dynamic linking table (`PT_DYNAMIC = 2`).
 PT_DYNAMIC = 2;
 
+/// Program header type for interpreter path (`PT_INTERP = 3`).
 PT_INTERP = 3;
 
-/// Dynamic table tags (`DT_NULL = 0`, `DT_NEEDED = 1`, `DT_RPATH = 15`, `DT_RUNPATH = 29`).
+/// Dynamic table sentinel tag (`DT_NULL = 0`).
 DT_NULL = 0;
 
+/// Dynamic table shared-library dependency tag (`DT_NEEDED = 1`).
 DT_NEEDED = 1;
 
+/// Dynamic table legacy search path tag (`DT_RPATH = 15`).
 DT_RPATH = 15;
 
+/// Dynamic table runtime search path tag (`DT_RUNPATH = 29`).
 DT_RUNPATH = 29;
 
 /// Section header type for symbol table (`SHT_SYMTAB = 2`).
 SHT_SYMTAB = 2;
 
-/// Bit shift constants and byte mask for little-endian decoding.
+/// Unsigned 8-bit byte mask (`0xFF`).
 MASK_U8 = 255;
 
+/// Bit shift for byte lane 1 (8 bits).
 SHIFT_8 = 8;
 
+/// Bit shift for byte lane 2 (16 bits).
 SHIFT_16 = 16;
 
+/// Bit shift for byte lane 3 (24 bits).
 SHIFT_24 = 24;
 
+/// Bit shift for byte lane 4 (32 bits).
 SHIFT_32 = 32;
 
+/// Bit shift for byte lane 5 (40 bits).
 SHIFT_40 = 40;
 
+/// Bit shift for byte lane 6 (48 bits).
 SHIFT_48 = 48;
 
+/// Bit shift for byte lane 7 (56 bits).
 SHIFT_56 = 56;
 
 /// Maximum section name length read from `.shstrtab`.
@@ -99,10 +114,7 @@ local elf_err(msg: Utf8String) -> Elf64Audit = Elf64Audit(
 );
 
 /// Reads one unsigned byte from `buf` at `off`, returning `0` if out of bounds.
-local u8_at(buf: [int], off: int) -> int = bitAnd(
-    if off >= 0 && off < buf.len { buf[off] } else { IDX_ZERO },
-    MASK_U8,
-);
+local u8_at(buf: [int], off: int) -> int = bitAnd(buf[off] else #outOfBounds -> @sentinel IDX_ZERO, MASK_U8);
 
 /// Reads a little-endian 16-bit unsigned integer from `buf` at `off`.
 local read_u16_le(buf: [int], off: int) -> int = bitOr(

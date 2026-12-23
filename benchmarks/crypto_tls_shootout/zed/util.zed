@@ -1,59 +1,75 @@
 //! Shared formatting, CLI parsing, and `@cryptosafe` constant-time primitives.
 
+/// 32-bit unsigned bitmask (`2^32 - 1`).
 U32_MASK = 0xFFFF_FFFF;
 
+/// Decimal radix (`10`).
 local DEC_BASE = 10;
 
+/// ASCII code for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII code for `'9'`.
 local ASCII_NINE = 57;
 
+/// Upper bound on iteration count parsed from CLI.
 local MAX_N = 1000000;
 
+/// Adds two 32-bit unsigned words modulo `2^32` in constant time.
 @cryptosafe
 add32(a: int, b: int) -> int = bitAnd(a + b, U32_MASK);
 
+/// Rotates 32-bit word [x] left by [n] bits (`1..=31`) in constant time.
 @cryptosafe
 rotl32(x: int, n: int[1..=31]) -> int {
     m = bitAnd(x, U32_MASK);
     bitAnd(bitOr(shl(m, n), shr(m, 32 - n)), U32_MASK)
 }
 
+/// Rotates 32-bit word [x] right by [n] bits (`1..=31`) in constant time.
 @cryptosafe
 rotr32(x: int, n: int[1..=31]) -> int {
     m = bitAnd(x, U32_MASK);
     bitAnd(bitOr(shr(m, n), shl(m, 32 - n)), U32_MASK)
 }
 
+/// Branchlessly selects [a] when `mask == -1` or [b] when `mask == 0`.
 @cryptosafe
 ct_select(mask: int, a: int, b: int) -> int = bitXor(b, bitAnd(mask, bitXor(a, b)));
 
+/// Packs four bytes `(b0, b1, b2, b3)` into a little-endian 32-bit word.
 @cryptosafe
 u32_le4(b0: int, b1: int, b2: int, b3: int) -> int = bitOr(
     bitOr(bitAnd(b0, 255), shl(bitAnd(b1, 255), 8)),
     bitOr(shl(bitAnd(b2, 255), 16), shl(bitAnd(b3, 255), 24)),
 );
 
+/// Maps decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
+/// Formats non-negative integer [v] in canonical base-10 ASCII.
 fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
     fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
 };
 
+/// Maps 4-bit nibble `0..=15` to its lowercase ASCII hex character.
 local hex_nib(n: int[0..=15]) -> Utf8String = if n < 10 { from_codepoint(ASCII_ZERO + n) } else {
     from_codepoint(87 + n)
 };
 
+/// Formats the low 8 bits of [b] as 2 lowercase hex digits.
 fmt_hex8(b: int) -> Utf8String {
     m = bitAnd(b, 255);
     hex_nib(shr(m, 4)) ++ hex_nib(bitAnd(m, 15))
 }
 
+/// Formats 32-bit word [w] as 8 lowercase hex digits in little-endian byte order.
 fmt_hex32_le(w: int) -> Utf8String {
     u = bitAnd(w, U32_MASK);
     fmt_hex8(u) ++ fmt_hex8(shr(u, 8)) ++ fmt_hex8(shr(u, 16)) ++ fmt_hex8(shr(u, 24))
 }
 
+/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N` with [fallback].
 parse_uint(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
     len = s.byte_len;
     if len <= 0 { fallback } else {

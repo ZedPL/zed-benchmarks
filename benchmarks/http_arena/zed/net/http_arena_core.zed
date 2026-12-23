@@ -28,29 +28,40 @@ import net.router.{
     static_etag,
 };
 
-/// Pre-encoded constant header names, MIME types, and common static bodies.
+/// Pre-encoded `content-type` header name bytes.
 local HDR_CONTENT_TYPE: [int] = http_str_bytes("content-type");
 
+/// Pre-encoded `x-arena-echo` response header name bytes.
 local HDR_X_ARENA_ECHO: [int] = http_str_bytes("x-arena-echo");
 
+/// Pre-encoded `x-header-count` response header name bytes.
 local HDR_X_HEADER_COUNT: [int] = http_str_bytes("x-header-count");
 
+/// Pre-encoded `text/plain; charset=utf-8` media type bytes.
 local CT_TEXT_PLAIN: [int] = http_str_bytes("text/plain; charset=utf-8");
 
+/// Pre-encoded `application/json` media type bytes.
 local CT_JSON: [int] = http_str_bytes("application/json");
 
+/// Pre-encoded `"Hello, World!"` plaintext response body.
 local BODY_HELLO: [int] = http_str_bytes("Hello, World!");
 
+/// Pre-encoded JSON `{"message":"Hello, World!"}` response body.
 local BODY_JSON_HELLO: [int] = json_encode_message("Hello, World!");
 
+/// Pre-encoded `"not found"` 404 response body.
 local BODY_NOT_FOUND: [int] = http_str_bytes("not found");
 
+/// Pre-encoded `"bad query"` 400 response body.
 local BODY_BAD_QUERY: [int] = http_str_bytes("bad query");
 
+/// Pre-encoded `"method not allowed"` 405 response body.
 local BODY_METHOD_NA: [int] = http_str_bytes("method not allowed");
 
+/// Pre-encoded `"sum="` prefix for `/baseline11` query sum responses.
 local BODY_SUM_PREF: [int] = http_str_bytes("sum=");
 
+/// Pre-encoded `"none"` fallback value for missing `x-request-id` echo.
 local BODY_NONE: [int] = http_str_bytes("none");
 
 /// Deterministic in-memory HttpArena database table (`id: 1..=rows.len -> randomNumber`).
@@ -75,7 +86,7 @@ arena_db_get(db: ArenaDb, id: int) -> int {
     n = db.rows.len;
     if n == 0 { 0 } else {
         idx = if id <= 0 then 0 else (id - 1) mod n;
-        if idx >= 0 && idx < db.rows.len { db.rows[idx] } else { 0 }
+        db.rows[idx] else #outOfBounds -> @sentinel 0
     }
 }
 

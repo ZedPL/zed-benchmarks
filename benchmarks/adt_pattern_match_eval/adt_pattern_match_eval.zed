@@ -132,21 +132,20 @@ local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 local wrap_val(v: int) -> int = v mod VAL_MOD;
 
 /// Performs Euclidean division guarded against zero divisors via single-`else` `#divByZero`.
-local safe_div(lhs: int, rhs: int) -> int = if rhs != 0 { lhs div rhs } else { DIV_ZERO_FALLBACK };
+local safe_div(lhs: int, rhs: int) -> int = lhs div rhs else #divByZero -> @sentinel DIV_ZERO_FALLBACK;
 
 /// Folds one integer value into the 32-bit FNV-1a rolling digest.
 local fnv1a_step(h: int, v: int) -> int = bitAnd(bitXor(h, bitAnd(v, BYTE_MASK)) * FNV1A_PRIME_32, U32_MASK);
 
 /// Constructs a flat arena [ExprNode].
-local mk_node(tag: ExprTag, a: int, b: int, c: int) -> ExprNode = { tag: tag, a: a, b: b, c: c };
+local mk_node(tag: ExprTag, a: int, b: int, c: int) -> ExprNode = { tag:, a:, b:, c: };
 
 /// Reads an arena node by index with fail-closed `#outOfBounds` fallback.
-local get_node(nodes: [ExprNode], idx: int) -> ExprNode = if idx >= 0 && idx < nodes.len { nodes[idx] } else {
-    mk_node(#const, 0, 0, 0)
-};
+local get_node(nodes: [ExprNode], idx: int) -> ExprNode = nodes[idx]
+    else #outOfBounds -> @sentinel mk_node(#const, 0, 0, 0);
 
 /// Reads an evaluated node value by index with fail-closed `#outOfBounds` fallback.
-local get_val(vals: [int], idx: int) -> int = if idx >= 0 && idx < vals.len { vals[idx] } else { 0 };
+local get_val(vals: [int], idx: int) -> int = vals[idx] else #outOfBounds -> @sentinel 0;
 
 /// Synthesizes one deterministic AST node at topological index [idx] (`>= 1`).
 local synth_node(idx: int[1..], s0: int) -> (ExprNode, int) {

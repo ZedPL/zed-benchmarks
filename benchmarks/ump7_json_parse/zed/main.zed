@@ -140,13 +140,13 @@ local build_json_corpus(n: int) -> Bytes {
 }
 
 /// Advances from [start] past a JSON string literal starting at the opening quote `'"'`.
-local scan_json_string(raw: Bytes, start: int, len: int) -> int {
+local scan_json_string(raw: Bytes, start: int[0..]) -> int[0..] {
     res = loop _step {
-        initial .p = start + 1;
+        initial .p: int[0..] = start + 1;
         initial .esc = false;
         initial .done = false;
-        while p < len && !done;
-        b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
+        while p < raw.len && !done;
+        b = raw[p];
         if esc {
             esc' = false;
             p' = p + 1;
@@ -164,16 +164,16 @@ local scan_json_string(raw: Bytes, start: int, len: int) -> int {
 }
 
 /// Parses a signed JSON integer starting at [start], returning `(next_pos, value)`.
-local scan_json_int(raw: Bytes, start: int, len: int) -> (int, int) {
-    b0 = if start >= 0 && start < raw.len { raw[start] } else { 0 };
+local scan_json_int(raw: Bytes, start: int[0..]) -> (int[0..], int) {
+    b0 = raw[start] else #outOfBounds -> @sentinel 0;
     neg = b0 == CH_MINUS;
-    p0 = if neg { start + 1 } else { start };
+    p0: int[0..] = if neg { start + 1 } else { start };
     res = loop _step {
-        initial .p = p0;
+        initial .p: int[0..] = p0;
         initial .acc = 0;
         initial .done = false;
-        while p < len && !done;
-        b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
+        while p < raw.len && !done;
+        b = raw[p];
         if b >= CH_ZERO && b <= CH_NINE {
             acc' = acc * DEC_BASE + (b - CH_ZERO);
             p' = p + 1;
@@ -190,17 +190,16 @@ local is_ws(b: int) -> bool = b == CH_SPACE || b == CH_TAB || b == CH_NL || b ==
 
 /// Structurally parses JSON [raw] bytes and returns aggregate `ParseStats`.
 local parse_json_bytes(raw: Bytes) -> ParseStats {
-    len = raw.len;
     res = loop _step {
-        initial .p = 0;
+        initial .p: int[0..] = 0;
         initial .objs = 0;
         initial .arrs = 0;
         initial .strs = 0;
         initial .nums = 0;
         initial .bools = 0;
         initial .int_sum = 0;
-        while p < len;
-        b = if p >= 0 && p < raw.len { raw[p] } else { 0 };
+        while p < raw.len;
+        b = raw[p];
         if is_ws(b) {
             p' = p + 1;
         } else if b == CH_LBRACE {
@@ -211,9 +210,9 @@ local parse_json_bytes(raw: Bytes) -> ParseStats {
             p' = p + 1;
         } else if b == CH_QUOTE {
             strs' = strs + 1;
-            p' = scan_json_string(raw, p, len);
+            p' = scan_json_string(raw, p);
         } else if b == CH_MINUS || b >= CH_ZERO && b <= CH_NINE {
-            (np, val) = scan_json_int(raw, p, len);
+            (np, val) = scan_json_int(raw, p);
             nums' = nums + 1;
             int_sum' = int_sum + val;
             p' = np;

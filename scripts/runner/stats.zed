@@ -50,7 +50,8 @@ struct PmuCounters {
     valid: bool,
 }
 
-local f64_at(xs: [f64], idx: int) -> f64 = if idx >= IDX_ZERO && idx < xs.len { xs[idx] } else { 0.0 };
+/// Reads element `idx` from `xs`, returning `0.0` if out of bounds.
+local f64_at(xs: [f64], idx: int) -> f64 = xs[idx] else #outOfBounds -> @sentinel 0.0;
 
 /// Merges two adjacent sorted runs `src[lo..mid]` and `src[mid..hi]` onto `acc` in `O(hi - lo)`.
 local merge_runs(src: [f64], lo: int, mid: int, hi: int, acc: [f64]) -> [f64] = loop {
@@ -111,24 +112,20 @@ quantile_sorted(s: [f64], q: f64) -> f64 = if s.len == IDX_ZERO || !is_finite_f6
 
 /// Computes `SampleStats` (`count`, `min`, `max`, `mean`, `median`, `iqr`) over finite entries of `xs`.
 compute_stats(xs: [f64]) -> SampleStats {
-    fin = loop {
-        initial i = IDX_ZERO;
+    fin = loop i {
         initial .out: [f64] = [];
         while i < xs.len;
-        v = f64_at(xs, i);
+        v = xs[i];
         out' = if is_finite_f64(v) { out.push(v) } else { out };
-        i' = i + STEP_ONE;
     }.out;
     if fin.len == IDX_ZERO {
         SampleStats(count: IDX_ZERO, min_v: 0.0, max_v: 0.0, mean_v: 0.0, median_v: 0.0, iqr_v: 0.0)
     } else {
         s = sort_f64(fin);
-        total = loop {
-            initial i = IDX_ZERO;
+        total = loop i {
             initial .acc = 0.0;
             while i < s.len;
-            acc' = acc + f64_at(s, i);
-            i' = i + STEP_ONE;
+            acc' = acc + s[i];
         }.acc;
         q25 = quantile_sorted(s, QUARTER);
         q50 = quantile_sorted(s, HALF);
@@ -207,17 +204,15 @@ local scale_pow2(v: f64, k: int) -> f64 {
 
 /// Computes the geometric mean of all positive entries in `xs` (returns `0.0` if none).
 geomean_f64(xs: [f64]) -> f64 {
-    res = loop {
-        initial i = IDX_ZERO;
+    res = loop i {
         initial .sum = 0.0;
         initial .cnt = IDX_ZERO;
         while i < xs.len;
-        v = f64_at(xs, i);
+        v = xs[i];
         if is_finite_f64(v) && v > EPS_POS {
             sum' = sum + ln_f64(v);
             cnt' = cnt + STEP_ONE;
         };
-        i' = i + STEP_ONE;
     };
     if res.cnt == IDX_ZERO { 0.0 } else { exp_f64(res.sum / f64(res.cnt)) }
 }

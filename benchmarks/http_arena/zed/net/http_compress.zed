@@ -47,7 +47,8 @@ deflate_compress_stream(data: [int], chunk_limit: int) -> [int] {
     }
 }
 
-local hc_byte(buf: [int], idx: int) -> int = if idx >= 0 && idx < buf.len { buf[idx] } else { 0 };
+/// Reads a byte from [buf] at [idx], returning `0` when out of bounds.
+local hc_byte(buf: [int], idx: int) -> int = buf[idx] else #outOfBounds -> @sentinel 0;
 
 /// Decodes an RFC 1951 stored-block DEFLATE stream [raw], verifying `LEN ^ NLEN == 0xFFFF`.
 deflate_decompress_stream(raw: [int]) -> [int] | #badRequest {

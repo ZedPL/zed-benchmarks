@@ -1,64 +1,94 @@
 //! Coupled 2-mass spring-damper symplectic Euler benchmark stressing Zed's compile-time dimensional SI units
 //! (`with units(...)`) and zero-overhead physical algebra.
 
+/// Default simulation step count.
 DEFAULT_STEPS = 2048;
 
+/// Minimum allowed simulation step count.
 MIN_STEPS = 1;
 
+/// Maximum allowed simulation step count.
 MAX_STEPS = 10000000;
 
+/// CLI argument index for the step count.
 ARGV_STEPS = 1;
 
+/// Base-10 decimal radix.
 DEC_BASE = 10;
 
+/// ASCII codepoint for `'0'`.
 ASCII_ZERO = 48;
 
+/// Step interval between periodic velocity impulses.
 IMPULSE_PERIOD = 64;
 
+/// Parity divisor alternating impulse signs.
 PARITY_MOD = 2;
 
+/// Rolling checksum accumulator multiplier.
 CHK_MIX_X1 = 131;
 
+/// Rolling checksum mixing weight for mass 1 displacement.
 CHK_MIX_X2 = 17;
 
+/// Rolling checksum mixing weight for quantized energy.
 CHK_MIX_E = 31;
 
+/// Rolling checksum mixing weight for mass 2 displacement.
 CHK_STEP_MUL = 3;
 
+/// 56-bit positive bitmask for the rolling checksum.
 CHK_MASK = 72057594037927935;
 
+/// Integer zero literal.
 ZERO_INT = 0;
 
+/// Scalar half (`0.5`) for kinetic and potential energy formulas.
 HALF = 0.5;
 
+/// Micro-unit quantization scale (`10^6`).
 QUANT_SCALE = 1000000.0;
 
+/// Integration timestep magnitude (`1/128` s).
 DT_S_VAL = 0.0078125;
 
+/// Mass 1 magnitude (`kg`).
 MASS_1_VAL = 2.0;
 
+/// Mass 2 magnitude (`kg`).
 MASS_2_VAL = 4.0;
 
+/// Anchor spring stiffness magnitude (`N/m`).
 STIFF_1_VAL = 8.0;
 
+/// Coupling spring stiffness magnitude (`N/m`).
 STIFF_2_VAL = 4.0;
 
+/// Mass 1 damping coefficient magnitude (`N s m^-1`).
 DAMP_1_VAL = 0.25;
 
+/// Mass 2 damping coefficient magnitude (`N s m^-1`).
 DAMP_2_VAL = 0.125;
 
+/// Initial displacement magnitude of mass 1 (`m`).
 X1_INIT_VAL = 1.5;
 
+/// Initial displacement magnitude of mass 2 (`m`).
 X2_INIT_VAL = -0.75;
 
+/// Initial velocity magnitude of mass 1 (`m/s`).
 V1_INIT_VAL = 0.5;
 
+/// Initial velocity magnitude of mass 2 (`m/s`).
 V2_INIT_VAL = -0.25;
 
+/// Periodic impulse magnitude (`m/s`).
 IMPULSE_VAL = 0.125;
 
+/// Floating-point zero literal.
 ZERO_F64 = 0.0;
 
+/// Validated positive simulation step count (`1..=10_000_000`).
 type StepCount = int[1..=10000000];
 
 /// Formats a non-negative integer [n] in base 10.

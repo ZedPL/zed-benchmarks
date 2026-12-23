@@ -75,17 +75,17 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
         cur = loop step {
             initial acc = chunks;
             while acc.len > 1;
-            n = acc.len;
-            next = loop i {
+            next = loop {
+                initial idx: int[0..] = 0;
                 initial out: [Bytes] = [];
-                while i * 2 < n;
-                idx = i * 2;
-                left = if idx >= 0 && idx < acc.len { acc[idx] } else { Bytes() };
-                merged = if idx + 1 < n {
+                while idx < acc.len;
+                left = acc[idx];
+                merged = if idx + 1 < acc.len {
                     right = acc[idx + 1];
                     left.concat(right)
                 } else { left };
                 out' = out.push(merged);
+                idx' = idx + 2;
                 out'
             };
             acc' = next;
@@ -239,7 +239,8 @@ run_bench(raw_n: int[0..=262144]) -> Utf8String {
         ++ "\n"
 }
 
-local byte_or0(bs: Bytes, i: int) -> int = if i >= 0 && i < bs.len { bs[i] } else { 0 };
+/// Reads byte [i] of [bs], returning `0` when out of bounds.
+local byte_or0(bs: Bytes, i: int) -> int = bs[i] else #outOfBounds -> @sentinel 0;
 
 /// CLI entry point reading `N` from `m.args[1]` (default `4096`) and writing to `m.stdout`.
 main(m: MainArgs) {

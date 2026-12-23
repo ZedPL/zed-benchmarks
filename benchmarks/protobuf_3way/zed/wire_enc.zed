@@ -35,11 +35,12 @@ var_step(pos: Pos, field_num: int[1..=2047], v: U62) -> Pos {
     max(pos - n - tlen, 0)
 }
 
-/// Writes a non-negative varint ending at `pos` + tag (pure leaf, no `buf[0]` touch).
+/// Writes [v] at [idx] in [buf] in place when unique (`RC == 1`), preserving [buf] if out of bounds.
 local buf_set(buf: ByteBuf, idx: int, v: Pos) -> ByteBuf = if idx >= 0 && idx < buf.len {
     buf.set(idx, v)
 } else { buf };
 
+/// Writes a non-negative varint ending at `pos` + tag (pure leaf, no `buf[0]` touch).
 rev_put_varint_at(
     buf: ByteBuf,
     pos: Pos,
@@ -135,8 +136,8 @@ rev_put_str_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], s: Utf8String) 
     tp = max(base - ln - tlen, 0);
     filled = loop i {
         initial b: ByteBuf = buf;
-        while i < n;
-        ch = if i < s.byte_len { s.byte_at(i) } else { 0 };
+        while i < n && i < s.byte_len;
+        ch = s.byte_at(i);
         b' = buf_set(b, base + i, ch);
         b'
     };
@@ -169,8 +170,8 @@ rev_put_bytes_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], raw: ByteBuf)
     tp = max(base - ln - tlen, 0);
     filled = loop i {
         initial b: ByteBuf = buf;
-        while i < n;
-        ch = if i < raw.len { raw[i] } else { 0 };
+        while i < n && i < raw.len;
+        ch = raw[i];
         b' = buf_set(b, base + i, ch);
         b'
     };
@@ -229,7 +230,7 @@ rev_put_packed_varints(buf: ByteBuf, field_num: int[1..=2047], vals: [U32]) -> B
             initial pos: Pos = end_pos;
             while i < vlen;
             vi = max(vlen - 1 - i, 0);
-            v = if vi < vals.len { vals[vi] } else { 0 };
+            v = vals[vi] else #outOfBounds -> @sentinel 0;
             step_b: ByteBuf = if v < VARINT_CONT {
                 p = max(pos - 1, 0);
                 pos' = p;

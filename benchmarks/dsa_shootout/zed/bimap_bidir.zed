@@ -112,12 +112,15 @@ local probe_dyn_bimap(n: int, mask: int, fwd: Map(int, int), inv: Map(int, int))
         initial .ok = 0;
         while i < n;
         k = bitAnd(i * BM_C[#probeMul] + BM_C[#probeAdd], mask);
-        v = fwd.get(k) else #notFound -> @sentinel -1;
-        k2 = if v >= 0 { inv.get(v) else #notFound -> @sentinel -1 } else { -1 };
-        if v >= 0 && k2 >= 0 {
-            acc' = acc + k2 + v;
-            ok' = if k2 == k then ok + 1 else ok;
+        (next_acc, next_ok) = match fwd.get(k) {
+            #notFound -> (acc, ok),
+            v -> match inv.get(v) {
+                #notFound -> (acc, ok),
+                k2 -> (acc + k2 + v, if k2 == k then ok + 1 else ok),
+            },
         };
+        acc' = next_acc;
+        ok' = next_ok;
     };
     (res.acc, res.ok)
 }

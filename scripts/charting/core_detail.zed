@@ -77,11 +77,12 @@ local detail_bar_panel(
     base = tufte_panel(px, py, pw, ph, title, xs, []).concat(x_axis_nodes(px, py, pw, ph, sc, tks, tl, ""));
     row_h = (ph - 16.0) / int_to_f64(if langs.len > 0 { langs.len } else { 1 });
     bh = if row_h * 0.58 > 24.0 { 24.0 } else { row_h * 0.58 };
+    // Render one horizontal bar and measured value pill per active language.
     loop i {
         initial .acc = base;
         while i < langs.len;
         lk = langs[i];
-        v = if i < vals.len { vals[i] } else { 0.0 };
+        v = vals[i] else #outOfBounds -> @sentinel 0.0;
         yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
         raw_bw = if v > 0.0 { scale_map(sc, v) - px } else { 4.0 };
         bw = if raw_bw > 4.0 { raw_bw } else { 4.0 };

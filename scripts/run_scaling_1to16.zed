@@ -13,7 +13,7 @@ import runner.host_io.{
     write_text,
 };
 import runner.json_emit.{json_escape};
-import runner.json_parse.{JsonField, j_null, json_int_or, json_obj_or, json_parse};
+import runner.json_parse.{JsonField, json_int_or, json_obj_or, json_parse};
 import runner.report_scaling.{render_scaling_report};
 import runner.stats.{compute_stats};
 import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, parse_int, shell_quote, str_join};
@@ -82,26 +82,20 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
 } else {
     raw = cli_csv(a, "cores");
     if raw.len == IDX_ZERO { [1, 2, 4, 8, 12, 16] } else {
-        loop {
-            initial i = IDX_ZERO;
+        loop i {
             initial .out: [int] = [];
             while i < raw.len;
-            tok = if i >= 0 && i < raw.len { raw[i] } else { "0" };
-            v = parse_int(tok) else #invalidInt -> @sentinel IDX_ZERO;
+            v = parse_int(raw[i]) else #invalidInt -> @sentinel IDX_ZERO;
             out' = if v > IDX_ZERO { out.push(v) } else { out };
-            i' = i + STEP_ONE;
         }.out
     }
 };
 
 /// Checks whether `needle` is in `hay`.
-local has_str(hay: [Utf8String], needle: Utf8String) -> bool = loop {
-    initial i = IDX_ZERO;
+local has_str(hay: [Utf8String], needle: Utf8String) -> bool = loop i {
     initial .ok = false;
     while i < hay.len && !ok;
-    cur = if i >= 0 && i < hay.len { hay[i] } else { "" };
-    ok' = cur == needle;
-    i' = i + STEP_ONE;
+    ok' = hay[i] == needle;
 }.ok;
 
 /// Measures one `(bench, k)` scaling point and returns `(json_kv, ok, med_ms, sha)`.
@@ -192,15 +186,15 @@ local sweep_one_bench(cfg: ScaleCfg, cores: [int], sel: [Utf8String], bf: JsonFi
         };
         if !built { ("", false, "BUILD_FAIL " ++ bf.key ++ "\n") } else {
             n_val = json_int_or(bf.val, if cfg.mode == "smoke" { "smoke_n" } else { "bench_n" }, STEP_ONE);
-            sw = loop {
-                initial ci = IDX_ZERO;
+            sw = loop ci {
                 initial .pkvs: [Utf8String] = [];
                 initial .bk = STEP_ONE;
                 initial .bms = 0.0;
                 initial .bsha = "";
                 initial .bok = true;
                 while ci < cores.len;
-                ck = if ci >= 0 && ci < cores.len { cores[ci] } else { STEP_ONE };
+                ck = cores[ci];
+                // Anchor speedup and stdout SHA-256 parity against the first swept core count.
                 cur_bk = if ci == IDX_ZERO { ck } else { bk };
                 pt = measure_point(cfg, bf.key, bin, n_val, ck, cur_bk, bms, bsha);
                 pkvs' = pkvs.push(pt[IDX_ZERO]);
@@ -208,7 +202,6 @@ local sweep_one_bench(cfg: ScaleCfg, cores: [int], sel: [Utf8String], bf: JsonFi
                 bk' = cur_bk;
                 bms' = if ci == IDX_ZERO { pt[IDX_TWO] } else { bms };
                 bsha' = if ci == IDX_ZERO { pt[IDX_THREE] } else { bsha };
-                ci' = ci + STEP_ONE;
             };
             kv = json_escape(bf.key)
                 ++ ":{\"n\":"
@@ -250,29 +243,21 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
                 );
                 sel = cli_csv(a, "benches");
                 benches = json_obj_or(manifest, "benchmarks").obj_v;
-                ran = loop {
-                    initial bi = IDX_ZERO;
+                ran = loop bi {
                     initial .kvs: [Utf8String] = [];
                     initial .log = "";
                     initial .ok = true;
                     while bi < benches.len;
-                    bf = if bi >= 0 && bi < benches.len { benches[bi] } else {
-                        JsonField(key: "", val: j_null())
-                    };
-                    one = sweep_one_bench(cfg, cores, sel, bf);
+                    one = sweep_one_bench(cfg, cores, sel, benches[bi]);
                     kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
                     ok' = ok && one[STEP_ONE];
                     log' = log ++ one[IDX_TWO];
-                    bi' = bi + STEP_ONE;
                 };
                 out_path = cli_str(a, "out", "results/scaling_1to16.json");
-                c_strs = loop {
-                    initial i = IDX_ZERO;
+                c_strs = loop i {
                     initial .out: [Utf8String] = [];
                     while i < cores.len;
-                    c_item = if i >= 0 && i < cores.len { cores[i] } else { STEP_ONE };
-                    out' = out.push(show(c_item));
-                    i' = i + STEP_ONE;
+                    out' = out.push(show(cores[i]));
                 }.out;
                 ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "sc_ts", "unknown");
                 body = "{\"schema_version\":1,\"kind\":\"scaling_1to16\",\"timestamp_utc\":"

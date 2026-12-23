@@ -7,6 +7,7 @@
 import fe25519.{Fe, W8, fe_add, fe_cswap, fe_from_w8, fe_invert, fe_mul, fe_mul_a24, fe_sq, fe_sub, fe_to_w8};
 import util.{fmt_hex32_le, fmt_nonneg};
 
+/// Extracts scalar bit [pos] (`0..=255`) from 256-bit clamped scalar [k] in constant time.
 @cryptosafe
 local scalar_bit(k: W8, pos: int[0..=255]) -> int {
     wi = shr(pos, 5);
@@ -15,6 +16,7 @@ local scalar_bit(k: W8, pos: int[0..=255]) -> int {
     bitAnd(shr(w, bi), 1)
 }
 
+/// Computes RFC 7748 X25519 scalar multiplication `k_in * u_in` via 255-step Montgomery ladder.
 @cryptosafe
 local x25519(k_in: W8, u_in: W8) -> W8 {
     k = W8(
@@ -62,6 +64,7 @@ local x25519(k_in: W8, u_in: W8) -> W8 {
     fe_to_w8(fe_mul(fx.a, fe_invert(fz.a)))
 }
 
+/// Verifies the RFC 7748 Section 6.1 Alice public-key test vector (`1` = match, `0` = mismatch).
 @cryptosafe
 local verify_rfc7748_vec() -> int[0..=1] {
     alice = W8(
@@ -89,6 +92,7 @@ local verify_rfc7748_vec() -> int[0..=1] {
     if diff == 0 { 1 } else { 0 }
 }
 
+/// Runs Workload 3 (`w3_x25519`) for [n] chained scalar multiplications and formats stdout.
 run_w3_x25519(n: int[0..=1000000]) -> Utf8String {
     vec_ok = verify_rfc7748_vec();
     base9 = W8(w0: 9, w1: 0, w2: 0, w3: 0, w4: 0, w5: 0, w6: 0, w7: 0);

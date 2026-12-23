@@ -6,8 +6,10 @@
 
 import util.{HASH_MASK, fmt_row, mix_hash};
 
+/// Number of exact-cover constraint columns for 9x9 Sudoku (`81 * 4`).
 local NCOLS = 324;
 
+/// Preallocated Dancing Links node pool capacity.
 local MAX_NODES = 3250;
 
 /// Dancing Links sparse matrix state (all arrays uniquely owned for in-place Perceus reuse).
@@ -79,8 +81,10 @@ local dlx_init() -> Dlx {
     }
 }
 
-local get_or(xs: [int], i: int, d: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { d };
+/// Reads element [i] from [xs], returning [d] when out of bounds.
+local get_or(xs: [int], i: int, d: int) -> int = xs[i] else #outOfBounds -> @sentinel d;
 
+/// Writes [v] at [i] in [xs] in place when unique (`RC == 1`), preserving [xs] if out of bounds.
 local set_in(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 /// Appends one 4-column exact-cover row for Sudoku placement `rid = (row * 9 + col) * 9 + dig`.
@@ -240,7 +244,7 @@ local build_sudoku_dlx(puz: Utf8String) -> Dlx = loop cell {
     rr = cell div 9;
     cc = cell mod 9;
     box = rr div 3 * 3 + cc div 3;
-    ch = if cell < puz.byte_len { puz.byte_at(cell) } else { 48 };
+    ch = puz.byte_at(cell) else #outOfBounds -> @sentinel 48;
     clue = ch - 48;
     d_start = if clue >= 1 && clue <= 9 { clue - 1 } else { 0 };
     d_end = if clue >= 1 && clue <= 9 { clue } else { 9 };

@@ -42,7 +42,7 @@ enc_map(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
         initial pos: Pos = p1;
         while i < tlen;
         tidx = max(tlen - 1 - i, 0);
-        t = if tidx >= 0 && tidx < inp.tags.len { inp.tags[tidx] } else { "" };
+        t = inp.tags[tidx] else #outOfBounds -> @sentinel "";
         c1 = rev_put_str_at(cur, pos, 5, t);
         pos' = len_step(pos, 5, min(t.byte_len, 1048575));
         cur' = if i + 1 == tlen && c1.len > 0 { c1.set(0, pos') } else { c1 };
@@ -61,7 +61,7 @@ enc_map(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
         initial pos: Pos = p4;
         while i < klen;
         idx: Pos = max(klen - 1 - i, 0);
-        k = if idx >= 0 && idx < inp.map_keys.len { inp.map_keys[idx] } else { "" };
+        k = inp.map_keys[idx] else #outOfBounds -> @sentinel "";
         ep = pos;
         v = max(100 + idx * 103, 0);
         e1 = rev_put_varint_at(cur, ep, 2, WIRE_VARINT, v);
@@ -85,7 +85,7 @@ local dec_map_entry_hash(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         initial kh: M31 = CHK_HASH_SEED;
         initial val: U62 = 0;
         while pos < end && step < 1048575;
-        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tb = buf[pos] else #outOfBounds -> @sentinel 0;
         tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
             dec_varint_u42(buf, pos, end)
         };
@@ -114,7 +114,7 @@ local fold_tags(buf: ByteBuf, start: Pos, end: Pos, seed: M31) -> M31 {
         initial pos: Pos = start;
         initial h: M31 = seed;
         while pos < end && step < 1048575;
-        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tb = buf[pos] else #outOfBounds -> @sentinel 0;
         tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
             dec_varint_u42(buf, pos, end)
         };
@@ -145,7 +145,7 @@ dec_map(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         initial counts: U62 = 0;
         initial tag_first: int[-1..=1048575] = -1;
         while pos < end && step < 1048575;
-        tb = if pos >= 0 && pos < buf.len { buf[pos] } else { 0 };
+        tb = buf[pos] else #outOfBounds -> @sentinel 0;
         tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
             dec_varint_u42(buf, pos, end)
         };

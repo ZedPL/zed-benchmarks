@@ -5,22 +5,31 @@
 //! streams every ASCII byte directly through a register-resident parser with zero intermediate AST, DOM, or
 //! string/array allocations.
 
+/// Bounded JSON record count (`16..=10_000_000`).
 local type RecordCount = int[16..=10000000];
 
+/// 31-bit non-negative LCG state (`0..=2^31 - 1`).
 local type U31 = int[0..=2147483647];
 
+/// Unsigned 56-bit state/checksum word (`0..=2^56 - 1`).
 local type U56 = int[0..=72057594037927935];
 
+/// Packed 59-bit streaming chunk (`7` ASCII bytes + 3-bit length).
 local type Chunk59 = int[0..=576460752303423487];
 
+/// Packed 60-bit per-record parser result summary.
 local type RecPack = int[0..=1152921504606846975];
 
+/// Single unsigned ASCII byte (`0..=255`).
 local type Byte = int[0..=255];
 
+/// Bounded per-record integer sum (`-10^8..=10^8`).
 local type NumSum = int[-100000000..=100000000];
 
+/// Bounded total benchmark event counter (`0..=10^11`).
 local type TotalCnt = int[0..=100000000000];
 
+/// Bounded total signed numeric sum (`-10^14..=10^14`).
 local type TotalSum = int[-100000000000000..=100000000000000];
 
 /// Aggregated benchmark totals across all `N` JSON records.
@@ -34,22 +43,31 @@ local type BenchTotals = {
     chk: U56,
 };
 
+/// Default benchmark JSON record count (`65536`).
 local DEFAULT_RECORDS: RecordCount = 65536;
 
+/// Initial deterministic 31-bit LCG seed (`1337`).
 local LCG_SEED: U31 = 1337;
 
+/// LCG multiplier (POSIX `rand`).
 local LCG_MUL = 1103515245;
 
+/// LCG additive increment (`12345`).
 local LCG_INC = 12345;
 
+/// 31-bit LCG state mask (`2^31 - 1`).
 local LCG_MASK = 2147483647;
 
+/// 56-bit state/checksum bitmask (`2^56 - 1`).
 local CHK_MASK = 72057594037927935;
 
+/// Bitmask clearing the 3-bit parser mode field.
 local MASK_NO_MODE = 72057594037927928;
 
+/// Bitmask clearing mode, expectation, and numeric/key flag bits.
 local MASK_NO_ME_FLAGS = 72057576992276416;
 
+/// Bitmask clearing literal state and mode/expectation bits.
 local MASK_NO_LIT_ME = 72057592024661952;
 
 local BIT_SKEY = 2147483648;
@@ -413,55 +431,44 @@ local parse_record(idx: int[0..=10000000], s1: U31, s2: U31) -> RecPack {
 }
 
 /// Runs the fused zero-alloc streaming JSON parser across [total_records] synthetic records.
-local run_parser(total_records: RecordCount) -> BenchTotals {
-    res = loop i {
-        initial .seed: U31 = LCG_SEED;
-        initial .bytes: TotalCnt = 0;
-        initial .valid: TotalCnt = 0;
-        initial .invalid: TotalCnt = 0;
-        initial .nums: TotalCnt = 0;
-        initial .strs: TotalCnt = 0;
-        initial .sum: TotalSum = 0;
-        initial .chk: U56 = 0;
-        while i < total_records;
-        s1: U31 = bitAnd(seed * LCG_MUL + LCG_INC, LCG_MASK);
-        s2: U31 = bitAnd(s1 * LCG_MUL + LCG_INC, LCG_MASK);
-        seed' = s2;
-        rp = parse_record(i, s1, s2);
-        nb = bitAnd(shr(rp, 53), 127);
-        b_n = bytes + nb;
-        bytes' = if b_n <= 100000000000 then b_n else 100000000000;
-        if bitAnd(shr(rp, 52), 1) == 1 {
-            sh = bitAnd(rp, 16777215);
-            ns = bitAnd(shr(rp, 24), 2097151) - 512;
-            rs = bitAnd(shr(rp, 45), 15);
-            rn = bitAnd(shr(rp, 49), 7);
-            v_n = valid + 1;
-            valid' = if v_n <= 100000000000 then v_n else 100000000000;
-            n_n = nums + rn;
-            nums' = if n_n <= 100000000000 then n_n else 100000000000;
-            s_n = strs + rs;
-            strs' = if s_n <= 100000000000 then s_n else 100000000000;
-            sm_n = sum + ns;
-            sum' = if sm_n >= -100000000000000 && sm_n <= 100000000000000 then sm_n else sum;
-            mix = rn * 17 + rs * 31 + bitAnd(ns, 16777215) + sh;
-            chk' = bitAnd(shl(bitAnd(chk, 562949953421311), 7) + chk * 3 + mix + (i + 1), CHK_MASK);
-        } else {
-            iv_n = invalid + 1;
-            invalid' = if iv_n <= 100000000000 then iv_n else 100000000000;
-            chk' = bitAnd(shl(bitAnd(chk, 562949953421311), 7) + chk * 3 + (i + 7), CHK_MASK);
-        };
+local run_parser(total_records: RecordCount) -> BenchTotals = loop i {
+    initial seed: U31 = LCG_SEED;
+    initial .bytes: TotalCnt = 0;
+    initial .valid: TotalCnt = 0;
+    initial .invalid: TotalCnt = 0;
+    initial .nums: TotalCnt = 0;
+    initial .strs: TotalCnt = 0;
+    initial .sum: TotalSum = 0;
+    initial .chk: U56 = 0;
+    while i < total_records;
+    s1: U31 = bitAnd(seed * LCG_MUL + LCG_INC, LCG_MASK);
+    s2: U31 = bitAnd(s1 * LCG_MUL + LCG_INC, LCG_MASK);
+    seed' = s2;
+    rp = parse_record(i, s1, s2);
+    nb = bitAnd(shr(rp, 53), 127);
+    b_n = bytes + nb;
+    bytes' = if b_n <= 100000000000 then b_n else 100000000000;
+    if bitAnd(shr(rp, 52), 1) == 1 {
+        sh = bitAnd(rp, 16777215);
+        ns = bitAnd(shr(rp, 24), 2097151) - 512;
+        rs = bitAnd(shr(rp, 45), 15);
+        rn = bitAnd(shr(rp, 49), 7);
+        v_n = valid + 1;
+        valid' = if v_n <= 100000000000 then v_n else 100000000000;
+        n_n = nums + rn;
+        nums' = if n_n <= 100000000000 then n_n else 100000000000;
+        s_n = strs + rs;
+        strs' = if s_n <= 100000000000 then s_n else 100000000000;
+        sm_n = sum + ns;
+        sum' = if sm_n >= -100000000000000 && sm_n <= 100000000000000 then sm_n else sum;
+        mix = rn * 17 + rs * 31 + bitAnd(ns, 16777215) + sh;
+        chk' = bitAnd(shl(bitAnd(chk, 562949953421311), 7) + chk * 3 + mix + (i + 1), CHK_MASK);
+    } else {
+        iv_n = invalid + 1;
+        invalid' = if iv_n <= 100000000000 then iv_n else 100000000000;
+        chk' = bitAnd(shl(bitAnd(chk, 562949953421311), 7) + chk * 3 + (i + 7), CHK_MASK);
     };
-    {
-        bytes: res.bytes,
-        valid: res.valid,
-        invalid: res.invalid,
-        nums: res.nums,
-        strs: res.strs,
-        sum: res.sum,
-        chk: res.chk,
-    }
-}
+};
 
 /// Public benchmark entry point returning the canonical formatted summary line.
 run_bench(total_records: RecordCount) -> Utf8String {
