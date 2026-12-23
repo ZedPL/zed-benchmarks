@@ -102,15 +102,23 @@ local MID_TAG = "|val";
 local payload_byte(idx: int) -> Byte {
     rec = idx div RECORD_BYTES;
     off = idx mod RECORD_BYTES;
-    if off < HDR_LEN {
+    // Band 1: 32-byte ASCII header with per-record node/sequence digits.
+    if off >= 0 && off < HDR_LEN && off < HDR_PREFIX.byte_len {
         if off == 20 { bitAnd(ASCII_ZERO + rec mod 4, BYTE_MASK) } else if off == 29 {
             nib = rec mod HEX_BASE;
             bitAnd(if nib < DEC_BASE { ASCII_ZERO + nib } else { ASCII_HEX_ALPHA_BIAS + nib }, BYTE_MASK)
-        } else { bitAnd(HDR_PREFIX.byte_at(off) else #outOfBounds -> @sentinel 0, BYTE_MASK) }
-    } else if off < RLE_END { bitAnd(65 + rec mod 8, BYTE_MASK) } else if off < MID_END {
+        } else { bitAnd(HDR_PREFIX.byte_at(off), BYTE_MASK) }
+    } else if off < RLE_END {
+        // Band 2: constant-byte RLE run keyed by record number.
+        bitAnd(65 + rec mod 8, BYTE_MASK)
+    } else if off < MID_END {
+        // Band 3: 4-byte ASCII tag separating RLE and pseudo-random tail.
         m_off = off - RLE_END;
-        bitAnd(MID_TAG.byte_at(m_off) else #outOfBounds -> @sentinel 0, BYTE_MASK)
-    } else { bitAnd(32 + (rec * 37 + off * 13 + rec div 4 * 7) mod 95, BYTE_MASK) }
+        if m_off >= 0 && m_off < MID_TAG.byte_len { bitAnd(MID_TAG.byte_at(m_off), BYTE_MASK) } else { 0 }
+    } else {
+        // Band 4: printable ASCII pseudo-random tail.
+        bitAnd(32 + (rec * 37 + off * 13 + rec div 4 * 7) mod 95, BYTE_MASK)
+    }
 }
 
 /// Pairwise balanced reduction concatenating a `[Bytes]` slice in `O(N log K)`.

@@ -112,6 +112,7 @@ local parse_string(src: Utf8String, pos: int) -> (int, Utf8String) | #invalidJso
 
 /// Parses a JSON number starting at `pos` (sign, integer, fraction, exponent).
 local parse_number(src: Utf8String, pos: int) -> (int, f64) | #invalidJson {
+    // Parse optional leading minus sign and integer digits.
     neg = json_byte(src, pos) == 45;
     p0 = if neg { pos + 1 } else { pos };
     ist = loop {
@@ -124,6 +125,7 @@ local parse_number(src: Utf8String, pos: int) -> (int, f64) | #invalidJson {
         p' = p + 1;
     };
     if ist.cnt == 0 { #invalidJson } else {
+        // Parse optional fractional part following `.`.
         fst = if json_byte(src, ist.p) == 46 {
             fr = loop {
                 initial .p = ist.p + 1;
@@ -136,6 +138,7 @@ local parse_number(src: Utf8String, pos: int) -> (int, f64) | #invalidJson {
             };
             (fr.p, fr.val)
         } else { (ist.p, ist.val) };
+        // Parse optional base-10 exponent (`e`/`E` with optional sign).
         eb = json_byte(src, fst[0]);
         fin = if eb == 101 || eb == 69 {
             ep0 = fst[0] + 1;
@@ -215,6 +218,7 @@ local push_leaf(
 local step_value(src: Utf8String, st: ParseState) -> ParseState {
     b = json_byte(src, st.pos);
     parent = if st.stack.len > 0 { st.stack[st.stack.len - 1] } else { -1 };
+    // Open nested object `{` or array `[` while enforcing `MAX_DEPTH`.
     if b == 123 || b == 91 {
         if st.stack.len >= MAX_DEPTH { st with { err = 2 } } else {
             k: JsonKind = if b == 123 { #jObj } else { #jArr };
@@ -241,17 +245,20 @@ local step_value(src: Utf8String, st: ParseState) -> ParseState {
             }
         }
     } else if b == 34 {
+        // Quoted string literal leaf.
         match parse_string(src, st.pos) {
             #invalidJson -> st with { err = 1 },
             res -> push_leaf(st, parent, #jStr, res[1], 0.0, res[0]),
         }
     } else if b == 116 && str_matches_at(src, st.pos, "true") {
+        // Boolean and null keyword literals.
         push_leaf(st, parent, #jBool, "", 1.0, st.pos + 4)
     } else if b == 102 && str_matches_at(src, st.pos, "false") {
         push_leaf(st, parent, #jBool, "", 0.0, st.pos + 5)
     } else if b == 110 && str_matches_at(src, st.pos, "null") {
         push_leaf(st, parent, #jNull, "", 0.0, st.pos + 4)
     } else {
+        // Fallback: numeric literal leaf.
         match parse_number(src, st.pos) {
             #invalidJson -> st with { err = 1 },
             res -> push_leaf(st, parent, #jNum, "", res[1], res[0]),

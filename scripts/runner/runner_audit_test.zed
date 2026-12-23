@@ -58,9 +58,8 @@ local zero_bytes(n: int) -> [int] = loop {
 local write_ascii(buf: [int], off: int, s: Utf8String) -> [int] = loop i {
     initial .out: [int] = [];
     while i < buf.len;
-    b = if i >= off && i < off + s.byte_len {
-        s.byte_at(i - off) else #outOfBounds -> @sentinel IDX_ZERO
-    } else { buf[i] };
+    j = i - off;
+    b = if j >= 0 && j < s.byte_len { s.byte_at(j) } else { buf[i] };
     out' = out.push(b);
 }.out;
 
@@ -138,23 +137,23 @@ test_json_rfc8259_strictness_and_surrogates() -> bool {
         v -> json_str_or(v, "e", "") == from_codepoint(128512),
     };
     // Negative controls: lone surrogates MUST fail closed
-    lone_hi = match json_parse("\"\\uD800\"") { #jsonError -> true, _ -> false };
-    lone_lo = match json_parse("\"\\uDC00\"") { #jsonError -> true, _ -> false };
-    bad_pair = match json_parse("\"\\uD800\\u0041\"") { #jsonError -> true, _ -> false };
+    lone_hi = json_parse("\"\\uD800\"") is #jsonError;
+    lone_lo = json_parse("\"\\uDC00\"") is #jsonError;
+    bad_pair = json_parse("\"\\uD800\\u0041\"") is #jsonError;
     // Negative controls: unescaped control bytes (LF, TAB) MUST fail closed
-    raw_lf = match json_parse("\"a\nb\"") { #jsonError -> true, _ -> false };
-    raw_tab = match json_parse("\"a\tb\"") { #jsonError -> true, _ -> false };
+    raw_lf = json_parse("\"a\nb\"") is #jsonError;
+    raw_tab = json_parse("\"a\tb\"") is #jsonError;
     // Negative controls: invalid RFC 8259 numbers MUST fail closed
-    bad_n1 = match json_parse("+1") { #jsonError -> true, _ -> false };
-    bad_n2 = match json_parse("01") { #jsonError -> true, _ -> false };
-    bad_n3 = match json_parse(".5") { #jsonError -> true, _ -> false };
-    bad_n4 = match json_parse("1.") { #jsonError -> true, _ -> false };
-    bad_n5 = match json_parse("1e") { #jsonError -> true, _ -> false };
-    bad_n6 = match json_parse("1.2.3") { #jsonError -> true, _ -> false };
-    bad_n7 = match json_parse("---") { #jsonError -> true, _ -> false };
+    bad_n1 = json_parse("+1") is #jsonError;
+    bad_n2 = json_parse("01") is #jsonError;
+    bad_n3 = json_parse(".5") is #jsonError;
+    bad_n4 = json_parse("1.") is #jsonError;
+    bad_n5 = json_parse("1e") is #jsonError;
+    bad_n6 = json_parse("1.2.3") is #jsonError;
+    bad_n7 = json_parse("---") is #jsonError;
     // Depth overflow (> 64) MUST fail closed
     deep = str_repeat("[", 70) ++ str_repeat("]", 70);
-    deep_rej = match json_parse(deep) { #jsonError -> true, _ -> false };
+    deep_rej = json_parse(deep) is #jsonError;
     // Non-finite floats in json_emit MUST serialize as null
     nan_v = 0.0 / 0.0;
     inf_v = 1.0 / 0.0;
@@ -179,11 +178,11 @@ test_json_rfc8259_strictness_and_surrogates() -> bool {
 /// Verifies `str_util::parse_f64` exponent DoS bounds and `sanitize_tag` path-traversal defense.
 @test
 test_str_util_f64_dos_and_sanitize() -> bool {
-    e1 = match parse_f64("1e") { #invalidFloat -> true, _ -> false };
-    e2 = match parse_f64("1e+") { #invalidFloat -> true, _ -> false };
-    e3 = match parse_f64("1e999999999") { #invalidFloat -> true, _ -> false };
-    e4 = match parse_f64("1e-999999999") { #invalidFloat -> true, _ -> false };
-    e5 = match parse_f64(".") { #invalidFloat -> true, _ -> false };
+    e1 = parse_f64("1e") is #invalidFloat;
+    e2 = parse_f64("1e+") is #invalidFloat;
+    e3 = parse_f64("1e999999999") is #invalidFloat;
+    e4 = parse_f64("1e-999999999") is #invalidFloat;
+    e5 = parse_f64(".") is #invalidFloat;
     v_ok = match parse_f64("-12.5e2") { #invalidFloat -> false, v -> fmt_fixed(v, 1) == "-1250.0" };
     t_ok = sanitize_tag("../../etc/passwd;rm") == "______etc_passwd_rm" && sanitize_tag("") == "tmp";
     e1 && e2 && e3 && e4 && e5 && v_ok && t_ok

@@ -50,10 +50,8 @@ q_decode_varint_raw(buf: [int], off: int) -> (int, int) | #incomplete {
 }
 
 /// Appends QUIC varint [v] onto [dst], returning an empty vector on overflow.
-q_vi_or_empty(dst: [int], v: int) -> [int] = match q_append_varint_impl(dst, v) {
-    #quicVarintOverflow -> @sentinel [],
-    out -> out,
-};
+q_vi_or_empty(dst: [int], v: int) -> [int] = q_append_varint_impl(dst, v)
+    else #quicVarintOverflow -> @sentinel [];
 
 /// Skips [count] consecutive QUIC variable-length integers in [buf] from [start], or `-1` on EOF.
 q_skip_varints(buf: [int], start: int, count: int) -> int = loop i {
