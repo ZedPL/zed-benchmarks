@@ -1,4 +1,4 @@
-//! Workload 3 (`w3`): Non-associative Hurwitz `oct8` (`OctF64`, `alg_mul`, `alg_sub`, `conj`, `re`) 8D
+//! Workload 3 (`w3`): Non-associative Hurwitz `oct` (`OctF64`, `alg_mul`, `alg_sub`, `conj`, `re`) 8D
 //! Cayley-Dickson octonion associator dynamics paired with built-in reverse-mode `grad` (`0 B` inner heap
 //! allocations).
 
@@ -9,9 +9,9 @@ local ETA = 0.001;
 
 /// Non-associative octonion associator energy `||(o*b)*c - o*(b*c)||^2 + 0.25*(||o||^2 - 1)^2`.
 local oct_assoc_energy(a0: f64, a1: f64, a2: f64, a3: f64, a4: f64, a5: f64, a6: f64, a7: f64) -> f64 {
-    o = oct8(a0, a1, a2, a3, a4, a5, a6, a7);
-    b = oct8(0.5, 0.25, -0.25, 0.5, 0.125, -0.125, 0.25, 0.5);
-    c = oct8(0.25, -0.5, 0.25, -0.25, 0.5, 0.25, -0.125, 0.25);
+    o = oct(a0, a1, a2, a3, a4, a5, a6, a7);
+    b = oct(0.5, 0.25, -0.25, 0.5, 0.125, -0.125, 0.25, 0.5);
+    c = oct(0.25, -0.5, 0.25, -0.25, 0.5, 0.25, -0.125, 0.25);
     ab_c = alg_mul(alg_mul(o, b), c);
     a_bc = alg_mul(o, alg_mul(b, c));
     diff = alg_sub(ab_c, a_bc);
@@ -20,11 +20,11 @@ local oct_assoc_energy(a0: f64, a1: f64, a2: f64, a3: f64, a4: f64, a5: f64, a6:
     assoc_e + 0.25 * nerr * nerr
 }
 
-/// Runs [n] steps of native `oct8` Cayley-Dickson dynamics + built-in reverse-mode `grad` updates.
+/// Runs [n] steps of native `oct` Cayley-Dickson dynamics + built-in reverse-mode `grad` updates.
 run_w3_oct_grad(n: int[1..=10000000]) -> Utf8String {
     s0 = 1.0 / sqrt(0.64 + 0.04 + 0.0225 + 0.0625 + 0.01 + 0.09 + 0.04 + 0.0225);
     r_inv = 1.0 / sqrt(0.9996 * 0.9996 + 7.0 * 0.01 * 0.01);
-    rotor = oct8(
+    rotor = oct(
         0.9996 * r_inv,
         0.01 * r_inv,
         -0.01 * r_inv,
@@ -46,7 +46,7 @@ run_w3_oct_grad(n: int[1..=10000000]) -> Utf8String {
         initial .e_sum = 0.0;
         initial .g_sum = 0.0;
         while i < n;
-        o1 = alg_mul(oct8(e0, e1, e2, e3, e4, e5, e6, e7), rotor);
+        o1 = alg_mul(oct(e0, e1, e2, e3, e4, e5, e6, e7), rotor);
         inv1 = 1.0 / sqrt(re(alg_mul(o1, conj(o1))));
         x0 = o1.o_lo.q_lo.c_re * inv1;
         x1 = o1.o_lo.q_lo.c_im * inv1;

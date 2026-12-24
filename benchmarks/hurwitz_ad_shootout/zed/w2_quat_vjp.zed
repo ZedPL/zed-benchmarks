@@ -1,4 +1,4 @@
-//! Workload 2 (`w2`): Native Hurwitz `quat4` (`QuatF64`, `alg_mul`, `conj`, `re`) 3D rigid-body attitude
+//! Workload 2 (`w2`): Native Hurwitz `quat` (`QuatF64`, `alg_mul`, `conj`, `re`) 3D rigid-body attitude
 //! dynamics paired with built-in reverse-mode `vjp` gradient tracking (`0 B` inner heap).
 
 import util.{fmt_hex14, fmt_nonneg, fmt_signed, mix_chk, quantize_f64};
@@ -36,10 +36,10 @@ local TZ = 0.5773502691896257;
 /// Gradient-descent attitude-tracking step size.
 local ETA = 0.002;
 
-/// Differentiable quaternion attitude-tracking energy evaluated via native `quat4`/`alg_mul`/`conj`.
+/// Differentiable quaternion attitude-tracking energy evaluated via native `quat`/`alg_mul`/`conj`.
 local quat_attitude_loss(w: f64, x: f64, y: f64, z: f64) -> f64 {
-    q = quat4(w, x, y, z);
-    vb = quat4(0.0, BX, BY, BZ);
+    q = quat(w, x, y, z);
+    vb = quat(0.0, BX, BY, BZ);
     rot = alg_mul(alg_mul(q, vb), conj(q));
     dx = rot.q_lo.c_im - TX;
     dy = rot.q_hi.c_re - TY;
@@ -48,10 +48,10 @@ local quat_attitude_loss(w: f64, x: f64, y: f64, z: f64) -> f64 {
     0.5 * (dx * dx + dy * dy + dz * dz) + 0.5 * nerr * nerr
 }
 
-/// Runs [n] steps of native `quat4` attitude dynamics + built-in reverse-mode `vjp` gradient updates.
+/// Runs [n] steps of native `quat` attitude dynamics + built-in reverse-mode `vjp` gradient updates.
 run_w2_quat_vjp(n: int[1..=10000000]) -> Utf8String {
     dq_inv = 1.0 / sqrt(DQ_W * DQ_W + DQ_X * DQ_X + DQ_Y * DQ_Y + DQ_Z * DQ_Z);
-    dq = quat4(DQ_W * dq_inv, DQ_X * dq_inv, DQ_Y * dq_inv, DQ_Z * dq_inv);
+    dq = quat(DQ_W * dq_inv, DQ_X * dq_inv, DQ_Y * dq_inv, DQ_Z * dq_inv);
     fin = loop i {
         initial .qw = 1.0;
         initial .qx = 0.0;
@@ -60,7 +60,7 @@ run_w2_quat_vjp(n: int[1..=10000000]) -> Utf8String {
         initial .loss_sum = 0.0;
         initial .gnorm_sum = 0.0;
         while i < n;
-        q1 = alg_mul(quat4(qw, qx, qy, qz), dq);
+        q1 = alg_mul(quat(qw, qx, qy, qz), dq);
         inv1 = 1.0 / sqrt(re(alg_mul(q1, conj(q1))));
         w1 = q1.q_lo.c_re * inv1;
         x1 = q1.q_lo.c_im * inv1;

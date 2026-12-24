@@ -1,4 +1,4 @@
-//! Hurwitz quaternion (`quat4`) rotation + built-in reverse-mode AD `grad` physics step (`hurwitz_ad_grad`).
+//! Hurwitz quaternion (`quat`) rotation + built-in reverse-mode AD `grad` physics step (`hurwitz_ad_grad`).
 //!
 //! Runs `N` gradient-descent physics steps using Zed's built-in reverse-mode `grad` over a coupled quartic
 //! potential alongside Hurwitz quaternion Hamilton products (`alg_mul`, `conj`, `normSq`), emitting an exact
@@ -67,11 +67,11 @@ local quantize(v: f64) -> int {
 
 /// Benchmark entry point running [n] reverse-mode AD gradient steps and Hurwitz quaternion rotations.
 bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
-    dq = quat4(0.9998, 0.011, -0.013, 0.010);
+    dq = quat(0.9998, 0.011, -0.013, 0.010);
     res = loop i {
         initial .px = 0.8;
         initial .py = -0.4;
-        initial .q = quat4(1.0, 0.0, 0.0, 0.0);
+        initial .q = quat(1.0, 0.0, 0.0, 0.0);
         initial .sx = 0.0;
         initial .sy = 0.0;
         while i < n;
@@ -87,8 +87,8 @@ bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
         iq0 = if iq.len > 0 { iq[0] } else { 0.0 };
         iq1 = if iq.len > 1 { iq[1] } else { 0.0 };
         iq2 = if iq.len > 2 { iq[2] } else { 0.0 };
-        q_unit = quat4(re(q_next) * inv_n, iq0 * inv_n, iq1 * inv_n, iq2 * inv_n);
-        pv = quat4(0.0, npx, npy, 0.25);
+        q_unit = quat(re(q_next) * inv_n, iq0 * inv_n, iq1 * inv_n, iq2 * inv_n);
+        pv = quat(0.0, npx, npy, 0.25);
         rot = alg_mul(alg_mul(q_unit, pv), conj(q_unit));
         ir = im(rot);
         rx = if ir.len > 0 { ir[0] } else { 0.0 };
