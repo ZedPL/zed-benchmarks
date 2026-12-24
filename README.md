@@ -1,6 +1,9 @@
 # zed-benchmarks
 
-Standalone cross-language benchmark suite comparing single-threaded performance, memory footprint, executable size, and hardware performance counters across **C, C++, Rust, Go, Java, Julia, Python, and Zed** standalone AOT executables, plus **1..16-core hardware-PMU scalability** for Zed.
+Standalone cross-language benchmark suite for the **Zed** programming language ([zedpl.org](https://zedpl.org/) · [`ZedPL/zedc`](https://github.com/ZedPL/zedc) · [`ZedPL/libzed`](https://github.com/ZedPL/libzed) · [@ZedLang](https://x.com/ZedLang)), comparing single-threaded performance, memory footprint, executable size, and hardware performance counters across **C, C++, Rust, Go, Java, Julia, Python, and Zed** standalone AOT executables, plus **1..16-core hardware-PMU scalability** for Zed.
+
+- **ZedPL Toolchain (`zedpl`):** Benchmarks compile, type-check, and format with **`zedc`** (AOT compiler, `zedc check --deny-warnings --dot-assign`, `zedc fmt --check`), alongside the companion **`zedi`** interpreter/JIT script runner/REPL and **`zedsh`** scripting shell from [`ZedPL/zedc` Releases](https://github.com/ZedPL/zedc/releases).
+- **Packages & Manifests:** Multi-unit benchmark suites and runner scripts declare least-privilege capabilities in `zed.manifest` package manifests and import pure-Zed standard-library packages (such as `libzed.charting`) from [`ZedPL/libzed`](https://github.com/ZedPL/libzed) via `ZED_LIBZED_DIR`.
 
 ## Cross-Language Visual Summary (Pure-Zed `libzed.charting`)
 
@@ -228,6 +231,13 @@ scripts/run_multicore_scaling.zed      Unified 1..16-core hardware-PMU runner ac
 ```
 
 ## Quick Start
+
+Type-check and format-verify all `.zed` benchmark and runner packages with `zedc` (set `ZED_LIBZED_DIR=/path/to/libzed` to include `scripts/` packages importing `libzed`):
+
+```bash
+find benchmarks -name '*.zed' -print0 | xargs -0 -n1 zedc check --deny-warnings --dot-assign
+zedc fmt --check benchmarks scripts
+```
 
 Regenerate all pure-Zed SVG charts cleanly from existing JSON results:
 
