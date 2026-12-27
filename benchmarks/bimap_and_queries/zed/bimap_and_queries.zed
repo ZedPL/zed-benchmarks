@@ -91,52 +91,47 @@ local run_bimap_lookups(n: int) -> int {
 
 /// Generates the deterministic positive integer sequence of length [n].
 local make_seq(n: int) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < n;
     out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
-    out'
-};
+}.out;
 
 /// Builds tagged events from [xs] for `for ... where match` extraction.
 local make_events(xs: [int]) -> [TaggedEvent] = loop i {
-    initial out: [TaggedEvent] = [];
+    initial .out: [TaggedEvent] = [];
     while i < xs.len;
     v = xs[i];
     r = v mod 3;
     ev: TaggedEvent = if r == 0 { #ok(v) } else if r == 1 { #err(v mod 200) } else { #skip };
     out' = out.push(ev);
-    out'
-};
+}.out;
 
 /// Counts chunks of size `4` whose element sum is even.
-local count_even_chunks(xs: [int]) -> int {
-    chs = xs.chunks(CHUNK_SIZE);
-    loop i {
-        initial .acc = 0;
-        while i < chs.len;
-        ch: [int] = chs[i];
-        csum = loop j {
-            initial .s = 0;
-            while j < ch.len;
-            s' = s + ch[j];
-        }.s;
-        acc' = if csum mod 2 == 0 { acc + 1 } else { acc };
-    }.acc
-}
+local count_even_chunks(xs: [int]) -> int = loop {
+    initial i = 0;
+    initial .acc = 0;
+    while i < xs.len;
+    end = if i + CHUNK_SIZE < xs.len { i + CHUNK_SIZE } else { xs.len };
+    csum = loop {
+        initial j = i;
+        initial .s = 0;
+        while j < end;
+        s' = s + xs[j];
+        j' = j + 1;
+    }.s;
+    acc' = if csum mod 2 == 0 { acc + 1 } else { acc };
+    i' = i + CHUNK_SIZE;
+}.acc;
 
 /// Counts strictly ascending 3-element windows (`w[0] < w[1] && w[1] < w[2]`).
-local count_mono_windows(xs: [int]) -> int {
-    wins = xs.windows(WIN_SIZE);
-    loop i {
-        initial .acc = 0;
-        while i < wins.len;
-        w: [int] = wins[i];
-        a = if w.len > 0 { w[0] } else { 0 };
-        b = if w.len > 1 { w[1] } else { 0 };
-        c = if w.len > 2 { w[2] } else { 0 };
-        acc' = if a < b && b < c { acc + 1 } else { acc };
-    }.acc
-}
+local count_mono_windows(xs: [int]) -> int = loop i {
+    initial .acc = 0;
+    while i + WIN_SIZE <= xs.len;
+    a = xs[i];
+    b = xs[i + 1];
+    c = xs[i + 2];
+    acc' = if a < b && b < c { acc + 1 } else { acc };
+}.acc;
 
 /// Runs all bimap and query combinator stages over [n] elements.
 local run_bench(n: int) -> (int, int, int, int, int, int, int, int, int) {
@@ -149,12 +144,12 @@ local run_bench(n: int) -> (int, int, int, int, int, int, int, int, int) {
 
     filtered = xs.where(x -> x mod 3 != 0);
     mapped = filtered.whereMap(x -> if x mod 5 == 0 { #none } else { x * 3 + 7 });
-    query_sum = mapped.fold(0, (a, b) -> a + b);
+    query_sum = mapped.foldl(0, (a, b) -> a + b);
 
     events = make_events(xs);
     matched = for e in events where match e { #ok(v) where v > 200 -> v * 2 + 1, #err(c) where c < 100 -> c
         + 5 };
-    match_sum = matched.fold(0, (a, b) -> a + b);
+    match_sum = matched.foldl(0, (a, b) -> a + b);
 
     (hi, lo) = xs.partition(x -> x >= PART_THRESH);
     part_hi = hi.len;

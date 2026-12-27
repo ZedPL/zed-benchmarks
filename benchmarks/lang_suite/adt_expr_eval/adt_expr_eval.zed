@@ -156,5 +156,32 @@ bench_adt_expr_eval(n: int[0..=1048576]) -> int[0..=4294967295] {
     (h0 * 131 + h1) mod U32_MOD
 }
 
-/// Standalone entry point returning the default-size (`4096`) expression evaluation digest.
-main() -> int = bench_adt_expr_eval(DEFAULT_N);
+/// Parses a positive integer CLI argument (`1..=1_048_576`), returning [fallback] if absent/invalid.
+local parse_n(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        st = loop i {
+            initial .acc: int[0..=1048576] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len && !done;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                next = acc * 10 + (b - 48);
+                acc' = if next <= 1048576 { next } else { 1048576 };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { fallback } else if st.acc < 1 { 1 } else { st.acc }
+    }
+}
+
+/// CLI entry point reading optional `N` (`m.args[1]`, default `4096`) and printing the digest to `m.stdout`.
+main(m: MainArgs) {
+    raw_n = if m.args.len > 1 { m.args[1] } else { "" };
+    n = parse_n(raw_n, DEFAULT_N);
+    ans = bench_adt_expr_eval(n);
+    m.stdout <- "${ans}\n";
+}

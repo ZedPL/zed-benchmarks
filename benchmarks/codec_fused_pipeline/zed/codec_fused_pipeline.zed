@@ -36,7 +36,7 @@ local expected_checksum(tag: int, val: int, flags: int) -> int = (tag * 31 + val
 
 /// Appends one LEB128-encoded non-negative integer [v] to byte buffer [out].
 local push_varint(out: [int], v: int) -> [int] = loop {
-    initial cur = out;
+    initial .cur = out;
     initial rem = v;
     initial done = false;
     while !done;
@@ -49,12 +49,11 @@ local push_varint(out: [int], v: int) -> [int] = loop {
         cur' = cur.push(low);
         done' = true;
     };
-    cur'
-};
+}.cur;
 
 /// Builds the deterministic framed byte stream for [n] telemetry packets.
 local build_framed_stream(n: int) -> [int] = loop p {
-    initial buf: [int] = [];
+    initial .buf: [int] = [];
     while p < n;
     tag = (p * 13 + 7) mod 4;
     val = (p * 3719 + 911) mod VAL_MOD;
@@ -65,8 +64,7 @@ local build_framed_stream(n: int) -> [int] = loop p {
     b2 = push_varint(b1, val);
     b3 = b2.push(flags);
     buf' = b3.push(chk);
-    buf'
-};
+}.buf;
 
 /// Decodes one LEB128 varint starting at [pos] in [raw], returning `(value, next_pos)`.
 local decode_varint(raw: [int], pos: int[0..]) -> (int, int[0..]) {

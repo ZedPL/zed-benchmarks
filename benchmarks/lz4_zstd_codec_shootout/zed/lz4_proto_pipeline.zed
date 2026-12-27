@@ -320,10 +320,34 @@ bench_o1_varint_len_probe(n: int) -> int {
     }.bytes
 }
 
-/// Verifies exact staged == fused parity and returns the deterministic aggregate checksum at `n = 256`.
-main() -> int {
-    frame = lz4_encode_frame(encode_proto_records(K.default_n));
+/// Parses a positive integer CLI argument (`1..=1_048_576`), returning [fallback] if absent/invalid.
+local parse_n(s: Utf8String, fallback: int) -> int {
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        st = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len && !done;
+            b = s.byte_at(i);
+            if b >= 48 && b <= 57 {
+                acc' = min(acc * 10 + (b - 48), 1048576);
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if st.saw && st.acc >= 1 { st.acc } else { fallback }
+    }
+}
+
+/// Verifies exact staged == fused parity and writes deterministic summary output to `m.stdout`.
+main(m: MainArgs) -> int {
+    raw_n = if m.args.len > 1 { m.args[1] } else { "" };
+    n = parse_n(raw_n, K.default_n);
+    frame = lz4_encode_frame(encode_proto_records(n));
     s_chk = agg_checksum(run_staged_pipeline(frame));
     f_chk = agg_checksum(run_fused_pipeline(frame));
-    if s_chk == f_chk && s_chk > 0 then f_chk else -1
+    m.stdout <- "n=${n} staged=${s_chk} fused=${f_chk}\n";
+    if s_chk == f_chk && s_chk > 0 { 0 } else { 1 }
 }

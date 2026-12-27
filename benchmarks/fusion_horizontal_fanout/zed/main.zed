@@ -60,31 +60,28 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20
 
 /// Generates the deterministic input array `xs[i] = (i mod 251) + 1` of length [n].
 make_xs(n: int) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < n;
     out' = out.push(i mod INPUT_MOD + 1);
-    out'
-};
+}.out;
 
 /// Producer transforming every element `x -> x * 2 + 3`.
 produce(xs: [int]) -> [int] = for x in xs { x * PROD_MUL + PROD_ADD };
 
 /// Consumer 1: folds the sum of all elements in [zs].
 sum_all(zs: [int]) -> int = loop i {
-    initial acc = 0;
+    initial .acc = 0;
     while i < zs.len;
     acc' = acc + zs[i];
-    acc'
-};
+}.acc;
 
 /// Consumer 2: folds the maximum element in [zs].
 max_all(zs: [int]) -> int = loop i {
-    initial best = 0;
+    initial .best = 0;
     while i < zs.len;
     v = zs[i];
     best' = if v > best { v } else { best };
-    best'
-};
+}.best;
 
 /// Horizontal multi-consumer fan-out over producer input [xs].
 pipeline_horiz(xs: [int]) -> int {

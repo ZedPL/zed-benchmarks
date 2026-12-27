@@ -276,17 +276,30 @@ int main(int argc, char **argv) {
         return run_tests();
     }
     int64_t n = DEFAULT_N;
-    if (argc > 1) {
-        long long parsed = atoll(argv[1]);
-        if (parsed >= MIN_N && parsed <= MAX_N) {
-            n = (int64_t)parsed;
+    int show_mem = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--mem") == 0) {
+            show_mem = 1;
+        } else {
+            long long parsed = atoll(argv[i]);
+            if (parsed >= MIN_N && parsed <= MAX_N) {
+                n = (int64_t)parsed;
+            }
         }
     }
     Summary s = run_bench(n);
-    printf("n=%lld bimap=%lld quant=%lld query=%lld match=%lld part=%lld:%lld chunks=%lld wins=%lld checksum=%lld heap_bytes=%zu\n",
-           (long long)n, (long long)s.bimap_sum, (long long)s.quant_mask,
-           (long long)s.query_sum, (long long)s.match_sum, (long long)s.part_hi,
-           (long long)s.part_lo, (long long)s.even_chunks, (long long)s.mono_wins,
-           (long long)s.checksum, s.heap_bytes);
+    if (show_mem) {
+        printf("n=%lld bimap=%lld quant=%lld query=%lld match=%lld part=%lld:%lld chunks=%lld wins=%lld checksum=%lld heap_bytes=%zu\n",
+               (long long)n, (long long)s.bimap_sum, (long long)s.quant_mask,
+               (long long)s.query_sum, (long long)s.match_sum, (long long)s.part_hi,
+               (long long)s.part_lo, (long long)s.even_chunks, (long long)s.mono_wins,
+               (long long)s.checksum, s.heap_bytes);
+    } else {
+        printf("n=%lld bimap=%lld quant=%lld query=%lld match=%lld part=%lld:%lld chunks=%lld wins=%lld checksum=%lld\n",
+               (long long)n, (long long)s.bimap_sum, (long long)s.quant_mask,
+               (long long)s.query_sum, (long long)s.match_sum, (long long)s.part_hi,
+               (long long)s.part_lo, (long long)s.even_chunks, (long long)s.mono_wins,
+               (long long)s.checksum);
+    }
     return 0;
 }

@@ -63,11 +63,10 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20
 
 /// Generates the deterministic input array `xs[i] = (i mod 97) + 1` of length [n].
 make_xs(n: int) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < n;
     out' = out.push(i mod INPUT_MOD + 1);
-    out'
-};
+}.out;
 
 /// Stage 1: scales every element `x -> x * 3 + 1`.
 scale_up(xs: [int]) -> [int] = for x in xs { x * SCALE_MUL + SCALE_ADD };
@@ -77,11 +76,10 @@ keep_even(ys: [int]) -> [int] = for y in ys where y mod EVEN_MOD == 0 { y };
 
 /// Stage 3: folds the sum of all elements in [zs].
 sum_all(zs: [int]) -> int = loop i {
-    initial acc = 0;
+    initial .acc = 0;
     while i < zs.len;
     acc' = acc + zs[i];
-    acc'
-};
+}.acc;
 
 /// Composes the 3 modular stages without manual loop fusion.
 pipeline_3stage(xs: [int]) -> int = sum_all(keep_even(scale_up(xs)));

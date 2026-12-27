@@ -17,9 +17,9 @@ import dfa_workloads.{PackedRes, dfa_email_url, dfa_log_parse, dfa_redos_ab, res
 local parse_pos(s: Utf8String, fallback: int) -> int {
     n = s.byte_len;
     if n <= 0 { fallback } else {
-        res = loop i {
-            initial acc = 0;
-            initial ok = true;
+        st = loop i {
+            initial .acc = 0;
+            initial .ok = true;
             while i < n && ok;
             b = s.byte_at(i);
             if b >= 48 && b <= 57 {
@@ -27,8 +27,8 @@ local parse_pos(s: Utf8String, fallback: int) -> int {
             } else {
                 ok' = false;
             };
-            if ok' { acc' } else { -1 }
         };
+        res = if st.ok { st.acc } else { -1 };
         if res > 0 { res } else { fallback }
     }
 }
@@ -51,11 +51,10 @@ local run_log(scale: Pos, iters: int) -> Utf8String {
     raw = build_log_corpus(min(1024 * scale, 65536));
     nbytes: Pos = min(max(raw.len, 0), 1048575);
     res = loop i {
-        initial r: PackedRes = 0;
+        initial .r: PackedRes = 0;
         while i < iters;
         r' = dfa_log_parse(raw);
-        r'
-    };
+    }.r;
     fmt_check("log_parse", nbytes, res)
 }
 
@@ -64,11 +63,10 @@ local run_email_url(scale: Pos, iters: int) -> Utf8String {
     raw = build_email_url_corpus(min(512 * scale, 32768));
     nbytes: Pos = min(max(raw.len, 0), 1048575);
     res = loop i {
-        initial r: PackedRes = 0;
+        initial .r: PackedRes = 0;
         while i < iters;
         r' = dfa_email_url(raw);
-        r'
-    };
+    }.r;
     fmt_check("email_url", nbytes, res)
 }
 
@@ -78,11 +76,10 @@ local run_redos(scale: Pos, iters: int) -> Utf8String {
     nbytes: Pos = min(max(raw.len, 0), 1048575);
     chunks = pack_bytes_u56(raw);
     res = loop i {
-        initial r: PackedRes = 0;
+        initial .r: PackedRes = 0;
         while i < iters;
         r' = dfa_redos_ab(chunks, nbytes);
-        r'
-    };
+    }.r;
     fmt_check("redos_ab", nbytes, res)
 }
 

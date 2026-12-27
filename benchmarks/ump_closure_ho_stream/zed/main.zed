@@ -54,11 +54,10 @@ local ASCII_ZERO = 48;
 
 /// Generates a deterministic numeric stream of length [n].
 local make_stream(n: int) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < n;
     out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
-    out'
-};
+}.out;
 
 /// Higher-order stream reducer applying non-escaping closures [f] and [g] to every element of [xs].
 local apply_stream(xs: [int], f: int -> int, g: int -> int) -> (int, int) {

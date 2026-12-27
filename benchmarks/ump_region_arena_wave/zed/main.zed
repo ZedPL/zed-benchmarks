@@ -77,24 +77,22 @@ local wave_digest(node: WaveNode) -> int[0..=2147483647] {
     (m_sum, m_prod) = node.meta;
     payload = node.payload;
     body_sum: int[0..=2147483647] = loop j {
-        initial acc: int[0..=2147483647] = 0;
+        initial .acc: int[0..=2147483647] = 0;
         while j < PAYLOAD_LEN && j < payload.len;
         elem: int[0..=250] = payload[j];
         acc' = bitAnd(acc + elem * (j + 1), DIGEST_MASK);
-        acc'
-    };
+    }.acc;
     bitAnd(body_sum + node.hdr.wave_id + m_sum + m_prod, DIGEST_MASK)
 }
 
 /// Executes [n] independent request waves, dropping each wave cluster on wave exit.
 local run_pipeline(n: int[0..=1000000]) -> int[0..=2147483647] = loop i {
-    initial total: int[0..=2147483647] = 0;
+    initial .total: int[0..=2147483647] = 0;
     while i < n;
     wid: int[0..=1000000] = if i <= MAX_N { i } else { MAX_N };
     w = build_wave(wid);
     total' = bitAnd(total + wave_digest(w), DIGEST_MASK);
-    total'
-};
+}.total;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);

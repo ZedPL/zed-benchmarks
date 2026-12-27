@@ -185,27 +185,24 @@ local fold_group(
 
 /// Allocates a zero-filled `TABLE_SIZE`-element `[MetaWord]` array.
 local init_meta() -> [MetaWord] = loop i {
-    initial out: [MetaWord] = [];
+    initial .out: [MetaWord] = [];
     while i < TABLE_SIZE;
     out' = out.push(0);
-    out'
-};
+}.out;
 
 /// Allocates a zero-filled `TABLE_SIZE`-element `[EventCnt]` array.
 local init_counts() -> [EventCnt] = loop i {
-    initial out: [EventCnt] = [];
+    initial .out: [EventCnt] = [];
     while i < TABLE_SIZE;
     out' = out.push(0);
-    out'
-};
+}.out;
 
 /// Allocates a zero-filled `TABLE_SIZE`-element `[AggSum]` array.
 local init_sums() -> [AggSum] = loop i {
-    initial out: [AggSum] = [];
+    initial .out: [AggSum] = [];
     while i < TABLE_SIZE;
     out' = out.push(0);
-    out'
-};
+}.out;
 
 /// Runs [n_events] streaming `ADD`/`ADJUST` events with packed `RC == 1` arrays for in-place updates.
 local run_stream(n_events: EventCnt) -> (AggTable, U31) {

@@ -54,20 +54,18 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20
 
 /// Source-free range generator producing `n` bounded squares `(i mod 1021)^2`.
 gen_squares(n: int[0..=20000000]) -> [int[0..=1040400]] = loop i {
-    initial out: [int[0..=1040400]] = [];
+    initial .out: [int[0..=1040400]] = [];
     while i < n;
     r = i mod SQ_MOD;
     out' = out.push(r * r);
-    out'
-};
+}.out;
 
 /// Consumer folding the sum of all elements in [zs].
 sum_all(zs: [int[0..=1040400]]) -> int[0..] = loop i {
-    initial acc: int[0..] = 0;
+    initial .acc: int[0..] = 0;
     while i < zs.len;
     acc' = acc + zs[i];
-    acc'
-};
+}.acc;
 
 /// Composes the range generator and consumer without manual loop fusion.
 pipeline_range(n: int[0..=20000000]) -> int[0..] = sum_all(gen_squares(n));

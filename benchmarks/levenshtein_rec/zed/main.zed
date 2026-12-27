@@ -97,19 +97,17 @@ local lev_rec(a: [Sym], b: [Sym], i: int[0..], j: int[0..]) -> int {
 /// Evaluates `D(m, n)`, final-row checksum `D(m, 0..=n)`, and final-column checksum `D(0..=m, n)`.
 local eval_rec_table(a: [Sym], b: [Sym], m: int[0..=100000], n: int[0..=100000]) -> (Cost, U56, U56) {
     row_chk = loop j {
-        initial chk: U56 = 0;
+        initial .chk: U56 = 0;
         while j <= n;
         v = lev_rec(a, b, m, j);
         chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
-        chk'
-    };
+    }.chk;
     col_chk = loop i {
-        initial chk: U56 = 0;
+        initial .chk: U56 = 0;
         while i <= m;
         v = lev_rec(a, b, i, n);
         chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
-        chk'
-    };
+    }.chk;
     dist = lev_rec(a, b, m, n);
     (min(max(dist, 0), MAX_N), row_chk, col_chk)
 }

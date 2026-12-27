@@ -88,11 +88,10 @@ local step_body(b: Body, step: int[0..=10000000]) -> Body = integrate_pos(apply_
 
 /// Runs [n] integration steps starting from the canonical initial body state.
 local run_pipeline(n: int[0..=10000000]) -> Body = loop i {
-    initial state = Body(x: INIT_X, y: INIT_Y, vx: INIT_VX, vy: INIT_VY);
+    initial .state = Body(x: INIT_X, y: INIT_Y, vx: INIT_VX, vy: INIT_VY);
     while i < n;
     state' = step_body(state, i);
-    state'
-};
+}.state;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);

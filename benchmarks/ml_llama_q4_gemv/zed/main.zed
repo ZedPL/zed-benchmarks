@@ -469,10 +469,12 @@ main(m: MainArgs) {
             kd' = set_f(kd, slot_base + i, get_f(k, i));
             vd' = set_f(vd, slot_base + i, get_f(v, i));
         };
-        kv_k' = kv_next.kd;
-        kv_v' = kv_next.vd;
+        kv_k1 = kv_next.kd;
+        kv_v1 = kv_next.vd;
+        kv_k' = kv_k1;
+        kv_v' = kv_v1;
         win_len = if pos + 1 < KV_WIN then pos + 1 else KV_WIN;
-        ao = gemv_q4_q8(wo, quantize_q8(attn_step(q, kv_k', kv_v', win_len)));
+        ao = gemv_q4_q8(wo, quantize_q8(attn_step(q, kv_k1, kv_v1, win_len)));
         x1 = loop i {
             initial .o: [f64] = [];
             while i < D;

@@ -54,11 +54,10 @@ local run_classic_loops(n: int[8..=20000], u: int[1..=1000], r: int[0..=20000]) 
     initial .a: [int] = [];
     while i < n;
     s = loop j {
-        initial acc = 0;
+        initial .acc = 0;
         while j < n;
         acc' = acc + j mod u;
-        acc'
-    };
+    }.acc;
     a' = a.push(s + r);
 }.a;
 
@@ -67,22 +66,20 @@ local run_dependent_loops(n: int[8..=20000], u: int[1..=1000], r: int[0..=20000]
     initial .b: [int] = [];
     while i < n;
     s = loop j {
-        initial acc = 0;
+        initial .acc = 0;
         while j < n;
         acc' = acc + (i + j) mod u;
-        acc'
-    };
+    }.acc;
     b' = b.push(s + r);
 }.b;
 
 /// Folds the 56-bit rolling sum of array [xs].
 local sum_mask56(xs: [int]) -> int[0..=72057594037927935] = loop i {
-    initial acc: int[0..=72057594037927935] = 0;
+    initial .acc: int[0..=72057594037927935] = 0;
     while i < xs.len;
     v = xs[i];
     acc' = bitAnd(acc + v, MASK56);
-    acc'
-};
+}.acc;
 
 /// Executes `loops_u` for [raw_n] (clamped to `8..=20_000`) and formats canonical stdout.
 run_bench(raw_n: int[0..=20000]) -> Utf8String {

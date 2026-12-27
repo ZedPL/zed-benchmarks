@@ -41,9 +41,13 @@ local quat_attitude_loss(w: f64, x: f64, y: f64, z: f64) -> f64 {
     q = quat(w, x, y, z);
     vb = quat(0.0, BX, BY, BZ);
     rot = alg_mul(alg_mul(q, vb), conj(q));
-    dx = rot.q_lo.c_im - TX;
-    dy = rot.q_hi.c_re - TY;
-    dz = rot.q_hi.c_im - TZ;
+    ir = im(rot);
+    rx = if ir.len > 0 { ir[0] } else { 0.0 };
+    ry = if ir.len > 1 { ir[1] } else { 0.0 };
+    rz = if ir.len > 2 { ir[2] } else { 0.0 };
+    dx = rx - TX;
+    dy = ry - TY;
+    dz = rz - TZ;
     nerr = re(alg_mul(q, conj(q))) - 1.0;
     0.5 * (dx * dx + dy * dy + dz * dz) + 0.5 * nerr * nerr
 }
@@ -62,10 +66,11 @@ run_w2_quat_vjp(n: int[1..=10000000]) -> Utf8String {
         while i < n;
         q1 = alg_mul(quat(qw, qx, qy, qz), dq);
         inv1 = 1.0 / sqrt(re(alg_mul(q1, conj(q1))));
-        w1 = q1.q_lo.c_re * inv1;
-        x1 = q1.q_lo.c_im * inv1;
-        y1 = q1.q_hi.c_re * inv1;
-        z1 = q1.q_hi.c_im * inv1;
+        iq1 = im(q1);
+        w1 = re(q1) * inv1;
+        x1 = if iq1.len > 0 { iq1[0] } else { 0.0 } * inv1;
+        y1 = if iq1.len > 1 { iq1[1] } else { 0.0 } * inv1;
+        z1 = if iq1.len > 2 { iq1[2] } else { 0.0 } * inv1;
         (loss, gq) = vjp(quat_attitude_loss, w1, x1, y1, z1, 1.0);
         (gw, gx, gy, gz) = gq;
         w2 = w1 - ETA * gw;

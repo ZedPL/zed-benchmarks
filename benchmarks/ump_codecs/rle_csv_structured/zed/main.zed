@@ -48,11 +48,11 @@ struct Row { active: bool, revenue: int }
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
-            initial acc = chunks;
+            initial .acc = chunks;
             while acc.len > 1;
             next = loop {
                 initial idx: int[0..] = 0;
-                initial out: [Bytes] = [];
+                initial .out: [Bytes] = [];
                 while idx < acc.len;
                 left = acc[idx];
                 merged = if idx + 1 < acc.len {
@@ -61,11 +61,9 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
                 } else { left };
                 out' = out.push(merged);
                 idx' = idx + 2;
-                out'
-            };
+            }.out;
             acc' = next;
-            acc'
-        };
+        }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
 }
@@ -73,7 +71,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
 /// Builds [n] deterministic RLE-compressed CSV rows (`(count, byte)` pairs) as `Bytes`.
 local build_rle_csv(n: int) -> Bytes {
     chunks = loop i {
-        initial out: [Bytes] = [];
+        initial .out: [Bytes] = [];
         while i < n;
         flag: int[0..=255] = if i mod ACTIVE_MOD != 0 { ASCII_ONE } else { ASCII_ZERO };
         d_hi: int[0..=255] = ASCII_ONE + (i * 7 + 3) mod DIGIT_MOD;
@@ -81,8 +79,7 @@ local build_rle_csv(n: int) -> Bytes {
         d_lo: int[0..=255] = ASCII_ZERO + (i * 11 + 5) mod DEC_BASE;
         // 5 RLE pairs (10 bytes): (1, flag), (1, ','), (run_len, d_hi), (1, d_lo), (1, '\n')
         out' = out.push(Bytes(1, flag, 1, ASCII_COMMA, run_len, d_hi, 1, d_lo, 1, ASCII_LF));
-        out'
-    };
+    }.out;
     concat_bytes_balanced(chunks)
 }
 
@@ -92,11 +89,10 @@ local repeat_byte(cnt: int, b: int[0..=255]) -> Bytes {
         Bytes(b, b, b)
     } else if cnt == 4 { Bytes(b, b, b, b) } else {
         loop r {
-            initial acc = Bytes();
+            initial .acc = Bytes();
             while r < cnt;
             acc' = acc.concat(Bytes(b));
-            acc'
-        }
+        }.acc
     }
 }
 
@@ -104,15 +100,14 @@ local repeat_byte(cnt: int, b: int[0..=255]) -> Bytes {
 local rle_expand(compressed: Bytes) -> Bytes {
     chunks = loop {
         initial i0: int[0..] = 0;
-        initial out: [Bytes] = [];
+        initial .out: [Bytes] = [];
         while i0 + 1 < compressed.len;
         cnt = compressed[i0];
         raw_b = compressed[i0 + 1];
         b: int[0..=255] = if raw_b is int[0..=255] { raw_b } else { 0 };
         out' = out.push(repeat_byte(cnt, b));
         i0' = i0 + 2;
-        out'
-    };
+    }.out;
     concat_bytes_balanced(chunks)
 }
 
@@ -143,10 +138,10 @@ local bytes_to_records(csv: Bytes) -> [Row] {
 }
 
 /// Stage 3: filters [rows] keeping only active records with `.where`.
-local filter_active_rows(rows: [Row]) -> Map(int[0..], Row) = rows.where(r -> r.active);
+local filter_active_rows(rows: [Row]) -> [Row] = rows.where(r -> r.active);
 
 /// Stage 4: folds total revenue across active [rows].
-local fold_revenue(rows: Map(int[0..], Row)) -> int = rows.fold(0, (acc, r) -> acc + r.revenue);
+local fold_revenue(rows: [Row]) -> int = rows.foldl(0, (acc, r) -> acc + r.revenue);
 
 /// Executes all 4 stages (`Bytes -> Bytes -> [Row] -> Map -> int`) for [n] rows.
 local run_pipeline(n: int) -> (int, int, int) {

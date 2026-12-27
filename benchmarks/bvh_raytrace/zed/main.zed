@@ -38,11 +38,23 @@ local EPS_DET = 1.0e-12;
 /// Minimum positive ray hit distance (`1.0e-9`).
 local EPS_T = 1.0e-9;
 
-/// 64-bit FNV-1a offset basis.
-local FNV_OFFSET = 1469598103934665603;
+/// High 32 bits of the 64-bit FNV-1a seed `1469598103934665603` (`0x14650fb0`).
+local FNV_OFF_HI = 342167472;
 
-/// 64-bit FNV-1a prime multiplier.
-local FNV_PRIME = 1099511628211;
+/// Low 32 bits of the 64-bit FNV-1a seed `1469598103934665603` (`0x739d0383`).
+local FNV_OFF_LO = 1939669891;
+
+/// Low 32 bits of the 64-bit FNV-1a prime (`0x01b3 = 435`).
+local FNV_PRIME_LO = 435;
+
+/// High 32 bits of the 64-bit FNV-1a prime (`0x0100 = 256`).
+local FNV_PRIME_HI = 256;
+
+/// Unsigned 32-bit mask (`2^32 - 1`).
+local U32_MASK = 4294967295;
+
+/// Unsigned 32-bit shift divisor (`2^32`).
+local U32_SHIFT = 4294967296;
 
 /// Fixed-point integer scale for 6-decimal formatting (`10^6`).
 local FMT_SCALE = 1000000;
@@ -243,11 +255,11 @@ local fmt_f6(x: f64) -> Utf8String {
     (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
 }
 
-/// Formats 64-bit integer [h] as 16 lowercase hexadecimal digits.
-local fmt_hex64(h: int) -> Utf8String = loop i {
+/// Formats unsigned 32-bit limb [v] as 8 lowercase hexadecimal digits.
+local fmt_hex32(v: int) -> Utf8String = loop i {
     initial .s = "";
-    while i < 16;
-    s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
+    while i < 8;
+    s' = hex_digit(bitAnd(shr(v, i * 4), 15)) ++ s;
 }.s;
 
 /// Parses a leading non-negative integer from [s] clamped to `0..=MAX_N`, or [fallback] if empty.
@@ -275,14 +287,15 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
 }
 
 /// Traces [n] deterministic camera rays against the SAH BVH with zero per-ray heap allocation.
-local run_raytrace(n: int) -> (int, int, f64, int) {
+local run_raytrace(n: int) -> (int, int, f64, int, int) {
     mesh = build_mesh();
     bvh = build_bvh(mesh);
     res = loop r {
         initial .stk = fill_i(STACK_CAP, 0);
         initial .hits = 0;
         initial .dsum = 0.0;
-        initial .chk = FNV_OFFSET;
+        initial .chk_hi = FNV_OFF_HI;
+        initial .chk_lo = FNV_OFF_LO;
         initial .rng = 1337;
         while r < n;
         r1 = lcg_next(rng);
@@ -298,21 +311,25 @@ local run_raytrace(n: int) -> (int, int, f64, int) {
             hits' = hits + 1;
             dsum' = dsum + t;
         };
-        chk' = bitXor(chk, bitAnd(q, I31_MASK)) * FNV_PRIME;
+        xlo = bitAnd(bitXor(chk_lo, bitAnd(q, I31_MASK)), U32_MASK);
+        prod = xlo * FNV_PRIME_LO;
+        chk_lo' = bitAnd(prod, U32_MASK);
+        carry = prod div U32_SHIFT;
+        chk_hi' = bitAnd(chk_hi * FNV_PRIME_LO + xlo * FNV_PRIME_HI + carry, U32_MASK);
     };
-    (bvh.num_nodes, res.hits, res.dsum, res.chk)
+    (bvh.num_nodes, res.hits, res.dsum, res.chk_hi, res.chk_lo)
 }
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) tracing [n] rays through the SAH BVH.
 bench_bvh_raytrace(n: int) -> int {
-    (_, hits, _, chk) = run_raytrace(n);
-    bitXor(hits, chk)
+    (_, hits, _, chk_hi, chk_lo) = run_raytrace(n);
+    bitXor(hits, chk_hi * U32_SHIFT + chk_lo)
 }
 
 /// Runs `bvh_raytrace` for [raw_n] (`16..=1_000_000`) and formats canonical stdout.
 run_bench(raw_n: int[0..=1000000]) -> Utf8String {
     n = if raw_n < MIN_N then MIN_N else raw_n;
-    (nodes, hits, dsum, chk) = run_raytrace(n);
+    (nodes, hits, dsum, chk_hi, chk_lo) = run_raytrace(n);
     "rays="
         ++ int_dec(n)
         ++ " tris="
@@ -324,7 +341,8 @@ run_bench(raw_n: int[0..=1000000]) -> Utf8String {
         ++ " dist_sum="
         ++ fmt_f6(dsum)
         ++ " chk="
-        ++ fmt_hex64(chk)
+        ++ fmt_hex32(chk_hi)
+        ++ fmt_hex32(chk_lo)
         ++ "\n"
 }
 

@@ -10,12 +10,7 @@ type AlphaWord = Utf8String matching grammar { alpha+ };
 type DecDigits = Utf8String matching grammar { digit+ };
 
 /// Workload 1: Declarative JSON object grammar.
-struct JsonEvent grammar {
-    "{\"id\":"
-    id: DecDigits ",\"tag\":\""
-    tag: AlphaWord "\",\"val\":"
-    val: DecDigits "}"
-}
+struct JsonEvent grammar { "{\"id\":" id: DecDigits ",\"tag\":\"" tag: AlphaWord "\",\"val\":" val: DecDigits "}" }
 
 /// Workload 2: Declarative CSV row grammar.
 struct CsvRow grammar { id: DecDigits "," dept: AlphaWord "," qty: DecDigits "," price: DecDigits }

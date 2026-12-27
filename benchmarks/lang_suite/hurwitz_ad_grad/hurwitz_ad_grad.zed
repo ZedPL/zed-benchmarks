@@ -71,7 +71,10 @@ bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
     res = loop i {
         initial .px = 0.8;
         initial .py = -0.4;
-        initial .q = quat(1.0, 0.0, 0.0, 0.0);
+        initial .qw = 1.0;
+        initial .qx = 0.0;
+        initial .qy = 0.0;
+        initial .qz = 0.0;
         initial .sx = 0.0;
         initial .sy = 0.0;
         while i < n;
@@ -80,14 +83,19 @@ bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
         gy = g[1];
         npx: f64 = px - LR * gx;
         npy: f64 = py - LR * gy;
-        q_next = alg_mul(q, dq);
+        q_cur = quat(qw, qx, qy, qz);
+        q_next = alg_mul(q_cur, dq);
         n2 = normSq(q_next);
         inv_n = 1.0 / sqrt(n2);
         iq = im(q_next);
         iq0 = if iq.len > 0 { iq[0] } else { 0.0 };
         iq1 = if iq.len > 1 { iq[1] } else { 0.0 };
         iq2 = if iq.len > 2 { iq[2] } else { 0.0 };
-        q_unit = quat(re(q_next) * inv_n, iq0 * inv_n, iq1 * inv_n, iq2 * inv_n);
+        uw = re(q_next) * inv_n;
+        ux = iq0 * inv_n;
+        uy = iq1 * inv_n;
+        uz = iq2 * inv_n;
+        q_unit = quat(uw, ux, uy, uz);
         pv = quat(0.0, npx, npy, 0.25);
         rot = alg_mul(alg_mul(q_unit, pv), conj(q_unit));
         ir = im(rot);
@@ -95,12 +103,42 @@ bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
         ry = if ir.len > 1 { ir[1] } else { 0.0 };
         px' = npx;
         py' = npy;
-        q' = q_unit;
+        qw' = uw;
+        qx' = ux;
+        qy' = uy;
+        qz' = uz;
         sx' = sx + rx;
         sy' = sy + ry;
     };
     quantize(res.sx + res.sy + res.px + res.py)
 }
 
-/// Standalone entry point returning the default-size (`8192`) physics digest.
-main() -> int = bench_hurwitz_ad_grad(DEFAULT_N);
+/// Parses a positive integer CLI argument (`1..=1_048_576`), returning [fallback] if absent/invalid.
+local parse_n(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        st = loop i {
+            initial .acc: int[0..=1048576] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len && !done;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                next = acc * 10 + (b - 48);
+                acc' = if next <= 1048576 { next } else { 1048576 };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { fallback } else if st.acc < 1 { 1 } else { st.acc }
+    }
+}
+
+/// CLI entry point reading optional `N` (`m.args[1]`, default `8192`) and printing the digest to `m.stdout`.
+main(m: MainArgs) {
+    raw_n = if m.args.len > 1 { m.args[1] } else { "" };
+    n = parse_n(raw_n, DEFAULT_N);
+    ans = bench_hurwitz_ad_grad(n);
+    m.stdout <- "${ans}\n";
+}

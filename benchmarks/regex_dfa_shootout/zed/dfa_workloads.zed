@@ -10,9 +10,6 @@ import dfa_core.{Byte, ByteBuf, ChunkBuf, HASH_SEED, MASK48, Pos, State, U48, U5
 /// Unboxed 62-bit packed DFA result (`(matches << 48) | span_hash`).
 type PackedRes = int[0..=4611686018427387903];
 
-/// Loop-carried inner chunk state for `dfa_redos_ab`.
-local struct StepState { s: State, ms: Pos, mc: Pos, hh: U48 }
-
 /// Packed 7-byte `'aaaaaaa'` word (`0x61` repeated 7 times) for fast-skip scanning.
 local SEVEN_A: U56 = 27410143614427489;
 
@@ -74,11 +71,11 @@ local is_digit(b: Byte) -> bool = b >= 48 && b <= 57;
 /// Single-pass compiled DFA for structured HTTP access logs.
 dfa_log_parse(buf: ByteBuf) -> PackedRes {
     n: Pos = min(max(buf.len, 0), 1048575);
-    loop i {
+    res = loop i {
         initial st: State = 0;
         initial mstart: Pos = 0;
-        initial matches: Pos = 0;
-        initial h: U48 = HASH_SEED;
+        initial .matches: Pos = 0;
+        initial .h: U48 = HASH_SEED;
         while i < n && i < buf.len;
         b: Byte = buf[i];
         if st == 8 {
@@ -129,8 +126,8 @@ dfa_log_parse(buf: ByteBuf) -> PackedRes {
             };
             st' = 0;
         };
-        pack_res(matches', h')
-    }
+    };
+    pack_res(res.matches, res.h)
 }
 
 /// Transition helper for the `http(s)://` URL prefix states (`10..=17`).
@@ -158,11 +155,11 @@ local step_eu_pfx(st: State, b: Byte) -> State {
 dfa_email_url(buf: ByteBuf) -> PackedRes {
     n: Pos = min(max(buf.len, 0), 1048574);
     lim: Pos = min(n + 1, 1048575);
-    loop i {
+    res = loop i {
         initial st: State = 0;
         initial mstart: Pos = 0;
-        initial matches: Pos = 0;
-        initial h: U48 = HASH_SEED;
+        initial .matches: Pos = 0;
+        initial .h: U48 = HASH_SEED;
         while i < lim;
         b: Byte = if i < n { buf[i] else #outOfBounds -> @sentinel 0 } else { 0 };
         if st == 1 {
@@ -202,19 +199,19 @@ dfa_email_url(buf: ByteBuf) -> PackedRes {
         } else {
             st' = step_eu_pfx(st, b);
         };
-        pack_res(matches', h')
-    }
+    };
+    pack_res(res.matches, res.h)
 }
 
 /// Minimal 2-state compiled DFA for adversarial `(a+)+b` with 7-byte `'a'` fast-skip.
 dfa_redos_ab(chunks: ChunkBuf, nbytes: Pos) -> PackedRes {
     nwords: Pos = min(max(chunks.len, 0), 149797);
     full_words: Pos = min(nbytes / 7, nwords);
-    loop w {
+    res = loop w {
         initial st: State = 0;
         initial mstart: Pos = 0;
-        initial matches: Pos = 0;
-        initial h: U48 = HASH_SEED;
+        initial .matches: Pos = 0;
+        initial .h: U48 = HASH_SEED;
         while w < nwords && w < chunks.len;
         word: U56 = chunks[w];
         if w < full_words && word == SEVEN_A {
@@ -227,10 +224,10 @@ dfa_redos_ab(chunks: ChunkBuf, nbytes: Pos) -> PackedRes {
             rem: int[0..=7] = min(max(nbytes - base, 0), 7);
             inner = loop k {
                 initial cur: U56 = word;
-                initial s: State = st;
-                initial ms: Pos = mstart;
-                initial mc: Pos = matches;
-                initial hh: U48 = h;
+                initial .s: State = st;
+                initial .ms: Pos = mstart;
+                initial .mc: Pos = matches;
+                initial .hh: U48 = h;
                 while k < rem;
                 b: Byte = bitAnd(cur, 255);
                 pos: Pos = min(base + k, 1048575);
@@ -247,13 +244,12 @@ dfa_redos_ab(chunks: ChunkBuf, nbytes: Pos) -> PackedRes {
                     s' = 0;
                 };
                 cur' = shr(cur, 8);
-                StepState(s: s', ms: ms', mc: mc', hh: hh')
             };
             st' = inner.s;
             mstart' = inner.ms;
             matches' = inner.mc;
             h' = inner.hh;
         };
-        pack_res(matches', h')
-    }
+    };
+    pack_res(res.matches, res.h)
 }

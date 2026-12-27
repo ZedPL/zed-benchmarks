@@ -81,9 +81,11 @@ local run_ode_scan(n: int, seed_chk: int) -> (f64, int) {
         a0 = duffing_acc(x, v);
         (xm, vm) = step_units(x, v, a0, 0.5 * ODE_DT);
         am = duffing_acc(xm, vm);
-        x' = x + vm * ODE_DT;
-        v' = v + am * ODE_DT;
-        en = 0.5 * v' * v' + 0.5 * OMEGA2 * x' * x' + 0.25 * BETA * x' * x' * x' * x';
+        nx = x + vm * ODE_DT;
+        nv = v + am * ODE_DT;
+        x' = nx;
+        v' = nv;
+        en = 0.5 * nv * nv + 0.5 * OMEGA2 * nx * nx + 0.25 * BETA * nx * nx * nx * nx;
         energy_sum' = energy_sum + en;
         chk' = if bitAnd(i, 63) == 0 then mix_hash(chk, quant_f6(en)) else chk;
     };

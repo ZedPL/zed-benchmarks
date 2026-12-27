@@ -326,7 +326,8 @@ local parse_and_validate(raw: [Byte], frame_len: FrameIdx, payload_buf: [Byte]) 
                         timestamp_ms: ts_ms,
                         payload: copied,
                     };
-                    { ok: true, pkt: }
+                    ok_res: ParseOutcome = { ok: true, pkt: };
+                    ok_res
                 }
             }
         }
@@ -385,7 +386,10 @@ local run_loop(
     invalid: FrameCnt,
     bytes_reencoded: ByteTotal,
     checksum: U31,
-) -> BenchSummary = if idx >= n_frames { { valid:, invalid:, bytes_reencoded:, checksum: } } else {
+) -> BenchSummary = if idx >= n_frames {
+    done_s: BenchSummary = { valid:, invalid:, bytes_reencoded:, checksum: };
+    done_s
+} else {
     (next_s, raw_len, raw1) = generate_raw_frame(idx, lcg, raw_buf);
     parsed = parse_and_validate(raw1, raw_len, payload_buf);
     if parsed.ok {

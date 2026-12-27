@@ -203,71 +203,67 @@ local seg_int(path: Utf8String, starts: [int], ends: [int], idx: int) -> (bool, 
     span_parse_int(path, s, e)
 }
 
+/// Helper constructing a typed [RouteMatch] record.
+local mk_route(route_id: RouteId, param1: int, param2: int) -> RouteMatch = { route_id:, param1:, param2: };
+
 /// Matches 6- and 7-segment `/api/v1/...` routes carrying two integer parameters.
 local match_two_param_route(method: HttpMethod, path: Utf8String, starts: [int], ends: [int]) -> RouteMatch {
     n = starts.len;
-    miss: RouteMatch = { route_id: #notFound, param1: 0, param2: 0 };
+    miss = mk_route(#notFound, 0, 0);
     (ok1, p1) = seg_int(path, starts, ends, 3);
     (ok2, p2) = seg_int(path, starts, ends, 5);
     if !ok1 || !ok2 { miss } else if n == 6
         && seg_eq(path, starts, ends, 2, "accounts")
         && seg_eq(path, starts, ends, 4, "orders") {
         match method {
-            #get -> ({ route_id: #acctOrdGet, param1: p1, param2: p2 }),
-            #post -> ({ route_id: #acctOrdPost, param1: p1, param2: p2 }),
+            #get -> mk_route(#acctOrdGet, p1, p2),
+            #post -> mk_route(#acctOrdPost, p1, p2),
             _ -> miss,
         }
     } else if n == 6
         && method is #get
         && seg_eq(path, starts, ends, 2, "orgs")
-        && seg_eq(path, starts, ends, 4, "projects") {
-        { route_id: #orgProjGet, param1: p1, param2: p2 }
-    } else if n == 7
+        && seg_eq(path, starts, ends, 4, "projects") { mk_route(#orgProjGet, p1, p2) } else if n == 7
         && method is #put
         && seg_eq(path, starts, ends, 2, "orgs")
         && seg_eq(path, starts, ends, 4, "projects")
-        && seg_eq(path, starts, ends, 6, "settings") {
-        { route_id: #orgProjSet, param1: p1, param2: p2 }
-    } else if n == 6
+        && seg_eq(path, starts, ends, 6, "settings") { mk_route(#orgProjSet, p1, p2) } else if n == 6
         && method is #get
         && seg_eq(path, starts, ends, 2, "metrics")
-        && seg_eq(path, starts, ends, 4, "nodes") { { route_id: #metricNode, param1: p1, param2: p2 } } else {
-        miss
-    }
+        && seg_eq(path, starts, ends, 4, "nodes") { mk_route(#metricNode, p1, p2) } else { miss }
 }
 
 /// Matches [method] and [path] against the 12 parameterized REST routes.
 local match_route(method: HttpMethod, path: Utf8String) -> RouteMatch {
     sp = split_path(path);
     n = sp.starts.len;
-    miss: RouteMatch = { route_id: #notFound, param1: 0, param2: 0 };
+    miss = mk_route(#notFound, 0, 0);
     if n == 1 && method is #get && seg_eq(path, sp.starts, sp.ends, 0, "health") {
-        { route_id: #health, param1: 0, param2: 0 }
+        mk_route(#health, 0, 0)
     } else if n < 3
         || !seg_eq(path, sp.starts, sp.ends, 0, "api")
         || !seg_eq(path, sp.starts, sp.ends, 1, "v1") { miss } else if n == 3
         && method is #get
-        && seg_eq(path, sp.starts, sp.ends, 2, "status") {
-        { route_id: #status, param1: 0, param2: 0 }
-    } else if n == 4 && seg_eq(path, sp.starts, sp.ends, 2, "items") {
+        && seg_eq(path, sp.starts, sp.ends, 2, "status") { mk_route(#status, 0, 0) } else if n == 4
+        && seg_eq(path, sp.starts, sp.ends, 2, "items") {
         (ok, id) = seg_int(path, sp.starts, sp.ends, 3);
         if !ok { miss } else {
             match method {
-                #get -> ({ route_id: #itemGet, param1: id, param2: 0 }),
-                #post -> ({ route_id: #itemPost, param1: id, param2: 0 }),
-                #delete -> ({ route_id: #itemDel, param1: id, param2: 0 }),
+                #get -> mk_route(#itemGet, id, 0),
+                #post -> mk_route(#itemPost, id, 0),
+                #delete -> mk_route(#itemDel, id, 0),
                 _ -> miss,
             }
         }
     } else if n == 4 && method is #get && seg_eq(path, sp.starts, sp.ends, 2, "users") {
         (ok, uid) = seg_int(path, sp.starts, sp.ends, 3);
-        if ok then { route_id: #userGet, param1: uid, param2: 0 } else miss
+        if ok then mk_route(#userGet, uid, 0) else miss
     } else if n == 5
         && method is #post
         && seg_eq(path, sp.starts, sp.ends, 2, "users")
         && seg_eq(path, sp.starts, sp.ends, 4, "profile") {
         (ok, uid) = seg_int(path, sp.starts, sp.ends, 3);
-        if ok then { route_id: #userProf, param1: uid, param2: 0 } else miss
+        if ok then mk_route(#userProf, uid, 0) else miss
     } else if n >= 6 { match_two_param_route(method, path, sp.starts, sp.ends) } else { miss }
 }
 

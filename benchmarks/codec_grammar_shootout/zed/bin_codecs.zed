@@ -5,34 +5,10 @@
 //! central-directory header (`struct ZipCdHdr grammar`)
 
 /// Workload 3: RFC 9113 9-byte HTTP/2 frame header (`SmallBytes` register-packed fast path).
-struct Http2FrameHdr grammar {
-    len_hi: u8
-    len_lo: u16 with endian(#big)
-    frame_type: u8
-    flags: u8
-    stream_id: u32 with endian(#big)
-}
+struct Http2FrameHdr grammar { len_hi: u8 len_lo: u16 with endian(#big) frame_type: u8 flags: u8 stream_id: u32 with endian(#big) }
 
 /// Workload 4: PKWARE 46-byte ZIP Central Directory File Header (little-endian).
-struct ZipCdHdr grammar {
-    sig: u32 with endian(#little)
-    ver_made: u16 with endian(#little)
-    ver_need: u16 with endian(#little)
-    flags: u16 with endian(#little)
-    method: u16 with endian(#little)
-    mod_time: u16 with endian(#little)
-    mod_date: u16 with endian(#little)
-    crc32: u32 with endian(#little)
-    comp_size: u32 with endian(#little)
-    uncomp_size: u32 with endian(#little)
-    name_len: u16 with endian(#little)
-    extra_len: u16 with endian(#little)
-    comment_len: u16 with endian(#little)
-    disk_start: u16 with endian(#little)
-    int_attr: u16 with endian(#little)
-    ext_attr: u32 with endian(#little)
-    local_hdr_off: u32 with endian(#little)
-}
+struct ZipCdHdr grammar { sig: u32 with endian(#little) ver_made: u16 with endian(#little) ver_need: u16 with endian(#little) flags: u16 with endian(#little) method: u16 with endian(#little) mod_time: u16 with endian(#little) mod_date: u16 with endian(#little) crc32: u32 with endian(#little) comp_size: u32 with endian(#little) uncomp_size: u32 with endian(#little) name_len: u16 with endian(#little) extra_len: u16 with endian(#little) comment_len: u16 with endian(#little) disk_start: u16 with endian(#little) int_attr: u16 with endian(#little) ext_attr: u32 with endian(#little) local_hdr_off: u32 with endian(#little) }
 
 /// Bounded iteration count (`0..=2_000_000`).
 local type Cnt = int[0..=2000000];

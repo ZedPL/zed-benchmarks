@@ -129,7 +129,7 @@ local b64_dec_val(b: int) -> int = if b is int[65..=90] { b - ASCII_UPPER_A } el
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
-            initial acc = chunks;
+            initial .acc = chunks;
             while acc.len > 1;
             n = acc.len;
             next = loop {
@@ -145,8 +145,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
                 idx' = idx + 2;
             }.out;
             acc' = next;
-            acc'
-        };
+        }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
 }
@@ -176,7 +175,7 @@ local encode_b64_frame6(
 /// Producer: builds [n] deterministic 6-byte CRC frames encoded as Base64 `Bytes`.
 local build_base64_frames(n: int) -> Bytes {
     chunks = loop i {
-        initial out: [Bytes] = [];
+        initial .out: [Bytes] = [];
         while i < n;
         chan: int[0..=255] = i mod CHAN_COUNT + 1;
         payload = bitAnd(i * PAY_MUL + PAY_ADD, U16_MASK);
@@ -188,8 +187,7 @@ local build_base64_frames(n: int) -> Bytes {
             crc_ok
         };
         out' = out.push(encode_b64_frame6(SYNC_MAGIC, chan, hi, lo, aux, crc));
-        out'
-    };
+    }.out;
     concat_bytes_balanced(chunks)
 }
 
@@ -200,7 +198,7 @@ local b_at(bs: Bytes, idx: int) -> int[0..=255] = bs[idx] else #outOfBounds -> @
 local decode_base64(raw: Bytes) -> Bytes {
     groups = raw.len div B64_IN_GROUP;
     chunks = loop i {
-        initial out: [Bytes] = [];
+        initial .out: [Bytes] = [];
         while i < groups;
         base = i * B64_IN_GROUP;
         v0 = b64_dec_val(b_at(raw, base));
@@ -211,8 +209,7 @@ local decode_base64(raw: Bytes) -> Bytes {
         b1: int[0..=255] = bitAnd(bitAnd(v1, SHIFT_4 - 1) * SHIFT_4 + v2 div SHIFT_2, BYTE_MASK);
         b2: int[0..=255] = bitAnd(bitAnd(v2, SHIFT_2 - 1) * SHIFT_6 + v3, BYTE_MASK);
         out' = out.push(Bytes(b0, b1, b2));
-        out'
-    };
+    }.out;
     concat_bytes_balanced(chunks)
 }
 
@@ -220,7 +217,7 @@ local decode_base64(raw: Bytes) -> Bytes {
 local split_frames(bin: Bytes) -> [Packet] {
     count = bin.len div FRAME_BYTES;
     loop i {
-        initial out: [Packet] = [];
+        initial .out: [Packet] = [];
         while i < count;
         base = i * FRAME_BYTES;
         b0 = b_at(bin, base);
@@ -231,14 +228,13 @@ local split_frames(bin: Bytes) -> [Packet] {
         b5 = b_at(bin, base + 5);
         ok = b0 == SYNC_MAGIC && b5 == frame_crc8(b0, b1, b2, b3, b4);
         out' = out.push(Packet(channel: b1, payload: b2 * BYTE_SHIFT + b3, valid: ok));
-        out'
-    }
+    }.out
 }
 
 /// Stage 3 (consumer): filters valid CRC packets via `.where` and folds `(valid_count, payload_sum)`.
 local sum_payloads(packets: [Packet]) -> (int, int) {
     good = packets.where(p -> p.valid);
-    total = good.fold(0, (acc, p) -> acc + p.payload);
+    total = good.foldl(0, (acc, p) -> acc + p.payload);
     (good.len, total)
 }
 

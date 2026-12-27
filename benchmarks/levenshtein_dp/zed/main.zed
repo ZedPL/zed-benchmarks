@@ -122,12 +122,11 @@ local edit_rows(a: [Sym], b: [Sym], n: int[0..=100000]) = loop i {
 
 /// Folds the 56-bit rolling checksum `chk = (chk * 31 + v) & MASK56` over every entry of [row].
 local row_checksum(row: [Cost]) -> U56 = loop j {
-    initial chk: U56 = 0;
+    initial .chk: U56 = 0;
     while j < row.len;
     v = row[j];
     chk' = bitAnd(chk * 31 + v, MASK56);
-    chk'
-};
+}.chk;
 
 /// Executes `levenshtein_dp` for [raw_n] (clamped to `4..=100_000`) and formats stdout.
 ///

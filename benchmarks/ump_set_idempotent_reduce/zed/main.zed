@@ -36,16 +36,15 @@ local ASCII_ZERO = 48;
 
 /// Producer inserting [n] deterministic tags (with duplicates) into a `Set(int)`.
 local build_tag_set(n: int) -> Set(int) = loop i {
-    initial s: Set(int) = Set();
+    initial .s: Set(int) = Set();
     while i < n;
     tag = (i * TAG_MUL + TAG_ADD) mod TAG_MOD + 1;
     s' = s.insert(tag);
-    s'
-};
+}.s;
 
 /// Consumer computing `(max_tag, has_target)` via idempotent `max` reduction and `contains`.
 local max_and_has_target(s: Set(int), q: int) -> (int, int) {
-    mx = s.fold(0, (acc, x) -> if x > acc { x } else { acc });
+    mx = s.values.foldl(0, (acc, x) -> if x > acc { x } else { acc });
     has_q = if s.contains(q) { 1 } else { 0 };
     (mx, has_q)
 }

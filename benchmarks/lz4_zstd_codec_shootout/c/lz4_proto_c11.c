@@ -283,10 +283,28 @@ static void run_measure(const char *label, int fused, int64_t n) {
   free(raw);
 }
 
-int main(void) {
-  run_measure("c11_naive_O3", 0, 32);
-  run_measure("c11_naive_O3", 0, 256);
-  run_measure("c11_fused_O3", 1, 32);
-  run_measure("c11_fused_O3", 1, 256);
-  return 0;
+int main(int argc, char **argv) {
+  if (argc > 1 && strcmp(argv[1], "--pmu") == 0) {
+    run_measure("c11_naive_O3", 0, 32);
+    run_measure("c11_naive_O3", 0, 256);
+    run_measure("c11_fused_O3", 1, 32);
+    run_measure("c11_fused_O3", 1, 256);
+    return 0;
+  }
+  int64_t n = 256;
+  if (argc > 1) {
+    long long parsed = strtoll(argv[1], NULL, 10);
+    if (parsed >= 1 && parsed <= 1048576) {
+      n = (int64_t)parsed;
+    }
+  }
+  size_t raw_len = 0, frame_len = 0;
+  uint8_t *raw = encode_proto_records(n, &raw_len);
+  uint8_t *frame = lz4_encode_frame(raw, raw_len, &frame_len);
+  int64_t s_chk = c11_naive_pipeline(frame, frame_len, n);
+  int64_t f_chk = c11_fused_pipeline(frame, frame_len);
+  free(frame);
+  free(raw);
+  printf("n=%lld staged=%lld fused=%lld\n", (long long)n, (long long)s_chk, (long long)f_chk);
+  return (s_chk == f_chk && s_chk > 0) ? 0 : 1;
 }

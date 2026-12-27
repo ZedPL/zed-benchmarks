@@ -64,20 +64,18 @@ local decode_rle(n: int) -> [int] {
     m1 = m0 + 1;
     m2 = m0 + 2;
     loop i {
-        initial out: [int] = [];
+        initial .out: [int] = [];
         while i < n;
         run_len = if i == m0 || i == m1 || i == m2 { 1 } else { i mod RUN_MOD + 1 };
         tok = if i == m0 { MARKER_0 } else if i == m1 { MARKER_1 } else if i == m2 { MARKER_2 } else {
             (i * TOK_MUL + TOK_ADD) mod TOK_MOD
         };
         out' = loop r {
-            initial acc = out;
+            initial .acc = out;
             while r < run_len;
             acc' = acc.push(tok);
-            acc'
-        };
-        out'
-    }
+        }.acc;
+    }.out
 }
 
 /// Stateful consumer scanning [tokens] for `[MARKER_0, MARKER_1, MARKER_2]` with early exit.

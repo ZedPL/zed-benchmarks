@@ -33,7 +33,7 @@ local run_round(
                 if y mod 10 >= thresh { y } else { #none }
             },
         )
-        .fold(0, (acc, v) -> (acc * 31 + v) mod VAL_MOD)
+        .foldl(0, (acc, v) -> (acc * 31 + v) mod VAL_MOD)
 }
 
 /// Benchmark entry point combining three parameterized closure pipeline rounds over `0..<n`.
@@ -44,5 +44,32 @@ bench_closure_pipeline(n: int[0..=1048576]) -> int[0..=1000002] {
     (r0 + r1 * 3 + r2 * 7) mod VAL_MOD
 }
 
-/// Standalone entry point returning the default-size (`16384`) pipeline digest.
-main() -> int = bench_closure_pipeline(DEFAULT_N);
+/// Parses a positive integer CLI argument (`1..=1_048_576`), returning [fallback] if absent/invalid.
+local parse_n(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        st = loop i {
+            initial .acc: int[0..=1048576] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len && !done;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                next = acc * 10 + (b - 48);
+                acc' = if next <= 1048576 { next } else { 1048576 };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { fallback } else if st.acc < 1 { 1 } else { st.acc }
+    }
+}
+
+/// CLI entry point reading optional `N` (`m.args[1]`, default `16384`) and printing the digest to `m.stdout`.
+main(m: MainArgs) {
+    raw_n = if m.args.len > 1 { m.args[1] } else { "" };
+    n = parse_n(raw_n, DEFAULT_N);
+    ans = bench_closure_pipeline(n);
+    m.stdout <- "${ans}\n";
+}

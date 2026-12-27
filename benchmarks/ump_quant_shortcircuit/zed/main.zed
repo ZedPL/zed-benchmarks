@@ -53,26 +53,20 @@ local ASCII_ZERO = 48;
 
 /// Generates the deterministic positive integer sequence of length [n].
 local make_seq(n: int) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < n;
     out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
-    out'
-};
+}.out;
 
 /// Counts strictly ascending 3-element windows (`w[0] < w[1] && w[1] < w[2]`).
-local count_mono_windows(xs: [int]) -> int {
-    wins = xs.windows(WIN_SIZE);
-    loop i {
-        initial acc = 0;
-        while i < wins.len;
-        w: [int] = wins[i];
-        a = w[0] else #outOfBounds -> @sentinel 0;
-        b = w[1] else #outOfBounds -> @sentinel 0;
-        c = w[2] else #outOfBounds -> @sentinel 0;
-        acc' = if a < b && b < c { acc + 1 } else { acc };
-        acc'
-    }
-}
+local count_mono_windows(xs: [int]) -> int = loop i {
+    initial .acc = 0;
+    while i + WIN_SIZE <= xs.len;
+    a = xs[i];
+    b = xs[i + 1];
+    c = xs[i + 2];
+    acc' = if a < b && b < c { acc + 1 } else { acc };
+}.acc;
 
 /// Runs all 7 quantifier/witness/partition/window operations over [n] elements.
 local run_pipeline(n: int) -> (int, int, int, int, int, int) {

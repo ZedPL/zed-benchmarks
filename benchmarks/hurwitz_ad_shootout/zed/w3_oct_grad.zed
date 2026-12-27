@@ -48,16 +48,30 @@ run_w3_oct_grad(n: int[1..=10000000]) -> Utf8String {
         while i < n;
         o1 = alg_mul(oct(e0, e1, e2, e3, e4, e5, e6, e7), rotor);
         inv1 = 1.0 / sqrt(re(alg_mul(o1, conj(o1))));
-        x0 = o1.o_lo.q_lo.c_re * inv1;
-        x1 = o1.o_lo.q_lo.c_im * inv1;
-        x2 = o1.o_lo.q_hi.c_re * inv1;
-        x3 = o1.o_lo.q_hi.c_im * inv1;
-        x4 = o1.o_hi.q_lo.c_re * inv1;
-        x5 = o1.o_hi.q_lo.c_im * inv1;
-        x6 = o1.o_hi.q_hi.c_re * inv1;
-        x7 = o1.o_hi.q_hi.c_im * inv1;
+        io1 = im(o1);
+        x0 = re(o1) * inv1;
+        x1 = if io1.len > 0 { io1[0] } else { 0.0 } * inv1;
+        x2 = if io1.len > 1 { io1[1] } else { 0.0 } * inv1;
+        x3 = if io1.len > 2 { io1[2] } else { 0.0 } * inv1;
+        x4 = if io1.len > 3 { io1[3] } else { 0.0 } * inv1;
+        x5 = if io1.len > 4 { io1[4] } else { 0.0 } * inv1;
+        x6 = if io1.len > 5 { io1[5] } else { 0.0 } * inv1;
+        x7 = if io1.len > 6 { io1[6] } else { 0.0 } * inv1;
         ev = oct_assoc_energy(x0, x1, x2, x3, x4, x5, x6, x7);
-        (g0, g1, g2, g3, g4, g5, g6, g7) = grad(oct_assoc_energy, x0, x1, x2, x3, x4, x5, x6, x7);
+        (g0, g1, g2, g3) = grad(
+            (a0: f64, a1: f64, a2: f64, a3: f64) -> oct_assoc_energy(a0, a1, a2, a3, x4, x5, x6, x7),
+            x0,
+            x1,
+            x2,
+            x3,
+        );
+        (g4, g5, g6, g7) = grad(
+            (a4: f64, a5: f64, a6: f64, a7: f64) -> oct_assoc_energy(x0, x1, x2, x3, a4, a5, a6, a7),
+            x4,
+            x5,
+            x6,
+            x7,
+        );
         u0 = x0 - ETA * g0;
         u1 = x1 - ETA * g1;
         u2 = x2 - ETA * g2;

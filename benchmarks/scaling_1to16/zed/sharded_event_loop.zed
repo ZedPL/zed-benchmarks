@@ -217,7 +217,8 @@ local chan_push(c: BoundedChan, val: int, prio: int) -> BoundedChan {
         vs = if c.tail >= 0 && c.tail < c.vals.len { c.vals.set(c.tail, val) } else { c.vals };
         ps = if c.tail >= 0 && c.tail < c.prios.len { c.prios.set(c.tail, prio) } else { c.prios };
         nt = (c.tail + 1) mod CHAN_CAP;
-        { vals: vs, prios: ps, head: c.head, tail: nt, len: c.len + 1 }
+        next_c: BoundedChan = { vals: vs, prios: ps, head: c.head, tail: nt, len: c.len + 1 };
+        next_c
     }
 }
 

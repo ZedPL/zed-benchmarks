@@ -59,7 +59,7 @@ local ASCII_ZERO = 48;
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
-            initial acc = chunks;
+            initial .acc = chunks;
             while acc.len > 1;
             n = acc.len;
             next = loop {
@@ -75,8 +75,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
                 idx' = idx + 2;
             }.out;
             acc' = next;
-            acc'
-        };
+        }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
 }
@@ -84,13 +83,12 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
 /// Producer: builds [n] deterministic `(count, delta)` RLE pairs encoded as `Bytes`.
 local build_rle_deltas(n: int) -> Bytes {
     chunks = loop i {
-        initial out: [Bytes] = [];
+        initial .out: [Bytes] = [];
         while i < n;
         cnt: int[0..=255] = i mod RUN_MOD + 1;
         delta: int[0..=255] = (i * DELTA_MUL + DELTA_ADD) mod DELTA_MOD + 1;
         out' = out.push(Bytes(cnt, delta));
-        out'
-    };
+    }.out;
     concat_bytes_balanced(chunks)
 }
 
@@ -138,7 +136,7 @@ local transform_deltas(vals: [int]) -> [int] = vals.whereMap(
 local summarize_stream(mapped: [int]) -> (int, int, int) {
     wit = mapped.find(v -> v > FIND_THRESH) else #none -> @sentinel NOT_FOUND;
     flag = if mapped.any(v -> v > ANY_THRESH) { 1 } else { 0 };
-    total = mapped.fold(0, (acc, v) -> acc + v);
+    total = mapped.foldl(0, (acc, v) -> acc + v);
     (flag, wit, total)
 }
 

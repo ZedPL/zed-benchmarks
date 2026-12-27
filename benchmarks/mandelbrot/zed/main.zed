@@ -150,220 +150,129 @@ local mandel_pair(
     }
 };
 
-/// Outer row loop hoisting `ci` and `ci^2` once per row and dispatching full 8-pixel byte chunks.
-local mandel_row(
-    y: int[0..=100000],
+/// Sweeps the entire `n x n` grid iteratively (zero stack growth) and returns the PBM FNV-1a summary.
+local mandel_grid(
     n: int[1..=100000],
     n8: int[0..=100000],
     inv_n: f64,
-    yf: f64,
     tail_mul: int[2..=256],
-    fnv_hi: int[0..=4294967295],
-    fnv_lo: int[0..=4294967295],
-    total_bytes: int[0..=2000000000],
-    inside: int[0..=10000000000],
-) -> MandelSummary = if y >= n { MandelSummary(fnv_hi:, fnv_lo:, total_bytes:, inside:) } else {
-    ci = inv_n * yf - 1.0;
-    mandel_byte8(y, 0, n, n8, inv_n, yf, ci, ci * ci, 0.0, tail_mul, fnv_hi, fnv_lo, total_bytes, inside)
-};
-
-/// Processes high nibble (pixels `x..x+3`) of an 8-pixel byte chunk and tail-calls `[mandel_byte8_lo]`.
-local mandel_byte8(
-    y: int[0..=100000],
-    x: int[0..=100000],
-    n: int[1..=100000],
-    n8: int[0..=100000],
-    inv_n: f64,
-    yf: f64,
-    ci: f64,
-    ci2: f64,
-    xf: f64,
-    tail_mul: int[2..=256],
-    fnv_hi: int[0..=4294967295],
-    fnv_lo: int[0..=4294967295],
-    total_bytes: int[0..=2000000000],
-    inside: int[0..=10000000000],
-) -> MandelSummary = if x >= n8 {
-    if x >= n {
-        mandel_row(min(y + 1, 100000), n, n8, inv_n, yf + 1.0, tail_mul, fnv_hi, fnv_lo, total_bytes, inside)
-    } else {
-        mandel_tail(y, x, n, n8, inv_n, yf, ci, ci2, xf, tail_mul, 0, fnv_hi, fnv_lo, total_bytes, inside)
-    }
-} else {
-    c0 = inv_n * xf - 1.5;
-    c1 = inv_n * (xf + 1.0) - 1.5;
-    t0 = c0 * c0;
-    t1 = c1 * c1;
-    e0 = t0 + ci2 > 4.0;
-    e1 = t1 + ci2 > 4.0;
-    p0: int[0..=3] = if e0 && e1 { 0 } else if e0 {
-        mandel_single(1, c1, ci, c1, ci, t1, ci2, 1)
-    } else if e1 { mandel_single(1, c0, ci, c0, ci, t0, ci2, 2) } else {
-        mandel_pair(1, c0, c1, ci, c0, ci, t0, ci2, c1, ci, t1, ci2)
-    };
-    c2 = inv_n * (xf + 2.0) - 1.5;
-    c3 = inv_n * (xf + 3.0) - 1.5;
-    t2 = c2 * c2;
-    t3 = c3 * c3;
-    e2 = t2 + ci2 > 4.0;
-    e3 = t3 + ci2 > 4.0;
-    p1: int[0..=3] = if e2 && e3 { 0 } else if e2 {
-        mandel_single(1, c3, ci, c3, ci, t3, ci2, 1)
-    } else if e3 { mandel_single(1, c2, ci, c2, ci, t2, ci2, 2) } else {
-        mandel_pair(1, c2, c3, ci, c2, ci, t2, ci2, c3, ci, t3, ci2)
-    };
-    mandel_byte8_lo(
-        y,
-        x,
-        n,
-        n8,
-        inv_n,
-        yf,
-        ci,
-        ci2,
-        xf,
-        tail_mul,
-        p0,
-        p1,
-        fnv_hi,
-        fnv_lo,
-        total_bytes,
-        inside,
-    )
-};
-
-/// Processes low nibble (pixels `x+4..x+7`), folds the full PBM byte into FNV-1a, and loops to
-/// `[mandel_byte8]`.
-local mandel_byte8_lo(
-    y: int[0..=100000],
-    x: int[0..=100000],
-    n: int[1..=100000],
-    n8: int[0..=100000],
-    inv_n: f64,
-    yf: f64,
-    ci: f64,
-    ci2: f64,
-    xf: f64,
-    tail_mul: int[2..=256],
-    p0: int[0..=3],
-    p1: int[0..=3],
-    fnv_hi: int[0..=4294967295],
-    fnv_lo: int[0..=4294967295],
-    total_bytes: int[0..=2000000000],
-    inside: int[0..=10000000000],
 ) -> MandelSummary {
-    c4 = inv_n * (xf + 4.0) - 1.5;
-    c5 = inv_n * (xf + 5.0) - 1.5;
-    t4 = c4 * c4;
-    t5 = c5 * c5;
-    e4 = t4 + ci2 > 4.0;
-    e5 = t5 + ci2 > 4.0;
-    p2: int[0..=3] = if e4 && e5 { 0 } else if e4 {
-        mandel_single(1, c5, ci, c5, ci, t5, ci2, 1)
-    } else if e5 { mandel_single(1, c4, ci, c4, ci, t4, ci2, 2) } else {
-        mandel_pair(1, c4, c5, ci, c4, ci, t4, ci2, c5, ci, t5, ci2)
+    fin = loop y {
+        initial .yf = 0.0;
+        initial .fnv_hi: int[0..=4294967295] = 3421674724;
+        initial .fnv_lo: int[0..=4294967295] = 2216829733;
+        initial .total_bytes: int[0..=2000000000] = 0;
+        initial .inside: int[0..=10000000000] = 0;
+        while y < n;
+        ci = inv_n * yf - 1.0;
+        ci2 = ci * ci;
+        row_main = loop {
+            initial .x: int[0..=100000] = 0;
+            initial .xf = 0.0;
+            initial .hi: int[0..=4294967295] = fnv_hi;
+            initial .lo: int[0..=4294967295] = fnv_lo;
+            initial .tb: int[0..=2000000000] = total_bytes;
+            initial .ins: int[0..=10000000000] = inside;
+            while x < n8;
+            c0 = inv_n * xf - 1.5;
+            c1 = inv_n * (xf + 1.0) - 1.5;
+            t0 = c0 * c0;
+            t1 = c1 * c1;
+            e0 = t0 + ci2 > 4.0;
+            e1 = t1 + ci2 > 4.0;
+            p0: int[0..=3] = if e0 && e1 { 0 } else if e0 {
+                mandel_single(1, c1, ci, c1, ci, t1, ci2, 1)
+            } else if e1 { mandel_single(1, c0, ci, c0, ci, t0, ci2, 2) } else {
+                mandel_pair(1, c0, c1, ci, c0, ci, t0, ci2, c1, ci, t1, ci2)
+            };
+            c2 = inv_n * (xf + 2.0) - 1.5;
+            c3 = inv_n * (xf + 3.0) - 1.5;
+            t2 = c2 * c2;
+            t3 = c3 * c3;
+            e2 = t2 + ci2 > 4.0;
+            e3 = t3 + ci2 > 4.0;
+            p1: int[0..=3] = if e2 && e3 { 0 } else if e2 {
+                mandel_single(1, c3, ci, c3, ci, t3, ci2, 1)
+            } else if e3 { mandel_single(1, c2, ci, c2, ci, t2, ci2, 2) } else {
+                mandel_pair(1, c2, c3, ci, c2, ci, t2, ci2, c3, ci, t3, ci2)
+            };
+            c4 = inv_n * (xf + 4.0) - 1.5;
+            c5 = inv_n * (xf + 5.0) - 1.5;
+            t4 = c4 * c4;
+            t5 = c5 * c5;
+            e4 = t4 + ci2 > 4.0;
+            e5 = t5 + ci2 > 4.0;
+            p2: int[0..=3] = if e4 && e5 { 0 } else if e4 {
+                mandel_single(1, c5, ci, c5, ci, t5, ci2, 1)
+            } else if e5 { mandel_single(1, c4, ci, c4, ci, t4, ci2, 2) } else {
+                mandel_pair(1, c4, c5, ci, c4, ci, t4, ci2, c5, ci, t5, ci2)
+            };
+            c6 = inv_n * (xf + 6.0) - 1.5;
+            c7 = inv_n * (xf + 7.0) - 1.5;
+            t6 = c6 * c6;
+            t7 = c7 * c7;
+            e6 = t6 + ci2 > 4.0;
+            e7 = t7 + ci2 > 4.0;
+            p3: int[0..=3] = if e6 && e7 { 0 } else if e6 {
+                mandel_single(1, c7, ci, c7, ci, t7, ci2, 1)
+            } else if e7 { mandel_single(1, c6, ci, c6, ci, t6, ci2, 2) } else {
+                mandel_pair(1, c6, c7, ci, c6, ci, t6, ci2, c7, ci, t7, ci2)
+            };
+            out_byte: int[0..=255] = p0 * 64 + p1 * 16 + p2 * 4 + p3;
+            add_in = p0 div 2
+                + bitAnd(p0, 1)
+                + (p1 div 2 + bitAnd(p1, 1))
+                + (p2 div 2 + bitAnd(p2, 1))
+                + (p3 div 2 + bitAnd(p3, 1));
+            xlo = bitAnd(lo + out_byte - 2 * bitAnd(lo, out_byte), 4294967295);
+            prod = xlo * 435;
+            nlo = bitAnd(prod, 4294967295);
+            carry = bitAnd(prod div 4294967296, 1023);
+            nhi = bitAnd(hi * 435 + xlo * 256 + carry, 4294967295);
+            x' = min(x + 8, 100000);
+            xf' = xf + 8.0;
+            hi' = nhi;
+            lo' = nlo;
+            tb' = min(tb + 1, 2000000000);
+            ins' = min(ins + add_in, 10000000000);
+        };
+        if row_main.x < n {
+            tail = loop {
+                initial .tx: int[0..=100000] = row_main.x;
+                initial .txf = row_main.xf;
+                initial .bacc: int[0..=255] = 0;
+                initial .tins: int[0..=10000000000] = row_main.ins;
+                while tx < n;
+                cr = inv_n * txf - 1.5;
+                tr1 = cr * cr;
+                b: int[0..=1] = if tr1 + ci2 > 4.0 then 0 else bitAnd(
+                    mandel_single(1, cr, ci, cr, ci, tr1, ci2, 1),
+                    1,
+                );
+                bacc' = bitAnd(bacc * 2 + b, 255);
+                tins' = min(tins + b, 10000000000);
+                tx' = min(tx + 1, 100000);
+                txf' = txf + 1.0;
+            };
+            out_byte = bitAnd(tail.bacc * tail_mul, 255);
+            xlo = bitAnd(row_main.lo + out_byte - 2 * bitAnd(row_main.lo, out_byte), 4294967295);
+            prod = xlo * 435;
+            nlo = bitAnd(prod, 4294967295);
+            carry = bitAnd(prod div 4294967296, 1023);
+            nhi = bitAnd(row_main.hi * 435 + xlo * 256 + carry, 4294967295);
+            fnv_hi' = nhi;
+            fnv_lo' = nlo;
+            total_bytes' = min(row_main.tb + 1, 2000000000);
+            inside' = tail.tins;
+        } else {
+            fnv_hi' = row_main.hi;
+            fnv_lo' = row_main.lo;
+            total_bytes' = row_main.tb;
+            inside' = row_main.ins;
+        };
+        yf' = yf + 1.0;
     };
-    c6 = inv_n * (xf + 6.0) - 1.5;
-    c7 = inv_n * (xf + 7.0) - 1.5;
-    t6 = c6 * c6;
-    t7 = c7 * c7;
-    e6 = t6 + ci2 > 4.0;
-    e7 = t7 + ci2 > 4.0;
-    p3: int[0..=3] = if e6 && e7 { 0 } else if e6 {
-        mandel_single(1, c7, ci, c7, ci, t7, ci2, 1)
-    } else if e7 { mandel_single(1, c6, ci, c6, ci, t6, ci2, 2) } else {
-        mandel_pair(1, c6, c7, ci, c6, ci, t6, ci2, c7, ci, t7, ci2)
-    };
-    out_byte: int[0..=255] = p0 * 64 + p1 * 16 + p2 * 4 + p3;
-    add_in = p0 div 2
-        + bitAnd(p0, 1)
-        + (p1 div 2 + bitAnd(p1, 1))
-        + (p2 div 2 + bitAnd(p2, 1))
-        + (p3 div 2 + bitAnd(p3, 1));
-    xlo = bitAnd(fnv_lo + out_byte - 2 * bitAnd(fnv_lo, out_byte), 4294967295);
-    prod = xlo * 435;
-    nlo = bitAnd(prod, 4294967295);
-    carry = bitAnd(prod div 4294967296, 1023);
-    nhi = bitAnd(fnv_hi * 435 + xlo * 256 + carry, 4294967295);
-    mandel_byte8(
-        y,
-        min(x + 8, 100000),
-        n,
-        n8,
-        inv_n,
-        yf,
-        ci,
-        ci2,
-        xf + 8.0,
-        tail_mul,
-        nhi,
-        nlo,
-        min(total_bytes + 1, 2000000000),
-        min(inside + add_in, 10000000000),
-    )
-}
-
-/// Handles trailing `n mod 8` pixels on a row when `n` is not divisible by 8.
-local mandel_tail(
-    y: int[0..=100000],
-    x: int[0..=100000],
-    n: int[1..=100000],
-    n8: int[0..=100000],
-    inv_n: f64,
-    yf: f64,
-    ci: f64,
-    ci2: f64,
-    xf: f64,
-    tail_mul: int[2..=256],
-    byte_acc: int[0..=127],
-    fnv_hi: int[0..=4294967295],
-    fnv_lo: int[0..=4294967295],
-    total_bytes: int[0..=2000000000],
-    inside: int[0..=10000000000],
-) -> MandelSummary {
-    cr = inv_n * xf - 1.5;
-    tr1 = cr * cr;
-    b: int[0..=1] = if tr1 + ci2 > 4.0 then 0 else bitAnd(mandel_single(1, cr, ci, cr, ci, tr1, ci2, 1), 1);
-    next_acc: int[0..=255] = byte_acc * 2 + b;
-    next_inside: int[0..=10000000000] = min(inside + b, 10000000000);
-    if x + 1 >= n {
-        out_byte = bitAnd(next_acc * tail_mul, 255);
-        xlo = bitAnd(fnv_lo + out_byte - 2 * bitAnd(fnv_lo, out_byte), 4294967295);
-        prod = xlo * 435;
-        nlo = bitAnd(prod, 4294967295);
-        carry = bitAnd(prod div 4294967296, 1023);
-        nhi = bitAnd(fnv_hi * 435 + xlo * 256 + carry, 4294967295);
-        mandel_row(
-            min(y + 1, 100000),
-            n,
-            n8,
-            inv_n,
-            yf + 1.0,
-            tail_mul,
-            nhi,
-            nlo,
-            min(total_bytes + 1, 2000000000),
-            next_inside,
-        )
-    } else {
-        mandel_tail(
-            y,
-            min(x + 1, 100000),
-            n,
-            n8,
-            inv_n,
-            yf,
-            ci,
-            ci2,
-            xf + 1.0,
-            tail_mul,
-            bitAnd(next_acc, 127),
-            fnv_hi,
-            fnv_lo,
-            total_bytes,
-            next_inside,
-        )
-    }
+    MandelSummary(fnv_hi: fin.fnv_hi, fnv_lo: fin.fnv_lo, total_bytes: fin.total_bytes, inside: fin.inside)
 }
 
 /// Runs the complete `n x n` Mandelbrot PBM bit-packed checksum benchmark and formats stdout.
@@ -371,7 +280,7 @@ run_bench(n: int[1..=100000]) -> Utf8String {
     inv_n = 2.0 / nonneg_int_to_f64(n);
     n8: int[0..=100000] = bitAnd(n, 131064);
     tail_mul: int[2..=256] = [256, 128, 64, 32, 16, 8, 4, 2][n mod 8];
-    fin = mandel_row(0, n, n8, inv_n, 0.0, tail_mul, 3421674724, 2216829733, 0, 0);
+    fin = mandel_grid(n, n8, inv_n, tail_mul);
     n_str = int_to_dec(n);
     "P4 "
         ++ n_str

@@ -199,141 +199,160 @@ local hash_key(ck: WordKey) -> SlotIdx {
     bitAnd(lo * 2654435761 + hi * 2246822519, TABLE_MASK)
 }
 
-/// Phase 2: Byte-stream scanner with 8-byte chunk fast path into linear-probing hash table.
-local scan_bytes(
-    buf: [U63],
-    wi: ChunkIdx,
-    nc: ChunkIdx,
-    cc: U63,
-    ck: WordKey,
-    ht: [EntryWord],
-    tw: WordCnt,
-    uq: UniqueCnt,
-) -> ([EntryWord], WordCnt, UniqueCnt) = if cc == 0 {
-    if wi < nc {
-        c = buf[wi] else #outOfBounds -> @sentinel 0;
-        nwi = min(wi + 1, 30000000);
-        if ck == 0 {
-            if c <= 64 { scan_bytes(buf, nwi, nc, 0, 0, ht, tw, uq) } else {
-                l0 = bitOr(bitAnd(c, 255), 32);
-                l1 = bitOr(bitAnd(c div 256, 255), 32);
-                l2 = bitOr(bitAnd(c div 65536, 255), 32);
-                l3 = bitOr(bitAnd(c div 16777216, 255), 32);
-                if l0 >= 97
-                    && l0 <= 122
-                    && l1 >= 97
-                    && l1 <= 122
-                    && l2 >= 97
-                    && l2 <= 122
-                    && l3 >= 97
-                    && l3 <= 122 {
-                    k4 = (l0 - 96) * 32768 + (l1 - 96) * 1024 + (l2 - 96) * 32 + (l3 - 96);
-                    rem4 = c div 4294967296;
-                    l4 = bitOr(bitAnd(rem4, 255), 32);
-                    if l4 >= 97 && l4 <= 122 {
-                        k5 = k4 * 32 + (l4 - 96);
-                        rem5 = rem4 div 256;
-                        l5 = bitOr(bitAnd(rem5, 255), 32);
-                        if l5 >= 97 && l5 <= 122 {
-                            k6 = k5 * 32 + (l5 - 96);
-                            rem6 = rem5 div 256;
-                            l6 = bitOr(bitAnd(rem6, 255), 32);
-                            if l6 >= 97 && l6 <= 122 {
-                                k7 = k6 * 32 + (l6 - 96);
-                                rem7 = rem6 div 256;
-                                l7 = bitOr(bitAnd(rem7, 255), 32);
-                                if l7 >= 97 && l7 <= 122 {
-                                    scan_bytes(buf, nwi, nc, 0, k7 * 32 + (l7 - 96), ht, tw, uq)
-                                } else {
-                                    probe_slot(
-                                        buf,
-                                        nwi,
-                                        nc,
-                                        0,
-                                        k7,
-                                        hash_key(k7),
-                                        ht,
-                                        min(tw + 1, 100000000),
-                                        uq,
-                                    )
-                                }
-                            } else {
-                                r6 = rem6 div 256;
-                                nc6 = if r6 <= 64 then 0 else r6;
-                                probe_slot(
-                                    buf,
-                                    nwi,
-                                    nc,
-                                    nc6,
-                                    k6,
-                                    hash_key(k6),
-                                    ht,
-                                    min(tw + 1, 100000000),
-                                    uq,
-                                )
-                            }
-                        } else {
-                            r5 = rem5 div 256;
-                            nc5 = if r5 <= 64 then 0 else r5;
-                            probe_slot(buf, nwi, nc, nc5, k5, hash_key(k5), ht, min(tw + 1, 100000000), uq)
-                        }
-                    } else {
-                        r4 = rem4 div 256;
-                        nc4 = if r4 <= 64 then 0 else r4;
-                        probe_slot(buf, nwi, nc, nc4, k4, hash_key(k4), ht, min(tw + 1, 100000000), uq)
-                    }
-                } else { scan_bytes(buf, nwi, nc, c, 0, ht, tw, uq) }
-            }
-        } else { scan_bytes(buf, nwi, nc, c, ck, ht, tw, uq) }
-    } else if ck > 0 { probe_slot(buf, wi, nc, 0, ck, hash_key(ck), ht, min(tw + 1, 100000000), uq) } else {
-        (ht, tw, uq)
-    }
-} else {
-    b = bitAnd(cc, 255);
-    ncc = cc div 256;
-    low = bitOr(b, 32);
-    if low >= 97 && low <= 122 {
-        cand = ck * 32 + (low - 96);
-        nk = if cand <= 35184372088831 then cand else ck;
-        scan_bytes(buf, wi, nc, ncc, nk, ht, tw, uq)
-    } else if ck > 0 {
-        next_cc = if ncc <= 64 then 0 else ncc;
-        probe_slot(buf, wi, nc, next_cc, ck, hash_key(ck), ht, min(tw + 1, 100000000), uq)
-    } else {
-        next_cc = if ncc <= 64 then 0 else ncc;
-        scan_bytes(buf, wi, nc, next_cc, 0, ht, tw, uq)
-    }
-};
-
-/// Linearly probes [ht] from [sl] to increment or insert word key [ck], then resumes scanning.
-local probe_slot(
-    buf: [U63],
-    wi: ChunkIdx,
-    nc: ChunkIdx,
-    cc: U63,
-    ck: WordKey,
-    sl: SlotIdx,
-    ht: [EntryWord],
-    tw: WordCnt,
-    uq: UniqueCnt,
-) -> ([EntryWord], WordCnt, UniqueCnt) {
-    if sl < ht.len {
-        ew = ht[sl];
-        cur = ew div CNT_SHIFT;
-        if cur == ck {
-            cnt = bitAnd(ew, CNT_MASK);
-            new_ew = if cnt < CNT_MASK then bitAnd(ew + 1, 4611686018427387903) else ew;
-            ht2 = ht.set(sl, new_ew);
-            scan_bytes(buf, wi, nc, cc, 0, ht2, tw, uq)
-        } else if ew == 0 {
-            new_ew = min(ck * CNT_SHIFT + 1, 4611686018427387903);
-            ht2 = ht.set(sl, new_ew);
-            scan_bytes(buf, wi, nc, cc, 0, ht2, tw, min(uq + 1, TABLE_SIZE))
+/// Linearly probes [ht] to increment or insert word key [ck], returning `(ht, unique)`.
+local probe_insert(ht0: [EntryWord], uq0: UniqueCnt, ck: WordKey) -> ([EntryWord], UniqueCnt) {
+    res = loop step {
+        initial .sl: SlotIdx = hash_key(ck);
+        initial .ht: [EntryWord] = ht0;
+        initial .uq: UniqueCnt = uq0;
+        initial .done = false;
+        while !done && step < TABLE_SIZE;
+        if sl < ht.len {
+            ew = ht[sl];
+            cur = ew div CNT_SHIFT;
+            if cur == ck {
+                cnt = bitAnd(ew, CNT_MASK);
+                new_ew = if cnt < CNT_MASK then bitAnd(ew + 1, 4611686018427387903) else ew;
+                ht' = ht.set(sl, new_ew);
+                done' = true;
+            } else if ew == 0 {
+                new_ew = min(ck * CNT_SHIFT + 1, 4611686018427387903);
+                ht' = ht.set(sl, new_ew);
+                uq' = min(uq + 1, TABLE_SIZE);
+                done' = true;
+            } else {
+                sl' = bitAnd(sl + 1, TABLE_MASK);
+            };
         } else {
-            ns = bitAnd(sl + 1, TABLE_MASK);
-            probe_slot(buf, wi, nc, cc, ck, ns, ht, tw, uq)
-        }
-    } else { (ht, tw, uq) }
+            done' = true;
+        };
+    };
+    (res.ht, res.uq)
+}
+
+/// Phase 2: Iterative byte-stream scanner with 8-byte chunk fast path into linear-probing hash table.
+local scan_bytes(buf: [U63], nc: ChunkIdx, ht0: [EntryWord]) -> ([EntryWord], WordCnt, UniqueCnt) {
+    st = loop {
+        initial .wi: ChunkIdx = 0;
+        initial .cc: U63 = 0;
+        initial .ck: WordKey = 0;
+        initial .ht: [EntryWord] = ht0;
+        initial .tw: WordCnt = 0;
+        initial .uq: UniqueCnt = 0;
+        initial .done = false;
+        while !done;
+        if cc == 0 {
+            if wi < nc {
+                c = buf[wi] else #outOfBounds -> @sentinel 0;
+                nwi = min(wi + 1, 30000000);
+                if ck == 0 {
+                    if c <= 64 {
+                        wi' = nwi;
+                    } else {
+                        l0 = bitOr(bitAnd(c, 255), 32);
+                        l1 = bitOr(bitAnd(c div 256, 255), 32);
+                        l2 = bitOr(bitAnd(c div 65536, 255), 32);
+                        l3 = bitOr(bitAnd(c div 16777216, 255), 32);
+                        if l0 >= 97
+                            && l0 <= 122
+                            && l1 >= 97
+                            && l1 <= 122
+                            && l2 >= 97
+                            && l2 <= 122
+                            && l3 >= 97
+                            && l3 <= 122 {
+                            k4 = (l0 - 96) * 32768 + (l1 - 96) * 1024 + (l2 - 96) * 32 + (l3 - 96);
+                            rem4 = c div 4294967296;
+                            l4 = bitOr(bitAnd(rem4, 255), 32);
+                            if l4 >= 97 && l4 <= 122 {
+                                k5 = k4 * 32 + (l4 - 96);
+                                rem5 = rem4 div 256;
+                                l5 = bitOr(bitAnd(rem5, 255), 32);
+                                if l5 >= 97 && l5 <= 122 {
+                                    k6 = k5 * 32 + (l5 - 96);
+                                    rem6 = rem5 div 256;
+                                    l6 = bitOr(bitAnd(rem6, 255), 32);
+                                    if l6 >= 97 && l6 <= 122 {
+                                        k7 = k6 * 32 + (l6 - 96);
+                                        rem7 = rem6 div 256;
+                                        l7 = bitOr(bitAnd(rem7, 255), 32);
+                                        if l7 >= 97 && l7 <= 122 {
+                                            wi' = nwi;
+                                            ck' = k7 * 32 + (l7 - 96);
+                                        } else {
+                                            (ht2, uq2) = probe_insert(ht, uq, k7);
+                                            wi' = nwi;
+                                            ht' = ht2;
+                                            tw' = min(tw + 1, 100000000);
+                                            uq' = uq2;
+                                        };
+                                    } else {
+                                        r6 = rem6 div 256;
+                                        (ht2, uq2) = probe_insert(ht, uq, k6);
+                                        wi' = nwi;
+                                        cc' = if r6 <= 64 then 0 else r6;
+                                        ht' = ht2;
+                                        tw' = min(tw + 1, 100000000);
+                                        uq' = uq2;
+                                    };
+                                } else {
+                                    r5 = rem5 div 256;
+                                    (ht2, uq2) = probe_insert(ht, uq, k5);
+                                    wi' = nwi;
+                                    cc' = if r5 <= 64 then 0 else r5;
+                                    ht' = ht2;
+                                    tw' = min(tw + 1, 100000000);
+                                    uq' = uq2;
+                                };
+                            } else {
+                                r4 = rem4 div 256;
+                                (ht2, uq2) = probe_insert(ht, uq, k4);
+                                wi' = nwi;
+                                cc' = if r4 <= 64 then 0 else r4;
+                                ht' = ht2;
+                                tw' = min(tw + 1, 100000000);
+                                uq' = uq2;
+                            };
+                        } else {
+                            wi' = nwi;
+                            cc' = c;
+                        };
+                    };
+                } else {
+                    wi' = nwi;
+                    cc' = c;
+                };
+            } else if ck > 0 {
+                (ht2, uq2) = probe_insert(ht, uq, ck);
+                ck' = 0;
+                ht' = ht2;
+                tw' = min(tw + 1, 100000000);
+                uq' = uq2;
+                done' = true;
+            } else {
+                done' = true;
+            };
+        } else {
+            b = bitAnd(cc, 255);
+            ncc = cc div 256;
+            low = bitOr(b, 32);
+            if low >= 97 && low <= 122 {
+                cand = ck * 32 + (low - 96);
+                cc' = ncc;
+                ck' = if cand <= 35184372088831 then cand else ck;
+            } else if ck > 0 {
+                (ht2, uq2) = probe_insert(ht, uq, ck);
+                cc' = if ncc <= 64 then 0 else ncc;
+                ck' = 0;
+                ht' = ht2;
+                tw' = min(tw + 1, 100000000);
+                uq' = uq2;
+            } else {
+                cc' = if ncc <= 64 then 0 else ncc;
+            };
+        };
+    };
+    (st.ht, st.tw, st.uq)
 }
 
 /// Left-aligns packed word key [k] so its first letter occupies the top 5-bit slot for lexical tie-breaking.
@@ -413,7 +432,7 @@ run_bench(raw_n: WordCnt) -> Utf8String {
     buf = gen_corpus(raw_n);
     n_chunks = min(buf.len(), 30000000);
     ht0 = init_table();
-    (ht, total_words, unique) = scan_bytes(buf, 0, n_chunks, 0, 0, ht0, 0, 0);
+    (ht, total_words, unique) = scan_bytes(buf, n_chunks, ht0);
     (tk, tc) = collect_top10(ht);
     top_n = min(unique, 10);
     header = "words=" ++ fmt_nonneg(total_words) ++ " unique=" ++ fmt_nonneg(unique) ++ "\n";

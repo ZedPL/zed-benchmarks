@@ -48,11 +48,10 @@ local ASCII_NINE = 57;
 
 /// Builds a fresh 16-element seed buffer `[1, 2, ..., 16]`.
 local make_seed_buf() -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < SEED_LEN;
     out' = out.push(i + 1);
-    out'
-};
+}.out;
 
 /// Mutates [xs] via `set`, `push`, and `pop` with zero `RC=2` fallback.
 local mutate_unique_step(xs: [int], step: int) -> [int] {
@@ -74,42 +73,38 @@ local mutate_unique_step(xs: [int], step: int) -> [int] {
 
 /// Sums all elements of [xs].
 local sum_buf(xs: [int]) -> int = loop i {
-    initial acc = 0;
+    initial .acc = 0;
     while i < xs.len;
     acc' = acc + xs[i];
-    acc'
-};
+}.acc;
 
 /// Hot `Unique` (`rc == 1`) array mutation loop running [n] steps of `set` + `push` + `pop`.
 local run_unique_array(n: int) -> int {
     final_buf = loop i {
-        initial buf = make_seed_buf();
+        initial .buf = make_seed_buf();
         while i < n;
         buf' = mutate_unique_step(buf, i);
-        buf'
-    };
+    }.buf;
     sum_buf(final_buf)
 }
 
 /// Hot `Unique` (`rc == 1`) map mutation loop performing [n] in-place `Map(int, int)` updates.
 local run_unique_map(n: int) -> int {
     final_map = loop i {
-        initial m: Map(int, int) = {};
+        initial .m: Map(int, int) = {};
         while i < n;
         k = i mod MAP_BUCKETS * MAP_KEY_STRIDE + 1;
         prev = m.get(k) else #notFound -> @sentinel 0;
         next_v = (prev + i * MAP_VAL_MUL + 1) mod MAP_VAL_MOD;
         m' = m.set(k, next_v);
-        m'
-    };
+    }.m;
     loop b {
-        initial acc = 0;
+        initial .acc = 0;
         while b < MAP_BUCKETS;
         k = b * MAP_KEY_STRIDE + 1;
         v = final_map.get(k) else #notFound -> @sentinel 0;
         acc' = acc + v * (b + 1);
-        acc'
-    }
+    }.acc
 }
 
 /// Separate `Shared` (`rc == 2`) path verifying persistent immutability on an aliased buffer.

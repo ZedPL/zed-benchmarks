@@ -52,11 +52,11 @@ local ASCII_HEX_ALPHA_BIAS = 87;
 local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
     if chunks.len == 0 { "" } else {
         cur = loop step {
-            initial acc = chunks;
+            initial .acc = chunks;
             while acc.len > 1;
             next = loop {
                 initial idx: int[0..] = 0;
-                initial out: [Utf8String] = [];
+                initial .out: [Utf8String] = [];
                 while idx < acc.len;
                 left = acc[idx];
                 merged = if idx + 1 < acc.len {
@@ -65,11 +65,9 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
                 } else { left };
                 out' = out.push(merged);
                 idx' = idx + 2;
-                out'
-            };
+            }.out;
             acc' = next;
-            acc'
-        };
+        }.acc;
         if cur.len > 0 { cur[0] } else { "" }
     }
 }
@@ -77,7 +75,7 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
 /// Builds a deterministic comma-delimited mixed-case `Utf8String` with [n] padded tokens in `O(N log N)`.
 local build_raw_text(n: int) -> Utf8String {
     chunks = loop i {
-        initial out: [Utf8String] = [];
+        initial .out: [Utf8String] = [];
         while i < n;
         kind = i mod TEMPLATE_COUNT;
         d = dec_digit(i mod DEC_BASE);
@@ -85,8 +83,7 @@ local build_raw_text(n: int) -> Utf8String {
             == 2 { " Alpha" ++ d ++ "X " } else { " Ok" ++ d ++ "  " };
         piece = if i == 0 { tok } else { "," ++ tok };
         out' = out.push(piece);
-        out'
-    };
+    }.out;
     "  " ++ concat_str_balanced(chunks) ++ "  "
 }
 
@@ -100,22 +97,19 @@ local tokenize_csv(norm: Utf8String) -> [Utf8String] {
 }
 
 /// Stage 3: keeps tokens with byte length at least `MIN_TOKEN_LEN` via `.where`.
-local filter_tokens(tokens: [Utf8String]) -> Map(int[0..], Utf8String) = tokens.where(
-    t -> t.byte_len >= MIN_TOKEN_LEN,
-);
+local filter_tokens(tokens: [Utf8String]) -> [Utf8String] = tokens.where(t -> t.byte_len >= MIN_TOKEN_LEN);
 
 /// Folds one token's bytes into a running 32-bit FNV-1a hash.
 local fnv1a_step_str(h0: int, s: Utf8String) -> int = loop i {
-    initial h = h0;
+    initial .h = h0;
     while i < s.byte_len;
     b = s.byte_at(i);
     h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
-    h'
-};
+}.h;
 
 /// Stage 4: computes `(kept_count, fnv1a_32)` over [tokens].
-local checksum_tokens(tokens: Map(int[0..], Utf8String)) -> (int, int) {
-    chk = tokens.fold(FNV1A_OFFSET_32, (h, t) -> fnv1a_step_str(h, t));
+local checksum_tokens(tokens: [Utf8String]) -> (int, int) {
+    chk = tokens.foldl(FNV1A_OFFSET_32, (h, t) -> fnv1a_step_str(h, t));
     (tokens.len, chk)
 }
 

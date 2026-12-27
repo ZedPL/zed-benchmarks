@@ -59,12 +59,11 @@ local fold_tree(t: Tree) -> (int, int) = match t {
 /// Executes [n] immutable tree rebuild passes and folds the final tree.
 local run_pipeline(n: int) -> (int, int) {
     final_tree = loop i {
-        initial t = make_tree(TREE_DEPTH, 1);
+        initial .t = make_tree(TREE_DEPTH, 1);
         while i < n;
         delta = (i * STEP_MUL + STEP_ADD) mod VAL_MOD;
         t' = rebuild_tree(t, delta);
-        t'
-    };
+    }.t;
     fold_tree(final_tree)
 }
 

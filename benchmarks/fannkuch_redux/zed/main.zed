@@ -141,70 +141,159 @@ local pow16(r: int[1..=12]) -> int[16..=17592186044416] = match r {
     _ -> 17592186044416,
 };
 
-/// Zero-allocation single-function register-file permutation sweep for `2 <= n <= 12`.
-///
-/// ## Invariants
-/// - `r == 0`: refills countdown nibbles `c[1..refill]`, counts flips via `[count_flips12]`, updates running
-///   max flips [mf] and alternating checksum [chk], then transitions to `r = 1`.
-/// - `r == 1`: fast-paths 50% of all permutation advances with a single register swap and bitmask test.
-/// - `2 <= r < n`: left-rotates `p0..p_r` in registers and decrements nibble `c[r]` without division.
-local fannkuch12(
-    n: int[2..=12],
-    r: int[0..=12],
-    refill: int[1..=12],
-    p0: N12,
-    p1: N12,
-    p2: N12,
-    p3: N12,
-    p4: N12,
-    p5: N12,
-    p6: N12,
-    p7: N12,
-    p8: N12,
-    p9: N12,
-    p10: N12,
-    p11: N12,
-    cnt: U60,
-    par: Parity,
-    mf: Flips,
-    chk: ChkSum,
-) -> (int, int[0..]) = if r == 0 {
-    rm = refill_mask(refill);
-    nc = bitAnd(bitAnd(cnt, U60_MASK - rm) + bitAnd(FULL_CNT15, rm), U60_MASK);
-    fl = if p0 == 0 { 0 } else if p0 == 1 && p1 == 0 { 1 } else {
-        count_flips12(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, 0)
+/// Zero-allocation iterative register-file permutation sweep for `2 <= n <= 12`.
+local fannkuch12(n: int[2..=12]) -> (int, int[0..]) {
+    st = loop {
+        initial .r: int[0..=12] = 0;
+        initial .refill: int[1..=12] = n;
+        initial .p0: N12 = 0;
+        initial .p1: N12 = 1;
+        initial .p2: N12 = 2;
+        initial .p3: N12 = 3;
+        initial .p4: N12 = 4;
+        initial .p5: N12 = 5;
+        initial .p6: N12 = 6;
+        initial .p7: N12 = 7;
+        initial .p8: N12 = 8;
+        initial .p9: N12 = 9;
+        initial .p10: N12 = 10;
+        initial .p11: N12 = 11;
+        initial .cnt: U60 = 0;
+        initial .par: Parity = 0;
+        initial .mf: Flips = 0;
+        initial .chk: ChkSum = 0;
+        while r < n;
+        if r == 0 {
+            rm = refill_mask(refill);
+            nc = bitAnd(bitAnd(cnt, U60_MASK - rm) + bitAnd(FULL_CNT15, rm), U60_MASK);
+            fl = if p0 == 0 { 0 } else if p0 == 1 && p1 == 0 { 1 } else {
+                count_flips12(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, 0)
+            };
+            nm = if fl > mf then fl else mf;
+            rc = if par == 0 then chk + fl else chk - fl;
+            nk = if rc >= -100000000000000 && rc <= 100000000000000 then rc else chk;
+            r' = 1;
+            refill' = 1;
+            cnt' = nc;
+            mf' = nm;
+            chk' = nk;
+        } else if r == 1 {
+            c1 = bitAnd(cnt, 240);
+            nc = if c1 > 0 then bitAnd(cnt - 16, U60_MASK) else cnt;
+            t0 = p0;
+            p0' = p1;
+            p1' = t0;
+            cnt' = nc;
+            refill' = 1;
+            if c1 >= 32 {
+                r' = 0;
+                par' = 1 - par;
+            } else {
+                r' = 2;
+            };
+        } else {
+            p16 = pow16(r);
+            cr = bitAnd(cnt, p16 * 15);
+            nc = if cr > 0 then bitAnd(cnt - p16, U60_MASK) else cnt;
+            kp = cr >= p16 * 2;
+            rf = min(r, 11);
+            nr: int[0..=12] = if kp then 0 else rf + 1;
+            np: Parity = if kp then 1 - par else par;
+            t0 = p0;
+            if r == 2 {
+                p0' = p1;
+                p1' = p2;
+                p2' = t0;
+            } else if r == 3 {
+                p0' = p1;
+                p1' = p2;
+                p2' = p3;
+                p3' = t0;
+            } else if r == 4 {
+                p0' = p1;
+                p1' = p2;
+                p2' = p3;
+                p3' = p4;
+                p4' = t0;
+            } else if r == 5 {
+                p0' = p1;
+                p1' = p2;
+                p2' = p3;
+                p3' = p4;
+                p4' = p5;
+                p5' = t0;
+            } else if r == 6 {
+                p0' = p1;
+                p1' = p2;
+                p2' = p3;
+                p3' = p4;
+                p4' = p5;
+                p5' = p6;
+                p6' = t0;
+            } else if r == 7 {
+                p0' = p1;
+                p1' = p2;
+                p2' = p3;
+                p3' = p4;
+                p4' = p5;
+                p5' = p6;
+                p6' = p7;
+                p7' = t0;
+            } else if r == 8 {
+                p0' = p1;
+                p1' = p2;
+                p2' = p3;
+                p3' = p4;
+                p4' = p5;
+                p5' = p6;
+                p6' = p7;
+                p7' = p8;
+                p8' = t0;
+            } else if r == 9 {
+                p0' = p1;
+                p1' = p2;
+                p2' = p3;
+                p3' = p4;
+                p4' = p5;
+                p5' = p6;
+                p6' = p7;
+                p7' = p8;
+                p8' = p9;
+                p9' = t0;
+            } else if r == 10 {
+                p0' = p1;
+                p1' = p2;
+                p2' = p3;
+                p3' = p4;
+                p4' = p5;
+                p5' = p6;
+                p6' = p7;
+                p7' = p8;
+                p8' = p9;
+                p9' = p10;
+                p10' = t0;
+            } else {
+                p0' = p1;
+                p1' = p2;
+                p2' = p3;
+                p3' = p4;
+                p4' = p5;
+                p5' = p6;
+                p6' = p7;
+                p7' = p8;
+                p8' = p9;
+                p9' = p10;
+                p10' = p11;
+                p11' = t0;
+            };
+            r' = nr;
+            refill' = rf;
+            cnt' = nc;
+            par' = np;
+        };
     };
-    nm = if fl > mf then fl else mf;
-    rc = if par == 0 then chk + fl else chk - fl;
-    nk = if rc >= -100000000000000 && rc <= 100000000000000 then rc else chk;
-    fannkuch12(n, 1, 1, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, par, nm, nk)
-} else if r == 1 {
-    c1 = bitAnd(cnt, 240);
-    nc = if c1 > 0 then bitAnd(cnt - 16, U60_MASK) else cnt;
-    if c1 >= 32 {
-        fannkuch12(n, 0, 1, p1, p0, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, 1 - par, mf, chk)
-    } else { fannkuch12(n, 2, 1, p1, p0, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, par, mf, chk) }
-} else if r >= n { (chk, mf) } else {
-    p16 = pow16(r);
-    cr = bitAnd(cnt, p16 * 15);
-    nc = if cr > 0 then bitAnd(cnt - p16, U60_MASK) else cnt;
-    kp = cr >= p16 * 2;
-    rf = min(r, 11);
-    nr: int[0..=12] = if kp then 0 else rf + 1;
-    np: Parity = if kp then 1 - par else par;
-    match r {
-        2 -> fannkuch12(n, nr, rf, p1, p2, p0, p3, p4, p5, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
-        3 -> fannkuch12(n, nr, rf, p1, p2, p3, p0, p4, p5, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
-        4 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p0, p5, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
-        5 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p0, p6, p7, p8, p9, p10, p11, nc, np, mf, chk),
-        6 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p0, p7, p8, p9, p10, p11, nc, np, mf, chk),
-        7 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p0, p8, p9, p10, p11, nc, np, mf, chk),
-        8 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p0, p9, p10, p11, nc, np, mf, chk),
-        9 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p9, p0, p10, p11, nc, np, mf, chk),
-        10 -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p0, p11, nc, np, mf, chk),
-        _ -> fannkuch12(n, nr, rf, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p0, nc, np, mf, chk),
-    }
-};
+    (st.chk, st.mf)
+}
 
 /// Uniquely-owned (`RC=1`) bounds-guarded array update on a permutation `[Elem]`.
 local set_perm(a: [Elem], i: Elem, v: Elem) -> [Elem] = if i >= 0 && i < a.len { a.set(i, v) } else { a };
@@ -293,9 +382,9 @@ local fannkuch_arr(
 /// Canonical two-line output (`<checksum>\nPfannkuchen(<n>) = <max_flips>\n`).
 run_bench(raw_n: int[0..=20]) -> Utf8String {
     n = if raw_n < 2 then 2 else raw_n;
-    (checksum, max_flips) = if n <= 12 {
-        fannkuch12(n, 0, n, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 0, 0, 0)
-    } else { fannkuch_arr(n, init_perm(0, n, []), init_zeros(0, n, []), n, 0, 0, 0) };
+    (checksum, max_flips) = if n <= 12 { fannkuch12(n) } else {
+        fannkuch_arr(n, init_perm(0, n, []), init_zeros(0, n, []), n, 0, 0, 0)
+    };
     fmt_int(checksum) ++ "\nPfannkuchen(" ++ fmt_int(n) ++ ") = " ++ fmt_int(max_flips) ++ "\n"
 }
 

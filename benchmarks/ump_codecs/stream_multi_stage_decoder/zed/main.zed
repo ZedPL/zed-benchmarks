@@ -58,27 +58,26 @@ local ASCII_ZERO = 48;
 
 /// Producer: generates [n] deterministic raw positive packet words.
 local generate_packets(n: int) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < n;
     out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
-    out'
-};
+}.out;
 
 /// Stage 1: filters out invalid packets (`x mod 3 == 0`) using `.where`.
-local filter_valid(raw: [int]) -> Map(int[0..], int) = raw.where(x -> x mod VALID_MOD != 0);
+local filter_valid(raw: [int]) -> [int] = raw.where(x -> x mod VALID_MOD != 0);
 
 /// Stage 2: decodes valid packets using `.whereMap`, dropping multiples of `5`.
-local decode_payloads(valid: Map(int[0..], int)) -> Map(int[0..], int) = valid.whereMap(
+local decode_payloads(valid: [int]) -> [int] = valid.whereMap(
     x -> if x mod DROP_MOD == 0 { #none } else { x * DECODE_MUL + DECODE_ADD },
 );
 
 /// Stage 3: runs short-circuit `.find`, `.any`, `.all`, and `.fold` over [decoded].
-local consume_stream(decoded: Map(int[0..], int)) -> (int, int, int) {
+local consume_stream(decoded: [int]) -> (int, int, int) {
     wit = decoded.find(v -> v > FIND_THRESH) else #none -> @sentinel NOT_FOUND;
     has_hi = decoded.any(v -> v > ANY_THRESH);
     all_pos = decoded.all(v -> v > 0);
     flags = if has_hi { FLAG_ANY } else { 0 } + if all_pos { FLAG_ALL } else { 0 };
-    total = decoded.fold(0, (acc, v) -> acc + v);
+    total = decoded.foldl(0, (acc, v) -> acc + v);
     (flags, wit, total)
 }
 

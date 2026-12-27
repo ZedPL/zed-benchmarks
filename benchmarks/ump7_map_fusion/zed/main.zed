@@ -62,13 +62,12 @@ local ASCII_NINE = 57;
 
 /// Law M1 producer: emits [n] pairwise-distinct `(3 * i + 7, v)` entries into a `Map(int, int)`.
 local build_injective_map(n: int) -> Map(int, int) = loop i {
-    initial m: Map(int, int) = {};
+    initial .m: Map(int, int) = {};
     while i < n;
     k = KEY_STRIDE * i + KEY_OFFSET;
     v = (i * VAL_MUL + VAL_ADD) mod VAL_MOD + 1;
     m' = m.set(k, v);
-    m'
-};
+}.m;
 
 /// Law M1 consumer: computes order-independent `(sum, xor)` checksum over [m].
 local fold_injective_map(m: Map(int, int)) -> (int, int) {
@@ -87,13 +86,12 @@ local fold_injective_map(m: Map(int, int)) -> (int, int) {
 
 /// Law M2a producer: builds a 64-bucket frequency histogram over [n] synthetic events.
 local build_hist_map(n: int) -> Map(int, int) = loop i {
-    initial h: Map(int, int) = {};
+    initial .h: Map(int, int) = {};
     while i < n;
     bucket = (i * HIST_MUL + KEY_OFFSET) mod HIST_BUCKETS;
     prev = h.get(bucket) else #notFound -> @sentinel 0;
     h' = h.set(bucket, prev + 1);
-    h'
-};
+}.h;
 
 /// Law M2a consumer: folds `(total_count, weighted_sum)` over histogram [h].
 local fold_hist_map(h: Map(int, int)) -> (int, int) {

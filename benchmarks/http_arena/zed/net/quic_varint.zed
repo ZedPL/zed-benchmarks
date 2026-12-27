@@ -32,7 +32,8 @@ q_append_varint_impl(dst: [int], val: int) -> [int] | #quicVarintOverflow {
     }
 }
 
-/// Decodes an RFC 9000 §16 variable-length integer starting at [off] in [buf], returning `(value, next_off)`.
+/// Decodes an RFC 9000 §16 variable-length integer starting at [off] in [buf], returning
+/// `(value, next_off)`.
 q_decode_varint_raw(buf: [int], off: int) -> (int, int) | #incomplete {
     if off < 0 || off >= buf.len { #incomplete } else {
         b0 = bitAnd(buf[off], 255);

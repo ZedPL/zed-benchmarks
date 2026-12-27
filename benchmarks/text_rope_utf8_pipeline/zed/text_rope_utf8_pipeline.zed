@@ -1,7 +1,8 @@
 //! `text_rope_utf8_pipeline` — Multi-Stage UTF-8 Trim/Split/Filter/Slice/Join/Hash Pipeline.
 //!
 //! Generates `N` deterministic UTF-8 text records mixing ASCII words, digits, and multi-byte UTF-8 tokens
-//! (`café`, `naïve`, `αβγδ`, `—`), then executes all 5 stages per record in a single reusable RC=1 buffer:
+//! (`café`, `naïve`, `αβγδ`, `—`), then executes all 5 stages per record in a single reusable RC=1
+//! buffer:
 //! 1. Whitespace trimming (leading & trailing ASCII whitespace)
 //! 2. Space tokenization (`' '`)
 //! 3. UTF-8 codepoint counting & `>= 3` filtering
@@ -115,11 +116,10 @@ local build_token_table() -> ([int[0..=255]], [int[0..=64]], [int[0..=16]]) {
         offs' = offs.push(off_v);
         lens' = lens.push(len_v);
         d1 = loop j {
-            initial d = data;
+            initial .d = data;
             while j < blen;
             d' = d.push(bs[j]);
-            d'
-        };
+        }.d;
         data' = d1.push(ASCII_SPACE);
     };
     (res.data, res.offs, res.lens)
@@ -127,11 +127,10 @@ local build_token_table() -> ([int[0..=255]], [int[0..=64]], [int[0..=16]]) {
 
 /// Allocates a flat reusable byte buffer pre-filled with ASCII spaces.
 local alloc_buf(cap: int[0..=64]) -> [int[0..=255]] = loop i {
-    initial b: [int[0..=255]] = [];
+    initial .b: [int[0..=255]] = [];
     while i < cap;
     b' = b.push(ASCII_SPACE);
-    b'
-};
+}.b;
 
 /// Clamps [v] to `0..=64`.
 local cap64(v: int[0..=128]) -> int[0..=64] = if v <= 64 { v } else { 64 };
@@ -186,13 +185,12 @@ local hash_slice(
 ) -> int[0..=1000000006] {
     h0: int[0..=1000000006] = if sep { (seed * HASH_MUL + ASCII_DASH + 1) mod HASH_MOD } else { seed };
     loop k {
-        initial acc: int[0..=1000000006] = h0;
+        initial .acc: int[0..=1000000006] = h0;
         while k < pref;
         src = start + k;
         v = raw[src] else #outOfBounds -> @sentinel 0;
         acc' = (acc * HASH_MUL + v + 1) mod HASH_MOD;
-        acc'
-    }
+    }.acc
 }
 
 /// Runs the 5-stage UTF-8 text pipeline over [n] generated records with RC=1 buffer reuse.
@@ -212,14 +210,13 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
             off: int[0..=64] = toffs[k] else #outOfBounds -> @sentinel 0;
             len: int[0..=16] = tlens[k] else #outOfBounds -> @sentinel 0;
             buf' = loop j {
-                initial b = buf;
+                initial .b = buf;
                 while j < len;
                 src = off + j;
                 dst = pos + j;
                 v = tdata[src] else #outOfBounds -> @sentinel 0;
                 b' = if dst < b.len { b.set(dst, v) } else { b };
-                b'
-            };
+            }.b;
             pos' = cap64(pos + len);
         };
         p4 = fill.pos;

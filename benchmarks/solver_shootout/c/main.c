@@ -3,6 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef SOLVER_SEPARATE_TU
+#include "w1_w2.c"
+#include "w3_w4.c"
+#endif
+
 static int64_t parse_arg(const char *s, int64_t defv) {
     if (!s || !*s) return defv;
     int64_t v = strtoll(s, NULL, 10);

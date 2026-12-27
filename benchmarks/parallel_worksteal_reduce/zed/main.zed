@@ -104,11 +104,10 @@ local collatz_item_work(idx: int) -> int {
 
 /// Builds the index sequence `[0, 1, ..., n - 1]` for comprehension map-reduce.
 local make_indices(n: int[0..]) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < n;
     out' = out.push(i);
-    out'
-};
+}.out;
 
 /// Maps [collatz_item_work] over `0..n` and folds via associative parallel `>< (+)`.
 local reduce_items(n: int[0..]) -> int {

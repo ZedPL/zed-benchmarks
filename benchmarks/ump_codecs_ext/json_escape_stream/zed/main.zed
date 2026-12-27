@@ -62,7 +62,7 @@ local BYTE_MASK = 255;
 local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
     if chunks.len == 0 { "" } else {
         cur = loop step {
-            initial acc = chunks;
+            initial .acc = chunks;
             while acc.len > 1;
             n = acc.len;
             next = loop {
@@ -78,8 +78,7 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
                 idx' = idx + 2;
             }.out;
             acc' = next;
-            acc'
-        };
+        }.acc;
         if cur.len > 0 { cur[0] } else { "" }
     }
 }
@@ -98,14 +97,13 @@ local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_uint(abs(v)) } else 
 /// Producer: builds [n] escaped NDJSON records separated by literal `\\n` escapes.
 local build_escaped_ndjson(n: int) -> Utf8String {
     chunks = loop i {
-        initial out: [Utf8String] = [];
+        initial .out: [Utf8String] = [];
         while i < n;
         tag = i mod TAG_MOD;
         score = (i * SCORE_MUL + SCORE_ADD) mod SCORE_MOD;
         rec = "k" ++ fmt_int(tag) ++ "\\t\\\"score:" ++ fmt_int(score) ++ "\\\"\\\\ok\\n";
         out' = out.push(rec);
-        out'
-    };
+    }.out;
     concat_str_balanced(chunks)
 }
 
@@ -148,12 +146,11 @@ local unescape_json_strings(raw: Utf8String) -> Utf8String {
 local split_ndjson_lines(s: Utf8String) -> [Utf8String] {
     parts = s.split("\n");
     loop i {
-        initial out: [Utf8String] = [];
+        initial .out: [Utf8String] = [];
         while i < parts.len;
         line = parts[i];
         out' = if line.byte_len > 0 { out.push(line) } else { out };
-        out'
-    }
+    }.out
 }
 
 /// Extracts the decimal integer immediately following `':'` in one NDJSON line.
@@ -180,15 +177,14 @@ local parse_line_score(line: Utf8String) -> int {
 
 /// Stage 3: parses integer score values from each NDJSON line into `[int]`.
 local parse_scores(lines: [Utf8String]) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < lines.len;
     line = lines[i];
     out' = out.push(parse_line_score(line));
-    out'
-};
+}.out;
 
 /// Stage 4 (consumer): folds deterministic rolling checksum over [scores].
-local fold_checksum(scores: [int]) -> int = scores.fold(0, (acc, s) -> (acc * CHK_MUL + s) mod CHK_MOD);
+local fold_checksum(scores: [int]) -> int = scores.foldl(0, (acc, s) -> (acc * CHK_MUL + s) mod CHK_MOD);
 
 /// Executes all 4 NDJSON escape stream stages for [n] records.
 local run_pipeline(n: int) -> (int, int, int) {

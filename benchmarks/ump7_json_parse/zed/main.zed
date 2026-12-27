@@ -131,11 +131,10 @@ local format_json_entry(i: int) -> Utf8String {
 /// Synthesizes a deterministic JSON array of [n] nested objects as `Bytes` in `O(n)` time.
 local build_json_corpus(n: int) -> Bytes {
     entries = loop i {
-        initial out: [Utf8String] = [];
+        initial .out: [Utf8String] = [];
         while i < n;
         out' = out.push(format_json_entry(i));
-        out'
-    };
+    }.out;
     ["[", entries.concat(","), "]"].concat("").bytes()
 }
 

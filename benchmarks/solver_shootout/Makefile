@@ -14,7 +14,7 @@ $(BUILD):
 
 build: $(BUILD)
 	$(CC) $(CFLAGS) pmu_run.c -o $(BUILD)/pmu_run
-	$(CC) $(CFLAGS) $(C_SRCS) -o $(BUILD)/solver_c -lm
+	$(CC) $(CFLAGS) -DSOLVER_SEPARATE_TU $(C_SRCS) -o $(BUILD)/solver_c -lm
 	$(ZEDC) build --strip --dot-assign zed/main.zed -o $(BUILD)/solver_zed
 	$(ZEDC) build --strip --dot-assign zed/neg_controls.zed -o $(BUILD)/neg_controls
 

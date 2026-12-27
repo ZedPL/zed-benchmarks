@@ -102,7 +102,7 @@ local MAX_TREE_DEPTH = 64;
 local ARGV_OPS = 1;
 
 /// Arena-backed order-statistic AVL tree (node `0` is the sentinel nil node).
-local type AvlArena = { keys: [int], left: [int], right: [int], height: [int], sz: [int], root: int };
+local struct AvlArena { keys: [int], left: [int], right: [int], height: [int], sz: [int], root: int }
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character (`"0"`..`"9"`).
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
@@ -151,7 +151,14 @@ local parse_ops(s: Utf8String, fallback: OpCount) -> OpCount {
 local i_at(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
 
 /// Creates an empty arena AVL tree with sentinel node `0` (`height = 0, sz = 0`).
-local new_avl() -> AvlArena = { keys: [0], left: [0], right: [0], height: [0], sz: [0], root: NIL_NODE };
+local new_avl() -> AvlArena = AvlArena(
+    keys: [0],
+    left: [0],
+    right: [0],
+    height: [0],
+    sz: [0],
+    root: NIL_NODE,
+);
 
 /// Recomputes `height[u]` and `sz[u]` from children of node [u].
 local update_node(t: AvlArena, u: int) -> AvlArena {
@@ -163,7 +170,7 @@ local update_node(t: AvlArena, u: int) -> AvlArena {
     sr = i_at(t.sz, r);
     nh = if u >= 0 && u < t.height.len { t.height.set(u, 1 + max(hl, hr)) } else { t.height };
     ns = if u >= 0 && u < t.sz.len { t.sz.set(u, 1 + sl + sr) } else { t.sz };
-    { keys: t.keys, left: t.left, right: t.right, height: nh, sz: ns, root: t.root }
+    AvlArena(keys: t.keys, left: t.left, right: t.right, height: nh, sz: ns, root: t.root)
 }
 
 /// Right-rotates around node [y], returning `(updated_arena, new_subtree_root)`.
@@ -172,7 +179,7 @@ local rotate_right(t: AvlArena, y: int) -> (AvlArena, int) {
     t2 = i_at(t.right, x);
     nl = if y >= 0 && y < t.left.len { t.left.set(y, t2) } else { t.left };
     nr = if x >= 0 && x < t.right.len { t.right.set(x, y) } else { t.right };
-    t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
+    t_rot = AvlArena(keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root);
     t_y = update_node(t_rot, y);
     (update_node(t_y, x), x)
 }
@@ -183,7 +190,7 @@ local rotate_left(t: AvlArena, x: int) -> (AvlArena, int) {
     t2 = i_at(t.left, y);
     nr = if x >= 0 && x < t.right.len { t.right.set(x, t2) } else { t.right };
     nl = if y >= 0 && y < t.left.len { t.left.set(y, x) } else { t.left };
-    t_rot: AvlArena = { keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root };
+    t_rot = AvlArena(keys: t.keys, left: nl, right: nr, height: t.height, sz: t.sz, root: t.root);
     t_x = update_node(t_rot, x);
     (update_node(t_x, y), y)
 }
@@ -204,14 +211,14 @@ local rebalance_node(t0: AvlArena, u: int) -> (AvlArena, int) {
         if hlr > hll {
             (t1, nl_root) = rotate_left(t, l);
             nl_arr = if u >= 0 && u < t1.left.len { t1.left.set(u, nl_root) } else { t1.left };
-            t2: AvlArena = {
+            t2 = AvlArena(
                 keys: t1.keys,
                 left: nl_arr,
                 right: t1.right,
                 height: t1.height,
                 sz: t1.sz,
                 root: t1.root,
-            };
+            );
             rotate_right(t2, u)
         } else { rotate_right(t, u) }
     } else if bf < -1 {
@@ -222,14 +229,14 @@ local rebalance_node(t0: AvlArena, u: int) -> (AvlArena, int) {
         if hrl > hrr {
             (t1, nr_root) = rotate_right(t, r);
             nr_arr = if u >= 0 && u < t1.right.len { t1.right.set(u, nr_root) } else { t1.right };
-            t2: AvlArena = {
+            t2 = AvlArena(
                 keys: t1.keys,
                 left: t1.left,
                 right: nr_arr,
                 height: t1.height,
                 sz: t1.sz,
                 root: t1.root,
-            };
+            );
             rotate_left(t2, u)
         } else { rotate_left(t, u) }
     } else { (t, u) }
@@ -258,14 +265,14 @@ local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
     };
     if walk.dup { (t, 0) } else {
         nid = t.keys.len;
-        t_alloc: AvlArena = {
+        t_alloc = AvlArena(
             keys: t.keys.push(key),
             left: t.left.push(NIL_NODE),
             right: t.right.push(NIL_NODE),
             height: t.height.push(1),
             sz: t.sz.push(1),
             root: t.root,
-        };
+        );
         depth = walk.path.len;
         up = loop k {
             initial .arena: AvlArena = t_alloc;
@@ -274,43 +281,43 @@ local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
             idx = depth - 1 - k;
             parent = i_at(walk.path, idx);
             dir = i_at(walk.dirs, idx);
-            linked: AvlArena = if dir == DIR_LEFT {
+            linked = if dir == DIR_LEFT {
                 nl = if parent >= 0 && parent < arena.left.len { arena.left.set(parent, child) } else {
                     arena.left
                 };
-                {
+                AvlArena(
                     keys: arena.keys,
                     left: nl,
                     right: arena.right,
                     height: arena.height,
                     sz: arena.sz,
                     root: arena.root,
-                }
+                )
             } else {
                 nr = if parent >= 0 && parent < arena.right.len { arena.right.set(parent, child) } else {
                     arena.right
                 };
-                {
+                AvlArena(
                     keys: arena.keys,
                     left: arena.left,
                     right: nr,
                     height: arena.height,
                     sz: arena.sz,
                     root: arena.root,
-                }
+                )
             };
             (next_arena, next_root) = rebalance_node(linked, parent);
             arena' = next_arena;
             child' = next_root;
         };
-        final_arena: AvlArena = {
+        final_arena = AvlArena(
             keys: up.arena.keys,
             left: up.arena.left,
             right: up.arena.right,
             height: up.arena.height,
             sz: up.arena.sz,
             root: up.child,
-        };
+        );
         (final_arena, 1)
     }
 }

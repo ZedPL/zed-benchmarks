@@ -60,11 +60,10 @@ local ASCII_HEX_ALPHA_BIAS = 87;
 
 /// Builds a deterministic printable-ASCII byte array of length [n].
 local build_ascii_bytes(n: int) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < n;
     out' = out.push(ASCII_SPACE + (i * GEN_MUL + GEN_ADD) mod PRINTABLE_SPAN);
-    out'
-};
+}.out;
 
 /// Slices the interior window, filters with `.where`, and uppercases lowercase ASCII bytes via `IntervalSet`
 /// predicates.
@@ -78,12 +77,11 @@ local transform_bytes(raw: [int]) -> [int] {
 
 /// Folds a 32-bit FNV-1a checksum over [bs].
 local fnv1a_bytes(bs: [int]) -> int = loop i {
-    initial h = FNV1A_OFFSET_32;
+    initial .h = FNV1A_OFFSET_32;
     while i < bs.len;
     b = bs[i];
     h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
-    h'
-};
+}.h;
 
 /// Executes the byte slice, filter, uppercase transform, and FNV-1a pipeline for [n] bytes.
 local run_pipeline(n: int) -> (int, int) {

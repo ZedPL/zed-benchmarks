@@ -1,4 +1,5 @@
-//! `varint_protobuf_pipeline` — 4-stage protobuf-style varint pipeline (`Bytes -> [int] -> [Metric] -> int`).
+//! `varint_protobuf_pipeline` — 4-stage protobuf-style varint pipeline
+//! (`Bytes -> [int] -> [Metric] -> int`).
 //!
 //! Stage 1 (`decode_varints`): variable-stride N-to-1 LEB128/7-bit varint decoder. Stage 2
 //! (`parse_pb_records`): field-tag structured record builder producing `[Metric]`. Stage 3 (`fold_sum`):
@@ -57,7 +58,7 @@ struct Metric { kind: int, wire_type: int, value: int }
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
-            initial acc = chunks;
+            initial .acc = chunks;
             while acc.len > 1;
             n = acc.len;
             next = loop {
@@ -73,8 +74,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
                 idx' = idx + 2;
             }.out;
             acc' = next;
-            acc'
-        };
+        }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
 }
@@ -94,14 +94,13 @@ local encode_record_bytes(tag: int[0..=255], val: int[0..=16383]) -> Bytes {
 /// Producer: builds [n] deterministic protobuf-style records encoded as LEB128 `Bytes`.
 local build_raw_protobuf(n: int) -> Bytes {
     chunks = loop i {
-        initial out: [Bytes] = [];
+        initial .out: [Bytes] = [];
         while i < n;
         kind = i mod KIND_COUNT + 1;
         tag: int[0..=255] = kind * TAG_SHIFT;
         val: int[0..=16383] = (i * VAL_MUL + VAL_ADD) mod VAL_MOD;
         out' = out.push(encode_record_bytes(tag, val));
-        out'
-    };
+    }.out;
     concat_bytes_balanced(chunks)
 }
 
@@ -128,13 +127,12 @@ local decode_varints(raw: Bytes) -> [int] {
     n = raw.len;
     loop step {
         initial pos: int[0..] = 0;
-        initial out: [int] = [];
+        initial .out: [int] = [];
         while pos < n;
         (val, next_pos) = decode_one_varint(raw, pos);
         out' = out.push(val);
         pos' = next_pos;
-        out'
-    }
+    }.out
 }
 
 /// Stage 2: parses paired `(tag, value)` varint integers into structured `[Metric]` records.
@@ -156,7 +154,7 @@ local parse_pb_records(vals: [int]) -> [Metric] {
 /// Stage 3 (consumer): filters [records] by [target_kind] and folds `(matched_count, value_sum)`.
 local fold_sum(records: [Metric], target_kind: int) -> (int, int) {
     matched = records.where(m -> m.kind == target_kind);
-    total = matched.fold(0, (acc, m) -> acc + m.value);
+    total = matched.foldl(0, (acc, m) -> acc + m.value);
     (matched.len, total)
 }
 

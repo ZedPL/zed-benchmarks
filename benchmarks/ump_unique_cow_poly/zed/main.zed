@@ -34,11 +34,10 @@ local ASCII_ZERO = 48;
 
 /// Builds a fresh 8-element seed buffer `[1, 2, ..., 8]`.
 local make_seed_buf() -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < SEED_LEN;
     out' = out.push(i + 1);
-    out'
-};
+}.out;
 
 /// Private helper mutating [xs] via `ArraySet` and `ArrayPush`, called on both `Unique` and `Shared` inputs
 /// to exercise polyvariant ownership specialization without `RC=2` `#outOfBounds` receiver capture.
@@ -57,20 +56,18 @@ local mutate_buf(xs: [int], step: int) -> [int] {
 
 /// Sums all elements of [xs].
 local sum_buf(xs: [int]) -> int = loop i {
-    initial acc = 0;
+    initial .acc = 0;
     while i < xs.len;
     acc' = acc + xs[i];
-    acc'
-};
+}.acc;
 
 /// Hot `Unique` (`rc == 1`) path threading a uniquely-owned buffer through [n] mutations.
 local run_unique_path(n: int) -> int {
     final_buf = loop i {
-        initial buf = make_seed_buf();
+        initial .buf = make_seed_buf();
         while i < n;
         buf' = mutate_buf(buf, i);
-        buf'
-    };
+    }.buf;
     sum_buf(final_buf)
 }
 

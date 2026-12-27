@@ -178,16 +178,28 @@ int main(int argc, char **argv) {
         return run_tests();
     }
     int64_t n = DEFAULT_N;
-    if (argc > 1) {
-        long long parsed = atoll(argv[1]);
-        if (parsed >= MIN_N && parsed <= MAX_N) {
-            n = (int64_t)parsed;
+    int show_mem = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--mem") == 0) {
+            show_mem = 1;
+        } else {
+            long long parsed = atoll(argv[i]);
+            if (parsed >= MIN_N && parsed <= MAX_N) {
+                n = (int64_t)parsed;
+            }
         }
     }
     Stats s = run_bench(n);
-    printf("n=%lld valid=%lld kept=%lld sum=%lld min=%lld max=%lld hash=%lld inter_heap_bytes=%zu\n",
-           (long long)n, (long long)s.valid_count, (long long)s.kept_count,
-           (long long)s.sum_norm, (long long)s.min_norm, (long long)s.max_norm,
-           (long long)s.rolling_hash, s.inter_heap_bytes);
+    if (show_mem) {
+        printf("n=%lld valid=%lld kept=%lld sum=%lld min=%lld max=%lld hash=%lld inter_heap_bytes=%zu\n",
+               (long long)n, (long long)s.valid_count, (long long)s.kept_count,
+               (long long)s.sum_norm, (long long)s.min_norm, (long long)s.max_norm,
+               (long long)s.rolling_hash, s.inter_heap_bytes);
+    } else {
+        printf("n=%lld valid=%lld kept=%lld sum=%lld min=%lld max=%lld hash=%lld\n",
+               (long long)n, (long long)s.valid_count, (long long)s.kept_count,
+               (long long)s.sum_norm, (long long)s.min_norm, (long long)s.max_norm,
+               (long long)s.rolling_hash);
+    }
     return 0;
 }

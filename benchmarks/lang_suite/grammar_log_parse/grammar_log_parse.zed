@@ -5,14 +5,7 @@
 //! aggregates severity-weighted metrics using a total singleton-key constant map.
 
 /// Fixed-width 14-byte binary log frame grammar with mixed big/little-endian fields.
-struct LogFrame grammar {
-    magic: u16 with endian(#big)
-    level: u8
-    flags: u8
-    ts: u32 with endian(#little)
-    code: u16 with endian(#big)
-    val: u32 with endian(#little)
-}
+struct LogFrame grammar { magic: u16 with endian(#big) level: u8 flags: u8 ts: u32 with endian(#little) code: u16 with endian(#big) val: u32 with endian(#little) }
 
 /// Total singleton-key severity weight map indexed by `level mod 4`.
 local LEVEL_WEIGHT = { 0 -> 1, 1 -> 2, 2 -> 5, 3 -> 13 };
@@ -67,5 +60,32 @@ bench_grammar_log_parse(n: int[0..=1048576]) -> int[0..=1000002] {
     res.acc
 }
 
-/// Standalone entry point returning the default-size (`4096`) binary log parse digest.
-main() -> int = bench_grammar_log_parse(DEFAULT_N);
+/// Parses a positive integer CLI argument (`1..=1_048_576`), returning [fallback] if absent/invalid.
+local parse_n(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        st = loop i {
+            initial .acc: int[0..=1048576] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len && !done;
+            b = s.byte_at(i);
+            if b is int[48..=57] {
+                next = acc * 10 + (b - 48);
+                acc' = if next <= 1048576 { next } else { 1048576 };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { fallback } else if st.acc < 1 { 1 } else { st.acc }
+    }
+}
+
+/// CLI entry point reading optional `N` (`m.args[1]`, default `4096`) and printing the digest to `m.stdout`.
+main(m: MainArgs) {
+    raw_n = if m.args.len > 1 { m.args[1] } else { "" };
+    n = parse_n(raw_n, DEFAULT_N);
+    ans = bench_grammar_log_parse(n);
+    m.stdout <- "${ans}\n";
+}

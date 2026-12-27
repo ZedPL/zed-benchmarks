@@ -73,11 +73,11 @@ local hex_nibble_val(b: int) -> int = if b is int[48..=57] { b - ASCII_ZERO } el
 local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
-            initial acc = chunks;
+            initial .acc = chunks;
             while acc.len > 1;
             next = loop {
                 initial idx: int[0..] = 0;
-                initial out: [Bytes] = [];
+                initial .out: [Bytes] = [];
                 while idx < acc.len;
                 left = acc[idx];
                 merged = if idx + 1 < acc.len {
@@ -86,11 +86,9 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
                 } else { left };
                 out' = out.push(merged);
                 idx' = idx + 2;
-                out'
-            };
+            }.out;
             acc' = next;
-            acc'
-        };
+        }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
 }
@@ -98,7 +96,7 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
 /// Builds [n] deterministic TLV frames encoded as lowercase ASCII hex `Bytes` in `O(N log N)`.
 local build_raw_hex(n: int) -> Bytes {
     chunks = loop i {
-        initial out: [Bytes] = [];
+        initial .out: [Bytes] = [];
         while i < n;
         tag: int[0..=255] = i mod TAG_COUNT + 1;
         val = bitAnd(i * VAL_MUL + VAL_ADD, U16_MASK);
@@ -116,8 +114,7 @@ local build_raw_hex(n: int) -> Bytes {
                 hex_byte(bitAnd(lo, HEX_MASK)),
             ),
         );
-        out'
-    };
+    }.out;
     concat_bytes_balanced(chunks)
 }
 
@@ -125,7 +122,7 @@ local build_raw_hex(n: int) -> Bytes {
 local decode_hex(raw: Bytes) -> Bytes {
     pairs = raw.len div 2;
     chunks = loop i {
-        initial out: [Bytes] = [];
+        initial .out: [Bytes] = [];
         while i * TLV_FRAME_BYTES < pairs;
         base = i * TLV_FRAME_BYTES * 2;
         b0: int[0..=255] = bitAnd(
@@ -145,8 +142,7 @@ local decode_hex(raw: Bytes) -> Bytes {
             BYTE_MASK,
         );
         out' = out.push(Bytes(b0, b1, b2, b3));
-        out'
-    };
+    }.out;
     concat_bytes_balanced(chunks)
 }
 
@@ -155,7 +151,7 @@ local parse_tlv_frames(bin: Bytes) -> [Frame] {
     n = bin.len;
     loop step {
         initial pos = 0;
-        initial out: [Frame] = [];
+        initial .out: [Frame] = [];
         while pos + TLV_FRAME_BYTES <= n;
         tag = byte_or0(bin, pos);
         plen = byte_or0(bin, pos + 1);
@@ -163,14 +159,13 @@ local parse_tlv_frames(bin: Bytes) -> [Frame] {
         lo = byte_or0(bin, pos + 3);
         out' = out.push(Frame(tag:, payload_len: plen, value: hi * BYTE_SHIFT + lo));
         pos' = pos + TLV_PAYLOAD_LEN + plen;
-        out'
-    }
+    }.out
 }
 
 /// Stage 3 (consumer): filters [frames] by [target_tag] and folds `(matched_count, value_sum)`.
 local sum_matching_frames(frames: [Frame], target_tag: int) -> (int, int) {
     matched = frames.where(f -> f.tag == target_tag);
-    total = matched.fold(0, (acc, f) -> acc + f.value);
+    total = matched.foldl(0, (acc, f) -> acc + f.value);
     (matched.len, total)
 }
 

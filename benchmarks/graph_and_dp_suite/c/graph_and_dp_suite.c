@@ -208,13 +208,24 @@ int main(int argc, char **argv) {
     return run_tests();
   }
   int64_t n = 8192;
-  if (argc >= 2) {
-    n = strtoll(argv[1], NULL, 10);
-    if (n < 8) n = 8;
+  int show_mem = 0;
+  for (int i = 1; i < argc; ++i) {
+    if (strcmp(argv[i], "--mem") == 0) {
+      show_mem = 1;
+    } else {
+      long long parsed = strtoll(argv[i], NULL, 10);
+      n = (parsed < 8) ? 8 : (int64_t)parsed;
+    }
   }
   SuiteResult r = run_suite(n);
-  printf("n=%lld dag=%lld:%lld bf=%lld iv=%lld edit=%lld checksum=%lld heap_bytes=%zu\n",
-         (long long)n, (long long)r.dag_best, (long long)r.dag_ways, (long long)r.bf_sum,
-         (long long)r.iv_best, (long long)r.edit_dist, (long long)r.checksum, r.heap_bytes);
+  if (show_mem) {
+    printf("n=%lld dag=%lld:%lld bf=%lld iv=%lld edit=%lld checksum=%lld heap_bytes=%zu\n",
+           (long long)n, (long long)r.dag_best, (long long)r.dag_ways, (long long)r.bf_sum,
+           (long long)r.iv_best, (long long)r.edit_dist, (long long)r.checksum, r.heap_bytes);
+  } else {
+    printf("n=%lld dag=%lld:%lld bf=%lld iv=%lld edit=%lld checksum=%lld\n",
+           (long long)n, (long long)r.dag_best, (long long)r.dag_ways, (long long)r.bf_sum,
+           (long long)r.iv_best, (long long)r.edit_dist, (long long)r.checksum);
+  }
   return 0;
 }

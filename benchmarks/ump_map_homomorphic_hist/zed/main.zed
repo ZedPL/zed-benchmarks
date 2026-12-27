@@ -41,23 +41,21 @@ local weight_of(i: int) -> int = (i * WEIGHT_MUL + WEIGHT_ADD) mod WEIGHT_MOD + 
 
 /// Producer accumulating [n] weighted events into a `Map(int, int)` histogram.
 local build_histogram(n: int) -> Map(int, int) = loop i {
-    initial m: Map(int, int) = {};
+    initial .m: Map(int, int) = {};
     while i < n;
     k = (i * KEY_MUL + KEY_ADD) mod BUCKET_COUNT;
     prev = m.get(k) else #notFound -> @sentinel 0;
     m' = m.set(k, prev + weight_of(i));
-    m'
-};
+}.m;
 
 /// Consumer summing all bucket weights in [m] and returning `(bucket_count, total)`.
 local total_weight(m: Map(int, int)) -> (int, int) {
     vs = m.values;
     total = loop i {
-        initial acc = 0;
+        initial .acc = 0;
         while i < vs.len;
         acc' = acc + vs[i];
-        acc'
-    };
+    }.acc;
     (vs.len, total)
 }
 

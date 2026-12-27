@@ -44,12 +44,11 @@ local edge_weight(u: int, kind: int) -> int = 1 + (u * 31 + kind * 17 + 7) mod 1
 /// Allocates an `[int]` array of length [n] filled with [fill_val].
 local make_filled(n: int, fill_val: int) -> [int] = loop {
     initial i = 0;
-    initial arr: [int] = [];
+    initial .arr: [int] = [];
     while i < n;
     arr' = arr.push(fill_val);
     i' = i + 1;
-    arr'
-};
+}.arr;
 
 /// Reads integer element [idx] from [xs], returning [dflt] when out of bounds.
 local get_i(xs: [int], idx: int, dflt: int) -> int = xs[idx] else #outOfBounds -> @sentinel dflt;
@@ -104,11 +103,11 @@ local run_bellman_ford(n: int) -> int {
     dist0 = set_i(make_filled(n, INF_DIST), 0, 0);
     final_dist = loop {
         initial r = 0;
-        initial dist = dist0;
+        initial .dist = dist0;
         while r < BF_ROUNDS;
         dist' = loop {
             initial u = 0;
-            initial d = dist;
+            initial .d = dist;
             while u < n;
             du = get_i(d, u, INF_DIST);
             d1 = if du < INF_DIST && u + 1 < n { relax_bf_edge(d, u + 1, du + edge_weight(u, 0)) } else { d };
@@ -120,34 +119,30 @@ local run_bellman_ford(n: int) -> int {
             };
             d' = d3;
             u' = u + 1;
-            d'
-        };
+        }.d;
         r' = r + 1;
-        dist'
-    };
+    }.dist;
     loop i {
-        initial acc = 0;
+        initial .acc = 0;
         while i < final_dist.len;
         acc' = (acc + final_dist[i]) mod MOD_P;
-        acc'
-    }
+    }.acc
 }
 
 /// Finds the latest compatible predecessor `j < i` within bounded duration window.
 local find_pred(i: int, start_i: int) -> int = loop {
     initial j = i - 1;
-    initial found = -1;
+    initial .found = -1;
     while j >= 0 && j >= i - 8 && found == -1;
     found' = if (j + 1) * 3 <= start_i { j } else { -1 };
     j' = j - 1;
-    found'
-};
+}.found;
 
 /// Kernel 3: Weighted interval scheduling DP over `n` sorted intervals.
 local run_weighted_intervals(n: int) -> int {
     dp = loop {
         initial i = 0;
-        initial arr: [int] = [0];
+        initial .arr: [int] = [0];
         while i < n;
         end_i = (i + 1) * 3;
         dur_i = 3 + (i * 11 + 5) mod 15;
@@ -160,8 +155,7 @@ local run_weighted_intervals(n: int) -> int {
         best = if take > skip { take } else { skip };
         arr' = arr.push(best);
         i' = i + 1;
-        arr'
-    };
+    }.arr;
     get_i(dp, n, 0)
 }
 
@@ -170,7 +164,7 @@ local banded_row(prev: [int], i: int, n: int) -> [int] {
     a = (i * 13 + 7) mod 8;
     loop {
         initial k = 0;
-        initial curr: [int] = [];
+        initial .curr: [int] = [];
         while k < BAND_LEN;
         j = i + k - BAND_W;
         val = if j < 0 || j > n { INF_DIST } else if j == 0 { i } else {
@@ -183,30 +177,27 @@ local banded_row(prev: [int], i: int, n: int) -> [int] {
         };
         curr' = curr.push(val);
         k' = k + 1;
-        curr'
-    }
+    }.curr
 }
 
 /// Kernel 4: Banded edit distance with half-band `W=8` and rolling rows.
 local run_banded_edit(n: int) -> int {
     init_prev = loop {
         initial k = 0;
-        initial row: [int] = [];
+        initial .row: [int] = [];
         while k < BAND_LEN;
         j = k - BAND_W;
         v = if j >= 0 && j <= n { j } else { INF_DIST };
         row' = row.push(v);
         k' = k + 1;
-        row'
-    };
+    }.row;
     final_row = loop {
         initial i = 1;
-        initial prev = init_prev;
+        initial .prev = init_prev;
         while i <= n;
         prev' = banded_row(prev, i, n);
         i' = i + 1;
-        prev'
-    };
+    }.prev;
     get_i(final_row, BAND_W, INF_DIST)
 }
 
@@ -238,12 +229,11 @@ local digit_str(d: int) -> Utf8String = match d {
 local fmt_nonneg(v: int) -> Utf8String = if v == 0 { "0" } else {
     loop {
         initial rem = v;
-        initial out = "";
+        initial .out = "";
         while rem > 0;
         out' = digit_str(rem mod DEC_BASE) ++ out;
         rem' = rem div DEC_BASE;
-        out'
-    }
+    }.out
 };
 
 /// Formats any signed integer in base-10 ASCII.

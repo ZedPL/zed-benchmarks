@@ -74,19 +74,17 @@ local hash_slot(key: int, mask: int) -> int {
 
 /// Computes the smallest power-of-two table capacity `>= 2 * n`.
 local next_pow2_cap(n: int) -> int = loop {
-    initial cap = 16;
+    initial .cap = 16;
     while cap < n * 2;
     cap' = cap * 2;
-    cap'
-};
+}.cap;
 
 /// Allocates a flat `len`-element `[int]` array filled with [init_val].
 local make_filled(len: int, init_val: int) -> [int] = loop i {
-    initial out: [int] = [];
+    initial .out: [int] = [];
     while i < len;
     out' = out.push(init_val);
-    out'
-};
+}.out;
 
 /// Reads `xs[idx]` with `#outOfBounds` fallback [fb].
 local at_i(xs: [int], idx: int, fb: int) -> int = xs[idx] else #outOfBounds -> @sentinel fb;
@@ -356,13 +354,12 @@ local pagerank_step(
     base_rank: int,
 ) -> [int] {
     cleared = loop i {
-        initial nr = next_rank;
+        initial .nr = next_rank;
         while i < n;
         nr' = set_i(nr, i, base_rank);
-        nr'
-    };
+    }.nr;
     accum = loop u {
-        initial nr = cleared;
+        initial .nr = cleared;
         while u < n;
         start = at_i(row_ptr, u, 0);
         end = at_i(row_ptr, u + 1, 0);
@@ -380,8 +377,7 @@ local pagerank_step(
                 e' = e + 1;
             }.acc
         } else { nr };
-        nr'
-    };
+    }.nr;
     accum
 }
 
