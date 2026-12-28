@@ -3,6 +3,8 @@
 //! Builds the deterministic 2048-triangle Structure-of-Arrays [Mesh] and flat-array 3-plane SAH [Bvh] using a
 //! preallocated 64-entry iterative worklist with zero `RC=2` fallback captures.
 
+import libzed.core.ds.arrays.{fill_f64_raw, fill_ints_raw};
+
 /// Total triangle count generated for the benchmark mesh (`2048`).
 NUM_TRIS = 2048;
 
@@ -86,19 +88,11 @@ local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.s
 /// Updates `xs[i]` in place when in bounds, preserving Perceus `RC == 1`.
 set_i(xs: [int], i: int, v: int) -> [int] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
-/// Allocates a length-[n] `[f64]` array filled with [v].
-local fill_f(n: int, v: f64) -> [f64] = loop i {
-    initial .out: [f64] = [];
-    while i < n;
-    out' = out.push(v);
-}.out;
+/// Allocates a length-[n] `[f64]` array filled with [v] via `libzed.core.ds.arrays.fill_f64_raw`.
+local fill_f(n: int, v: f64) -> [f64] = fill_f64_raw(n, v);
 
-/// Allocates a length-[n] `[int]` array filled with [v].
-fill_i(n: int, v: int) -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < n;
-    out' = out.push(v);
-}.out;
+/// Allocates a length-[n] `[int]` array filled with [v] via `libzed.core.ds.arrays.fill_ints_raw`.
+fill_i(n: int, v: int) -> [int] = fill_ints_raw(n, v);
 
 /// Advances the deterministic 31-bit LCG state [s] by one step.
 lcg_next(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, I31_MASK);

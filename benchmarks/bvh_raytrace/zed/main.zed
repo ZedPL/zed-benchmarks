@@ -22,6 +22,7 @@ import bvh_build.{
     lcg_next,
     set_i,
 };
+import libzed.text.text.{int_to_dec, int_to_hex_padded, repeat_str};
 
 /// Default ray count when no CLI argument is provided (`65536`).
 local DEFAULT_N = 65536;
@@ -175,7 +176,7 @@ local trace_ray(m: Mesh, bvh: Bvh, stk: [int], ox: f64, oy: f64, oz: f64, dx: f6
                         s' = set_i(set_i(s, sp1, rc), sp1 + 1, lc);
                     } else {
                         s' = set_i(set_i(s, sp1, lc), sp1 + 1, rc);
-                    };
+                    }
                     sp' = sp1 + 2;
                 } else if tl < INF_T {
                     s' = set_i(s, sp1, lc);
@@ -223,44 +224,16 @@ local trunc_i(x: f64) -> int {
 /// Rounds finite `f64` [x] half-away-from-zero to the nearest integer.
 local round_i(x: f64) -> int = if x >= 0.0 then trunc_i(x + 0.5) else trunc_i(x - 0.5);
 
-/// Maps a clamped decimal digit `0..=9` to its single ASCII character.
-local dec_digit(d: int) -> Utf8String = from_codepoint(
-    ASCII_ZERO + (if d < 0 then 0 else if d > 9 then 9 else d),
-);
-
-/// Maps a clamped 4-bit nibble `0..=15` to its lowercase ASCII hex character.
-local hex_digit(d: int) -> Utf8String {
-    c = if d < 0 then 0 else if d > 15 then 15 else d;
-    from_codepoint(if c < DEC_BASE then ASCII_ZERO + c else 87 + c)
-}
-
-/// Formats signed integer [n] in base-10 ASCII.
-local int_dec(n: int) -> Utf8String = if n < 0 { "-" ++ int_dec(0 - n) } else if n < DEC_BASE {
-    dec_digit(n)
-} else { int_dec(n div DEC_BASE) ++ dec_digit(n mod DEC_BASE) };
-
 /// Formats finite `f64` [x] with exactly 6 fractional decimal digits.
 local fmt_f6(x: f64) -> Utf8String {
     neg = x < 0.0;
     q = round_i((if neg then 0.0 - x else x) * FMT_SCALE_F);
     ip = q div FMT_SCALE;
     fp = q mod FMT_SCALE;
-    pad = loop k {
-        initial .rem = fp;
-        initial .s = "";
-        while k < 6;
-        s' = dec_digit(rem mod DEC_BASE) ++ s;
-        rem' = rem div DEC_BASE;
-    }.s;
-    (if neg && q > 0 then "-" else "") ++ int_dec(ip) ++ "." ++ pad
+    fs = int_to_dec(fp);
+    pad = repeat_str("0", 6 - fs.byte_len) ++ fs;
+    (if neg && q > 0 then "-" else "") ++ int_to_dec(ip) ++ "." ++ pad
 }
-
-/// Formats unsigned 32-bit limb [v] as 8 lowercase hexadecimal digits.
-local fmt_hex32(v: int) -> Utf8String = loop i {
-    initial .s = "";
-    while i < 8;
-    s' = hex_digit(bitAnd(shr(v, i * 4), 15)) ++ s;
-}.s;
 
 /// Parses a leading non-negative integer from [s] clamped to `0..=MAX_N`, or [fallback] if empty.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=1000000] {
@@ -310,7 +283,7 @@ local run_raytrace(n: int) -> (int, int, f64, int, int) {
         if t < INF_T {
             hits' = hits + 1;
             dsum' = dsum + t;
-        };
+        }
         xlo = bitAnd(bitXor(chk_lo, bitAnd(q, I31_MASK)), U32_MASK);
         prod = xlo * FNV_PRIME_LO;
         chk_lo' = bitAnd(prod, U32_MASK);
@@ -331,18 +304,18 @@ run_bench(raw_n: int[0..=1000000]) -> Utf8String {
     n = if raw_n < MIN_N then MIN_N else raw_n;
     (nodes, hits, dsum, chk_hi, chk_lo) = run_raytrace(n);
     "rays="
-        ++ int_dec(n)
+        ++ int_to_dec(n)
         ++ " tris="
-        ++ int_dec(NUM_TRIS)
+        ++ int_to_dec(NUM_TRIS)
         ++ " nodes="
-        ++ int_dec(nodes)
+        ++ int_to_dec(nodes)
         ++ " hits="
-        ++ int_dec(hits)
+        ++ int_to_dec(hits)
         ++ " dist_sum="
         ++ fmt_f6(dsum)
         ++ " chk="
-        ++ fmt_hex32(chk_hi)
-        ++ fmt_hex32(chk_lo)
+        ++ int_to_hex_padded(bitAnd(chk_hi, U32_MASK), 8)
+        ++ int_to_hex_padded(bitAnd(chk_lo, U32_MASK), 8)
         ++ "\n"
 }
 

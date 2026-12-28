@@ -1,5 +1,7 @@
 //! Shared deterministic helpers, integer formatting, and CLI parsing for `codec_shootout`.
 
+import libzed.text.text.{int_to_dec};
+
 /// 56-bit polynomial rolling hash mask (`2^56 - 1`).
 HASH_MASK = 72057594037927935;
 
@@ -33,34 +35,8 @@ lcg_next(s: int) -> int = bitAnd(s * LCG_MUL + LCG_ADD, LCG_MASK);
 /// Mixes [x] into 56-bit rolling hash [h] (`((h * 31) + x) & HASH_MASK`).
 mix_hash(h: int, x: int) -> int = bitAnd(h * 31 + x, HASH_MASK);
 
-/// Maps a decimal digit `0..=9` to its ASCII character.
-local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
-
-/// Formats a non-negative integer in base-10 ASCII using `O(log N)` `[Utf8String]` + `.concat`.
-local fmt_nonneg(v: int[0..]) -> Utf8String {
-    if v < DEC_BASE { dec_digit(v) } else {
-        rev = loop {
-            initial .cur: int[0..] = v;
-            initial .digs: [Utf8String] = [];
-            while cur > 0;
-            d: int[0..=9] = cur mod DEC_BASE;
-            digs' = digs.push(dec_digit(d));
-            cur' = cur div DEC_BASE;
-        }.digs;
-        n = rev.len;
-        fwd = loop i {
-            initial .out: [Utf8String] = [];
-            while i < n;
-            idx = n - 1 - i;
-            ch = rev[idx] else #outOfBounds -> @sentinel "0";
-            out' = out.push(ch);
-        }.out;
-        fwd.concat("")
-    }
-}
-
-/// Formats any signed integer in base-10 ASCII.
-fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(abs(v)) } else { fmt_nonneg(v) };
+/// Formats any signed integer in base-10 ASCII via `libzed.text.text.int_to_dec`.
+fmt_int(v: int) -> Utf8String = int_to_dec(v);
 
 /// Formats a canonical shootout summary line matching `codec_c`.
 fmt_row(tag: Utf8String, n: int, bytes: int, sum: int, hash: int) -> Utf8String = [

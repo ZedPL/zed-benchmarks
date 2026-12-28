@@ -4,6 +4,8 @@
 //! `RC == 1` in-place `.set` updates (zero `RC=2` fallback captures). Verifies Parseval energy conservation
 //! and FFT -> IFFT round-trip error (`<= 1e-12`) up to `N = 65536`.
 
+import libzed.text.text.{int_to_dec, int_to_hex_padded, repeat_str};
+
 /// Default power-of-two FFT length when no CLI argument is supplied.
 local DEFAULT_N = 65536;
 
@@ -64,12 +66,6 @@ local BYTE_MASK = 0xFF;
 /// Decimal formatting radix (`10`).
 local DEC_RADIX = 10;
 
-/// Hexadecimal formatting radix (`16`).
-local HEX_RADIX = 16;
-
-/// 4-bit hex nibble mask (`0xF`).
-local HEX_NIBBLE_MASK = 0xF;
-
 /// Fixed lowercase hex digit width (`8`) for the 32-bit checksum.
 local HEX32_DIGITS = 8;
 
@@ -78,9 +74,6 @@ local ASCII_ZERO = 48;
 
 /// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
-
-/// ASCII offset (`'a' - 10`) for lowercase hex nibbles `10..=15`.
-local ASCII_HEX_ALPHA_BIAS = 87;
 
 /// Integer scale factor (`10^6`) for 6-decimal formatting.
 local FMT_SCALE = 1000000;
@@ -190,7 +183,7 @@ local bit_reverse_permute(n: int, re0: [f64], im0: [f64]) -> ([f64], [f64]) {
             ij = get_f(im, nj);
             re' = set_f(set_f(re, i, rj), nj, ri);
             im' = set_f(set_f(im, i, ij), nj, ii);
-        };
+        }
         j' = nj;
     };
     (res.re, res.im)
@@ -308,7 +301,7 @@ local trunc_to_int(x: f64) -> int {
         if rem >= bf {
             rem' = rem - bf;
             q' = q + bi;
-        };
+        }
         bf' = bf * 0.5;
         bi' = bi div 2;
     };
@@ -316,7 +309,8 @@ local trunc_to_int(x: f64) -> int {
 }
 
 /// Rounds finite `f64` [x] half-away-from-zero to nearest integer.
-local round_half_away(x: f64) -> int = if x >= 0.0 then trunc_to_int(x + 0.5) else 0 - trunc_to_int(0.0 - x + 0.5);
+local round_half_away(x: f64) -> int = if x >= 0.0 then trunc_to_int(x + 0.5) else 0
+    - trunc_to_int(0.0 - x + 0.5);
 
 /// Clamps [raw] down to the largest power of two in `[MIN_N, MAX_N]`.
 local clamp_pow2(raw: int) -> int[1..] = if raw < MIN_N { MIN_N } else if raw > MAX_N { MAX_N } else {
@@ -367,41 +361,15 @@ local run_fft_pipeline(n: int[1..]) -> (f64, int, int, int, int) {
     (time_energy, parseval_ok, roundtrip_ok, max_err_e12, chk)
 }
 
-/// Maps a decimal digit `0..=9` to its single ASCII character.
-local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
-
-/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
-local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
-    if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA_BIAS + n,
-);
-
-/// Formats a non-negative integer in base-10 ASCII.
-local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_RADIX then dec_digit(v) else fmt_uint(v div DEC_RADIX)
-    ++ dec_digit(v mod DEC_RADIX);
-
-/// Formats a signed integer in base-10 ASCII.
-local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
-
-/// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
-local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
-    == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
-
 /// Formats finite `f64` [x] to 6 decimal places (`%.6f`, round-half-away-from-zero).
 local fmt_f6(x: f64) -> Utf8String {
     neg = x < 0.0;
     q = round_half_away((if neg then 0.0 - x else x) * FMT_SCALE_F);
     ip = q div FMT_SCALE;
     fp = q mod FMT_SCALE;
-    pad = loop k {
-        initial .rem = fp;
-        initial .s = "";
-        while k < 6;
-        d = rem mod DEC_RADIX;
-        dig: int[0..=9] = if d is int[0..=9] then d else 0;
-        s' = dec_digit(dig) ++ s;
-        rem' = rem div DEC_RADIX;
-    }.s;
-    (if neg && q > 0 then "-" else "") ++ fmt_int(ip) ++ "." ++ pad
+    fs = int_to_dec(fp);
+    pad = repeat_str("0", 6 - fs.byte_len) ++ fs;
+    (if neg && q > 0 then "-" else "") ++ int_to_dec(ip) ++ "." ++ pad
 }
 
 /// Parses a leading non-negative integer from [s], returning [fallback] if empty.
@@ -438,19 +406,19 @@ bench_fft_radix2(n: int) -> int {
 run_bench(raw_n: int) -> Utf8String {
     n = clamp_pow2(raw_n);
     (energy, p_ok, r_ok, err_e12, chk) = run_fft_pipeline(n);
-    chk_u: int[0..] = if chk >= 0 then chk else 0;
+    chk_u = if chk >= 0 then chk else 0;
     "n="
-        ++ fmt_int(n)
+        ++ int_to_dec(n)
         ++ " energy="
         ++ fmt_f6(energy)
         ++ " parseval_ok="
-        ++ fmt_int(p_ok)
+        ++ int_to_dec(p_ok)
         ++ " roundtrip_ok="
-        ++ fmt_int(r_ok)
+        ++ int_to_dec(r_ok)
         ++ " max_err_e12="
-        ++ fmt_int(err_e12)
+        ++ int_to_dec(err_e12)
         ++ " chk="
-        ++ fmt_hex8(chk_u, HEX32_DIGITS, "")
+        ++ int_to_hex_padded(chk_u, HEX32_DIGITS)
         ++ "\n"
 }
 
