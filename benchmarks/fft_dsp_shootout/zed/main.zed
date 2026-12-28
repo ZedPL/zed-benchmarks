@@ -1,7 +1,9 @@
 //! Iterative Split-Radix Complex FFT (`N = 4096 -> 32768`) + 2D 5-Point Jacobi Heat Stencil (`RC == 1`
 //! double-buffered grids) strict-IEEE shootout (`benchmarks/fft_dsp_shootout/zed/main.zed`).
 
+import libzed.core.ds.arrays.{zeros_f64_raw};
 import libzed.sys.cli.validators.{cli_parse_clamped_int};
+import libzed.tensor.core.{get_f64, set_f64};
 import libzed.text.text.{int_to_dec, int_to_hex_padded, repeat_str};
 import libzed_framework.src.dsp.fft_split_radix.{log2_pow2};
 
@@ -89,7 +91,7 @@ local trunc_to_int(x: f64) -> int {
         if rem >= bf {
             rem' = rem - bf;
             q' = q + bi;
-        };
+        }
         bf' = bf * 0.5;
         bi' = bi div 2;
     };

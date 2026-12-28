@@ -5,6 +5,14 @@
 //! `/static/*` confined VFS + ETag + Cache-Control + 304, `/db`, `/queries`, plus fail-closed
 //! `400`/`403`/`404`/`405`).
 
+import libzed.net.socket_rt.{
+    rt_accept,
+    rt_close,
+    rt_local_addr,
+    rt_tcp_listen,
+    rt_tcp_recv_bytes,
+    rt_tcp_send_bytes,
+};
 import net.http1.{http1_find_header, http1_parse_pipeline, http1_request_body, http1_serialize_response};
 import net.http_compress.{http_compress_response};
 import net.http_arena_core.{
@@ -184,13 +192,13 @@ local handle_live_buf(files: [StaticEntry], db: ArenaDb, wire: [int], lim: HttpL
 /// Tail-recursively serves persistent HTTP/1.1 keep-alive requests on socket [cli] until EOF or close.
 local serve_conn_loop(cli: int, files: [StaticEntry], db: ArenaDb, lim: HttpLimits, n: int) -> int {
     if n >= 1024 { n } else {
-        raw_r = netTcpRecvBytes(cli, 65536);
+        raw_r = rt_tcp_recv_bytes(cli, 65536);
         raw = if raw_r is Bytes { raw_r } else { Bytes() };
         if raw.len == 0 { n } else {
             (out_b, ka) = handle_live_buf(files, db, bytes_to_ints(raw), lim);
             out_raw = ints_to_bytes(out_b);
             sent = if out_raw.len > 0 {
-                sr = netTcpSendBytes(cli, out_raw);
+                sr = rt_tcp_send_bytes(cli, out_raw);
                 if sr is int { sr } else { -1 }
             } else { 0 };
             if !ka || sent <= 0 { n + 1 } else { serve_conn_loop(cli, files, db, lim, n + 1) }
@@ -208,11 +216,11 @@ local accept_loop(
     max_conns: int,
 ) -> int {
     if max_conns > 0 && served >= max_conns { served } else {
-        cli_r = netTcpAccept(lis);
+        cli_r = rt_accept(lis);
         cli = if cli_r is int { cli_r } else { -1 };
         if cli < 0 { served } else {
             _r = serve_conn_loop(cli, files, db, lim, 0);
-            _k = match netClose(cli) { _ -> #ok };
+            _k = match rt_close(cli) { _ -> #ok };
             accept_loop(lis, files, db, lim, served + 1, max_conns)
         }
     }
@@ -224,12 +232,12 @@ main(m: MainArgs) {
     mc_s = cli_flag_str(m.args, "--max-conns", "2");
     max_conns = http_parse_int_bytes(http_str_bytes(mc_s)) else #badRequest -> @sentinel 2;
     addr_req = "127.0.0.1:" ++ port_s;
-    lis_r = netTcpListen(addr_req);
+    lis_r = rt_tcp_listen(addr_req);
     lis = if lis_r is int { lis_r } else { -1 };
     if lis < 0 {
-        m.stderr <- "ERROR: netTcpListen failed on " ++ addr_req ++ "\n";
+        m.stderr <- "ERROR: rt_tcp_listen failed on " ++ addr_req ++ "\n";
     } else {
-        bound_r = netLocalAddr(lis);
+        bound_r = rt_local_addr(lis);
         bound = if bound_r is Utf8String { bound_r } else { addr_req };
         m.stdout <- "LISTENING " ++ bound ++ "\n";
         _served = accept_loop(
@@ -240,6 +248,6 @@ main(m: MainArgs) {
             0,
             max_conns,
         );
-        _cl = match netClose(lis) { _ -> #ok };
+        _cl = match rt_close(lis) { _ -> #ok };
     };
 }

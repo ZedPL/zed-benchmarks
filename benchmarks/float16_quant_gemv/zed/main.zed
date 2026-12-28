@@ -5,6 +5,7 @@
 //! `f16` block scale via `libzed_framework.src.tensor.float_lowbit.f16_decode`, dequantizes packed 4-bit
 //! nibbles, and accumulates exact `f64` dot products into a Q1024 sum and canonical 32-bit FNV-1a digest.
 
+import libzed.core.ieee754_bits.{pow2_f64};
 import libzed.sys.cli.validators.{cli_parse_clamped_int};
 import libzed.tensor.core.{is_finite_f64};
 import libzed.text.text.{int_to_dec, int_to_hex_padded};
@@ -134,7 +135,7 @@ local trunc_to_int(x: f64) -> int {
         if rem >= bf {
             rem' = rem - bf;
             q' = q + bi;
-        };
+        }
         bf' = bf * 0.5;
         bi' = bi div 2;
     };

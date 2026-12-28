@@ -3,12 +3,12 @@
 //! L-spines, deterministic uniform-width legend pills (`13px`), measured value badges, and collision-free
 //! X-axis tick planning.
 
-import libzed.charting.audit.{audit_legend_uniformity};
-import libzed.charting.components.{render_clean_panel, render_header_band};
-import libzed.charting.metrics.{fmax, measure_text_px, plan_x_ticks};
-import libzed.charting.scale.{Scale, f64_floor_int, scale_map};
-import libzed.charting.scene.{SceneNode, Style, style_fill, style_fill_stroke, style_stroke};
-import libzed.charting.theme.{PlotConfig};
+import libzed_framework.src.charting.audit.{audit_legend_uniformity};
+import libzed_framework.src.charting.components.{render_clean_panel, render_header_band};
+import libzed_framework.src.charting.metrics.{fmax, measure_text_px, plan_x_ticks};
+import libzed_framework.src.charting.scale.{Scale, f64_floor_int, scale_map};
+import libzed_framework.src.charting.scene.{SceneNode, Style, style_fill, style_fill_stroke, style_stroke};
+import libzed_framework.src.charting.theme.{PlotConfig};
 import libzed.math.num.{int_to_f64};
 import charting.style.{
     COLORS,
@@ -119,7 +119,14 @@ local legend_pill_nodes(cx: f64, ry: f64, pill_w: f64, label: Utf8String, color:
         LEGEND_PILL_CFG[#pillRx],
         style_fill_stroke(COLORS[#legendBg], COLORS[#legendStroke], 1.0, 1.0),
     );
-    swatch = rect_node(cx + px, ry + (ph - sw) * 0.5, sw, sw, LEGEND_PILL_CFG[#swatchRx], style_fill(color, 1.0));
+    swatch = rect_node(
+        cx + px,
+        ry + (ph - sw) * 0.5,
+        sw,
+        sw,
+        LEGEND_PILL_CFG[#swatchRx],
+        style_fill(color, 1.0),
+    );
     lbl = txt_node(
         cx + px + sw + LEGEND_PILL_CFG[#swatchGap],
         ry + ph * 0.5 + FONT_LEGEND * 0.34,

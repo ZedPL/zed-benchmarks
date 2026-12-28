@@ -1,5 +1,6 @@
 //! Thin loopback TCP/HTTP probe adapter for `scripts/run_http_arena.zed`.
 
+import libzed.net.socket_rt.{rt_close, rt_tcp_connect, rt_tcp_recv, rt_tcp_send};
 import runner.str_util.{BYTE_CR, BYTE_LF, BYTE_SPACE, str_starts_with};
 
 /// Maximum HTTP response probe buffer size in bytes.
@@ -15,26 +16,18 @@ local is_safe_http_path(req_path: Utf8String) -> bool = if !str_starts_with(req_
     }.ok
 };
 
-/// Performs a live loopback HTTP/1.1 GET probe against `127.0.0.1:port` using Zed native `netTcpConnect`.
+/// Performs a live loopback HTTP/1.1 GET probe against `127.0.0.1:port` via pure-RT `libzed.net.socket_rt`.
 probe_loopback_http(port: int[1..=65535], req_path: Utf8String) -> Utf8String = if !is_safe_http_path(
     req_path,
 ) { "" } else {
-    match netTcpConnect("127.0.0.1:${port}") {
-        #permissionDenied -> "",
-        #ioError -> "",
-        #timeout -> "",
-        sock -> {
+    match rt_tcp_connect("127.0.0.1:${port}") {
+        (sock is int) -> {
             req = "GET " ++ req_path ++ " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
-            _ = match netTcpSend(sock, req) { _ -> () };
-            resp = netTcpRecv(sock, HTTP_RECV_MAX_BYTES)
-                else (#permissionDenied
-                | #ioError
-                | #timeout
-                | #notFound
-                | #invalidUtf8
-                | #invalidLimit) -> @sentinel "";
-            _ = match netClose(sock) { _ -> () };
+            _ = match rt_tcp_send(sock, req) { _ -> () };
+            resp = match rt_tcp_recv(sock, HTTP_RECV_MAX_BYTES) { (s is Utf8String) -> s, _ -> "" };
+            _ = match rt_close(sock) { _ -> () };
             resp
         },
+        _ -> "",
     }
 };

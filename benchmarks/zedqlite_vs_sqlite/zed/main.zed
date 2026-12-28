@@ -4,9 +4,11 @@
 //! Usage: zedqlite_bench --correctness zedqlite_bench --interop-write <path.sqlite> zedqlite_bench
 //! --interop-read <path.sqlite> zedqlite_bench --bench [N]
 
-import libzed.zedqlite.value.{SqlValue, get_val, val_display, val_to_real};
-import libzed.zedqlite.value_fmt.{fmt_sql_int, parse_sql_int_exact, safe_round};
-import libzed.zedqlite.zedqlite.{
+import libzed.core.ieee754_bits.{pow2_f64};
+import libzed.text.text.ascii.{ascii_decode_hex_val};
+import libzed_framework.src.zedqlite.value.{SqlValue, get_val, val_display, val_to_real};
+import libzed_framework.src.zedqlite.value_fmt.{fmt_sql_int, parse_sql_int_exact, safe_round};
+import libzed_framework.src.zedqlite.zedqlite.{
     ZedqliteDb,
     ZedqliteStmt,
     zedqlite_bind_int,
@@ -28,7 +30,7 @@ import libzed.zedqlite.zedqlite.{
     zedqlite_reset,
     zedqlite_step,
 };
-import libzed.zedqlite.zedqlite_store.{
+import libzed_framework.src.zedqlite.zedqlite_store.{
     ZedqliteMapStore,
     zedqlite,
     zedqlite_store_begin_txn,
@@ -45,7 +47,7 @@ import libzed.zedqlite.zedqlite_store.{
     zedqlite_store_txn_remove,
     zedqlite_store_txn_set,
 };
-import libzed.zedqlite.zedqlite_txn.{
+import libzed_framework.src.zedqlite.zedqlite_txn.{
     ZedqliteTxn,
     commit,
     onAbort,
@@ -637,7 +639,7 @@ local run_interop_write(path: Utf8String) -> int {
     ok = ok_st && write_disk_bytes(path, raw);
     if !ok_st {
         _ = zedqlite_close(db3);
-    };
+    }
     if ok {
         _ = writeStdout("WROTE " ++ path ++ "\n");
         0

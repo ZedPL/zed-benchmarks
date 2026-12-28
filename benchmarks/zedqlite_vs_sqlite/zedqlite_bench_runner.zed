@@ -112,6 +112,16 @@ local resolve_libzed_dir(opts: BenchCliOpts) -> Str = if opts.libzed_root != "" 
     )
 };
 
+local resolve_libzed_framework_dir(opts: BenchCliOpts) -> Str = if opts.libzed_framework_root != "" {
+    opts.libzed_framework_root
+} else if os_getenv("ZED_LIBZED_FRAMEWORK_DIR") != "" { os_getenv("ZED_LIBZED_FRAMEWORK_DIR") } else {
+    c3 = tool_path_join(opts.bench_dir, "../../../libzed-framework");
+    if os_exists(tool_path_join(c3, "zed.manifest")) then c3 else tool_path_join(
+        opts.bench_dir,
+        "../../../../libzed-framework",
+    )
+};
+
 local build_and_audit(opts: BenchCliOpts, stage: Str, c_bin: Str, z_bin: Str) -> (int, Str, ElfAuditResult) {
     nil_e = audit_pure_static_elf(0, "NEEDED", "", "", "", true);
     c_src = tool_path_join(opts.bench_dir, "c/main.c");
@@ -120,9 +130,7 @@ local build_and_audit(opts: BenchCliOpts, stage: Str, c_bin: Str, z_bin: Str) ->
         return (2, "error: missing c/main.c or zed/main.zed under " ++ opts.bench_dir ++ "\n", nil_e);
     }
     lz = resolve_libzed_dir(opts);
-    fw = if opts.libzed_framework_root != "" then opts.libzed_framework_root else os_getenv(
-        "ZED_LIBZED_FRAMEWORK_DIR",
-    );
+    fw = resolve_libzed_framework_dir(opts);
     _ = os_write(tool_path_join(stage, "zed.manifest"), render_staged_manifest(lz, fw));
     c_cmd = "gcc -O3 -ffp-contract=off "
         ++ shell_quote(c_src)

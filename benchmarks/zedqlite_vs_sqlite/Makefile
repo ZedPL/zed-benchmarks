@@ -7,6 +7,7 @@ OBJCOPY       ?= objcopy
 RT_ARCHIVE    ?= /tmp/boot_v27_out/boot/libzed_rt_pure_full.a
 START_OBJ     ?= /tmp/boot_v27_out/boot/z20a_start.o
 LIBZED_DIR    ?= $(abspath ../../../libzed)
+LIBZED_FRAMEWORK_DIR ?= $(abspath ../../../libzed-framework)
 BUILD         ?= /tmp/zedqlite_build
 RUNNER_BIN    := $(BUILD)/zedqlite_bench_runner
 N             ?= 2000
@@ -45,12 +46,14 @@ self-test: build-runner
 bench: build-runner
 	ZED_S1_VERIFY_LIVE_ZERO=1 ZED_RT_STRICT=1 $(RUNNER_BIN) \
 		--bench-dir . --compiler $(ZED_COMPILER) --libzed-root $(LIBZED_DIR) \
+		--libzed-framework-root $(LIBZED_FRAMEWORK_DIR) \
 		--rt-archive $(RT_ARCHIVE) --start-obj $(START_OBJ) \
 		--build-dir $(BUILD) --n $(N) --warmup $(WARMUP) --samples $(SAMPLES)
 
 valgrind: build-runner
 	ZED_S1_VERIFY_LIVE_ZERO=1 ZED_RT_STRICT=1 $(RUNNER_BIN) \
 		--bench-dir . --compiler $(ZED_COMPILER) --libzed-root $(LIBZED_DIR) \
+		--libzed-framework-root $(LIBZED_FRAMEWORK_DIR) \
 		--rt-archive $(RT_ARCHIVE) --start-obj $(START_OBJ) \
 		--build-dir $(BUILD) --n $(N) --warmup $(WARMUP) --samples $(SAMPLES) \
 		--valgrind --valgrind-n $(VALGRIND_N)

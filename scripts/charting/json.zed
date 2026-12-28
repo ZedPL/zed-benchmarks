@@ -1,6 +1,6 @@
 //! Pure-Zed O(N) iterative RFC-8259 JSON parser and flat-arena DOM query helpers (`PortCaps = []`).
 
-import libzed.charting.scale.{pow10_f64};
+import libzed_framework.src.charting.scale.{pow10_f64};
 import libzed.math.num.{int_to_f64};
 import runner.str_util.{str_byte_slice, str_matches_at};
 
@@ -324,7 +324,7 @@ json_get(doc: JsonDoc, idx: int, k: Utf8String) -> int {
         cn = json_node(doc, cur);
         if cn.key == k {
             found' = cur;
-        };
+        }
         cur' = cn.next_sibling;
     }.found
 }

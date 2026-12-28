@@ -1,8 +1,8 @@
 //! Pure-Zed HTTP Arena protocol geomean, stripped binary size, and 1->16 core scaling SVG renderer built on
 //! `libzed.charting` v2 (`PortCaps = []`).
 
-import libzed.charting.scale.{scale_map, scale_new};
-import libzed.charting.scene.{Point2D, SceneNode, style_stroke};
+import libzed_framework.src.charting.scale.{scale_map, scale_new};
+import libzed_framework.src.charting.scene.{Point2D, SceneNode, style_stroke};
 import libzed.math.num.{int_to_f64};
 import charting.http_throughput.{HttpRow, empty_http_row, extract_http_rows};
 import charting.json.{JsonDoc, json_children, json_f64, json_get};
@@ -50,8 +50,12 @@ local proto_geomean(rows: [HttpRow], proto: Utf8String) -> (f64, f64) {
         while i < rows.len;
         r = rows[i];
         hit = r.protocol == proto && r.c_rps > 0.0;
-        zr' = if hit && r.zed_rps > 0.0 { zr.push(r.zed_rps / r.c_rps else #divByZero -> @sentinel 0.0) } else { zr };
-        rr' = if hit && r.rust_rps > 0.0 { rr.push(r.rust_rps / r.c_rps else #divByZero -> @sentinel 0.0) } else { rr };
+        zr' = if hit && r.zed_rps > 0.0 {
+            zr.push(r.zed_rps / r.c_rps else #divByZero -> @sentinel 0.0)
+        } else { zr };
+        rr' = if hit && r.rust_rps > 0.0 {
+            rr.push(r.rust_rps / r.c_rps else #divByZero -> @sentinel 0.0)
+        } else { rr };
     };
     (safe_geomean(c.zr), safe_geomean(c.rr))
 }
