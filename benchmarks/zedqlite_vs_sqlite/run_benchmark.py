@@ -129,6 +129,33 @@ def build_binaries(bench_dir: Path, libzed_root: Path, compiler: Path, build_dir
     return c_bin, zed_bin
 
 
+def resolve_libzed_root(bench_dir: Path, override: str) -> Path:
+    if override:
+        return Path(override)
+    candidates = []
+    env_dir = os.environ.get("ZED_LIBZED_DIR", "").strip()
+    if env_dir:
+        candidates.append(Path(env_dir))
+    candidates.append(bench_dir.parents[2] / "libzed")
+    git_res = run_cmd(
+        ["git", "-C", str(bench_dir), "rev-parse", "--git-common-dir"],
+        check=False,
+    )
+    if git_res.returncode == 0 and git_res.stdout.strip():
+        common_dir = Path(git_res.stdout.strip())
+        if not common_dir.is_absolute():
+            common_dir = (bench_dir / common_dir).resolve()
+        else:
+            common_dir = common_dir.resolve()
+        candidates.append(common_dir.parents[1] / "libzed")
+    candidates.append(Path.home() / "Work" / "libzed")
+    candidates.append(Path("/tmp/wt_zedqlite_libzed"))
+    for cand in candidates:
+        if (cand / "src" / "zedqlite").is_dir():
+            return cand
+    return bench_dir.parents[2] / "libzed"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=2000, help="Row count N for benchmark workloads")
@@ -142,12 +169,7 @@ def main():
     args = ap.parse_args()
 
     bench_dir = Path(__file__).resolve().parent
-    if args.libzed_root:
-        libzed_root = Path(args.libzed_root)
-    elif Path("/tmp/wt_zedqlite_libzed/src/zedqlite").exists():
-        libzed_root = Path("/tmp/wt_zedqlite_libzed")
-    else:
-        libzed_root = bench_dir.parents[2] / "libzed"
+    libzed_root = resolve_libzed_root(bench_dir, args.libzed_root)
 
     rt_driver_dir = Path("/home/luke/Work/zed-impl/zed/selfhost/stage1_driver")
     build_dir = Path(args.build_dir)
