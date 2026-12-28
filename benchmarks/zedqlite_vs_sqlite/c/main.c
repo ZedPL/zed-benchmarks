@@ -230,7 +230,26 @@ static int run_correctness(void) {
     }
     sqlite3_finalize(nst);
 
-    /* 9. Integrity check + DROP INDEX / DROP TABLE */
+    /* 9. Edge-case SQLite 3.54.1 parity (fast-path NULL index filter, LIMIT 0/-1, rowid affinity, 64-bit div/mod, Inf, qualified DISTINCT ORDER BY) */
+    exec_must(db,
+        "CREATE TABLE edge_t (id INTEGER PRIMARY KEY, x INTEGER);"
+        "CREATE INDEX idx_edge_x ON edge_t(x);"
+        "INSERT INTO edge_t VALUES (-3, 5), (-2, 10), (1, 15), (2, NULL), (3, 20);"
+    );
+    dump_query(db, "idx_le_nn", "SELECT id FROM edge_t WHERE x <= 15;");
+    dump_query(db, "lim_zero", "SELECT id FROM edge_t LIMIT 0;");
+    dump_query(db, "lim_neg", "SELECT id FROM edge_t LIMIT -1;");
+    dump_query(db, "rid_f_eq", "SELECT id FROM edge_t WHERE id = 2.5;");
+    dump_query(db, "rid_i_eq", "SELECT id FROM edge_t WHERE id = 2.0;");
+    dump_query(db, "rid_s_eq", "SELECT id FROM edge_t WHERE id = '2';");
+    dump_query(db, "rid_b_eq", "SELECT id FROM edge_t WHERE id = '2a';");
+    dump_query(db, "rid_lt_f", "SELECT id FROM edge_t WHERE id < 2.5;");
+    dump_query(db, "rid_gt_f", "SELECT id FROM edge_t WHERE id > -2.5;");
+    dump_query(db, "rid_le_t", "SELECT id FROM edge_t WHERE id <= 'abc';");
+    dump_query(db, "big_div", "SELECT 9007199254740993 / 1, 9007199254740993 % 2, -7 / 2, -7 % 2, 1e308 * 10.0, -(1e308 * 10.0);");
+    dump_query(db, "dist_q", "SELECT DISTINCT e.x FROM edge_t e ORDER BY e.x ASC;");
+
+    /* 10. Integrity check + DROP INDEX / DROP TABLE */
     exec_must(db, "DROP INDEX idx_emp_score; DROP TABLE emp_hi;");
     dump_query(db, "integrity", "PRAGMA integrity_check;");
 

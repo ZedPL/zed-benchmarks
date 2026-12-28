@@ -143,11 +143,13 @@ local run_correctness() -> int {
     db1 = exec_must(
         db0,
         "CREATE TABLE dept (id INTEGER PRIMARY KEY, dname TEXT NOT NULL, budget REAL DEFAULT 100.0);"
-            ++ "CREATE TABLE emp (id INTEGER PRIMARY KEY, dept_id INTEGER, name TEXT NOT NULL, score INTEGER, salary REAL);"
+            ++ "CREATE TABLE emp (id INTEGER PRIMARY KEY, dept_id INTEGER, name TEXT NOT NULL,"
+            ++ " score INTEGER, salary REAL);"
             ++ "CREATE INDEX idx_emp_dept ON emp(dept_id);"
             ++ "CREATE INDEX idx_emp_score ON emp(score);"
             ++ "CREATE UNIQUE INDEX idx_dept_name ON dept(dname);"
-            ++ "INSERT INTO dept VALUES (1, 'Engineering', 5000.5), (2, 'Sales', 3200.25), (3, 'Research', 4100.0), (4, 'Legal', 1500.0);",
+            ++ "INSERT INTO dept VALUES (1, 'Engineering', 5000.5), (2, 'Sales', 3200.25),"
+            ++ " (3, 'Research', 4100.0), (4, 'Legal', 1500.0);",
     );
     db2 = exec_must(db1, "BEGIN;");
     db3 = match zedqlite_prepare(
@@ -205,7 +207,8 @@ local run_correctness() -> int {
     db9 = dump_query(
         db8,
         "left_grp",
-        "SELECT d.id, d.dname, COUNT(e.id), COALESCE(SUM(e.score), 0), ROUND(COALESCE(AVG(e.salary), 0.0), 2) "
+        "SELECT d.id, d.dname, COUNT(e.id), COALESCE(SUM(e.score), 0),"
+            ++ " ROUND(COALESCE(AVG(e.salary), 0.0), 2) "
             ++ "FROM dept d LEFT JOIN emp e ON d.id = e.dept_id "
             ++ "GROUP BY d.id, d.dname ORDER BY d.id ASC;",
     );
@@ -214,13 +217,15 @@ local run_correctness() -> int {
         "inner_hv",
         "SELECT d.dname, COUNT(e.id) AS cnt, ROUND(SUM(e.salary), 2) AS tot "
             ++ "FROM emp e INNER JOIN dept d ON e.dept_id = d.id "
-            ++ "WHERE e.score >= 50 GROUP BY d.dname HAVING COUNT(e.id) >= 50 ORDER BY tot DESC, d.dname ASC;",
+            ++ "WHERE e.score >= 50 GROUP BY d.dname HAVING COUNT(e.id) >= 50"
+            ++ " ORDER BY tot DESC, d.dname ASC;",
     );
     db11 = dump_query(db10, "null_dept", "SELECT COUNT(*), MIN(id), MAX(id) FROM emp WHERE dept_id IS NULL;");
     db12 = dump_query(
         db11,
         "top_lim",
-        "SELECT id, name, score, salary FROM emp WHERE dept_id = 1 ORDER BY score DESC, id ASC LIMIT 5 OFFSET 3;",
+        "SELECT id, name, score, salary FROM emp WHERE dept_id = 1"
+            ++ " ORDER BY score DESC, id ASC LIMIT 5 OFFSET 3;",
     );
     db13 = dump_query(db12, "dist_dept", "SELECT DISTINCT dept_id FROM emp ORDER BY dept_id ASC;");
     db14 = dump_query(
@@ -322,7 +327,30 @@ local run_correctness() -> int {
             res.r
         },
     };
-    db28 = exec_must(db27, "DROP INDEX idx_emp_score; DROP TABLE emp_hi;");
+    db280 = exec_must(
+        db27,
+        "CREATE TABLE edge_t (id INTEGER PRIMARY KEY, x INTEGER);"
+            ++ "CREATE INDEX idx_edge_x ON edge_t(x);"
+            ++ "INSERT INTO edge_t VALUES (-3, 5), (-2, 10), (1, 15), (2, NULL), (3, 20);",
+    );
+    db28a = dump_query(db280, "idx_le_nn", "SELECT id FROM edge_t WHERE x <= 15;");
+    db28b = dump_query(db28a, "lim_zero", "SELECT id FROM edge_t LIMIT 0;");
+    db28c = dump_query(db28b, "lim_neg", "SELECT id FROM edge_t LIMIT -1;");
+    db28d = dump_query(db28c, "rid_f_eq", "SELECT id FROM edge_t WHERE id = 2.5;");
+    db28e = dump_query(db28d, "rid_i_eq", "SELECT id FROM edge_t WHERE id = 2.0;");
+    db28f = dump_query(db28e, "rid_s_eq", "SELECT id FROM edge_t WHERE id = '2';");
+    db28g = dump_query(db28f, "rid_b_eq", "SELECT id FROM edge_t WHERE id = '2a';");
+    db28h = dump_query(db28g, "rid_lt_f", "SELECT id FROM edge_t WHERE id < 2.5;");
+    db28i = dump_query(db28h, "rid_gt_f", "SELECT id FROM edge_t WHERE id > -2.5;");
+    db28j = dump_query(db28i, "rid_le_t", "SELECT id FROM edge_t WHERE id <= 'abc';");
+    db28k = dump_query(
+        db28j,
+        "big_div",
+        "SELECT 9007199254740993 / 1, 9007199254740993 % 2, -7 / 2, -7 % 2,"
+            ++ " 1e308 * 10.0, -(1e308 * 10.0);",
+    );
+    db28l = dump_query(db28k, "dist_q", "SELECT DISTINCT e.x FROM edge_t e ORDER BY e.x ASC;");
+    db28 = exec_must(db28l, "DROP INDEX idx_emp_score; DROP TABLE emp_hi;");
     db29 = dump_query(db28, "integrity", "PRAGMA integrity_check;");
     _ = zedqlite_close(db29);
     0
