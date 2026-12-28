@@ -1,7 +1,35 @@
-//! `mandelbrot_tile` — Pure-Zed Q16.16 deterministic 16-tile Mandelbrot parallel reduction.
+//! `mandelbrot_tile` — Pure-Zed Q16.16 deterministic 16-tile Mandelbrot OS-thread parallel reduction.
 //!
-//! Matches `benchmarks/multicore_scaling_16c/c/mandelbrot_tile.c` bit-for-bit across all core counts
-//! (`1..16`) and all 4 execution tiers (`--interp`, `--opt off`, `--opt release`, stripped AOT ELF).
+//! Dispatches across `1..=8` zero-libc OS worker threads (`s1_par_for_range_rc`, `s1_par_fold`, respecting
+//! `ZED_THREADS` / `ZED_RT_WORKERS`) and matches `benchmarks/multicore_scaling_16c/c/mandelbrot_tile.c`
+//! bit-for-bit across all core counts.
+
+@foreign("c", "s1_getenv")
+local rt_getenv: (name: Utf8String) -> Utf8String;
+
+@foreign("c", "s1_rc_drop")
+local rt_rc_drop: (p: int) -> int;
+
+@foreign("c", "s1_par_default_workers")
+local rt_par_default_workers: () -> int;
+
+@foreign("c", "s1_par_for_range_rc")
+local rt_par_for_range: (lo: int, hi: int, f: int -> int, workers: int, out_rc: int) -> int;
+
+@foreign("c", "s1_par_fold")
+local rt_par_fold: (arr_ptr: int, init: int, f: (int, int) -> int, workers: int) -> int;
+
+/// Minimum OS worker count for parallel dispatch.
+local PAR_MIN_WORKERS = 1;
+
+/// Maximum OS worker count supported by the zero-libc work-stealing pool.
+local PAR_MAX_WORKERS = 8;
+
+/// Bit shift separating packed tile `inside` count (bits 33..59) from `iters` sum (bits 0..32).
+local TILE_ITER_SHIFT = 33;
+
+/// Low 33-bit mask extracting summed escape iterations (`max 8192*8192*50 = 3_355_443_200 < 2^33`).
+local TILE_ITER_MASK = 8589934591;
 
 /// Grid dimension (`16..=8192`).
 local type Dim = int[16..=8192];
@@ -50,9 +78,6 @@ local ASCII_ZERO = 48;
 
 /// ASCII codepoint for `'9'`.
 local ASCII_NINE = 57;
-
-/// Per-tile reduction counters (`inside` pixel count and total escape `iters`).
-struct TileOut { inside: int, iters: int }
 
 /// Maps decimal digit `0..=9` to ASCII.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
@@ -110,8 +135,8 @@ local pixel_iters(cr: int, ci: int) -> int = loop it {
     };
 }.cnt;
 
-/// Evaluates one horizontal tile [tid] (`0..NUM_TILES - 1`) of the [rows] x [cols] grid.
-local run_tile(tid: int, rows: Dim, cols: Dim) -> TileOut {
+/// Evaluates one horizontal tile [tid] (`0..NUM_TILES - 1`), packing `(inside << 33) | iters`.
+local run_tile_packed(tid: int, rows: Dim, cols: Dim) -> int {
     r0 = tid * rows div NUM_TILES;
     r1 = (tid + 1) * rows div NUM_TILES;
     st = loop {
@@ -133,23 +158,42 @@ local run_tile(tid: int, rows: Dim, cols: Dim) -> TileOut {
         loc_it' = loc_it + row_res.rit;
         r' = r + 1;
     };
-    TileOut(inside: st.loc_in, iters: st.loc_it)
+    shl(st.loc_in, TILE_ITER_SHIFT) + st.loc_it
 }
 
-/// Builds `[0, 1, ..., NUM_TILES - 1]` for parallel tile fan-out.
-local make_tile_ids() -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < NUM_TILES;
-    out' = out.push(i);
-}.out;
+/// Resolves active OS worker count (`1..=8`) from `ZED_THREADS` / `ZED_RT_WORKERS` or runtime default.
+local resolve_workers() -> int {
+    s0 = rt_getenv("ZED_THREADS");
+    s = if s0.byte_len > 0 { s0 } else { rt_getenv("ZED_RT_WORKERS") };
+    if s.byte_len <= 0 { rt_par_default_workers() } else {
+        st = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < s.byte_len && !done;
+            b = s.byte_at(i);
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = acc * DEC_BASE + (b - ASCII_ZERO);
+                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
+            st.acc
+        }
+    }
+}
 
-/// Executes `mandelbrot_tile` for [rows] x [cols] and formats canonical stdout.
+/// Executes `mandelbrot_tile` for [rows] x [cols] on OS worker threads and formats canonical stdout.
 run_mandelbrot(rows: Dim, cols: Dim) -> Utf8String {
-    tiles = for tid in make_tile_ids() { run_tile(tid, rows, cols) };
-    ins_arr = for t in tiles { t.inside };
-    its_arr = for t in tiles { t.iters };
-    total_in = ins_arr >< (+) else #empty -> @sentinel 0;
-    total_it = its_arr >< (+) else #empty -> @sentinel 0;
+    w = resolve_workers();
+    tiles = rt_par_for_range(0, NUM_TILES, (tid: int) -> run_tile_packed(tid, rows, cols), w, 0);
+    packed = rt_par_fold(tiles, 0, (a: int, b: int) -> a + b, w);
+    _d = rt_rc_drop(tiles);
+    total_in = shr(packed, TILE_ITER_SHIFT);
+    total_it = bitAnd(packed, TILE_ITER_MASK);
     safe_in: int[0..] = if total_in < 0 { 0 } else { total_in };
     safe_it: int[0..] = if total_it < 0 { 0 } else { total_it };
     parts: [Utf8String] = [

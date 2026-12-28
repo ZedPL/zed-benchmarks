@@ -1,8 +1,29 @@
-//! Deterministic compute-heavy map-reduce (`parallel_worksteal_reduce`).
+//! Deterministic compute-heavy OS-thread work-stealing map-reduce (`parallel_worksteal_reduce`).
 //!
 //! Computes Collatz stopping-time trajectories and Horner modular polynomial mixing over `N` independent
-//! items using a pure comprehension and associative parallel fold `>< (+)` (`PortCaps = []`, zero magic
-//! numbers).
+//! items across `1..=8` zero-libc OS worker threads (`s1_par_for_range_rc`, `s1_par_fold`, respecting
+//! `ZED_THREADS` / `ZED_RT_WORKERS`) with bit-identical C parity.
+
+@foreign("c", "s1_getenv")
+local rt_getenv: (name: Utf8String) -> Utf8String;
+
+@foreign("c", "s1_rc_drop")
+local rt_rc_drop: (p: int) -> int;
+
+@foreign("c", "s1_par_default_workers")
+local rt_par_default_workers: () -> int;
+
+@foreign("c", "s1_par_for_range_rc")
+local rt_par_for_range: (lo: int, hi: int, f: int -> int, workers: int, out_rc: int) -> int;
+
+@foreign("c", "s1_par_fold")
+local rt_par_fold: (arr_ptr: int, init: int, f: (int, int) -> int, workers: int) -> int;
+
+/// Minimum OS worker count for parallel dispatch.
+local PAR_MIN_WORKERS = 1;
+
+/// Maximum OS worker count supported by the zero-libc work-stealing pool.
+local PAR_MAX_WORKERS = 8;
 
 /// Minimum allowed item count.
 local MIN_N = 1;
@@ -58,6 +79,9 @@ local DEC_BASE = 10;
 /// ASCII codepoint for `'0'`.
 local ASCII_ZERO = 48;
 
+/// ASCII codepoint for `'9'`.
+local ASCII_NINE = 57;
+
 /// Formats a single decimal digit `0..=9` as ASCII.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
@@ -102,18 +126,39 @@ local collatz_item_work(idx: int) -> int {
     (h1 * HORNER_B + idx mod IDX_MOD * HORNER_C) mod POLY_MOD
 }
 
-/// Builds the index sequence `[0, 1, ..., n - 1]` for comprehension map-reduce.
-local make_indices(n: int[0..]) -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < n;
-    out' = out.push(i);
-}.out;
-
-/// Maps [collatz_item_work] over `0..n` and folds via associative parallel `>< (+)`.
-local reduce_items(n: int[0..]) -> int {
-    mapped = for idx in make_indices(n) { collatz_item_work(idx) };
-    mapped >< (+) else #empty -> @sentinel 0
+/// Resolves active OS worker count (`1..=8`) from `ZED_THREADS` / `ZED_RT_WORKERS` or runtime default.
+local resolve_workers() -> int {
+    s0 = rt_getenv("ZED_THREADS");
+    s = if s0.byte_len > 0 { s0 } else { rt_getenv("ZED_RT_WORKERS") };
+    if s.byte_len <= 0 { rt_par_default_workers() } else {
+        st = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < s.byte_len && !done;
+            b = s.byte_at(i);
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = acc * DEC_BASE + (b - ASCII_ZERO);
+                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
+            st.acc
+        }
+    }
 }
+
+/// Maps [collatz_item_work] over `0..<n` and folds via OS-thread work-stealing pool.
+local reduce_items(n: int[0..]) -> int = if n <= 0 { 0 } else {
+    w = resolve_workers();
+    mapped = rt_par_for_range(0, n, (idx: int) -> collatz_item_work(idx), w, 0);
+    total = rt_par_fold(mapped, 0, (a: int, b: int) -> a + b, w);
+    _d = rt_rc_drop(mapped);
+    total
+};
 
 /// PMU benchmark entry point (`zedc bench --require-pmu`) over [n] independent map-reduce items.
 bench_parallel_worksteal_reduce(n: int) -> int {

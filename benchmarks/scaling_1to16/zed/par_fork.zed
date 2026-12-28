@@ -1,6 +1,28 @@
-//! `par_fork` — Pure-Zed 16-branch `ParFork` fan-out and `&&&`/`|||` short-circuit benchmark.
+//! `par_fork` — Pure-Zed 16-branch OS-thread fan-out and `&&&`/`|||` short-circuit benchmark.
 //!
-//! Matches `benchmarks/scaling_1to16/c/par_fork.c` bit-for-bit across all core counts (`1..16`).
+//! Dispatches across `1..=8` zero-libc OS worker threads (`s1_par_for_range_rc`, `s1_par_fold`, respecting
+//! `ZED_THREADS` / `ZED_RT_WORKERS`) and matches `benchmarks/scaling_1to16/c/par_fork.c` bit-for-bit.
+
+@foreign("c", "s1_getenv")
+local rt_getenv: (name: Utf8String) -> Utf8String;
+
+@foreign("c", "s1_rc_drop")
+local rt_rc_drop: (p: int) -> int;
+
+@foreign("c", "s1_par_default_workers")
+local rt_par_default_workers: () -> int;
+
+@foreign("c", "s1_par_for_range_rc")
+local rt_par_for_range: (lo: int, hi: int, f: int -> int, workers: int, out_rc: int) -> int;
+
+@foreign("c", "s1_par_fold")
+local rt_par_fold: (arr_ptr: int, init: int, f: (int, int) -> int, workers: int) -> int;
+
+/// Minimum OS worker count for parallel dispatch.
+local PAR_MIN_WORKERS = 1;
+
+/// Maximum OS worker count supported by the zero-libc work-stealing pool.
+local PAR_MAX_WORKERS = 8;
 
 /// Default problem size `N` when no CLI argument is supplied.
 local DEFAULT_N = 200000;
@@ -115,25 +137,40 @@ local branch_work(branch_id: int, n: int) -> int {
 /// Heavy predicate used as the skipped sibling in `early` short-circuit `ParFork` mode.
 local heavy_branch_ok(branch_id: int, n: int) -> bool = branch_work(branch_id, n) >= 0;
 
-/// Builds `[0, 1, ..., NUM_BRANCHES - 1]` for parallel branch fan-out.
-local make_branch_ids() -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < NUM_BRANCHES;
-    out' = out.push(i);
-}.out;
+/// Resolves active OS worker count (`1..=8`) from `ZED_THREADS` / `ZED_RT_WORKERS` or runtime default.
+local resolve_workers() -> int {
+    s0 = rt_getenv("ZED_THREADS");
+    s = if s0.byte_len > 0 { s0 } else { rt_getenv("ZED_RT_WORKERS") };
+    if s.byte_len <= 0 { rt_par_default_workers() } else {
+        st = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < s.byte_len && !done;
+            b = s.byte_at(i);
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = acc * DEC_BASE + (b - ASCII_ZERO);
+                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
+            st.acc
+        }
+    }
+}
 
-/// Runs `scan` mode across all 16 independent branches and combines digests via `>< (+)`.
+/// Runs `scan` mode across 16 branches on OS worker threads and folds digests via `s1_par_fold`.
 local run_scan(n: int) -> (int, int) {
-    vals = for b in make_branch_ids() { branch_work(b, n) };
-    raw_sum = vals >< (+) else #empty -> @sentinel 0;
+    w = resolve_workers();
+    vals = rt_par_for_range(0, NUM_BRANCHES, (b: int) -> branch_work(b, n), w, 0);
+    raw_sum = rt_par_fold(vals, 0, (a: int, b: int) -> a + b, w);
+    min_val = rt_par_fold(vals, 0, (a: int, b: int) -> if a < b { a } else { b }, w);
+    _d = rt_rc_drop(vals);
     digest = raw_sum mod HASH_MOD;
-    v0 = if vals.len > 0 { vals[0] } else { 0 };
-    v1 = if vals.len > 1 { vals[1] } else { 0 };
-    v14 = if vals.len > 14 { vals[14] } else { 0 };
-    v15 = if vals.len > 15 { vals[15] } else { 0 };
-    ok_lo = v0 >= 0 &&& v1 >= 0;
-    ok_hi = v14 >= 0 &&& v15 >= 0;
-    all_ok = if ok_lo &&& ok_hi { 1 } else { 0 };
+    all_ok = if min_val >= 0 { 1 } else { 0 };
     (all_ok, digest)
 }
 

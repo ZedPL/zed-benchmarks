@@ -1,7 +1,35 @@
-//! `par_mapreduce_hash` — Pure-Zed 16-shard keyed hash-table map-reduce aggregation.
+//! `par_mapreduce_hash` — Pure-Zed 16-shard keyed hash-table map-reduce on OS worker threads.
 //!
-//! Matches `benchmarks/multicore_scaling_16c/c/par_mapreduce_hash.c` bit-for-bit across all core counts
-//! (`1..16`) and all 4 execution tiers (`--interp`, `--opt off`, `--opt release`, stripped AOT ELF).
+//! Dispatches across `1..=8` zero-libc OS worker threads (`s1_par_for_range_rc`, `s1_par_fold`, respecting
+//! `ZED_THREADS` / `ZED_RT_WORKERS`) over cache-line-isolated disjoint shard buffers and matches
+//! `benchmarks/multicore_scaling_16c/c/par_mapreduce_hash.c` bit-for-bit across all core counts.
+
+@foreign("c", "s1_getenv")
+local rt_getenv: (name: Utf8String) -> Utf8String;
+
+@foreign("c", "s1_rc_drop")
+local rt_rc_drop: (p: int) -> int;
+
+@foreign("c", "s1_par_default_workers")
+local rt_par_default_workers: () -> int;
+
+@foreign("c", "s1_par_for_range_rc")
+local rt_par_for_range: (lo: int, hi: int, f: int -> int, workers: int, out_rc: int) -> int;
+
+@foreign("c", "s1_par_fold")
+local rt_par_fold: (arr_ptr: int, init: int, f: (int, int) -> int, workers: int) -> int;
+
+@foreign("c", "s1_slab_buf_alloc_zero")
+local rt_buf_alloc_zero: (nbytes: int) -> int;
+
+@foreign("c", "s1_slab_buf_free")
+local rt_buf_free: (ptr: int, nbytes: int) -> int;
+
+@foreign("c", "__rt_load_u64")
+local rt_ld64: (addr: int) -> int;
+
+@foreign("c", "__rt_store_u64")
+local rt_st64: (addr: int, val: int) -> int;
 
 /// Bounded per-shard item count (`16..=2_000_000`).
 local type ItemCount = int[16..=2000000];
@@ -24,8 +52,20 @@ local MAX_ITEMS = 2000000;
 /// Number of independent parallel hash-aggregation shards (`16`).
 local NUM_SHARDS = 16;
 
+/// Minimum OS worker count for parallel dispatch.
+local PAR_MIN_WORKERS = 1;
+
+/// Maximum OS worker count supported by the zero-libc work-stealing pool.
+local PAR_MAX_WORKERS = 8;
+
 /// Power-of-two hash bucket count per shard (`64`).
 local NUM_BUCKETS = 64;
+
+/// Disjoint per-shard work stride (`bsum[64]` + `bcnt[64]` = 128 words = 1024 bytes).
+local SHARD_WORDS = 128;
+
+/// Cache-line-isolated output stride (8 words = 64 bytes per shard summary).
+local OUT_STRIDE_WORDS = 8;
 
 /// Bitmask mapping hash keys into `0..<NUM_BUCKETS`.
 local BUCKET_MASK = 63;
@@ -84,9 +124,6 @@ local ASCII_NINE = 57;
 /// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A_OFF = 87;
 
-/// Per-shard hash-aggregation summary.
-struct HashShardDigest { total_cnt: int, total_sum: int, max_bucket: int, chk: U56 }
-
 /// Maps decimal digit `0..=9` to ASCII.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
 
@@ -130,81 +167,109 @@ local parse_items(s: Utf8String, fallback: ItemCount) -> ItemCount {
     }
 }
 
-/// Allocates a zero-initialized bucket array of length `NUM_BUCKETS`.
-local make_buckets() -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < NUM_BUCKETS;
-    out' = out.push(0);
-}.out;
+/// Resolves active OS worker count (`1..=8`) from `ZED_THREADS` / `ZED_RT_WORKERS` or runtime default.
+local resolve_workers() -> int {
+    s0 = rt_getenv("ZED_THREADS");
+    s = if s0.byte_len > 0 { s0 } else { rt_getenv("ZED_RT_WORKERS") };
+    if s.byte_len <= 0 { rt_par_default_workers() } else {
+        st = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < s.byte_len && !done;
+            b = s.byte_at(i);
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = acc * DEC_BASE + (b - ASCII_ZERO);
+                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
+            st.acc
+        }
+    }
+}
 
-/// Aggregates [items] deterministic keyed records into 64 hash buckets for shard [sid].
-local run_shard(sid: int, items: ItemCount) -> HashShardDigest {
+/// Aggregates [items] keyed records into 64 hash buckets inside shard [sid]'s disjoint slice.
+local run_shard_raw(sid: int, items: int, work_base: int, out_base: int) -> int {
+    bsum_p = work_base + shl(sid * SHARD_WORDS, 3);
+    bcnt_p = bsum_p + shl(NUM_BUCKETS, 3);
     seed0 = bitAnd(LCG_SEED_BASE + sid * SHARD_SEED_STRIDE, LCG_MASK);
-    fin = loop i {
-        initial rng = seed0;
-        initial .bsum = make_buckets();
-        initial .bcnt = make_buckets();
+    _fill = loop i {
+        initial .rng = seed0;
         while i < items;
         nr = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
         b = bitAnd(shr(nr, KEY_SHIFT), BUCKET_MASK);
         val = shr(nr, VAL_SHIFT) mod VAL_MOD + 1;
-        old_s = bsum[b] else #outOfBounds -> @sentinel 0;
-        old_c = bcnt[b] else #outOfBounds -> @sentinel 0;
-        bsum' = if b >= 0 && b < bsum.len { bsum.set(b, old_s + val) } else { bsum };
-        bcnt' = if b >= 0 && b < bcnt.len { bcnt.set(b, old_c + 1) } else { bcnt };
+        boff = shl(b, 3);
+        _s0 = rt_st64(bsum_p + boff, rt_ld64(bsum_p + boff) + val);
+        _s1 = rt_st64(bcnt_p + boff, rt_ld64(bcnt_p + boff) + 1);
         rng' = nr;
-    };
+    }.rng;
     agg = loop b {
         initial .tcnt = 0;
         initial .tsum = 0;
         initial .mb = 0;
-        initial .chk: U56 = 0;
-        while b < fin.bsum.len && b < fin.bcnt.len;
-        bs = fin.bsum[b];
-        bc = fin.bcnt[b];
+        initial .chk = 0;
+        while b < NUM_BUCKETS;
+        boff = shl(b, 3);
+        bs = rt_ld64(bsum_p + boff);
+        bc = rt_ld64(bcnt_p + boff);
         tcnt' = tcnt + bc;
         tsum' = tsum + bs;
         mb' = if bs > mb { bs } else { mb };
         chk' = bitAnd(chk * CHK_MULT + bs + bc * CNT_WEIGHT, MASK56);
     };
-    HashShardDigest(total_cnt: agg.tcnt, total_sum: agg.tsum, max_bucket: agg.mb, chk: agg.chk)
+    slot = out_base + shl(sid * OUT_STRIDE_WORDS, 3);
+    _o0 = rt_st64(slot, agg.tcnt) + rt_st64(slot + 8, agg.tsum);
+    _o1 = rt_st64(slot + 16, agg.mb) + rt_st64(slot + 24, agg.chk);
+    agg.tsum
 }
 
-/// Builds `[0, 1, ..., NUM_SHARDS - 1]` for parallel map-reduce hash shard dispatch.
-local make_shard_ids() -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < NUM_SHARDS;
-    out' = out.push(i);
-}.out;
-
-/// Executes `par_mapreduce_hash` across 16 shards of [items] items and formats canonical stdout.
+/// Executes `par_mapreduce_hash` across 16 shards on OS worker threads and formats stdout.
 run_mapreduce(items: ItemCount) -> Utf8String {
-    shards = for sid in make_shard_ids() { run_shard(sid, items) };
-    c_arr = for s in shards { s.total_cnt };
-    s_arr = for s in shards { s.total_sum };
-    m_arr = for s in shards { s.max_bucket };
-    tcnt = c_arr >< (+) else #empty -> @sentinel 0;
-    tsum = s_arr >< (+) else #empty -> @sentinel 0;
-    mb = m_arr >< max else #empty -> @sentinel 0;
-    chk = loop i {
-        initial .acc: U56 = 0;
-        while i < shards.len;
-        sd = shards[i];
-        acc' = bitAnd(acc + sd.chk, MASK56);
-    }.acc;
+    w = resolve_workers();
+    work_sz = 16384;
+    out_sz = 4096;
+    work_base = rt_buf_alloc_zero(work_sz);
+    out_base = rt_buf_alloc_zero(out_sz);
+    sums = rt_par_for_range(
+        0,
+        NUM_SHARDS,
+        (sid: int) -> run_shard_raw(sid, items, work_base, out_base),
+        w,
+        0,
+    );
+    tsum = rt_par_fold(sums, 0, (a: int, b: int) -> a + b, w);
+    agg = loop sid {
+        initial .tcnt = 0;
+        initial .mb = 0;
+        initial .chk: U56 = 0;
+        while sid < NUM_SHARDS;
+        slot = out_base + shl(sid * OUT_STRIDE_WORDS, 3);
+        tcnt' = tcnt + rt_ld64(slot);
+        smb = rt_ld64(slot + 16);
+        mb' = if smb > mb { smb } else { mb };
+        chk' = bitAnd(chk + rt_ld64(slot + 24), MASK56);
+    };
+    _d0 = rt_rc_drop(sums);
+    _f0 = rt_buf_free(work_base, work_sz);
+    _f1 = rt_buf_free(out_base, out_sz);
     parts: [Utf8String] = [
         "shards=",
         fmt_nonneg(NUM_SHARDS),
         " items_per_shard=",
         fmt_nonneg(items),
         " total_cnt=",
-        fmt_nonneg(max(tcnt, 0)),
+        fmt_nonneg(max(agg.tcnt, 0)),
         " total_sum=",
         fmt_nonneg(max(tsum, 0)),
         " max_bucket=",
-        fmt_nonneg(max(mb, 0)),
+        fmt_nonneg(max(agg.mb, 0)),
         " chk=",
-        fmt_hex14(chk, HEX_DIGITS, ""),
+        fmt_hex14(agg.chk, HEX_DIGITS, ""),
         "\n",
     ];
     parts.concat("")

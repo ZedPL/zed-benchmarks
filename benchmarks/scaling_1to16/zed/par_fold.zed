@@ -1,6 +1,28 @@
-//! `par_fold` — Pure-Zed associative canonical-tree `ParFold` (`>< (+)`, `>< (max)`) benchmark.
+//! `par_fold` — Pure-Zed associative canonical-tree parallel map-reduce benchmark.
 //!
-//! Matches `benchmarks/scaling_1to16/c/par_fold.c` bit-for-bit across all core counts (`1..16`).
+//! Dispatches across `1..=8` zero-libc OS worker threads (`s1_par_for_range_rc`, `s1_par_fold`, respecting
+//! `ZED_THREADS` / `ZED_RT_WORKERS`) and matches `benchmarks/scaling_1to16/c/par_fold.c` bit-for-bit.
+
+@foreign("c", "s1_getenv")
+local rt_getenv: (name: Utf8String) -> Utf8String;
+
+@foreign("c", "s1_rc_drop")
+local rt_rc_drop: (p: int) -> int;
+
+@foreign("c", "s1_par_default_workers")
+local rt_par_default_workers: () -> int;
+
+@foreign("c", "s1_par_for_range_rc")
+local rt_par_for_range: (lo: int, hi: int, f: int -> int, workers: int, out_rc: int) -> int;
+
+@foreign("c", "s1_par_fold")
+local rt_par_fold: (arr_ptr: int, init: int, f: (int, int) -> int, workers: int) -> int;
+
+/// Minimum OS worker count for parallel dispatch.
+local PAR_MIN_WORKERS = 1;
+
+/// Maximum OS worker count supported by the zero-libc work-stealing pool.
+local PAR_MAX_WORKERS = 8;
 
 /// Default item count when no CLI argument is supplied.
 local DEFAULT_N = 250000;
@@ -103,18 +125,38 @@ local item_work(idx: int) -> int {
     (h1 * HORNER_B + idx mod IDX_MOD * HORNER_C) mod POLY_MOD
 }
 
-/// Builds `[0, 1, ..., n - 1]` for comprehension map-reduce.
-local make_indices(n: int[0..]) -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < n;
-    out' = out.push(i);
-}.out;
+/// Resolves active OS worker count (`1..=8`) from `ZED_THREADS` / `ZED_RT_WORKERS` or runtime default.
+local resolve_workers() -> int {
+    s0 = rt_getenv("ZED_THREADS");
+    s = if s0.byte_len > 0 { s0 } else { rt_getenv("ZED_RT_WORKERS") };
+    if s.byte_len <= 0 { rt_par_default_workers() } else {
+        st = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < s.byte_len && !done;
+            b = s.byte_at(i);
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = acc * DEC_BASE + (b - ASCII_ZERO);
+                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
+            st.acc
+        }
+    }
+}
 
-/// Maps [item_work] over `0..n` and reduces via associative parallel `>< (+)` and `>< (max)`.
+/// Maps [item_work] over `0..<n` and reduces via OS-thread work-stealing `s1_par_for_range_rc`/`s1_par_fold`.
 local reduce_items(n: int[1..=5000000]) -> (int, int) {
-    mapped = for idx in make_indices(n) { item_work(idx) };
-    total = mapped >< (+) else #empty -> @sentinel 0;
-    max_item = mapped >< max else #empty -> @sentinel 0;
+    w = resolve_workers();
+    mapped = rt_par_for_range(0, n, (idx: int) -> item_work(idx), w, 0);
+    total = rt_par_fold(mapped, 0, (a: int, b: int) -> a + b, w);
+    max_item = rt_par_fold(mapped, 0, (a: int, b: int) -> if a > b { a } else { b }, w);
+    _d = rt_rc_drop(mapped);
     (total, max_item)
 }
 

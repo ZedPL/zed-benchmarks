@@ -1,8 +1,35 @@
-//! `par_dijkstra` — Pure-Zed 16-shard binary-min-heap Dijkstra shortest-path benchmark.
+//! `par_dijkstra` — Pure-Zed 16-shard binary-min-heap Dijkstra shortest-path benchmark on OS threads.
 //!
-//! Uses strictly `RC == 1` unboxed loop-carried heap and distance arrays (`O((V + E) log V)`), matching
-//! `benchmarks/multicore_scaling_16c/c/par_dijkstra.c` bit-for-bit across all core counts (`1..16`) and all 4
-//! execution tiers (`--interp`, `--opt off`, `--opt release`, stripped AOT ELF).
+//! Dispatches across `1..=8` zero-libc OS worker threads (`s1_par_for_range_rc`, `s1_par_fold`, respecting
+//! `ZED_THREADS` / `ZED_RT_WORKERS`) over cache-line-isolated disjoint shard buffers and matches
+//! `benchmarks/multicore_scaling_16c/c/par_dijkstra.c` bit-for-bit across all core counts.
+
+@foreign("c", "s1_getenv")
+local rt_getenv: (name: Utf8String) -> Utf8String;
+
+@foreign("c", "s1_rc_drop")
+local rt_rc_drop: (p: int) -> int;
+
+@foreign("c", "s1_par_default_workers")
+local rt_par_default_workers: () -> int;
+
+@foreign("c", "s1_par_for_range_rc")
+local rt_par_for_range: (lo: int, hi: int, f: int -> int, workers: int, out_rc: int) -> int;
+
+@foreign("c", "s1_par_fold")
+local rt_par_fold: (arr_ptr: int, init: int, f: (int, int) -> int, workers: int) -> int;
+
+@foreign("c", "s1_slab_buf_alloc_zero")
+local rt_buf_alloc_zero: (nbytes: int) -> int;
+
+@foreign("c", "s1_slab_buf_free")
+local rt_buf_free: (ptr: int, nbytes: int) -> int;
+
+@foreign("c", "__rt_load_u64")
+local rt_ld64: (addr: int) -> int;
+
+@foreign("c", "__rt_store_u64")
+local rt_st64: (addr: int, val: int) -> int;
 
 /// Bounded per-shard node count (`16..=65536`).
 local type NodeCount = int[16..=65536];
@@ -24,6 +51,15 @@ local MAX_NODES = 65536;
 
 /// Number of independent parallel Dijkstra shards (`16`).
 local NUM_SHARDS = 16;
+
+/// Minimum OS worker count for parallel dispatch.
+local PAR_MIN_WORKERS = 1;
+
+/// Maximum OS worker count supported by the zero-libc work-stealing pool.
+local PAR_MAX_WORKERS = 8;
+
+/// Cache-line-isolated output stride (8 words = 64 bytes per shard summary).
+local OUT_STRIDE_WORDS = 8;
 
 /// Sentinel infinity distance (`10^9`) for unvisited vertices.
 local INF_DIST = 1000000000;
@@ -57,17 +93,6 @@ local ASCII_NINE = 57;
 
 /// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
 local ASCII_HEX_A_OFF = 87;
-
-/// Per-shard shortest-path summary.
-struct DijkstraDigest { reachable: int, dist_sum: int, max_dist: int, chk: U56 }
-
-/// Reads integer element [idx] from [xs], returning [dflt] when out of bounds.
-local get_int(xs: [int], idx: int, dflt: int) -> int = xs[idx] else #outOfBounds -> @sentinel dflt;
-
-/// Updates `xs[idx]` to [val] in place (`RC == 1`), returning [xs] unchanged when out of bounds.
-local set_int(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len {
-    xs.set(idx, val)
-} else { xs };
 
 /// Maps decimal digit `0..=9` to ASCII.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
@@ -112,133 +137,158 @@ local parse_nodes(s: Utf8String, fallback: NodeCount) -> NodeCount {
     }
 }
 
-/// Allocates a `[int]` array of length [n] filled with [val].
-local fill_arr(n: int[0..], val: int) -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < n;
-    out' = out.push(val);
-}.out;
-
-/// Pushes `(u, d)` into binary min-heap `(hn, hd, hlen)` with strictly `RC == 1` in-place sift-up.
-local heap_push(hn: [int], hd: [int], hlen: int, u: int, d: int) -> ([int], [int], int) {
-    ns0 = if hlen < hn.len { set_int(hn, hlen, u) } else { hn.push(u) };
-    ds0 = if hlen < hd.len { set_int(hd, hlen, d) } else { hd.push(d) };
-    st = loop {
-        initial i = hlen;
-        initial .ns: [int] = ns0;
-        initial .ds: [int] = ds0;
-        initial done = false;
-        while i > 0 && !done;
-        p = (i - 1) div 2;
-        dp = get_int(ds, p, 0);
-        di = get_int(ds, i, 0);
-        if dp <= di {
-            done' = true;
-        } else {
-            np = get_int(ns, p, 0);
-            ni = get_int(ns, i, 0);
-            ns' = set_int(set_int(ns, p, ni), i, np);
-            ds' = set_int(set_int(ds, p, di), i, dp);
-            i' = p;
-        };
-    };
-    (st.ns, st.ds, hlen + 1)
-}
-
-/// Pops the minimum `(u, d)` from non-empty binary min-heap `(hn, hd, hlen)` with `RC == 1` sift-down.
-local heap_pop(hn: [int], hd: [int], hlen: int) -> ([int], [int], int, int, int) {
-    out_u = get_int(hn, 0, 0);
-    out_d = get_int(hd, 0, 0);
-    n = hlen - 1;
-    if n <= 0 { (hn, hd, 0, out_u, out_d) } else {
-        last_u = get_int(hn, n, 0);
-        last_d = get_int(hd, n, 0);
-        ns0 = set_int(hn, 0, last_u);
-        ds0 = set_int(hd, 0, last_d);
-        st = loop {
-            initial i = 0;
-            initial .ns: [int] = ns0;
-            initial .ds: [int] = ds0;
-            initial done = false;
-            while !done;
-            l = i * 2 + 1;
-            r = l + 1;
-            di = get_int(ds, i, INF_DIST);
-            dl = if l < n { get_int(ds, l, INF_DIST) } else { INF_DIST };
-            dr = if r < n { get_int(ds, r, INF_DIST) } else { INF_DIST };
-            sm = if l < n && dl < di { if r < n && dr < dl { r } else { l } } else if r < n && dr < di {
-                r
-            } else { i };
-            if sm == i {
+/// Resolves active OS worker count (`1..=8`) from `ZED_THREADS` / `ZED_RT_WORKERS` or runtime default.
+local resolve_workers() -> int {
+    s0 = rt_getenv("ZED_THREADS");
+    s = if s0.byte_len > 0 { s0 } else { rt_getenv("ZED_RT_WORKERS") };
+    if s.byte_len <= 0 { rt_par_default_workers() } else {
+        st = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < s.byte_len && !done;
+            b = s.byte_at(i);
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = acc * DEC_BASE + (b - ASCII_ZERO);
+                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                saw' = true;
+            } else if saw {
                 done' = true;
-            } else {
-                ni = get_int(ns, i, 0);
-                nsm = get_int(ns, sm, 0);
-                dsm = get_int(ds, sm, 0);
-                ns' = set_int(set_int(ns, i, nsm), sm, ni);
-                ds' = set_int(set_int(ds, i, dsm), sm, di);
-                i' = sm;
             };
         };
-        (st.ns, st.ds, n, out_u, out_d)
+        if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
+            st.acc
+        }
     }
 }
 
-/// Relaxes one directed edge `(u -> v, w)` updating `dist` and heap arrays in-place (`RC == 1`).
-local relax_edge(dist: [int], hn: [int], hd: [int], hlen: int, v: int, nd: int) -> (
-    [int],
-    [int],
-    [int],
-    int,
-) {
-    dv = get_int(dist, v, INF_DIST);
-    if nd < dv {
-        (hn1, hd1, hl1) = heap_push(hn, hd, hlen, v, nd);
-        (set_int(dist, v, nd), hn1, hd1, hl1)
-    } else { (dist, hn, hd, hlen) }
+/// Rounds [n_words] 64-bit slots up to a pool-aligned backing buffer byte size.
+local buf_bytes(n_words: int) -> int {
+    raw = shl(n_words, 3);
+    if raw <= 4096 { 4096 } else if raw <= 8192 { 8192 } else if raw <= 16384 { 16384 } else if raw <= 32768 {
+        32768
+    } else if raw <= 65536 { 65536 } else if raw <= 131072 { 131072 } else if raw <= 262144 { 262144 } else {
+        shl(shr(raw + 4095, 12), 12)
+    }
 }
 
-/// Runs Dijkstra's algorithm on deterministic 4-regular sparse directed shard [sid] of size [n].
-local run_shard(sid: int, n: NodeCount) -> DijkstraDigest {
-    d0 = set_int(fill_arr(n, INF_DIST), 0, 0);
-    (hn0, hd0, hl0) = heap_push([], [], 0, 0, 0);
-    fin = loop {
-        initial .dist: [int] = d0;
-        initial hn: [int] = hn0;
-        initial hd: [int] = hd0;
-        initial hl = hl0;
-        while hl > 0;
-        (hn1, hd1, hl1, u, du) = heap_pop(hn, hd, hl);
-        if du > get_int(dist, u, INF_DIST) {
-            hn' = hn1;
-            hd' = hd1;
-            hl' = hl1;
+/// Pushes `(u, d)` into raw binary min-heap `(hn, hd, hlen)`, returning new heap length.
+local heap_push_raw(hn: int, hd: int, hlen: int, u: int, d: int) -> int {
+    _s0 = rt_st64(hn + shl(hlen, 3), u);
+    _s1 = rt_st64(hd + shl(hlen, 3), d);
+    _up = loop {
+        initial .i = hlen;
+        initial done = false;
+        while i > 0 && !done;
+        p = shr(i - 1, 1);
+        dp = rt_ld64(hd + shl(p, 3));
+        di = rt_ld64(hd + shl(i, 3));
+        if dp <= di {
+            done' = true;
         } else {
-            v0 = (u + 1) mod n;
-            w0 = (u * 13 + sid * 7 + 1) mod W_MOD + 1;
-            (d1, hn2, hd2, hl2) = relax_edge(dist, hn1, hd1, hl1, v0, du + w0);
-            v1 = (u + 7) mod n;
-            w1 = (u * 17 + sid * 11 + 5) mod W_MOD + 1;
-            (d2, hn3, hd3, hl3) = relax_edge(d1, hn2, hd2, hl2, v1, du + w1);
-            v2 = (u + 29) mod n;
-            w2 = (u * 23 + sid * 19 + 9) mod W_MOD + 1;
-            (d3, hn4, hd4, hl4) = relax_edge(d2, hn3, hd3, hl3, v2, du + w2);
-            v3 = (u * 3 + 11 + sid) mod n;
-            w3 = (u * 31 + sid * 29 + 13) mod W_MOD + 1;
-            (d4, hn5, hd5, hl5) = relax_edge(d3, hn4, hd4, hl4, v3, du + w3);
-            dist' = d4;
-            hn' = hn5;
-            hd' = hd5;
-            hl' = hl5;
+            np = rt_ld64(hn + shl(p, 3));
+            ni = rt_ld64(hn + shl(i, 3));
+            _a = rt_st64(hn + shl(p, 3), ni) + rt_st64(hn + shl(i, 3), np);
+            _b = rt_st64(hd + shl(p, 3), di) + rt_st64(hd + shl(i, 3), dp);
+            i' = p;
         };
+    }.i;
+    hlen + 1
+}
+
+/// Sifts down the root element in raw min-heap `(hn, hd)` of size [n] after pop.
+local heap_sift_down_raw(hn: int, hd: int, n: int) -> int = loop {
+    initial .i = 0;
+    initial done = false;
+    while !done;
+    l = shl(i, 1) + 1;
+    r = l + 1;
+    di = rt_ld64(hd + shl(i, 3));
+    dl = if l < n { rt_ld64(hd + shl(l, 3)) } else { INF_DIST };
+    dr = if r < n { rt_ld64(hd + shl(r, 3)) } else { INF_DIST };
+    sm = if l < n && dl < di { if r < n && dr < dl { r } else { l } } else if r < n && dr < di { r } else {
+        i
     };
+    if sm == i {
+        done' = true;
+    } else {
+        ni = rt_ld64(hn + shl(i, 3));
+        nsm = rt_ld64(hn + shl(sm, 3));
+        dsm = rt_ld64(hd + shl(sm, 3));
+        _a = rt_st64(hn + shl(i, 3), nsm) + rt_st64(hn + shl(sm, 3), ni);
+        _b = rt_st64(hd + shl(i, 3), dsm) + rt_st64(hd + shl(sm, 3), di);
+        i' = sm;
+    };
+}.i;
+
+/// Relaxes directed edge `(u -> v, nd)` in raw buffers, returning updated heap length.
+local relax_edge_raw(dist: int, hn: int, hd: int, hlen: int, v: int, nd: int) -> int = if nd
+    < rt_ld64(dist + shl(v, 3)) {
+    _s = rt_st64(dist + shl(v, 3), nd);
+    heap_push_raw(hn, hd, hlen, v, nd)
+} else { hlen };
+
+/// Runs Dijkstra's algorithm on shard [sid] inside its disjoint work slice and writes its summary.
+local run_shard_raw(sid: int, n: NodeCount, hcap: int, work_base: int, stride: int, out_base: int) -> int {
+    dist = work_base + shl(sid * stride, 3);
+    hn = dist + shl(n, 3);
+    hd = hn + shl(hcap, 3);
+    _init = loop i {
+        initial .k = 0;
+        while i < n;
+        _s = rt_st64(dist + shl(i, 3), INF_DIST);
+        k' = k + 1;
+    }.k;
+    _z = rt_st64(dist, 0);
+    hl0 = heap_push_raw(hn, hd, 0, 0, 0);
+    _run = loop {
+        initial .hl = hl0;
+        while hl > 0;
+        u = rt_ld64(hn);
+        du = rt_ld64(hd);
+        nh = hl - 1;
+        if nh > 0 {
+            _m0 = rt_st64(hn, rt_ld64(hn + shl(nh, 3)));
+            _m1 = rt_st64(hd, rt_ld64(hd + shl(nh, 3)));
+            _sd = heap_sift_down_raw(hn, hd, nh);
+        }
+        if du > rt_ld64(dist + shl(u, 3)) {
+            hl' = nh;
+        } else {
+            hl1 = relax_edge_raw(dist, hn, hd, nh, (u + 1) mod n, du + (u * 13 + sid * 7 + 1) mod W_MOD + 1);
+            hl2 = relax_edge_raw(
+                dist,
+                hn,
+                hd,
+                hl1,
+                (u + 7) mod n,
+                du + (u * 17 + sid * 11 + 5) mod W_MOD + 1,
+            );
+            hl3 = relax_edge_raw(
+                dist,
+                hn,
+                hd,
+                hl2,
+                (u + 29) mod n,
+                du + (u * 23 + sid * 19 + 9) mod W_MOD + 1,
+            );
+            hl' = relax_edge_raw(
+                dist,
+                hn,
+                hd,
+                hl3,
+                (u * 3 + 11 + sid) mod n,
+                du + (u * 31 + sid * 29 + 13) mod W_MOD + 1,
+            );
+        };
+    }.hl;
     agg = loop i {
         initial .reach = 0;
         initial .dsum = 0;
         initial .mdist = 0;
-        initial .chk: U56 = 0;
-        while i < fin.dist.len;
-        di = fin.dist[i];
+        initial .chk = 0;
+        while i < n;
+        di = rt_ld64(dist + shl(i, 3));
         if di < INF_DIST {
             reach' = reach + 1;
             dsum' = dsum + di;
@@ -246,44 +296,56 @@ local run_shard(sid: int, n: NodeCount) -> DijkstraDigest {
             chk' = bitAnd(chk * CHK_MULT + di, MASK56);
         };
     };
-    DijkstraDigest(reachable: agg.reach, dist_sum: agg.dsum, max_dist: agg.mdist, chk: agg.chk)
+    slot = out_base + shl(sid * OUT_STRIDE_WORDS, 3);
+    _o0 = rt_st64(slot, agg.reach) + rt_st64(slot + 8, agg.dsum);
+    _o1 = rt_st64(slot + 16, agg.mdist) + rt_st64(slot + 24, agg.chk);
+    agg.dsum
 }
 
-/// Builds `[0, 1, ..., NUM_SHARDS - 1]` for parallel Dijkstra shard dispatch.
-local make_shard_ids() -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < NUM_SHARDS;
-    out' = out.push(i);
-}.out;
-
-/// Executes `par_dijkstra` across 16 shards of [nodes] vertices and formats canonical stdout.
+/// Executes `par_dijkstra` across 16 shards on OS worker threads and formats canonical stdout.
 run_dijkstra(nodes: NodeCount) -> Utf8String {
-    shards = for sid in make_shard_ids() { run_shard(sid, nodes) };
-    r_arr = for s in shards { s.reachable };
-    d_arr = for s in shards { s.dist_sum };
-    m_arr = for s in shards { s.max_dist };
-    reach = r_arr >< (+) else #empty -> @sentinel 0;
-    dsum = d_arr >< (+) else #empty -> @sentinel 0;
-    mdist = m_arr >< max else #empty -> @sentinel 0;
-    chk = loop i {
-        initial .acc: U56 = 0;
-        while i < shards.len;
-        sd = shards[i];
-        acc' = bitAnd(acc + sd.chk, MASK56);
-    }.acc;
+    w = resolve_workers();
+    hcap = nodes * 4 + 16;
+    stride = shl(shr(nodes + hcap * 2 + 7, 3), 3);
+    work_sz = buf_bytes(NUM_SHARDS * stride);
+    out_sz = buf_bytes(NUM_SHARDS * OUT_STRIDE_WORDS);
+    work_base = rt_buf_alloc_zero(work_sz);
+    out_base = rt_buf_alloc_zero(out_sz);
+    dsums = rt_par_for_range(
+        0,
+        NUM_SHARDS,
+        (sid: int) -> run_shard_raw(sid, nodes, hcap, work_base, stride, out_base),
+        w,
+        0,
+    );
+    dsum = rt_par_fold(dsums, 0, (a: int, b: int) -> a + b, w);
+    agg = loop sid {
+        initial .reach = 0;
+        initial .mdist = 0;
+        initial .chk: U56 = 0;
+        while sid < NUM_SHARDS;
+        slot = out_base + shl(sid * OUT_STRIDE_WORDS, 3);
+        reach' = reach + rt_ld64(slot);
+        sm = rt_ld64(slot + 16);
+        mdist' = if sm > mdist { sm } else { mdist };
+        chk' = bitAnd(chk + rt_ld64(slot + 24), MASK56);
+    };
+    _d0 = rt_rc_drop(dsums);
+    _f0 = rt_buf_free(work_base, work_sz);
+    _f1 = rt_buf_free(out_base, out_sz);
     parts: [Utf8String] = [
         "shards=",
         fmt_nonneg(NUM_SHARDS),
         " nodes_per_shard=",
         fmt_nonneg(nodes),
         " reachable=",
-        fmt_nonneg(max(reach, 0)),
+        fmt_nonneg(max(agg.reach, 0)),
         " dist_sum=",
         fmt_nonneg(max(dsum, 0)),
         " max_dist=",
-        fmt_nonneg(max(mdist, 0)),
+        fmt_nonneg(max(agg.mdist, 0)),
         " chk=",
-        fmt_hex14(chk, HEX_DIGITS, ""),
+        fmt_hex14(agg.chk, HEX_DIGITS, ""),
         "\n",
     ];
     parts.concat("")

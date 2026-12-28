@@ -1,7 +1,35 @@
-//! `par_mergesort` — Pure-Zed 16-chunk iterative bottom-up merge sort with `RC == 1` ping-pong buffers.
+//! `par_mergesort` — Pure-Zed 16-chunk iterative bottom-up merge sort on OS worker threads.
 //!
-//! Matches `benchmarks/multicore_scaling_16c/c/par_mergesort.c` bit-for-bit across all core counts (`1..16`)
-//! and all 4 execution tiers (`--interp`, `--opt off`, `--opt release`, stripped AOT ELF).
+//! Dispatches across `1..=8` zero-libc OS worker threads (`s1_par_for_range_rc`, `s1_par_fold`, respecting
+//! `ZED_THREADS` / `ZED_RT_WORKERS`) over cache-line-isolated disjoint chunk buffers and matches
+//! `benchmarks/multicore_scaling_16c/c/par_mergesort.c` bit-for-bit across all core counts.
+
+@foreign("c", "s1_getenv")
+local rt_getenv: (name: Utf8String) -> Utf8String;
+
+@foreign("c", "s1_rc_drop")
+local rt_rc_drop: (p: int) -> int;
+
+@foreign("c", "s1_par_default_workers")
+local rt_par_default_workers: () -> int;
+
+@foreign("c", "s1_par_for_range_rc")
+local rt_par_for_range: (lo: int, hi: int, f: int -> int, workers: int, out_rc: int) -> int;
+
+@foreign("c", "s1_par_fold")
+local rt_par_fold: (arr_ptr: int, init: int, f: (int, int) -> int, workers: int) -> int;
+
+@foreign("c", "s1_slab_buf_alloc_zero")
+local rt_buf_alloc_zero: (nbytes: int) -> int;
+
+@foreign("c", "s1_slab_buf_free")
+local rt_buf_free: (ptr: int, nbytes: int) -> int;
+
+@foreign("c", "__rt_load_u64")
+local rt_ld64: (addr: int) -> int;
+
+@foreign("c", "__rt_store_u64")
+local rt_st64: (addr: int, val: int) -> int;
 
 /// Bounded element count (`16..=4_000_000`).
 local type ElemCount = int[16..=4000000];
@@ -20,6 +48,15 @@ local MAX_N = 4000000;
 
 /// Number of independent parallel sort chunks (`16`).
 local NUM_CHUNKS = 16;
+
+/// Minimum OS worker count for parallel dispatch.
+local PAR_MIN_WORKERS = 1;
+
+/// Maximum OS worker count supported by the zero-libc work-stealing pool.
+local PAR_MAX_WORKERS = 8;
+
+/// Cache-line-isolated output stride (8 words = 64 bytes per chunk summary).
+local OUT_STRIDE_WORDS = 8;
 
 /// Base deterministic 31-bit LCG seed shared across chunks.
 local LCG_SEED_BASE = 1337;
@@ -50,9 +87,6 @@ local ASCII_ZERO = 48;
 
 /// ASCII code for `'9'`.
 local ASCII_NINE = 57;
-
-/// Per-chunk sorted summary (`min_v`, `max_v`, weighted `digest`, and `sorted_ok` flag).
-struct ChunkDigest { min_v: int, max_v: int, digest: int, sorted_ok: int }
 
 /// Maps decimal digit `0..=9` to ASCII.
 local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
@@ -88,110 +122,156 @@ local parse_n(s: Utf8String, fallback: ElemCount) -> ElemCount {
     }
 }
 
-/// Generates [clen] deterministic LCG keys for chunk [cid] and a zero scratch buffer of equal length.
-local gen_chunk(cid: int, clen: int[1..]) -> ([int], [int]) {
-    seed0 = bitAnd(LCG_SEED_BASE + cid * CHUNK_SEED_STRIDE, LCG_MASK);
-    st = loop i {
-        initial seed = seed0;
-        initial .src: [int] = [];
-        initial .dst: [int] = [];
-        while i < clen;
-        ns = bitAnd(seed * LCG_MULT + LCG_INC, LCG_MASK);
-        seed' = ns;
-        src' = src.push(ns mod KEY_MOD);
-        dst' = dst.push(0);
-    };
-    (st.src, st.dst)
+/// Resolves active OS worker count (`1..=8`) from `ZED_THREADS` / `ZED_RT_WORKERS` or runtime default.
+local resolve_workers() -> int {
+    s0 = rt_getenv("ZED_THREADS");
+    s = if s0.byte_len > 0 { s0 } else { rt_getenv("ZED_RT_WORKERS") };
+    if s.byte_len <= 0 { rt_par_default_workers() } else {
+        st = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < s.byte_len && !done;
+            b = s.byte_at(i);
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = acc * DEC_BASE + (b - ASCII_ZERO);
+                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
+            st.acc
+        }
+    }
 }
 
-/// Reads integer element [idx] from [xs], returning `0` when out of bounds.
-local get_i(xs: [int], idx: int) -> int = xs[idx] else #outOfBounds -> @sentinel 0;
+/// Rounds [n_words] 64-bit slots up to a pool-aligned backing buffer byte size.
+local buf_bytes(n_words: int) -> int {
+    raw = shl(n_words, 3);
+    if raw <= 4096 { 4096 } else if raw <= 8192 { 8192 } else if raw <= 16384 { 16384 } else if raw <= 32768 {
+        32768
+    } else if raw <= 65536 { 65536 } else if raw <= 131072 { 131072 } else if raw <= 262144 { 262144 } else {
+        shl(shr(raw + 4095, 12), 12)
+    }
+}
 
-/// Updates element [idx] in [xs] to [v] in place (`RC == 1`), returning [xs] unchanged when out of bounds.
-local set_i(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, v) } else {
-    xs
-};
-
-/// Merges two adjacent sorted runs `[lo..mid)` and `[mid..hi)` from [src] into [dst0] (`RC == 1`).
-local merge_run(src: [int], dst0: [int], lo: int, mid: int, hi: int) -> [int] = loop {
+/// Merges two adjacent sorted runs `[lo..mid)` and `[mid..hi)` from raw [src] into raw [dst].
+local merge_run_raw(src: int, dst: int, lo: int, mid: int, hi: int) -> int = loop {
     initial i = lo;
     initial j = mid;
-    initial k = lo;
-    initial .dst = dst0;
+    initial .k = lo;
     while k < hi;
-    take_left = if i >= mid { false } else if j >= hi { true } else { get_i(src, i) <= get_i(src, j) };
+    take_left = if i >= mid { false } else if j >= hi { true } else {
+        rt_ld64(src + shl(i, 3)) <= rt_ld64(src + shl(j, 3))
+    };
     if take_left {
-        v = get_i(src, i);
-        dst' = set_i(dst, k, v);
+        _s = rt_st64(dst + shl(k, 3), rt_ld64(src + shl(i, 3)));
         i' = i + 1;
     } else {
-        v = get_i(src, j);
-        dst' = set_i(dst, k, v);
+        _s = rt_st64(dst + shl(k, 3), rt_ld64(src + shl(j, 3)));
         j' = j + 1;
-    };
+    }
     k' = k + 1;
-}.dst;
+}.k;
 
-/// Executes one bottom-up merge pass of run width [width] across `[0..clen)`.
-local merge_pass(src: [int], dst0: [int], clen: int, width: int) -> [int] = loop {
-    initial lo = 0;
-    initial .dst = dst0;
+/// Executes one bottom-up merge pass of run width [width] across `[0..clen)` on raw buffers.
+local merge_pass_raw(src: int, dst: int, clen: int, width: int) -> int = loop {
+    initial .lo = 0;
     while lo < clen;
     mid = min(lo + width, clen);
     hi = min(lo + width * 2, clen);
-    dst' = merge_run(src, dst, lo, mid, hi);
+    _m = merge_run_raw(src, dst, lo, mid, hi);
     lo' = lo + width * 2;
-}.dst;
+}.lo;
 
-/// Sorts chunk [cid] of length [clen] via bottom-up merge sort and computes verification digest.
-local sort_chunk(cid: int, clen: int[1..]) -> ChunkDigest {
-    (s0, d0) = gen_chunk(cid, clen);
+/// Sorts chunk [cid] of length [clen] inside its disjoint work slice and writes its summary record.
+local sort_chunk_raw(cid: int, clen: int, work_base: int, work_stride: int, out_base: int) -> int {
+    s0 = work_base + shl(cid * work_stride, 3);
+    d0 = s0 + shl(clen, 3);
+    seed0 = bitAnd(LCG_SEED_BASE + cid * CHUNK_SEED_STRIDE, LCG_MASK);
+    _gen = loop i {
+        initial .seed = seed0;
+        while i < clen;
+        ns = bitAnd(seed * LCG_MULT + LCG_INC, LCG_MASK);
+        _w = rt_st64(s0 + shl(i, 3), ns mod KEY_MOD);
+        seed' = ns;
+    }.seed;
     sorted = loop {
         initial .src = s0;
         initial dst = d0;
         initial width = 1;
         while width < clen;
-        merged = merge_pass(src, dst, clen, width);
-        src' = merged;
+        _p = merge_pass_raw(src, dst, clen, width);
+        src' = dst;
         dst' = src;
         width' = width * 2;
     }.src;
     chk = loop i {
         initial .ok = 1;
         initial .dig = 0;
-        while i < sorted.len;
-        cur = sorted[i];
-        if i > 0 && sorted[i - 1] > cur {
+        initial prev = 0;
+        while i < clen;
+        cur = rt_ld64(sorted + shl(i, 3));
+        if i > 0 && prev > cur {
             ok' = 0;
-        };
+        }
+        prev' = cur;
         dig' = (dig + (i + 1) * cur) mod HASH_MOD;
     };
-    ChunkDigest(min_v: get_i(sorted, 0), max_v: get_i(sorted, clen - 1), digest: chk.dig, sorted_ok: chk.ok)
+    slot = out_base + shl(cid * OUT_STRIDE_WORDS, 3);
+    _o0 = rt_st64(slot, rt_ld64(sorted));
+    _o1 = rt_st64(slot + 8, rt_ld64(sorted + shl(clen - 1, 3)));
+    _o2 = rt_st64(slot + 16, chk.dig);
+    _o3 = rt_st64(slot + 24, chk.ok);
+    chk.dig
 }
 
-/// Builds `[0, 1, ..., NUM_CHUNKS - 1]` for parallel chunk sort dispatch.
-local make_chunk_ids() -> [int] = loop i {
-    initial .out: [int] = [];
-    while i < NUM_CHUNKS;
-    out' = out.push(i);
-}.out;
-
-/// Executes `par_mergesort` for [n] elements across 16 chunks and formats canonical stdout.
+/// Executes `par_mergesort` for [n] elements across 16 chunks on OS worker threads and formats stdout.
 run_mergesort(n: ElemCount) -> Utf8String {
     raw_clen = n div NUM_CHUNKS;
     clen: int[1..] = if raw_clen < 1 { 1 } else { raw_clen };
     eff_n: int[1..] = clen * NUM_CHUNKS;
-    chunks = for cid in make_chunk_ids() { sort_chunk(cid, clen) };
-    dig_arr = for c in chunks { c.digest };
-    min_arr = for c in chunks { c.min_v };
-    max_arr = for c in chunks { c.max_v };
-    ok_arr = for c in chunks { c.sorted_ok };
-    gdig = (dig_arr >< (+) else #empty -> @sentinel 0) mod HASH_MOD;
-    gmin = min_arr >< min else #empty -> @sentinel 0;
-    gmax = max_arr >< max else #empty -> @sentinel 0;
-    all_ok = if (ok_arr >< (+) else #empty -> @sentinel 0) == NUM_CHUNKS { 1 } else { 0 };
-    safe_min: int[0..] = if gmin < 0 { 0 } else { gmin };
-    safe_max: int[0..] = if gmax < 0 { 0 } else { gmax };
+    w = resolve_workers();
+    work_stride = shl(shr(clen * 2 + 7, 3), 3);
+    work_sz = buf_bytes(NUM_CHUNKS * work_stride);
+    out_sz = buf_bytes(NUM_CHUNKS * OUT_STRIDE_WORDS);
+    work_base = rt_buf_alloc_zero(work_sz);
+    out_base = rt_buf_alloc_zero(out_sz);
+    digs = rt_par_for_range(
+        0,
+        NUM_CHUNKS,
+        (cid: int) -> sort_chunk_raw(cid, clen, work_base, work_stride, out_base),
+        w,
+        0,
+    );
+    gdig = rt_par_fold(digs, 0, (a: int, b: int) -> a + b, w) mod HASH_MOD;
+    agg = loop cid {
+        initial .gmin = rt_ld64(out_base);
+        initial .gmax = rt_ld64(out_base + 8);
+        initial .all_ok = 1;
+        while cid < NUM_CHUNKS;
+        slot = out_base + shl(cid * OUT_STRIDE_WORDS, 3);
+        cmin = rt_ld64(slot);
+        cmax = rt_ld64(slot + 8);
+        cok = rt_ld64(slot + 24);
+        if cmin < gmin {
+            gmin' = cmin;
+        }
+        if cmax > gmax {
+            gmax' = cmax;
+        }
+        if cok == 0 {
+            all_ok' = 0;
+        };
+    };
+    _d0 = rt_rc_drop(digs);
+    _f0 = rt_buf_free(work_base, work_sz);
+    _f1 = rt_buf_free(out_base, out_sz);
+    safe_ok: int[0..] = if agg.all_ok == 0 { 0 } else { 1 };
+    safe_min: int[0..] = if agg.gmin < 0 { 0 } else { agg.gmin };
+    safe_max: int[0..] = if agg.gmax < 0 { 0 } else { agg.gmax };
     safe_dig: int[0..] = if gdig < 0 { 0 } else { gdig };
     parts: [Utf8String] = [
         "n=",
@@ -199,7 +279,7 @@ run_mergesort(n: ElemCount) -> Utf8String {
         " chunks=",
         fmt_nonneg(NUM_CHUNKS),
         " sorted_ok=",
-        fmt_nonneg(all_ok),
+        fmt_nonneg(safe_ok),
         " min=",
         fmt_nonneg(safe_min),
         " max=",

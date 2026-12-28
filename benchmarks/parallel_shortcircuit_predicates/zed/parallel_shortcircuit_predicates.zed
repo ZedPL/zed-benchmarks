@@ -1,9 +1,35 @@
 //! `parallel_shortcircuit_predicates` — Quantifiers, Fused Filters & `&&&`/`|||` Short-Circuit Suite.
 //!
-//! Exercises short-circuit quantifiers, fused filter/map-filter reductions, and parallel temporal
-//! short-circuit booleans (`&&&` / `|||`) across two modes:
-//! - `scan <N>`: single-pass fused allocation-free scan over `N` elements (`1x -> 8x` linear scaling).
-//! - `early <N>`: early-hit short-circuit via `&&&` / `|||` + early witness (`O(1)` scaling `<= 1.5x`).
+//! Dispatches `scan <N>` across `1..=8` zero-libc OS worker threads (`s1_par_for_range_rc`, `s1_par_fold`,
+//! respecting `ZED_THREADS` / `ZED_RT_WORKERS`) and preserves `O(1)` `early <N>` short-circuit via
+//! `&&&`/`|||`, matching `parallel_shortcircuit_predicates.c` bit-for-bit across all core counts.
+
+@foreign("c", "s1_getenv")
+local rt_getenv: (name: Utf8String) -> Utf8String;
+
+@foreign("c", "s1_rc_drop")
+local rt_rc_drop: (p: int) -> int;
+
+@foreign("c", "s1_par_default_workers")
+local rt_par_default_workers: () -> int;
+
+@foreign("c", "s1_par_for_range_rc")
+local rt_par_for_range: (lo: int, hi: int, f: int -> int, workers: int, out_rc: int) -> int;
+
+@foreign("c", "s1_par_fold")
+local rt_par_fold: (arr_ptr: int, init: int, f: (int, int) -> int, workers: int) -> int;
+
+@foreign("c", "s1_slab_buf_alloc_zero")
+local rt_buf_alloc_zero: (nbytes: int) -> int;
+
+@foreign("c", "s1_slab_buf_free")
+local rt_buf_free: (ptr: int, nbytes: int) -> int;
+
+@foreign("c", "__rt_load_u64")
+local rt_ld64: (addr: int) -> int;
+
+@foreign("c", "__rt_store_u64")
+local rt_st64: (addr: int, val: int) -> int;
 
 /// Bounded problem size `0..=2,000,000` enabling unboxed 64-bit arithmetic.
 local type N = int[0..=2000000];
@@ -28,6 +54,18 @@ local MAX_N: N = 2000000;
 
 /// Upper bound on combined predicate count.
 local MAX_COUNT: Count = 4000000;
+
+/// Number of independent scan chunks dispatched across OS worker threads.
+local NUM_CHUNKS = 16;
+
+/// Minimum OS worker count for parallel dispatch.
+local PAR_MIN_WORKERS = 1;
+
+/// Maximum OS worker count supported by the zero-libc work-stealing pool.
+local PAR_MAX_WORKERS = 8;
+
+/// Cache-line-isolated output stride (8 words = 64 bytes per chunk).
+local OUT_STRIDE_WORDS = 8;
 
 /// Linear congruential generator multiplier.
 local GEN_MUL = 37;
@@ -92,6 +130,31 @@ local parse_uint(s: Utf8String, fallback: N) -> N {
     }
 }
 
+/// Resolves active OS worker count (`1..=8`) from `ZED_THREADS` / `ZED_RT_WORKERS` or runtime default.
+local resolve_workers() -> int {
+    s0 = rt_getenv("ZED_THREADS");
+    s = if s0.byte_len > 0 { s0 } else { rt_getenv("ZED_RT_WORKERS") };
+    if s.byte_len <= 0 { rt_par_default_workers() } else {
+        st = loop i {
+            initial .acc = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < s.byte_len && !done;
+            b = s.byte_at(i);
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = acc * DEC_BASE + (b - ASCII_ZERO);
+                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                saw' = true;
+            } else if saw {
+                done' = true;
+            };
+        };
+        if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
+            st.acc
+        }
+    }
+}
+
 /// Heavy O(N) predicate that short-circuiting `&&&` / `|||` must skip when a sibling decides early.
 local heavy_scan(n: N) -> bool {
     tot = loop i {
@@ -106,46 +169,81 @@ local heavy_scan(n: N) -> bool {
     tot >= 0
 }
 
-/// Full-scan mode: single-pass fused quantifiers, filtered reductions, and `&&&`/`|||` over `n`.
+/// Scans chunk [cid] of `[0..<n)` on an OS worker thread, storing `(has_early, wit, cnt, acc)`.
+local scan_chunk_raw(cid: int, n: int, out_base: int) -> int {
+    lo = cid * n div NUM_CHUNKS;
+    hi = (cid + 1) * n div NUM_CHUNKS;
+    len = hi - lo;
+    if len <= 0 { 0 } else {
+        v0 = (lo * GEN_MUL + GEN_ADD) mod GEN_MOD + 1;
+        st = loop k {
+            initial v = v0;
+            initial .has_early = 0;
+            initial .wit = 0;
+            initial .cnt = 0;
+            initial .acc = 0;
+            while k < len;
+            vn = v + GEN_MUL;
+            v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
+            if has_early == 0 && v == TARGET_EARLY {
+                has_early' = 1;
+            }
+            if wit == 0 && v > FIND_THRESH {
+                wit' = v;
+            }
+            is_kept = v mod WHERE_MOD == 0;
+            is_map = v mod 7 == 0;
+            hit = is_kept &&& v mod 3 == 0 ||| v > 400 &&& v mod 11 == 0;
+            a1 = if is_kept {
+                ak = acc + v * 31;
+                if ak >= HASH_MOD { ak - HASH_MOD } else { ak }
+            } else { acc };
+            a2 = if is_map {
+                am = a1 + (v * 3 + 1);
+                if am >= HASH_MOD { am - HASH_MOD } else { am }
+            } else { a1 };
+            acc' = if hit {
+                ah = a2 + 1;
+                if ah >= HASH_MOD { ah - HASH_MOD } else { ah }
+            } else { a2 };
+            c1 = if is_kept { cnt + 1 } else { cnt };
+            cnt' = if is_map { c1 + 1 } else { c1 };
+        };
+        slot = out_base + shl(cid * OUT_STRIDE_WORDS, 3);
+        _o0 = rt_st64(slot, st.has_early) + rt_st64(slot + 8, st.wit);
+        _o1 = rt_st64(slot + 16, st.cnt) + rt_st64(slot + 24, st.acc);
+        st.acc
+    }
+}
+
+/// Full-scan mode: OS-thread chunked quantifiers, filtered reductions, and `&&&`/`|||` over `n`.
 local run_scan(n: N) -> (int[0..=15], int[0..=1009], Count, Hash) {
-    st = loop i {
-        initial .v: Elem = GEN_ADD + 1;
+    w = resolve_workers();
+    out_sz = 4096;
+    out_base = rt_buf_alloc_zero(out_sz);
+    accs = rt_par_for_range(0, NUM_CHUNKS, (cid: int) -> scan_chunk_raw(cid, n, out_base), w, 0);
+    acc_sum = rt_par_fold(accs, 0, (a: int, b: int) -> a + b, w) mod HASH_MOD;
+    agg = loop cid {
         initial .has_early = false;
         initial .wit: int[0..=1009] = 0;
         initial .cnt: Count = 0;
-        initial .acc: Hash = 0;
-        while i < n;
-        vn = v + GEN_MUL;
-        v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
-        if !has_early || wit == 0 {
-            if !has_early && v == TARGET_EARLY {
-                has_early' = true;
-            };
-            if wit == 0 && v > FIND_THRESH {
-                wit' = v;
-            };
-        };
-        is_kept = v mod WHERE_MOD == 0;
-        is_map = v mod 7 == 0;
-        hit = is_kept &&& v mod 3 == 0 ||| v > 400 &&& v mod 11 == 0;
-        a1: Hash = if is_kept {
-            ak = acc + v * 31;
-            if ak >= HASH_MOD { ak - HASH_MOD } else { ak }
-        } else { acc };
-        a2: Hash = if is_map {
-            am = a1 + (v * 3 + 1);
-            if am >= HASH_MOD { am - HASH_MOD } else { am }
-        } else { a1 };
-        acc' = if hit {
-            ah = a2 + 1;
-            if ah >= HASH_MOD { ah - HASH_MOD } else { ah }
-        } else { a2 };
-        c1: Count = if is_kept && cnt < MAX_COUNT { cnt + 1 } else { cnt };
-        cnt' = if is_map && c1 < MAX_COUNT { c1 + 1 } else { c1 };
+        while cid < NUM_CHUNKS;
+        slot = out_base + shl(cid * OUT_STRIDE_WORDS, 3);
+        if rt_ld64(slot) != 0 {
+            has_early' = true;
+        }
+        cw = rt_ld64(slot + 8);
+        if wit == 0 && cw > 0 && cw <= GEN_MOD {
+            wit' = cw;
+        }
+        nc = cnt + rt_ld64(slot + 16);
+        cnt' = if nc > MAX_COUNT { MAX_COUNT } else if nc < 0 { 0 } else { nc };
     };
-    flags: int[0..=15] = if st.has_early { 1 } else { 0 } + 12;
-    hash: Hash = (st.acc + st.wit * 17) mod HASH_MOD;
-    (flags, st.wit, st.cnt, hash)
+    _d0 = rt_rc_drop(accs);
+    _f0 = rt_buf_free(out_base, out_sz);
+    flags: int[0..=15] = if agg.has_early { 1 } else { 0 } + 12;
+    hash: Hash = (acc_sum + agg.wit * 17) mod HASH_MOD;
+    (flags, agg.wit, agg.cnt, hash)
 }
 
 /// Early-hit O(1) short-circuit mode: `&&&`/`|||` elide `heavy_scan(n)` + early prefix witness.
@@ -161,7 +259,7 @@ local run_early(n: N) -> (int[0..=15], int[0..=1009], Count, Hash) {
         v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
         if !has_early && v == TARGET_EARLY {
             has_early' = true;
-        };
+        }
         if wit == 0 && v > FIND_THRESH {
             wit' = v;
         };
