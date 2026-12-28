@@ -5,6 +5,9 @@
 //! streams every ASCII byte directly through a register-resident parser with zero intermediate AST, DOM, or
 //! string/array allocations.
 
+import libzed.sys.cli.validators.{cli_parse_int_range};
+import libzed.text.text.{int_to_dec, int_to_hex_padded};
+
 /// Bounded JSON record count (`16..=10_000_000`).
 local type RecordCount = int[16..=10000000];
 
@@ -84,42 +87,16 @@ local STRIDE_STRS = 1099511627776;
 
 local MAX_CTL_SAFE = 70368744177663;
 
-/// Maps a bounded decimal digit `0..=9` to its single ASCII character.
-local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
-
-/// Maps a bounded 4-bit nibble `0..=15` to its lowercase ASCII hex character.
-local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(if n < 10 then 48 + n else 87 + n);
-
-/// Formats a non-negative integer in canonical base-10 decimal notation.
-local fmt_nonneg(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_nonneg(v div 10)
-    ++ dec_digit(v mod 10);
-
-/// Formats a signed integer in canonical base-10 decimal notation.
-local fmt_signed(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_nonneg(-v) else fmt_nonneg(v);
-
-/// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
-local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
-    == 0 then acc else fmt_hex14(v div 16, rem - 1, hex_nibble(bitAnd(v, 15)) ++ acc);
-
-/// Parses CLI record count [s], falling back to [fallback] if invalid or out of range.
-local parse_records(s: Utf8String, fallback: RecordCount) -> RecordCount {
-    len = s.byte_len;
-    if len == 0 { fallback } else {
-        res = loop i {
-            initial .acc = 0;
-            initial .ok = true;
-            while ok && i < len;
-            b = s.byte_at(i);
-            if b >= 48 && b <= 57 {
-                acc' = acc * 10 + (b - 48);
-            } else {
-                ok' = false;
-            };
-        };
-        a = res.acc;
-        if res.ok && a >= 16 && a <= 10000000 then a else fallback
-    }
-}
+/// Parses CLI record count [s] via `libzed.sys.cli.validators`, falling back to [fallback] if invalid.
+local parse_records(s: Utf8String, fallback: RecordCount) -> RecordCount = match cli_parse_int_range(
+    s,
+    16,
+    10000000,
+) {
+    #invalidInt -> fallback,
+    #outOfRange -> fallback,
+    v -> if v is RecordCount then v else fallback,
+};
 
 /// Packs an unsigned decimal integer (`0..=1048575`) into one `Chunk59` (`word * 8 + len`).
 local pack_u32(v: int[0..=1048575]) -> Chunk59 {
@@ -474,21 +451,21 @@ local run_parser(total_records: RecordCount) -> BenchTotals = loop i {
 run_bench(total_records: RecordCount) -> Utf8String {
     r = run_parser(total_records);
     "records="
-        ++ fmt_nonneg(total_records)
+        ++ int_to_dec(total_records)
         ++ " bytes="
-        ++ fmt_nonneg(r.bytes)
+        ++ int_to_dec(r.bytes)
         ++ " valid="
-        ++ fmt_nonneg(r.valid)
+        ++ int_to_dec(r.valid)
         ++ " invalid="
-        ++ fmt_nonneg(r.invalid)
+        ++ int_to_dec(r.invalid)
         ++ " nums="
-        ++ fmt_nonneg(r.nums)
+        ++ int_to_dec(r.nums)
         ++ " strs="
-        ++ fmt_nonneg(r.strs)
+        ++ int_to_dec(r.strs)
         ++ " sum="
-        ++ fmt_signed(r.sum)
+        ++ int_to_dec(r.sum)
         ++ " chk="
-        ++ fmt_hex14(r.chk, 14, "")
+        ++ int_to_hex_padded(r.chk, 14)
         ++ "\n"
 }
 

@@ -3,7 +3,8 @@
 //! Unboxed 16-word state + 16-word message block, 7 rounds with exact BLAKE3 IV and message permutation.
 //! Verifies the official BLAKE3 empty-input test vector (`af1349b9...41f3262`) on every run (`vec_ok=1`).
 
-import util.{add32, fmt_hex32_le, fmt_nonneg, rotr32};
+import libzed.core.hash.blake3.{u32_rotr};
+import util.{add32, fmt_hex32_le, fmt_nonneg};
 
 /// 8-word (256-bit) BLAKE3 chaining value / digest (`v0..v7`).
 struct B3Cv { v0: int, v1: int, v2: int, v3: int, v4: int, v5: int, v6: int, v7: int }
@@ -82,13 +83,13 @@ local FLAGS_SINGLE_ROOT = 11;
 @cryptosafe
 local b3_g(a0: int, b0: int, c0: int, d0: int, mx: int, my: int) -> G4 {
     a1 = add32(add32(a0, b0), mx);
-    d1 = rotr32(bitXor(d0, a1), 16);
+    d1 = u32_rotr(bitXor(d0, a1), 16);
     c1 = add32(c0, d1);
-    b1 = rotr32(bitXor(b0, c1), 12);
+    b1 = u32_rotr(bitXor(b0, c1), 12);
     a2 = add32(add32(a1, b1), my);
-    d2 = rotr32(bitXor(d1, a2), 8);
+    d2 = u32_rotr(bitXor(d1, a2), 8);
     c2 = add32(c1, d2);
-    b2 = rotr32(bitXor(b1, c2), 7);
+    b2 = u32_rotr(bitXor(b1, c2), 7);
     G4(a: a2, b: b2, c: c2, d: d2)
 }
 

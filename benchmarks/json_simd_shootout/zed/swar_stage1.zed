@@ -3,6 +3,9 @@
 //! Exploits 4-byte SWAR word-parallel scanning over `Bytes` and `RC == 1` in-place `[int]` tape writes (zero
 //! per-pass heap allocations, zero tuple allocations in hot loops).
 
+import libzed.core.ds.arrays.{fill_ints_raw};
+import libzed.text.text.{is_ascii_hex, is_ascii_space};
+
 /// Error code indicating successful JSON scan/validation.
 ERR_OK = 0;
 
@@ -81,11 +84,11 @@ local SWAR_CTRL_SUB = 0x2020_2020;
 /// 32-bit unsigned bitmask (`0xFFFF_FFFF`).
 local U32_MASK = 0xFFFF_FFFF;
 
-/// Returns true iff byte [b] is JSON whitespace (` `, `\t`, `\n`, `\r`).
-is_ws(b: int) -> bool = b == 32 || b == 9 || b == 10 || b == 13;
+/// Returns true iff byte [b] is JSON whitespace (` `, `\t`, `\n`, `\r`) via `libzed.text.text`.
+is_ws(b: int) -> bool = is_ascii_space(b);
 
-/// Returns true iff byte [b] is an ASCII hex digit.
-local is_hex(b: int) -> bool = b >= 48 && b <= 57 || b >= 65 && b <= 70 || b >= 97 && b <= 102;
+/// Returns true iff byte [b] is an ASCII hex digit via `libzed.text.text`.
+local is_hex(b: int) -> bool = is_ascii_hex(b);
 
 /// Maps a structural ASCII byte to its token kind, or `0` if non-structural.
 struct_kind(b: int) -> int = if b == 123 { TOK_LBRACE } else if b == 125 { TOK_RBRACE } else if b == 91 {
@@ -253,12 +256,5 @@ fnv_i64(h: int, v: int) -> int {
     fnv_step(h3, shr(u, 24))
 }
 
-/// Allocates a zero-initialized `[int]` array of length [cap] for `RC == 1` in-place reuse.
-make_buf(cap: int) -> [int] {
-    r = loop i {
-        initial .buf: [int] = [];
-        while i < cap;
-        buf' = buf.push(0);
-    };
-    r.buf
-}
+/// Allocates a zero-initialized `[int]` array of length [cap] via `libzed.core.ds.arrays.fill_ints_raw`.
+make_buf(cap: int) -> [int] = fill_ints_raw(cap, 0);

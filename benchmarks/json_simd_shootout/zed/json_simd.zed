@@ -4,6 +4,8 @@
 //! validates strict RFC 8259 grammar in a single zero-tuple-alloc loop over the tape while fusing `"amount"`
 //! and `"qty"` field-sum extraction via zero-copy `Bytes.slice`.
 
+import libzed.sys.cli.validators.{cli_parse_clamped_int};
+import libzed.text.text.{int_to_dec, int_to_hex_padded};
 import swar_stage1.{
     ERR_BAD_ESCAPE,
     ERR_BAD_LITERAL,
@@ -51,20 +53,8 @@ local LCG_INC = 12345;
 /// 31-bit deterministic LCG bitmask.
 local LCG_MASK = 0x7FFF_FFFF;
 
-/// Base-10 decimal radix.
-local DEC_BASE = 10;
-
-/// ASCII codepoint for `'0'`.
-local ASCII_ZERO = 48;
-
-/// ASCII codepoint for `'9'`.
-local ASCII_NINE = 57;
-
 /// ASCII codepoint for `'A'`.
 local ASCII_A = 65;
-
-/// Offset mapping hex nibbles `10..=15` to lowercase ASCII `'a'..'f'`.
-local ASCII_HEX_BIAS = 87;
 
 /// Default CLI record count.
 local DEFAULT_N = 1024;
@@ -81,26 +71,6 @@ local MAX_R = 1000;
 /// Advances the 31-bit deterministic LCG state.
 local next_rng(s: int) -> int = bitAnd(s * LCG_MUL + LCG_INC, LCG_MASK);
 
-/// Formats a non-negative integer as decimal ASCII.
-local fmt_u(v: int[0..]) -> Utf8String = if v < DEC_BASE { from_codepoint(ASCII_ZERO + v) } else {
-    fmt_u(v div DEC_BASE) ++ from_codepoint(ASCII_ZERO + v mod DEC_BASE)
-};
-
-/// Formats any signed integer as decimal ASCII.
-local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_u(-v) } else { fmt_u(v) };
-
-/// Formats a 4-bit hex nibble.
-local hex_nib(d: int[0..=15]) -> Utf8String = if d < DEC_BASE { from_codepoint(ASCII_ZERO + d) } else {
-    from_codepoint(ASCII_HEX_BIAS + d)
-};
-
-/// Formats the low 32 bits of [v] as an 8-digit lowercase hex string.
-local fmt_hex8(v: int, rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem == 0 { acc } else {
-    d = bitAnd(v, 15);
-    nib = if d is int[0..=15] then hex_nib(d) else "0";
-    fmt_hex8(shr(v, 4), rem - 1, nib ++ acc)
-};
-
 /// Reads byte [idx] from [bs], returning `0` when out of bounds.
 local b_at(bs: Bytes, idx: int) -> int = bs[idx] else #outOfBounds -> @sentinel 0;
 
@@ -112,29 +82,8 @@ local i_set(xs: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < xs.len 
     xs
 };
 
-/// Parses a bounded unsigned integer CLI argument from [s], clamped to [hi].
-local parse_uint(s: Utf8String, fallback: int, hi: int) -> int {
-    len = s.byte_len;
-    if len <= 0 { fallback } else {
-        r = loop i {
-            initial .acc = 0;
-            initial .saw = false;
-            initial .done = false;
-            while i < len;
-            if !done {
-                b = s.byte_at(i);
-                if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    nxt = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if nxt > hi then hi else nxt;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
-        };
-        if r.saw then r.acc else fallback
-    }
-}
+/// Parses a bounded unsigned integer CLI argument from [s] via `libzed.sys.cli.validators`.
+local parse_uint(s: Utf8String, fallback: int, hi: int) -> int = cli_parse_clamped_int(s, 0, hi, fallback);
 
 /// Validates an RFC 8259 non-negative integer in `[lo, hi)`. Returns value `>= 0` or `-ERR_BAD_NUMBER`.
 local parse_json_uint(bs: Bytes, lo: int, hi: int) -> int {
@@ -332,7 +281,7 @@ local build_record(k: int, rng: int) -> (Utf8String, int) {
     c2 = from_codepoint(ASCII_A + r2 mod 26);
     ok_s = if r1 mod 2 == 0 then "true" else "false";
     rec = "{\"id\":"
-        ++ fmt_int(1000 + k)
+        ++ int_to_dec(1000 + k)
         ++ ",\"sku\":\"item-\\\""
         ++ c1
         ++ "\\\\"
@@ -340,15 +289,15 @@ local build_record(k: int, rng: int) -> (Utf8String, int) {
         ++ "\\\"-val\",\"ok\":"
         ++ ok_s
         ++ ",\"note\":null,\"amount\":"
-        ++ fmt_int(r1 mod 9000 + 100)
+        ++ int_to_dec(r1 mod 9000 + 100)
         ++ ",\"qty\":"
-        ++ fmt_int(r2 mod 19 + 1)
+        ++ int_to_dec(r2 mod 19 + 1)
         ++ ",\"tags\":["
-        ++ fmt_int(r1 mod 97)
+        ++ int_to_dec(r1 mod 97)
         ++ ","
-        ++ fmt_int(r2 mod 97)
+        ++ int_to_dec(r2 mod 97)
         ++ ","
-        ++ fmt_int((r1 + r2) mod 97)
+        ++ int_to_dec((r1 + r2) mod 97)
         ++ "]}";
     (rec, r2)
 }
@@ -436,23 +385,23 @@ local run_bench(n_recs: int, reps: int, neg_ok: int) -> Utf8String {
     h3 = fnv_i64(h2, r.tot_qty);
     h4 = fnv_i64(h3, neg_ok);
     "json_simd n="
-        ++ fmt_int(n_recs)
+        ++ int_to_dec(n_recs)
         ++ " r="
-        ++ fmt_int(reps)
+        ++ int_to_dec(reps)
         ++ " bytes="
-        ++ fmt_int(bs.len)
+        ++ int_to_dec(bs.len)
         ++ " tokens="
-        ++ fmt_int(r.tot_tok)
+        ++ int_to_dec(r.tot_tok)
         ++ " amount="
-        ++ fmt_int(r.tot_amt)
+        ++ int_to_dec(r.tot_amt)
         ++ " qty="
-        ++ fmt_int(r.tot_qty)
+        ++ int_to_dec(r.tot_qty)
         ++ " err="
-        ++ fmt_int(r.last_err)
+        ++ int_to_dec(r.last_err)
         ++ " neg="
-        ++ fmt_int(neg_ok)
+        ++ int_to_dec(neg_ok)
         ++ "/10 chk="
-        ++ fmt_hex8(h4, 8, "")
+        ++ int_to_hex_padded(bitAnd(h4, 0xFFFF_FFFF), 8)
         ++ "\n"
 }
 

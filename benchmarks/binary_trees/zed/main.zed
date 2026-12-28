@@ -6,6 +6,10 @@
 //! freshly allocates its heap node pool, links every interior node, traverses every node via genuine DFS
 //! following stored child links, and releases the pool deterministically via Perceus RC on scope exit.
 
+import libzed.core.ds.arrays.{fill_ints_raw};
+import libzed.sys.cli.validators.{cli_parse_clamped_int};
+import libzed.text.text.{int_to_dec};
+
 /// Sentinel child index representing an immediate leaf node.
 local LEAF_IDX = -1;
 
@@ -34,12 +38,8 @@ local make_tree(depth: int[0..=30]) -> [int] {
     }.nodes
 }
 
-/// Allocates a reusable 64-slot DFS stack buffer for iterative tree traversal.
-local make_stack() -> [int] = loop i {
-    initial .s: [int] = [];
-    while i < 64;
-    s' = s.push(0);
-}.s;
+/// Allocates a reusable 64-slot DFS stack buffer via `libzed.core.ds.arrays.fill_ints_raw`.
+local make_stack() -> [int] = fill_ints_raw(64, 0);
 
 /// Counts all nodes in [nodes] via iterative DFS using reusable [stack_in], adding to [acc].
 local check_tree_with_stack(nodes: [int], stack_in: [int], acc: int[0..]) -> ([int], int[0..]) {
@@ -77,31 +77,10 @@ local check_tree_with_stack(nodes: [int], stack_in: [int], acc: int[0..]) -> ([i
     }
 }
 
-/// Maps a single decimal digit `0..=9` to its ASCII character.
-local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(48 + d);
-
-/// Formats a non-negative integer [n] in canonical base-10 ASCII.
-local int_to_dec(n: int[0..]) -> Utf8String = if n < 10 then dec_digit(n) else int_to_dec(n div 10)
-    ++ dec_digit(n mod 10);
-
-/// Parses a CLI tree depth (`0..=28`) from [s], returning [default_val] on invalid input.
+/// Parses a CLI tree depth (`0..=28`) from [s] via `libzed.sys.cli.validators`.
 local parse_depth_arg(s: Utf8String, default_val: int[0..=28]) -> int[0..=28] {
-    len = s.byte_len;
-    if len <= 0 { default_val } else {
-        parsed = loop i {
-            initial .acc: int[0..=28] = 0;
-            initial .ok = true;
-            while i < len;
-            b = s.byte_at(i);
-            if b is int[48..=57] {
-                next = acc * 10 + (b - 48);
-                acc' = if next <= 28 then next else 28;
-            } else {
-                ok' = false;
-            };
-        };
-        if parsed.ok then parsed.acc else default_val
-    }
+    v = cli_parse_clamped_int(s, 0, 28, default_val);
+    if v is int[0..=28] then v else default_val
 }
 
 /// Allocates, traverses, and releases [iterations] fresh trees of [depth], summing node counts.

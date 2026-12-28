@@ -9,6 +9,9 @@
 //! 4. 4-codepoint UTF-8 prefix slicing
 //! 5. `'-'` joining and 31-bit polynomial byte-digest folding.
 
+import libzed.sys.cli.validators.{cli_parse_clamped_int};
+import libzed.text.text.{int_to_dec, is_ascii_space, utf8_is_cont};
+
 /// Default record count when no CLI argument is provided (`8192`).
 local DEFAULT_N: int[0..=500000] = 8192;
 
@@ -30,26 +33,8 @@ local HASH_MOD = 1000000007;
 /// Rolling polynomial digest base multiplier (`31`).
 local HASH_MUL = 31;
 
-/// Decimal radix (`10`).
-local DEC_BASE = 10;
-
-/// ASCII `'0'` codepoint (`48`).
-local ASCII_ZERO = 48;
-
-/// ASCII `'9'` codepoint (`57`).
-local ASCII_NINE = 57;
-
 /// ASCII space delimiter byte (`32`).
 local ASCII_SPACE: int[0..=255] = 32;
-
-/// ASCII horizontal tab byte (`9`).
-local ASCII_TAB: int[0..=255] = 9;
-
-/// ASCII line-feed byte (`10`).
-local ASCII_LF: int[0..=255] = 10;
-
-/// ASCII carriage-return byte (`13`).
-local ASCII_CR: int[0..=255] = 13;
 
 /// ASCII hyphen join separator byte (`45`).
 local ASCII_DASH: int[0..=255] = 45;
@@ -57,36 +42,10 @@ local ASCII_DASH: int[0..=255] = 45;
 /// Fixed byte capacity of the reusable per-record scratch buffer (`64`).
 local BUF_CAP: int[0..=64] = 64;
 
-/// Maps decimal digit `0..=9` to its single ASCII character.
-local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
-
-/// Formats a non-negative integer in base-10 ASCII.
-local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
-};
-
-/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+/// Parses a non-negative integer from [s], clamped to `0..=MAX_N` via `libzed.sys.cli.validators`.
 local parse_uint(s: Utf8String, fallback: int[0..=500000]) -> int[0..=500000] {
-    len = s.byte_len;
-    if len <= 0 { fallback } else {
-        parsed = loop i {
-            initial .acc: int[0..=500000] = 0;
-            initial .saw = false;
-            initial .done = false;
-            while i < len;
-            if !done {
-                b = s.byte_at(i);
-                if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next > MAX_N { MAX_N } else { next };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
-        };
-        if parsed.saw { parsed.acc } else { fallback }
-    }
+    v = cli_parse_clamped_int(s, 0, MAX_N, fallback);
+    if v is int[0..=500000] then v else fallback
 }
 
 /// Selects a deterministic UTF-8 token (ASCII + 2-byte Latin/Greek + 3-byte punctuation) for index [k].
@@ -151,7 +110,7 @@ local trim_start(raw: [int[0..=255]], rlim: int[0..=64]) -> int[0..=64] = loop s
     initial .pos: int[0..=64] = 0;
     while !done && s < rlim && s < raw.len;
     c = raw[s];
-    if c == ASCII_SPACE || c == ASCII_TAB || c == ASCII_LF || c == ASCII_CR {
+    if is_ascii_space(c) {
         pos' = min(max(s + 1, 0), 64);
     } else {
         done' = true;
@@ -167,7 +126,7 @@ local trim_end(raw: [int[0..=255]], tstart: int[0..=64], rlim: int[0..=64]) -> i
         while !done && d < rem;
         idx = rlim - 1 - d;
         c = raw[idx] else #outOfBounds -> @sentinel 0;
-        if c == ASCII_SPACE || c == ASCII_TAB || c == ASCII_LF || c == ASCII_CR {
+        if is_ascii_space(c) {
             end_p' = min(max(idx, 0), 64);
         } else {
             done' = true;
@@ -220,7 +179,9 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
             pos' = cap64(pos + len);
         };
         p4 = fill.pos;
-        raw1 = if p4 < fill.buf.len { fill.buf.set(p4, ASCII_SPACE) else #outOfBounds -> @sentinel fill.buf } else { fill.buf };
+        raw1 = if p4 < fill.buf.len {
+            fill.buf.set(p4, ASCII_SPACE) else #outOfBounds -> @sentinel fill.buf
+        } else { fill.buf };
         rlim = clamp64(p4 + 1, raw1.len);
         tstart = trim_start(raw1, rlim);
         tend = trim_end(raw1, tstart, rlim);
@@ -242,8 +203,10 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
                 if b == ASCII_SPACE {
                     done' = true;
                 } else {
-                    is_lead = bitAnd(b, 0xC0) != 0x80;
-                    slice_end' = if is_lead && cp == SLICE_CP && q <= 64 { min(max(q, 0), 64) } else { slice_end };
+                    is_lead = !utf8_is_cont(b);
+                    slice_end' = if is_lead && cp == SLICE_CP && q <= 64 { min(max(q, 0), 64) } else {
+                        slice_end
+                    };
                     cp' = if is_lead && cp < 64 { cp + 1 } else { cp };
                     tok_end' = min(max(q + 1, 0), 64);
                 };
@@ -274,12 +237,12 @@ main(m: MainArgs) {
     n = if arg1 == "--test" { TEST_N } else { parse_uint(arg1, DEFAULT_N) };
     (words, bytes, hash) = run_pipeline(n);
     m.stdout <- "records="
-        ++ fmt_nonneg(n)
+        ++ int_to_dec(n)
         ++ " words="
-        ++ fmt_nonneg(words)
+        ++ int_to_dec(words)
         ++ " bytes="
-        ++ fmt_nonneg(bytes)
+        ++ int_to_dec(bytes)
         ++ " hash="
-        ++ fmt_nonneg(hash)
+        ++ int_to_dec(hash)
         ++ "\n";
 }

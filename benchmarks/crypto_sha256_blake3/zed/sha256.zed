@@ -1,5 +1,7 @@
 //! Constant-time `@cryptosafe` FIPS 180-4 SHA-256 primitives and shared 8-word hash state.
 
+import libzed.core.hash.blake3.{u32_rotr};
+
 /// 32-bit unsigned word mask (`0xFFFF_FFFF`).
 local MASK32 = 4294967295;
 
@@ -92,9 +94,9 @@ IV_WORDS = Hash8(
 /// Zero-initialized 8-word sentinel hash value.
 ZERO_HASH = Hash8(h0: 0, h1: 0, h2: 0, h3: 0, h4: 0, h5: 0, h6: 0, h7: 0);
 
-/// Constant-time 32-bit right rotation by [r] (`l == 32 - r`).
+/// Constant-time 32-bit right rotation by [r] (`l == 32 - r`) via `libzed.core.hash.blake3.u32_rotr`.
 @cryptosafe
-rotr32(v: int, r: int[1..=31], l: int[1..=31]) -> int = bitAnd(bitOr(shr(v, r), shl(v, l)), MASK32);
+rotr32(v: int, r: int[1..=31], _l: int[1..=31]) -> int = u32_rotr(v, r);
 
 /// Reads byte [idx] from [buf], returning `0` when out of bounds.
 @cryptosafe

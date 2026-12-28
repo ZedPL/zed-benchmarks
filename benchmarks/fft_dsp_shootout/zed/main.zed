@@ -1,6 +1,10 @@
 //! Iterative Split-Radix Complex FFT (`N = 4096 -> 32768`) + 2D 5-Point Jacobi Heat Stencil (`RC == 1`
 //! double-buffered grids) strict-IEEE shootout (`benchmarks/fft_dsp_shootout/zed/main.zed`).
 
+import libzed.sys.cli.validators.{cli_parse_clamped_int};
+import libzed.text.text.{int_to_dec, int_to_hex_padded, repeat_str};
+import libzed_framework.src.dsp.fft_split_radix.{log2_pow2};
+
 /// Default FFT length when no CLI argument is provided.
 local DEFAULT_N = 4096;
 
@@ -138,14 +142,8 @@ local clamp_pow2(raw: int) -> int[16..=65536] {
     if p is int[16..=65536] then p else MIN_N
 }
 
-/// Computes `log2(n)` for a power-of-two FFT length [n].
-local calc_bits(n: int[16..=65536]) -> int = loop {
-    initial .x = n;
-    initial .k = 0;
-    while x > 1;
-    x' = x div 2;
-    k' = k + 1;
-}.k;
+/// Computes `log2(n)` for a power-of-two FFT length [n] via `libzed_framework.src.dsp.fft_split_radix`.
+local calc_bits(n: int[16..=65536]) -> int = log2_pow2(n) else #notPowerOfTwo -> @sentinel 0;
 
 /// Generates deterministic complex signal `(re, im)` of length [n].
 local gen_signal(n: int[16..=65536]) -> ([f64], [f64]) {
@@ -397,17 +395,6 @@ local run_heat_stencil(n: int[16..=65536]) -> (f64, int) {
     (res.sum, res.chk)
 }
 
-/// Formats signed integer [n] in canonical base-10 ASCII.
-local fmt_int(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ fmt_int(-n) } else {
-    loop {
-        initial .x = n;
-        initial .s = "";
-        while x > 0;
-        s' = from_codepoint(48 + x mod 10) ++ s;
-        x' = x div 10;
-    }.s
-};
-
 /// Formats finite `f64` [v] rounded to 6 fixed fractional decimal places.
 local fmt_f6(v: f64) -> Utf8String {
     neg = v < 0.0;
@@ -415,61 +402,31 @@ local fmt_f6(v: f64) -> Utf8String {
     q = trunc_to_int(av * 1000000.0 + 0.5);
     ip = q div 1000000;
     fp = q mod 1000000;
-    pad = loop k {
-        initial .r = fp;
-        initial .s = "";
-        while k < 6;
-        s' = from_codepoint(48 + r mod 10) ++ s;
-        r' = r div 10;
-    }.s;
-    (if neg && q > 0 then "-" else "") ++ fmt_int(ip) ++ "." ++ pad
+    fs = int_to_dec(fp);
+    pad = repeat_str("0", 6 - fs.byte_len) ++ fs;
+    (if neg && q > 0 then "-" else "") ++ int_to_dec(ip) ++ "." ++ pad
 }
 
-/// Formats the low 32 bits of [v] as 8 zero-padded lowercase hex digits.
-local fmt_hex8(v: int) -> Utf8String = loop k {
-    initial .x = bitAnd(v, U32_MASK);
-    initial .s = "";
-    while k < 8;
-    d = x mod 16;
-    ch = from_codepoint(if d < 10 then 48 + d else 87 + d);
-    s' = ch ++ s;
-    x' = x div 16;
-}.s;
-
-/// Parses decimal digits from [s], returning [fallback] if none are present.
-local parse_int_arg(s: Utf8String, fallback: int) -> int {
-    if s.byte_len <= 0 { fallback } else {
-        lp = loop i {
-            initial .acc = 0;
-            initial .saw = false;
-            while i < s.byte_len;
-            b = s.byte_at(i);
-            if b >= 48 && b <= 57 {
-                acc' = acc * 10 + (b - 48);
-                saw' = true;
-            };
-        };
-        if lp.saw then lp.acc else fallback
-    }
-}
+/// Formats the low 32 bits of [v] as 8 zero-padded lowercase hex digits via `libzed.text.text`.
+local fmt_hex8(v: int) -> Utf8String = int_to_hex_padded(bitAnd(v, U32_MASK), 8);
 
 /// CLI entry point: `main <mode: fft|stencil|both> <n: 4096|32768>`.
 main(m: MainArgs) {
     mode = if m.args.len > 1 { m.args[1] } else { "both" };
     raw_n = if m.args.len > 2 { m.args[2] } else { "4096" };
-    n = clamp_pow2(parse_int_arg(raw_n, DEFAULT_N));
+    n = clamp_pow2(cli_parse_clamped_int(raw_n, 0, MAX_N, DEFAULT_N));
     b0 = mode.byte_at(0) else #outOfBounds -> @sentinel 98;
     out = if b0 == 102 {
         (fe, fh) = run_split_radix_fft(n);
-        "mode=fft n=" ++ fmt_int(n) ++ " fft_e=" ++ fmt_f6(fe) ++ " fft_chk=" ++ fmt_hex8(fh) ++ "\n"
+        "mode=fft n=" ++ int_to_dec(n) ++ " fft_e=" ++ fmt_f6(fe) ++ " fft_chk=" ++ fmt_hex8(fh) ++ "\n"
     } else if b0 == 115 {
         (ss, sh) = run_heat_stencil(n);
-        "mode=stencil n=" ++ fmt_int(n) ++ " st_sum=" ++ fmt_f6(ss) ++ " st_chk=" ++ fmt_hex8(sh) ++ "\n"
+        "mode=stencil n=" ++ int_to_dec(n) ++ " st_sum=" ++ fmt_f6(ss) ++ " st_chk=" ++ fmt_hex8(sh) ++ "\n"
     } else {
         (fe, fh) = run_split_radix_fft(n);
         (ss, sh) = run_heat_stencil(n);
         "mode=both n="
-            ++ fmt_int(n)
+            ++ int_to_dec(n)
             ++ " fft_e="
             ++ fmt_f6(fe)
             ++ " fft_chk="

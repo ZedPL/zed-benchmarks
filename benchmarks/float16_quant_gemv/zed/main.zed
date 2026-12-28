@@ -2,11 +2,13 @@
 //!
 //! Deterministically synthesizes a 4-bit packed weight matrix (`M = N` rows x `K = 128` cols, group size
 //! `32`) with IEEE-754 binary16 (`f16`) per-block scales and a 128-element `f64` input vector, decodes every
-//! `f16` block scale via `libzed.tensor.float_lowbit.f16_decode`, dequantizes packed 4-bit nibbles, and
-//! accumulates exact `f64` dot products into a Q1024 sum and canonical 32-bit FNV-1a digest.
+//! `f16` block scale via `libzed_framework.src.tensor.float_lowbit.f16_decode`, dequantizes packed 4-bit
+//! nibbles, and accumulates exact `f64` dot products into a Q1024 sum and canonical 32-bit FNV-1a digest.
 
-import libzed.tensor.float_lowbit.{f16_decode};
+import libzed.sys.cli.validators.{cli_parse_clamped_int};
+import libzed.tensor.core.{is_finite_f64};
 import libzed.text.text.{int_to_dec, int_to_hex_padded};
+import libzed_framework.src.tensor.float_lowbit.{f16_decode};
 
 /// Default matrix row count `M` when no CLI argument is supplied.
 local DEFAULT_N = 4096;
@@ -95,17 +97,8 @@ local U32_MASK = 0xFFFF_FFFF;
 /// Single-byte bitmask (`0xFF`).
 local BYTE_MASK = 0xFF;
 
-/// Decimal radix (`10`).
-local DEC_RADIX = 10;
-
 /// Number of hex digits in a 32-bit digest.
 local HEX32_DIGITS = 8;
-
-/// ASCII code for `'0'`.
-local ASCII_ZERO = 48;
-
-/// ASCII code for `'9'`.
-local ASCII_NINE = 57;
 
 /// Highest bit count for exact `f64` integer truncation (`53` bits).
 local F64_TRUNC_BITS = 53;
@@ -141,7 +134,7 @@ local trunc_to_int(x: f64) -> int {
         if rem >= bf {
             rem' = rem - bf;
             q' = q + bi;
-        }
+        };
         bf' = bf * 0.5;
         bi' = bi div 2;
     };
@@ -217,7 +210,7 @@ local run_gemv(m: int, scales: [int], qbytes: [int], xs: [f64]) -> (int, int) {
             };
             acc' = acc + scale * g_sum.gacc;
         };
-        q_out = trunc_to_int(dot.acc * OUT_Q1024_SCALE);
+        q_out = if is_finite_f64(dot.acc) then trunc_to_int(dot.acc * OUT_Q1024_SCALE) else 0;
         sum_q' = sum_q + q_out;
         chk' = fnv1a_step(chk, q_out);
     };
@@ -231,28 +224,10 @@ local run_pipeline(m: int) -> (int, int) {
     run_gemv(m, scales, qbytes, xs)
 }
 
-/// Parses a leading non-negative integer from [s], clamped to `0..=MAX_N`.
+/// Parses a non-negative integer from [s], clamped to `0..=MAX_N` via `libzed.sys.cli.validators`.
 local parse_nonneg_int(s: Utf8String, fallback: int[0..=500000]) -> int[0..=500000] {
-    len = s.byte_len;
-    if len <= 0 { fallback } else {
-        parsed = loop i {
-            initial .acc: int[0..=500000] = 0;
-            initial .saw = false;
-            initial .done = false;
-            while i < len;
-            if !done {
-                b = s.byte_at(i);
-                if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
-        };
-        if parsed.saw then parsed.acc else fallback
-    }
+    v = cli_parse_clamped_int(s, 0, MAX_N, fallback);
+    if v is int[0..=500000] then v else fallback
 }
 
 /// Benchmark entry point for `zedc bench --require-pmu` (`1x -> 8x` hardware-PMU scaling).

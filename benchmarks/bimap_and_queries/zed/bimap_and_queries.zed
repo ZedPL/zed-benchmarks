@@ -4,6 +4,9 @@
 //! `for ... where match`, `.partition`, `.chunks(4)`, and `.windows(3)` with bit-for-bit parity against the
 //! idiomatic C11 reference implementation.
 
+import libzed.sys.cli.validators.{cli_parse_clamped_int};
+import libzed.text.text.{int_to_dec};
+
 /// Default benchmark sequence length.
 local DEFAULT_N = 16384;
 
@@ -33,15 +36,6 @@ local CHUNK_SIZE = 4;
 
 /// Fixed sliding window width for `.windows`.
 local WIN_SIZE = 3;
-
-/// Base-10 decimal radix.
-local DEC_BASE = 10;
-
-/// ASCII codepoint for `'0'`.
-local ASCII_ZERO = 48;
-
-/// ASCII codepoint for `'9'`.
-local ASCII_NINE = 57;
 
 /// Symbolic ALU operation tag for bijective map round-trips.
 type OpKind = #add | #sub | #mul | #div | #and | #or | #xor | #shl;
@@ -167,40 +161,8 @@ local run_bench(n: int) -> (int, int, int, int, int, int, int, int, int) {
     (bimap_sum, quant_mask, query_sum, match_sum, part_hi, part_lo, even_chunks, mono_wins, checksum)
 }
 
-/// Maps decimal digit `0..=9` to its ASCII character.
-local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
-
-/// Formats a non-negative integer in canonical base-10 ASCII.
-local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE { dec_digit(v) } else {
-    fmt_nonneg(v div DEC_BASE) ++ dec_digit(v mod DEC_BASE)
-};
-
-/// Formats any signed integer in base-10 ASCII.
-local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(-v) } else { fmt_nonneg(v) };
-
-/// Parses a non-negative integer from [s], clamped to `[MIN_N, MAX_N]`.
-local parse_n(s: Utf8String) -> int {
-    len = s.byte_len;
-    if len <= 0 { DEFAULT_N } else {
-        parsed = loop i {
-            initial .acc = 0;
-            initial .saw = false;
-            initial .done = false;
-            while i < len;
-            if !done {
-                b = s.byte_at(i);
-                if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next > MAX_N { MAX_N } else { next };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
-        };
-        if !parsed.saw { DEFAULT_N } else if parsed.acc < MIN_N { MIN_N } else { parsed.acc }
-    }
-}
+/// Parses a non-negative integer from [s], clamped to `[MIN_N, MAX_N]` via `libzed.sys.cli.validators`.
+local parse_n(s: Utf8String) -> int = cli_parse_clamped_int(s, MIN_N, MAX_N, DEFAULT_N);
 
 /// Deterministic unit tests on small, edge, and medium inputs (`N = 16, 64, 1000`).
 local run_tests() -> Utf8String {
@@ -209,7 +171,13 @@ local run_tests() -> Utf8String {
     (_, q1k, _, _, hi1k, lo1k, _, _, c1k) = run_bench(1000);
     ok = q16 == 7 && hi16 + lo16 == 16 && q64 == 7 && hi64 + lo64 == 64 && q1k == 7 && hi1k + lo1k == 1000;
     if ok {
-        "TEST_PASS n16=" ++ fmt_int(c16) ++ " n64=" ++ fmt_int(c64) ++ " n1000=" ++ fmt_int(c1k) ++ "\n"
+        "TEST_PASS n16="
+            ++ int_to_dec(c16)
+            ++ " n64="
+            ++ int_to_dec(c64)
+            ++ " n1000="
+            ++ int_to_dec(c1k)
+            ++ "\n"
     } else { "TEST_FAIL\n" }
 }
 
@@ -222,25 +190,25 @@ main(m: MainArgs) {
         n = parse_n(arg1);
         (bs, qm, qs, ms, hi, lo, ch, mw, cs) = run_bench(n);
         m.stdout <- "n="
-            ++ fmt_int(n)
+            ++ int_to_dec(n)
             ++ " bimap="
-            ++ fmt_int(bs)
+            ++ int_to_dec(bs)
             ++ " quant="
-            ++ fmt_int(qm)
+            ++ int_to_dec(qm)
             ++ " query="
-            ++ fmt_int(qs)
+            ++ int_to_dec(qs)
             ++ " match="
-            ++ fmt_int(ms)
+            ++ int_to_dec(ms)
             ++ " part="
-            ++ fmt_int(hi)
+            ++ int_to_dec(hi)
             ++ ":"
-            ++ fmt_int(lo)
+            ++ int_to_dec(lo)
             ++ " chunks="
-            ++ fmt_int(ch)
+            ++ int_to_dec(ch)
             ++ " wins="
-            ++ fmt_int(mw)
+            ++ int_to_dec(mw)
             ++ " checksum="
-            ++ fmt_int(cs)
+            ++ int_to_dec(cs)
             ++ "\n";
     };
 }

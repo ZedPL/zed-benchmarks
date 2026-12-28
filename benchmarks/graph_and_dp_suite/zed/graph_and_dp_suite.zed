@@ -5,6 +5,10 @@
 //! 3. Weighted interval scheduling DP
 //! 4. W=8 banded edit-distance DP (rolling 17-entry rows)
 
+import libzed.core.ds.arrays.{fill_ints_raw};
+import libzed.sys.cli.validators.{cli_parse_clamped_int};
+import libzed.text.text.{int_to_dec};
+
 /// Prime modulus (`10^9 + 7`) used for path counts and final checksum.
 local MOD_P = 1000000007;
 
@@ -29,26 +33,11 @@ local MIN_N = 8;
 /// Maximum problem size accepted after CLI clamping.
 local MAX_N = 1000000;
 
-/// Decimal radix (`10`).
-local DEC_BASE = 10;
-
-/// ASCII code for `'0'`.
-local ASCII_ZERO = 48;
-
-/// ASCII code for `'9'`.
-local ASCII_NINE = 57;
-
 /// Deterministic positive edge weight for node [u] and edge class [kind].
 local edge_weight(u: int, kind: int) -> int = 1 + (u * 31 + kind * 17 + 7) mod 19;
 
-/// Allocates an `[int]` array of length [n] filled with [fill_val].
-local make_filled(n: int, fill_val: int) -> [int] = loop {
-    initial i = 0;
-    initial .arr: [int] = [];
-    while i < n;
-    arr' = arr.push(fill_val);
-    i' = i + 1;
-}.arr;
+/// Allocates an `[int]` array of length [n] filled with [fill_val] via `libzed.core.ds.arrays.fill_ints_raw`.
+local make_filled(n: int, fill_val: int) -> [int] = fill_ints_raw(n, fill_val);
 
 /// Reads integer element [idx] from [xs], returning [dflt] when out of bounds.
 local get_i(xs: [int], idx: int, dflt: int) -> int = xs[idx] else #outOfBounds -> @sentinel dflt;
@@ -211,57 +200,8 @@ local run_suite(n: int) -> (int, int, int, int, int, int) {
     (dag_best, dag_ways, bf_sum, iv_best, edit_dist, checksum)
 }
 
-/// Formats a single decimal digit `0..9`.
-local digit_str(d: int) -> Utf8String = match d {
-    0 -> "0",
-    1 -> "1",
-    2 -> "2",
-    3 -> "3",
-    4 -> "4",
-    5 -> "5",
-    6 -> "6",
-    7 -> "7",
-    8 -> "8",
-    _ -> "9",
-};
-
-/// Formats a non-negative integer in base-10 ASCII.
-local fmt_nonneg(v: int) -> Utf8String = if v == 0 { "0" } else {
-    loop {
-        initial rem = v;
-        initial .out = "";
-        while rem > 0;
-        out' = digit_str(rem mod DEC_BASE) ++ out;
-        rem' = rem div DEC_BASE;
-    }.out
-};
-
-/// Formats any signed integer in base-10 ASCII.
-local fmt_int(v: int) -> Utf8String = if v < 0 { "-" ++ fmt_nonneg(-v) } else { fmt_nonneg(v) };
-
-/// Parses a non-negative integer from [s], clamped to `[MIN_N, MAX_N]`.
-local parse_n(s: Utf8String) -> int {
-    len = s.byte_len;
-    if len <= 0 { DEFAULT_N } else {
-        parsed = loop i {
-            initial .acc = 0;
-            initial .saw = false;
-            initial .done = false;
-            while i < len;
-            if !done {
-                b = s.byte_at(i);
-                if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next > MAX_N { MAX_N } else { next };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
-        };
-        if !parsed.saw { DEFAULT_N } else if parsed.acc < MIN_N { MIN_N } else { parsed.acc }
-    }
-}
+/// Parses a non-negative integer from [s], clamped to `[MIN_N, MAX_N]` via `libzed.sys.cli.validators`.
+local parse_n(s: Utf8String) -> int = cli_parse_clamped_int(s, MIN_N, MAX_N, DEFAULT_N);
 
 /// Deterministic unit tests across small, medium, and large inputs.
 local run_tests() -> Utf8String {
@@ -269,7 +209,13 @@ local run_tests() -> Utf8String {
     (_, _, _, iv64, _, c64) = run_suite(64);
     (_, _, _, _, ed256, c256) = run_suite(256);
     if db16 <= 0 || iv64 <= 0 || ed256 < 0 { "TEST_FAIL\n" } else {
-        "TEST_PASS c16=" ++ fmt_int(c16) ++ " c64=" ++ fmt_int(c64) ++ " c256=" ++ fmt_int(c256) ++ "\n"
+        "TEST_PASS c16="
+            ++ int_to_dec(c16)
+            ++ " c64="
+            ++ int_to_dec(c64)
+            ++ " c256="
+            ++ int_to_dec(c256)
+            ++ "\n"
     }
 }
 
@@ -282,19 +228,19 @@ main(m: MainArgs) {
         n = parse_n(arg1);
         (dag_best, dag_ways, bf_sum, iv_best, edit_dist, checksum) = run_suite(n);
         m.stdout <- "n="
-            ++ fmt_int(n)
+            ++ int_to_dec(n)
             ++ " dag="
-            ++ fmt_int(dag_best)
+            ++ int_to_dec(dag_best)
             ++ ":"
-            ++ fmt_int(dag_ways)
+            ++ int_to_dec(dag_ways)
             ++ " bf="
-            ++ fmt_int(bf_sum)
+            ++ int_to_dec(bf_sum)
             ++ " iv="
-            ++ fmt_int(iv_best)
+            ++ int_to_dec(iv_best)
             ++ " edit="
-            ++ fmt_int(edit_dist)
+            ++ int_to_dec(edit_dist)
             ++ " checksum="
-            ++ fmt_int(checksum)
+            ++ int_to_dec(checksum)
             ++ "\n";
     };
 }

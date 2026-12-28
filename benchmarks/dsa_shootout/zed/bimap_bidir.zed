@@ -1,6 +1,9 @@
 //! Workload 3 (`bimap_bidir`): static total `BiMap` (`K <-> V` + `.inv`) and dynamic bidirectional map
 //! build + forward/inverse lookup, bit-identical to `c/dsa_shootout.c bimap`.
 
+import libzed.sys.cli.validators.{cli_parse_clamped_int};
+import libzed.text.text.{int_to_dec};
+
 /// Grouped workload constants for static/dynamic BiMap sizing and ASCII formatting.
 local BM_C = {
     #defN -> 16384,
@@ -12,9 +15,6 @@ local BM_C = {
     #permAdd -> 17,
     #probeMul -> 131,
     #probeAdd -> 7,
-    #decBase -> 10,
-    #ascZero -> 48,
-    #ascNine -> 57,
 };
 
 /// 16-variant opcode atom domain for the static total `BiMap`.
@@ -125,38 +125,10 @@ local probe_dyn_bimap(n: int, mask: int, fwd: Map(int, int), inv: Map(int, int))
     (res.acc, res.ok)
 }
 
-/// Maps decimal digit `0..=9` to its ASCII character.
-local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(BM_C[#ascZero] + d);
-
-/// Formats a non-negative integer in canonical base-10 ASCII.
-local fmt_uint(v: int[0..]) -> Utf8String = if v < 10 then dec_digit(v) else fmt_uint(v div 10)
-    ++ dec_digit(v mod 10);
-
-/// Formats a signed integer in base-10 ASCII.
-local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
-
-/// Parses a non-negative integer from [s], clamped to `0..=2000000`.
+/// Parses a non-negative integer from [s], clamped to `0..=2000000` via `libzed.sys.cli.validators`.
 local parse_n(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=2000000] {
-    len = s.byte_len;
-    if len <= 0 { fallback } else {
-        parsed = loop i {
-            initial .acc: int[0..=2000000] = 0;
-            initial .saw = false;
-            initial .done = false;
-            while i < len;
-            if !done {
-                b = s.byte_at(i);
-                if b >= BM_C[#ascZero] && b <= BM_C[#ascNine] {
-                    next = acc * BM_C[#decBase] + (b - BM_C[#ascZero]);
-                    acc' = if next < 0 then 0 else if next <= 2000000 then next else 2000000;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
-        };
-        if parsed.saw then parsed.acc else fallback
-    }
+    v = cli_parse_clamped_int(s, 0, BM_C[#maxN], fallback);
+    if v is int[0..=2000000] then v else fallback
 }
 
 /// Executes Workload 3 (`bimap`) and formats the canonical parity line.
@@ -168,15 +140,15 @@ run_bimap(n: int[0..=2000000]) -> Utf8String {
     (fwd, inv) = build_dyn_bimap(m, mask);
     (dyn_acc, ok) = probe_dyn_bimap(n, mask, fwd, inv);
     "workload=bimap n="
-        ++ fmt_int(n)
+        ++ int_to_dec(n)
         ++ " m="
-        ++ fmt_int(m)
+        ++ int_to_dec(m)
         ++ " static_acc="
-        ++ fmt_int(static_acc)
+        ++ int_to_dec(static_acc)
         ++ " dyn_acc="
-        ++ fmt_int(dyn_acc)
+        ++ int_to_dec(dyn_acc)
         ++ " ok="
-        ++ fmt_int(ok)
+        ++ int_to_dec(ok)
         ++ "\n"
 }
 

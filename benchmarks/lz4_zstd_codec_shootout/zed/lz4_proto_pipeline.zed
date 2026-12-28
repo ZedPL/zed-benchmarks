@@ -4,6 +4,10 @@
 //! Pipeline: raw framed LZ4 bytes -> LZ4 block decompression -> Protobuf LEB128 varint record decode ->
 //! predicate filter (`(flags & 3) == 1 && metric >= 128`) -> statistical aggregation.
 
+import libzed.codec.base.bin_ops.{bin_push_uleb128};
+import libzed.core.bytes_util.{push_u32_le, read_u32_le};
+import libzed.sys.cli.validators.{cli_parse_clamped_int};
+
 /// Wire-format tags, LZ4 framing constants, and default benchmark parameters.
 local K = {
     .default_n = 256;
@@ -33,20 +37,8 @@ struct VarintRes { val: int, next_pos: int, ok: bool }
 /// Safe byte array lookup returning `0` on `#outOfBounds`.
 local g_u8(buf: [int], i: int) -> int = buf[i] else #outOfBounds -> @sentinel 0;
 
-/// Appends unsigned LEB128 varint encoding of non-negative [v] onto [out].
-local push_varint(out: [int], v: int) -> [int] = if v < K.varint_cont { out.push(v) } else {
-    loop {
-        initial cur = v;
-        initial .acc = out;
-        initial .done = false;
-        while !done;
-        lo = bitAnd(cur, K.varint_mask);
-        nxt = shr(cur, 7);
-        acc' = acc.push(if nxt > 0 then bitOr(lo, K.varint_cont) else lo);
-        cur' = nxt;
-        done' = nxt == 0;
-    }.acc
-};
+/// Appends unsigned LEB128 varint encoding of non-negative [v] onto [out] via `libzed.codec.base.bin_ops`.
+local push_varint(out: [int], v: int) -> [int] = bin_push_uleb128(out, v);
 
 /// Decodes one unsigned LEB128 varint from [buf] starting at [pos].
 decode_varint(buf: [int], pos: int) -> VarintRes {
@@ -108,16 +100,7 @@ local push_lz4_ext(out: [int], extra: int) -> [int] = loop {
 /// fixed stride (`match_dist`), producing real LZ4 compression over repeating Protobuf frames.
 lz4_encode_frame(raw: [int]) -> [int] {
     n = raw.len;
-    hdr = [
-        K.lz4_magic_0,
-        K.lz4_magic_1,
-        K.lz4_magic_2,
-        K.lz4_magic_3,
-        bitAnd(n, 255),
-        bitAnd(shr(n, 8), 255),
-        bitAnd(shr(n, 16), 255),
-        bitAnd(shr(n, 24), 255),
-    ];
+    hdr = push_u32_le([K.lz4_magic_0, K.lz4_magic_1, K.lz4_magic_2, K.lz4_magic_3], n);
     // Emit a valid LZ4 block: single literal-only sequence (extended length bytes per LZ4 block spec).
     if n == 0 { hdr } else {
         lit_nib = if n >= 15 then 15 else n;
@@ -139,7 +122,7 @@ lz4_decode_frame(frame: [int]) -> [int] {
         || g_u8(frame, 1) != K.lz4_magic_1
         || g_u8(frame, 2) != K.lz4_magic_2
         || g_u8(frame, 3) != K.lz4_magic_3 { [] } else {
-        raw_len = g_u8(frame, 4) + shl(g_u8(frame, 5), 8) + shl(g_u8(frame, 6), 16) + shl(g_u8(frame, 7), 24);
+        raw_len = read_u32_le(frame, 4);
         st = loop {
             initial pos = 8;
             initial .out: [int] = [];
@@ -320,26 +303,8 @@ bench_o1_varint_len_probe(n: int) -> int {
     }.bytes
 }
 
-/// Parses a positive integer CLI argument (`1..=1_048_576`), returning [fallback] if absent/invalid.
-local parse_n(s: Utf8String, fallback: int) -> int {
-    len = s.byte_len;
-    if len <= 0 { fallback } else {
-        st = loop i {
-            initial .acc = 0;
-            initial .saw = false;
-            initial .done = false;
-            while i < len && !done;
-            b = s.byte_at(i);
-            if b >= 48 && b <= 57 {
-                acc' = min(acc * 10 + (b - 48), 1048576);
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
-        };
-        if st.saw && st.acc >= 1 { st.acc } else { fallback }
-    }
-}
+/// Parses a positive integer CLI argument (`1..=1_048_576`) via `libzed.sys.cli.validators`.
+local parse_n(s: Utf8String, fallback: int) -> int = cli_parse_clamped_int(s, 1, 1048576, fallback);
 
 /// Verifies exact staged == fused parity and writes deterministic summary output to `m.stdout`.
 main(m: MainArgs) -> int {
