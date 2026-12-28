@@ -32,150 +32,151 @@ import workloads.{BenchInputs};
 
 /// Single-pass scalar-cursor reverse-buffer encoder for `MapAndStrings` (zero alloc, single `rev_commit`).
 enc_map(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
-    p0 = min(buf.len, 1048575);
-    blen = min(inp.map_blob.len, 1048575);
+    p0: Pos = min(max(buf.len, 0), 1048575);
+    blen: Pos = min(max(inp.map_blob.len, 0), 1048575);
     b1 = if blen == 0 { buf } else { rev_put_bytes_at(buf, p0, 6, inp.map_blob) };
-    p1 = if blen == 0 { p0 } else { len_step(p0, 6, blen) };
-    tlen = min(inp.tags.len, 1048575);
+    p1: Pos = if blen == 0 { p0 } else { len_step(p0, 6, blen) };
+    tlen: Pos = min(max(inp.tags.len, 0), 1048575);
     b2 = loop i {
-        initial cur: ByteBuf = b1;
+        initial .cur: ByteBuf = b1;
         initial pos: Pos = p1;
         while i < tlen;
         tidx = max(tlen - 1 - i, 0);
         t = inp.tags[tidx] else #outOfBounds -> @sentinel "";
         c1 = rev_put_str_at(cur, pos, 5, t);
-        pos' = len_step(pos, 5, min(t.byte_len, 1048575));
-        cur' = if i + 1 == tlen && c1.len > 0 { c1.set(0, pos') } else { c1 };
-        cur'
-    };
-    p2 = if tlen == 0 { p1 } else if b2.len > 0 { b2[0] } else { p1 };
-    slen = min(inp.doc_summary.byte_len, 1048575);
+        next_pos = len_step(pos, 5, min(max(t.byte_len, 0), 1048575));
+        pos' = next_pos;
+        cur' = if i + 1 == tlen && c1.len > 0 { c1.set(0, next_pos) else #outOfBounds -> @sentinel c1 } else { c1 };
+    }.cur;
+    p2: Pos = min(max(if tlen == 0 { p1 } else if b2.len > 0 { b2[0] } else { p1 }, 0), 1048575);
+    slen: Pos = min(max(inp.doc_summary.byte_len, 0), 1048575);
     b3 = if slen == 0 { b2 } else { rev_put_str_at(b2, p2, 4, inp.doc_summary) };
-    p3 = if slen == 0 { p2 } else { len_step(p2, 4, slen) };
-    dlen = min(inp.doc_title.byte_len, 1048575);
+    p3: Pos = if slen == 0 { p2 } else { len_step(p2, 4, slen) };
+    dlen: Pos = min(max(inp.doc_title.byte_len, 0), 1048575);
     b4 = if dlen == 0 { b3 } else { rev_put_str_at(b3, p3, 3, inp.doc_title) };
-    p4 = if dlen == 0 { p3 } else { len_step(p3, 3, dlen) };
-    klen = min(inp.map_keys.len, 1048575);
+    p4: Pos = if dlen == 0 { p3 } else { len_step(p3, 3, dlen) };
+    klen: Pos = min(max(inp.map_keys.len, 0), 1048575);
     b5 = loop i {
-        initial cur: ByteBuf = b4;
+        initial .cur: ByteBuf = b4;
         initial pos: Pos = p4;
         while i < klen;
-        idx: Pos = max(klen - 1 - i, 0);
+        idx: Pos = min(max(klen - 1 - i, 0), 1048575);
         k = inp.map_keys[idx] else #outOfBounds -> @sentinel "";
         ep = pos;
-        v = max(100 + idx * 103, 0);
+        v: U62 = min(max(100 + idx * 103, 0), 4611686018427387903);
         e1 = rev_put_varint_at(cur, ep, 2, WIRE_VARINT, v);
         pe1 = var_step(ep, 2, v);
         e2 = rev_put_str_at(e1, pe1, 1, k);
-        pe2 = len_step(pe1, 1, min(k.byte_len, 1048575));
+        pe2 = len_step(pe1, 1, min(max(k.byte_len, 0), 1048575));
         c1 = rev_wrap_len_at(e2, pe2, ep, 2);
-        pos' = wrap_step(pe2, 2, max(ep - pe2, 0));
-        cur' = if i + 1 == klen && c1.len > 0 { c1.set(0, pos') } else { c1 };
-        cur'
-    };
-    p5 = if klen == 0 { p4 } else if b5.len > 0 { b5[0] } else { p4 };
+        next_pos = wrap_step(pe2, 2, min(max(ep - pe2, 0), 1048575));
+        pos' = next_pos;
+        cur' = if i + 1 == klen && c1.len > 0 { c1.set(0, next_pos) else #outOfBounds -> @sentinel c1 } else { c1 };
+    }.cur;
+    p5: Pos = min(max(if klen == 0 { p4 } else if b5.len > 0 { b5[0] } else { p4 }, 0), 1048575);
     b6 = rev_put_varint_at(b5, p5, 1, WIRE_VARINT, 884422);
     rev_commit(b6, var_step(p5, 1, 884422))
 }
 
 /// Decodes one `MapAndStrings_CountersEntry` submessage and returns its hash (zero alloc).
 local dec_map_entry_hash(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
-    loop step {
+    st = loop step {
         initial pos: Pos = start;
-        initial kh: M31 = CHK_HASH_SEED;
-        initial val: U62 = 0;
+        initial .kh: M31 = CHK_HASH_SEED;
+        initial .val: U62 = 0;
         while pos < end && step < 1048575;
         tb = buf[pos] else #outOfBounds -> @sentinel 0;
         tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
             dec_varint_u42(buf, pos, end)
         };
         tg = bitAnd(tpk, MASK_U42);
-        p0: Pos = min(shr(tpk, 42), 1048575);
+        p0: Pos = min(max(shr(tpk, 42), 0), 1048575);
         fnum = shr(tg, 3);
-        wtype = bitAnd(tg, 7);
+        wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
             sp = dec_len_span(buf, p0, end);
-            kh' = chk_hash_slice(buf, bitAnd(sp, 1048575), min(shr(sp, 20), 1048575));
-            pos' = min(shr(sp, 20), 1048575);
+            se: Pos = min(max(shr(sp, 20), 0), 1048575);
+            kh' = chk_hash_slice(buf, bitAnd(sp, 1048575), se);
+            pos' = se;
         } else if fnum == 2 {
             pk = dec_varint_u42(buf, p0, end);
             val' = bitAnd(pk, MASK_U42);
-            pos' = min(shr(pk, 42), 1048575);
+            pos' = min(max(shr(pk, 42), 0), 1048575);
         } else {
             pos' = skip_field(buf, p0, end, wtype);
         };
-        if pos' < end { 0 } else { chk_mix(kh', val') }
-    }
+    };
+    chk_mix(min(max(st.kh, 0), 2147483646), min(max(st.val, -4611686018427387903), 4611686018427387903))
 }
 
 /// Folds repeated `tags` (field 5) hashes directly from the wire buffer (zero alloc).
 local fold_tags(buf: ByteBuf, start: Pos, end: Pos, seed: M31) -> M31 {
     loop step {
         initial pos: Pos = start;
-        initial h: M31 = seed;
+        initial .h: M31 = seed;
         while pos < end && step < 1048575;
         tb = buf[pos] else #outOfBounds -> @sentinel 0;
         tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
             dec_varint_u42(buf, pos, end)
         };
         tg = bitAnd(tpk, MASK_U42);
-        p0: Pos = min(shr(tpk, 42), 1048575);
+        p0: Pos = min(max(shr(tpk, 42), 0), 1048575);
         fnum = shr(tg, 3);
-        wtype = bitAnd(tg, 7);
+        wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 5 {
             sp = dec_len_span(buf, p0, end);
-            h' = chk_mix(h, chk_hash_slice(buf, bitAnd(sp, 1048575), min(shr(sp, 20), 1048575)));
-            pos' = min(shr(sp, 20), 1048575);
+            se: Pos = min(max(shr(sp, 20), 0), 1048575);
+            h' = chk_mix(h, chk_hash_slice(buf, bitAnd(sp, 1048575), se));
+            pos' = se;
         } else {
             pos' = skip_field(buf, p0, end, wtype);
         };
-        h'
-    }
+    }.h
 }
 
 /// Single-pass zero-alloc decoder + checksum for `MapAndStrings` (7 loop-carried vars, unboxed).
 dec_map(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
     seed_pair: U62 = shl(CHK_HASH_SEED, 31) + CHK_HASH_SEED;
-    loop step {
+    st = loop step {
         initial pos: Pos = start;
-        initial doc_id: U62 = 0;
-        initial map_sum: M31 = 0;
-        initial text_hs: U62 = seed_pair;
-        initial blob_h: M31 = CHK_HASH_SEED;
-        initial counts: U62 = 0;
-        initial tag_first: int[-1..=1048575] = -1;
+        initial .doc_id: U62 = 0;
+        initial .map_sum: M31 = 0;
+        initial .text_hs: U62 = seed_pair;
+        initial .blob_h: M31 = CHK_HASH_SEED;
+        initial .counts: U62 = 0;
+        initial .tag_first: int[-1..=1048575] = -1;
         while pos < end && step < 1048575;
         tb = buf[pos] else #outOfBounds -> @sentinel 0;
         tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
             dec_varint_u42(buf, pos, end)
         };
         tg = bitAnd(tpk, MASK_U42);
-        p0: Pos = min(shr(tpk, 42), 1048575);
+        p0: Pos = min(max(shr(tpk, 42), 0), 1048575);
         fnum = shr(tg, 3);
-        wtype = bitAnd(tg, 7);
+        wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
             pk = dec_varint_u42(buf, p0, end);
             doc_id' = bitAnd(pk, MASK_U42);
-            pos' = min(shr(pk, 42), 1048575);
+            pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum >= 2 && fnum <= 6 {
             sp = dec_len_span(buf, p0, end);
-            s0 = bitAnd(sp, 1048575);
-            se = min(shr(sp, 20), 1048575);
+            s0: Pos = bitAnd(sp, 1048575);
+            se: Pos = min(max(shr(sp, 20), 0), 1048575);
             if fnum == 2 {
                 eh = dec_map_entry_hash(buf, s0, se);
                 mc = min(bitAnd(counts, 1048575) + 1, 1048575);
-                counts' = shl(shr(counts, 20), 20) + mc;
+                counts' = bitAnd(shl(shr(counts, 20), 20) + mc, 4611686018427387903);
                 ms = map_sum + eh;
-                map_sum' = if ms >= CHK_MOD { ms - CHK_MOD } else { ms };
+                map_sum' = min(max(if ms >= CHK_MOD { ms - CHK_MOD } else { ms }, 0), 2147483646);
             } else if fnum == 3 {
-                text_hs' = shl(shr(text_hs, 31), 31) + chk_hash_slice(buf, s0, se);
+                text_hs' = bitAnd(shl(shr(text_hs, 31), 31) + chk_hash_slice(buf, s0, se), 4611686018427387903);
             } else if fnum == 4 {
-                text_hs' = shl(chk_hash_slice(buf, s0, se), 31) + bitAnd(text_hs, CHK_MOD);
+                text_hs' = bitAnd(shl(chk_hash_slice(buf, s0, se), 31) + bitAnd(text_hs, CHK_MOD), 4611686018427387903);
             } else if fnum == 5 {
-                tag_first' = if tag_first < 0 { pos } else { tag_first };
+                tag_first' = min(max(if tag_first < 0 { pos } else { tag_first }, -1), 1048575);
                 mc = bitAnd(counts, 1048575);
                 tc = min(bitAnd(shr(counts, 20), 1048575) + 1, 1048575);
-                counts' = shl(se, 40) + shl(tc, 20) + mc;
+                counts' = bitAnd(shl(se, 40) + shl(tc, 20) + mc, 4611686018427387903);
             } else {
                 blob_h' = chk_hash_slice(buf, s0, se);
             };
@@ -183,15 +184,13 @@ dec_map(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         } else {
             pos' = skip_field(buf, p0, end, wtype);
         };
-        if pos' < end { 0 } else {
-            mc_f: Pos = bitAnd(counts', 1048575);
-            tc_f: Pos = bitAnd(shr(counts', 20), 1048575);
-            tl_f: Pos = min(shr(counts', 40), 1048575);
-            h1 = chk_mix_u64(0, doc_id');
-            h2 = chk_mix(chk_mix(h1, mc_f), map_sum');
-            h3 = chk_mix(chk_mix(chk_mix(h2, bitAnd(text_hs', CHK_MOD)), shr(text_hs', 31)), tc_f);
-            h4 = if tag_first' >= 0 { fold_tags(buf, tag_first', tl_f, h3) } else { h3 };
-            chk_mix(h4, blob_h')
-        }
-    }
+    };
+    mc_f: Pos = bitAnd(st.counts, 1048575);
+    tc_f: Pos = bitAnd(shr(st.counts, 20), 1048575);
+    tl_f: Pos = min(max(shr(st.counts, 40), 0), 1048575);
+    h1 = chk_mix_u64(0, bitAnd(st.doc_id, 4611686018427387903));
+    h2 = chk_mix(chk_mix(h1, mc_f), min(max(st.map_sum, 0), 2147483646));
+    h3 = chk_mix(chk_mix(chk_mix(h2, bitAnd(st.text_hs, CHK_MOD)), min(max(shr(st.text_hs, 31), 0), 4611686018427387903)), tc_f);
+    h4 = if st.tag_first >= 0 { fold_tags(buf, min(max(st.tag_first, 0), 1048575), tl_f, h3) } else { h3 };
+    chk_mix(min(max(h4, 0), 2147483646), min(max(st.blob_h, 0), 2147483646))
 }

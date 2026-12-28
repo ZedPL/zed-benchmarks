@@ -117,10 +117,10 @@ local run_stream(n: int[0..]) -> WindowDigest {
         new_gc = cur_gc + 1;
         nwin_sum = win_sum + delta_in;
 
-        ring_key' = if slot < ring_key.len { ring_key.set(slot, key_in) } else { ring_key };
-        ring_delta' = if slot < ring_delta.len { ring_delta.set(slot, delta_in) } else { ring_delta };
-        grp_sum' = if key_in < grp_sum.len { grp_sum.set(key_in, new_gs) } else { grp_sum };
-        grp_cnt' = if key_in < grp_cnt.len { grp_cnt.set(key_in, new_gc) } else { grp_cnt };
+        ring_key' = if slot < ring_key.len { ring_key.set(slot, key_in) else #outOfBounds -> @sentinel ring_key } else { ring_key };
+        ring_delta' = if slot < ring_delta.len { ring_delta.set(slot, delta_in) else #outOfBounds -> @sentinel ring_delta } else { ring_delta };
+        grp_sum' = if key_in < grp_sum.len { grp_sum.set(key_in, new_gs) else #outOfBounds -> @sentinel grp_sum } else { grp_sum };
+        grp_cnt' = if key_in < grp_cnt.len { grp_cnt.set(key_in, new_gc) else #outOfBounds -> @sentinel grp_cnt } else { grp_cnt };
         win_sum' = nwin_sum;
         acc_win' = acc_win + nwin_sum;
         acc_grp' = acc_grp + new_gs * new_gc;
@@ -149,9 +149,9 @@ local run_stream(n: int[0..]) -> WindowDigest {
 
         // Evict the expired ring-buffer event before inserting the incoming event.
         prev_s = grp_sum[old_k] else #outOfBounds -> @sentinel 0;
-        gs1: [int] = if old_k < grp_sum.len { grp_sum.set(old_k, prev_s - old_d) } else { grp_sum };
+        gs1: [int] = if old_k < grp_sum.len { grp_sum.set(old_k, prev_s - old_d) else #outOfBounds -> @sentinel grp_sum } else { grp_sum };
         prev_c = grp_cnt[old_k] else #outOfBounds -> @sentinel 0;
-        gc1: [int] = if old_k < grp_cnt.len { grp_cnt.set(old_k, prev_c - 1) } else { grp_cnt };
+        gc1: [int] = if old_k < grp_cnt.len { grp_cnt.set(old_k, prev_c - 1) else #outOfBounds -> @sentinel grp_cnt } else { grp_cnt };
 
         cur_gs = gs1[key_in] else #outOfBounds -> @sentinel 0;
         cur_gc = gc1[key_in] else #outOfBounds -> @sentinel 0;
@@ -159,8 +159,8 @@ local run_stream(n: int[0..]) -> WindowDigest {
         new_gc = cur_gc + 1;
         nwin_sum = win_sum - old_d + delta_in;
 
-        grp_sum' = if key_in < gs1.len { gs1.set(key_in, new_gs) } else { gs1 };
-        grp_cnt' = if key_in < gc1.len { gc1.set(key_in, new_gc) } else { gc1 };
+        grp_sum' = if key_in < gs1.len { gs1.set(key_in, new_gs) else #outOfBounds -> @sentinel gs1 } else { gs1 };
+        grp_cnt' = if key_in < gc1.len { gc1.set(key_in, new_gc) else #outOfBounds -> @sentinel gc1 } else { gc1 };
         win_sum' = nwin_sum;
         acc_win' = acc_win + nwin_sum;
         acc_grp' = acc_grp + new_gs * new_gc;

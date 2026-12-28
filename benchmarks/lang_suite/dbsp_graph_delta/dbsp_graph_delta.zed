@@ -49,7 +49,8 @@ bench_dbsp_graph_delta(n: int[0..=1048576]) -> int[0..=1000000006] {
         u: int[0..=63] = (i * 13 + 7) mod NUM_VERTS;
         v: int[0..=63] = (i * 29 + 11) mod NUM_VERTS;
         op = op_for_step(i);
-        d: int[-1..=1] = DELTA_SIGN[op];
+        raw_d = DELTA_SIGN[op] else #notFound -> @sentinel 0;
+        d: int[-1..=1] = if raw_d is int[-1..=1] { raw_d } else { 0 };
         old_out_u = out_deg[u] else #outOfBounds -> @sentinel 0;
         old_in_u = in_deg[u] else #outOfBounds -> @sentinel 0;
         old_out_v = out_deg[v] else #outOfBounds -> @sentinel 0;
@@ -59,8 +60,8 @@ bench_dbsp_graph_delta(n: int[0..=1048576]) -> int[0..=1000000006] {
         // Exact bilinear DBSP delta for `sum_w (out_deg[w] * in_deg[w])`.
         delta_join = if u == v { d * old_in_u + old_out_u * d + d * d } else { d * old_in_u + old_out_v * d };
         next_sum = join_sum + delta_join;
-        out_deg' = if u < out_deg.len { out_deg.set(u, new_out_u) } else { out_deg };
-        in_deg' = if v < in_deg.len { in_deg.set(v, new_in_v) } else { in_deg };
+        out_deg' = if u < out_deg.len { out_deg.set(u, new_out_u) else #outOfBounds -> @sentinel out_deg } else { out_deg };
+        in_deg' = if v < in_deg.len { in_deg.set(v, new_in_v) else #outOfBounds -> @sentinel in_deg } else { in_deg };
         join_sum' = next_sum;
         acc' = wrap_mod(acc * 31 + next_sum);
     };

@@ -22,20 +22,12 @@ local MAGIC_BAD: int[0..=65535] = 0xDEAD;
 /// Prime modulus applied to frame scores and rolling digest (`1_000_003`).
 local VAL_MOD: int[1..=1000003] = 1000003;
 
-/// Parses one binary [wire] frame via `LogFrame.parseBytes` and computes its weighted score.
-local parse_and_score(wire: Bytes) -> int[0..=1000002] {
-    frame = LogFrame.parseBytes(wire)
-        else #syntaxError(_) -> @sentinel LogFrame(
-            magic: MAGIC_BAD,
-            level: 0,
-            flags: 0,
-            ts: 0,
-            code: 0,
-            val: 0,
-        );
+/// Computes the severity-weighted score of a parsed binary [frame].
+local score_frame(frame: LogFrame) -> int[0..=1000002] {
     if frame.magic != MAGIC_OK { 7 } else {
         lvl: int[0..=3] = frame.level mod 4;
-        w: int[1..=13] = LEVEL_WEIGHT[lvl];
+        raw_w = LEVEL_WEIGHT[lvl] else #notFound -> @sentinel 1;
+        w: int[1..=13] = if raw_w is int[1..=13] { raw_w } else { 1 };
         (frame.ts + frame.val + frame.code * 3 + frame.flags) * w mod VAL_MOD
     }
 }
@@ -54,7 +46,16 @@ bench_grammar_log_parse(n: int[0..=1048576]) -> int[0..=1000002] {
             code: (i * 13 + 7) mod 65536,
             val: (i * 97 + 31) mod 100000,
         ).serializeBytes;
-        score = parse_and_score(wire);
+        frame = LogFrame.parseBytes(wire)
+            else #syntaxError(_) -> @sentinel LogFrame(
+                magic: MAGIC_BAD,
+                level: 0,
+                flags: 0,
+                ts: 0,
+                code: 0,
+                val: 0,
+            );
+        score = score_frame(frame);
         acc' = (acc * 31 + score) mod VAL_MOD;
     };
     res.acc

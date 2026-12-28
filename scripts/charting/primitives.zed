@@ -69,14 +69,14 @@ rect_node(x: f64, y: f64, width: f64, height: f64, rx: f64, style: Style) -> Sce
 line_node(x1: f64, y1: f64, x2: f64, y2: f64, style: Style) -> SceneNode = #line(x1:, y1:, x2:, y2:, style:);
 
 /// Returns a borderless rounded bar fill style for `lk` (zero harsh black bar outlines).
-bar_style(lk: Utf8String) -> Style = style_fill(lang_color(lk));
+bar_style(lk: Utf8String) -> Style = style_fill(lang_color(lk), 1.0);
 
 /// Builds a white-haloed circular data marker for line and scaling plots.
 marker_node(cx: f64, cy: f64, r: f64, color: Utf8String) -> SceneNode = #circle(
     cx:,
     cy:,
     r:,
-    style: style_fill_stroke(color, COLORS[#bg], 1.5),
+    style: style_fill_stroke(color, COLORS[#bg], 1.5, 1.0),
 );
 
 /// Computes the widest measured pixel width across `labels` at `font_size`.
@@ -117,9 +117,9 @@ local legend_pill_nodes(cx: f64, ry: f64, pill_w: f64, label: Utf8String, color:
         pill_w,
         ph,
         LEGEND_PILL_CFG[#pillRx],
-        style_fill_stroke(COLORS[#legendBg], COLORS[#legendStroke], 1.0),
+        style_fill_stroke(COLORS[#legendBg], COLORS[#legendStroke], 1.0, 1.0),
     );
-    swatch = rect_node(cx + px, ry + (ph - sw) * 0.5, sw, sw, LEGEND_PILL_CFG[#swatchRx], style_fill(color));
+    swatch = rect_node(cx + px, ry + (ph - sw) * 0.5, sw, sw, LEGEND_PILL_CFG[#swatchRx], style_fill(color, 1.0));
     lbl = txt_node(
         cx + px + sw + LEGEND_PILL_CFG[#swatchGap],
         ry + ph * 0.5 + FONT_LEGEND * 0.34,
@@ -184,7 +184,7 @@ tufte_panel(
     y_grid_ys: [f64],
 ) -> [SceneNode] {
     th = bench_theme();
-    spine = style_stroke(COLORS[#spine], 1.0);
+    spine = style_stroke(COLORS[#spine], 1.0, 1.0, "");
     base = render_clean_panel(px, py, pw, ph, th, true, x_grid_xs, y_grid_ys)
         .push(line_node(px, py + ph, px + pw, py + ph, spine))
         .push(line_node(px, py, px, py + ph, spine));

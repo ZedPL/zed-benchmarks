@@ -26,11 +26,12 @@ enum {
   DEFAULT_D = 16,
   LCG_MUL = 1103515245,
   LCG_INC = 12345,
-  LCG_MASK = 0x7FFFFFFF,
-  FNV_OFFSET = 0x811C9DC5U,
-  FNV_PRIME = 0x01000193U,
-  U32_MASK = 0xFFFFFFFFU
+  LCG_MASK = 0x7FFFFFFF
 };
+
+#define FNV_OFFSET 0x811C9DC5U
+#define FNV_PRIME 0x01000193U
+#define U32_MASK 0xFFFFFFFFU
 
 static inline int64_t next_rng(int64_t s) {
   return (s * (int64_t)LCG_MUL + (int64_t)LCG_INC) & (int64_t)LCG_MASK;

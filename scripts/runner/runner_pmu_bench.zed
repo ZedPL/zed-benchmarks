@@ -153,16 +153,12 @@ local pmu_neg_quad_alloc(n: int) -> int {
 /// Formats one PMU scaling gate line and returns `(passed, line)`.
 local format_gate(name: Utf8String, c1: int, c8: int, expect_pass: bool) -> (bool, Utf8String) {
     if c1 <= IDX_ZERO || c8 <= IDX_ZERO { (false, name ++ " ERROR: hardware PMU unavailable\n") } else {
-        ratio = f64(c8) / f64(c1);
+        ratio = f64(c8) / f64(c1) else #divByZero -> @sentinel 0.0;
         lin = pmu_linear_pass(c1, c8);
         pref = pmu_linear_preferred(c1, c8);
         ok = if expect_pass { lin } else { !lin };
         msg = name
-            ++ " 1x="
-            ++ show(c1)
-            ++ " 8x="
-            ++ show(c8)
-            ++ " ratio="
+            ++ " 1x=${c1} 8x=${c8} ratio="
             ++ fmt_fixed(ratio, DEC_RATIO)
             ++ "x pref="
             ++ if pref { "true" } else { "false" }
@@ -191,7 +187,7 @@ main(m: MainArgs) -> int {
     g5 = format_gate("PMU_NEG_CTRL_QUAD_CPU", pmu_neg_quad_cpu(128), pmu_neg_quad_cpu(1024), false);
     g6 = format_gate("PMU_NEG_CTRL_QUAD_ALLOC", pmu_neg_quad_alloc(64), pmu_neg_quad_alloc(512), false);
 
-    m.stdout <- g1[STEP_ONE] ++ g2[STEP_ONE] ++ g3[STEP_ONE] ++ g4[STEP_ONE] ++ g5[STEP_ONE] ++ g6[STEP_ONE];
-    all_ok = g1[IDX_ZERO] && g2[IDX_ZERO] && g3[IDX_ZERO] && g4[IDX_ZERO] && g5[IDX_ZERO] && g6[IDX_ZERO];
+    m.stdout <- g1[1] ++ g2[1] ++ g3[1] ++ g4[1] ++ g5[1] ++ g6[1];
+    all_ok = g1[0] && g2[0] && g3[0] && g4[0] && g5[0] && g6[0];
     if all_ok { IDX_ZERO } else { STEP_ONE }
 }

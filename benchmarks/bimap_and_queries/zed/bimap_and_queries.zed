@@ -81,10 +81,10 @@ local run_bimap_lookups(n: int) -> int {
         initial .acc = 0;
         while i < n;
         op = pick_op(i);
-        c: OpCode = OP_BM[op];
-        back = OP_BM.inv[c];
-        c2: OpCode = OP_BM[back];
-        w = wts[c2];
+        c: OpCode = OP_BM[op] else #notFound -> @sentinel 0;
+        back = OP_BM.inv[c] else #notFound -> @sentinel #add;
+        c2: OpCode = OP_BM[back] else #notFound -> @sentinel 0;
+        w = wts[c2] else #notFound -> @sentinel 0;
         acc' = acc + (c2 + 1) * w;
     }.acc
 }
@@ -116,7 +116,7 @@ local count_even_chunks(xs: [int]) -> int = loop {
         initial j = i;
         initial .s = 0;
         while j < end;
-        s' = s + xs[j];
+        s' = s + (xs[j] else #outOfBounds -> @sentinel 0);
         j' = j + 1;
     }.s;
     acc' = if csum mod 2 == 0 { acc + 1 } else { acc };
@@ -127,9 +127,9 @@ local count_even_chunks(xs: [int]) -> int = loop {
 local count_mono_windows(xs: [int]) -> int = loop i {
     initial .acc = 0;
     while i + WIN_SIZE <= xs.len;
-    a = xs[i];
-    b = xs[i + 1];
-    c = xs[i + 2];
+    a = xs[i] else #outOfBounds -> @sentinel 0;
+    b = xs[i + 1] else #outOfBounds -> @sentinel 0;
+    c = xs[i + 2] else #outOfBounds -> @sentinel 0;
     acc' = if a < b && b < c { acc + 1 } else { acc };
 }.acc;
 

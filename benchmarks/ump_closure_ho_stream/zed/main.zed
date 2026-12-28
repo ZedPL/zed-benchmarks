@@ -76,8 +76,8 @@ local apply_stream(xs: [int], f: int -> int, g: int -> int) -> (int, int) {
 /// Runs one parameterized higher-order pass whose closures capture [scale], [bias], and [mod_v].
 local run_ho_stage(xs: [int], scale: int, bias: int, mod_v: int[1..]) -> (int, int) = apply_stream(
     xs,
-    x -> (x * scale + bias) mod mod_v,
-    y -> y * G_MUL + G_ADD + bias mod mod_v,
+    x -> ((x * scale + bias) mod mod_v else #divByZero -> @sentinel 0),
+    y -> y * G_MUL + G_ADD + (bias mod mod_v else #divByZero -> @sentinel 0),
 );
 
 /// Executes both non-escaping higher-order closure stages over a stream of length [n].

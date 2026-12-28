@@ -255,7 +255,7 @@ local alloc_slab() -> [SlotVal] {
         while i < SLAB_LEN;
         out' = out.push(0);
     }.out;
-    if ST_RNG < z.len { z.set(ST_RNG, LCG_SEED) } else { z }
+    if ST_RNG < z.len { z.set(ST_RNG, LCG_SEED) else #outOfBounds -> @sentinel z } else { z }
 }
 
 /// Pops one element from packed queue state [q] with occupancy [len].
@@ -304,15 +304,15 @@ local step_ingress(
         pl = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
         if p == PRIO_HI && bitAnd(hq_i, Q_LEN_MASK) < Q_CAP {
             idx = HI_OFF + bitAnd(shr(hq_i, Q_LEN_BITS) + bitAnd(hq_i, Q_LEN_MASK), Q_MASK);
-            b' = if idx >= 0 && idx < b.len { b.set(idx, pl) } else { b };
+            b' = if idx >= 0 && idx < b.len { b.set(idx, pl) else #outOfBounds -> @sentinel b } else { b };
             hq_i' = bitAnd(hq_i + 1, Q_ST_MASK);
         } else if p == PRIO_MID && bitAnd(mq_i, Q_LEN_MASK) < Q_CAP {
             idx = MID_OFF + bitAnd(shr(mq_i, Q_LEN_BITS) + bitAnd(mq_i, Q_LEN_MASK), Q_MASK);
-            b' = if idx >= 0 && idx < b.len { b.set(idx, pl) } else { b };
+            b' = if idx >= 0 && idx < b.len { b.set(idx, pl) else #outOfBounds -> @sentinel b } else { b };
             mq_i' = bitAnd(mq_i + 1, Q_ST_MASK);
         } else if p == PRIO_LO && bitAnd(lq_i, Q_LEN_MASK) < Q_CAP {
             idx = LO_OFF + bitAnd(shr(lq_i, Q_LEN_BITS) + bitAnd(lq_i, Q_LEN_MASK), Q_MASK);
-            b' = if idx >= 0 && idx < b.len { b.set(idx, pl) } else { b };
+            b' = if idx >= 0 && idx < b.len { b.set(idx, pl) else #outOfBounds -> @sentinel b } else { b };
             lq_i' = bitAnd(lq_i + 1, Q_ST_MASK);
         } else if drop_i < MAX_EVENTS {
             drop_i' = drop_i + 1;
@@ -320,12 +320,12 @@ local step_ingress(
         rng_i' = s;
         ing_i' = if ing_i < MAX_EVENTS then ing_i + 1 else MAX_EVENTS;
     };
-    b1: [SlotVal] = if ST_HQ < r.b.len { r.b.set(ST_HQ, r.hq_i) } else { r.b };
-    b2: [SlotVal] = if ST_MQ < b1.len { b1.set(ST_MQ, r.mq_i) } else { b1 };
-    b3: [SlotVal] = if ST_LQ < b2.len { b2.set(ST_LQ, r.lq_i) } else { b2 };
-    b4: [SlotVal] = if ST_RNG < b3.len { b3.set(ST_RNG, r.rng_i) } else { b3 };
-    b5: [SlotVal] = if ST_ING < b4.len { b4.set(ST_ING, r.ing_i) } else { b4 };
-    if ST_DROP < b5.len { b5.set(ST_DROP, r.drop_i) } else { b5 }
+    b1: [SlotVal] = if ST_HQ < r.b.len { r.b.set(ST_HQ, r.hq_i) else #outOfBounds -> @sentinel r.b } else { r.b };
+    b2: [SlotVal] = if ST_MQ < b1.len { b1.set(ST_MQ, r.mq_i) else #outOfBounds -> @sentinel b1 } else { b1 };
+    b3: [SlotVal] = if ST_LQ < b2.len { b2.set(ST_LQ, r.lq_i) else #outOfBounds -> @sentinel b2 } else { b2 };
+    b4: [SlotVal] = if ST_RNG < b3.len { b3.set(ST_RNG, r.rng_i) else #outOfBounds -> @sentinel b3 } else { b3 };
+    b5: [SlotVal] = if ST_ING < b4.len { b4.set(ST_ING, r.ing_i) else #outOfBounds -> @sentinel b4 } else { b4 };
+    if ST_DROP < b5.len { b5.set(ST_DROP, r.drop_i) else #outOfBounds -> @sentinel b5 } else { b5 }
 }
 
 /// Executes the full two-stage priority event loop over [total_events] events.
@@ -370,7 +370,7 @@ local run_event_loop(total_events: EventCount) = loop {
         pl = b[ri] else #outOfBounds -> @sentinel 0;
         msg = bitOr(shl(bitAnd(pl * (sp + PRIO_MULT_BASE) + t16, VAL_MASK), MSG_PRIO_BITS), sp);
         wi = CH_OFF + bitAnd(shr(cq_s, CH_LEN_BITS) + bitAnd(cq_s, CH_LEN_MASK), CHAN_MASK);
-        b' = if wi >= 0 && wi < b.len { b.set(wi, msg) } else { b };
+        b' = if wi >= 0 && wi < b.len { b.set(wi, msg) else #outOfBounds -> @sentinel b } else { b };
         if hl_s > 0 {
             hq_s' = q_pop_one(hq_s, hl_s);
         } else if ml_s > 0 {
@@ -400,7 +400,7 @@ local run_event_loop(total_events: EventCount) = loop {
     mq' = r_s1.mq_s;
     lq' = r_s1.lq_s;
     cq' = r_s2.cq_c;
-    ing' = if ing_in <= MAX_EVENTS then ing_in else MAX_EVENTS;
+    ing' = min(max(ing_in, 0), MAX_EVENTS);
     proc' = r_s2.proc_c;
     pr' = if trig_resume then bitAnd(pr1 + 1, COLD_MASK) else pr1;
     paused' = if trig_resume then false else mid_paused;
@@ -417,15 +417,15 @@ run_bench(total_events: EventCount) -> Utf8String {
     "events="
         ++ fmt_nonneg(total_events)
         ++ " processed="
-        ++ fmt_nonneg(st.proc)
+        ++ fmt_nonneg(max(st.proc, 0))
         ++ " dropped="
-        ++ fmt_nonneg(dropped)
+        ++ fmt_nonneg(max(dropped, 0))
         ++ " pauses="
-        ++ fmt_nonneg(pauses)
+        ++ fmt_nonneg(max(pauses, 0))
         ++ " resumes="
-        ++ fmt_nonneg(resumes)
+        ++ fmt_nonneg(max(resumes, 0))
         ++ " chk="
-        ++ fmt_hex14(st.chk, HEX_DIGITS, "")
+        ++ fmt_hex14(max(st.chk, 0), HEX_DIGITS, "")
         ++ "\n"
 }
 

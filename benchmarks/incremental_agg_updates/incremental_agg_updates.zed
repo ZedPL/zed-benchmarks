@@ -229,7 +229,7 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
                 w = meta[pslot] else #outOfBounds -> @sentinel 0;
                 k = bitAnd(w, KEY_MASK);
                 if k == 0 || k == key {
-                    pw' = w;
+                    pw' = bitAnd(w, 144115188075855871);
                     found' = true;
                 } else {
                     pslot' = bitAnd(pslot + 1, TABLE_MASK);
@@ -241,22 +241,22 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
         val_q8: EwmaVal = val * EWMA_SCALE;
         if cur_w == 0 {
             delta = val - VAL_OFFSET;
-            meta' = if slot < meta.len { meta.set(slot, pack_meta(key, val, val, val_q8)) } else { meta };
-            counts' = if slot < counts.len { counts.set(slot, 1) } else { counts };
-            sums' = if slot < sums.len { sums.set(slot, delta) } else { sums };
+            meta' = if slot < meta.len { meta.set(slot, pack_meta(key, val, val, val_q8)) else #outOfBounds -> @sentinel meta } else { meta };
+            counts' = if slot < counts.len { counts.set(slot, 1) else #outOfBounds -> @sentinel counts } else { counts };
+            sums' = if slot < sums.len { sums.set(slot, delta) else #outOfBounds -> @sentinel sums } else { sums };
             if is_snap {
                 checksum' = fold_group(checksum, key, 1, delta, val, val, val_q8);
             };
         } else if is_adjust {
             cur_sum = sums[slot] else #outOfBounds -> @sentinel 0;
-            s_v = clamp_sum(cur_sum + shr(val, 2) - ADJ_OFFSET);
+            s_v = clamp_sum(min(max(cur_sum + shr(val, 2) - ADJ_OFFSET, -409600000000), 409600000000));
             oew: EwmaVal = bitAnd(shr(cur_w, 37), 1048575);
             ew_v: EwmaVal = shr(oew * EWMA_ADJ_KEEP + val_q8, 4);
             nm = bitAnd(cur_w, LOW37_MASK) + ew_v * EWMA_MUL;
-            meta' = if slot < meta.len { meta.set(slot, nm) } else { meta };
-            sums' = if slot < sums.len { sums.set(slot, s_v) } else { sums };
+            meta' = if slot < meta.len { meta.set(slot, nm) else #outOfBounds -> @sentinel meta } else { meta };
+            sums' = if slot < sums.len { sums.set(slot, s_v) else #outOfBounds -> @sentinel sums } else { sums };
             if is_snap {
-                oc = counts[slot] else #outOfBounds -> @sentinel 0;
+                oc: EventCnt = min(max(counts[slot] else #outOfBounds -> @sentinel 0, 0), MAX_EVENTS);
                 omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
                 omx: MetricVal = bitAnd(shr(cur_w, 25), VAL_MASK);
                 checksum' = fold_group(checksum, key, oc, s_v, omn, omx, ew_v);
@@ -264,17 +264,17 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
         } else {
             cur_c = counts[slot] else #outOfBounds -> @sentinel 0;
             cur_s = sums[slot] else #outOfBounds -> @sentinel 0;
-            c_v = min(cur_c + 1, MAX_EVENTS);
-            s_v = clamp_sum(cur_s + val - VAL_OFFSET);
+            c_v: EventCnt = min(max(cur_c + 1, 0), MAX_EVENTS);
+            s_v = clamp_sum(min(max(cur_s + val - VAL_OFFSET, -409600000000), 409600000000));
             omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
             omx: MetricVal = bitAnd(shr(cur_w, 25), VAL_MASK);
             oew: EwmaVal = bitAnd(shr(cur_w, 37), 1048575);
             mn_v = if val < omn { val } else { omn };
             mx_v = if val > omx { val } else { omx };
             ew_v: EwmaVal = shr(oew * EWMA_ADD_KEEP + val_q8, 3);
-            meta' = if slot < meta.len { meta.set(slot, pack_meta(key, mn_v, mx_v, ew_v)) } else { meta };
-            counts' = if slot < counts.len { counts.set(slot, c_v) } else { counts };
-            sums' = if slot < sums.len { sums.set(slot, s_v) } else { sums };
+            meta' = if slot < meta.len { meta.set(slot, pack_meta(key, mn_v, mx_v, ew_v)) else #outOfBounds -> @sentinel meta } else { meta };
+            counts' = if slot < counts.len { counts.set(slot, c_v) else #outOfBounds -> @sentinel counts } else { counts };
+            sums' = if slot < sums.len { sums.set(slot, s_v) else #outOfBounds -> @sentinel sums } else { sums };
             if is_snap {
                 checksum' = fold_group(checksum, key, c_v, s_v, mn_v, mx_v, ew_v);
             };

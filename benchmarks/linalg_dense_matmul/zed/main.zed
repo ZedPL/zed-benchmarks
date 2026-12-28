@@ -266,7 +266,7 @@ local dot1(a0: [f64], b0: [f64], inner: int[1..]) -> f64 {
     if inner <= a0.len && inner <= b0.len {
         fin = loop k {
             initial .acc = 0.0;
-            while k < inner;
+            while k < inner && k < a0.len && k < b0.len;
             acc' = acc + a0[k] * b0[k];
         };
         fin.acc
@@ -293,7 +293,7 @@ local dot2x8_panel(a0: [f64], a1: [f64], bp: [f64], inner: int[1..]) -> Tile2x8 
             initial .c15 = 0.0;
             initial .c16 = 0.0;
             initial .c17 = 0.0;
-            while k < inner;
+            while k < inner && k < a0.len && k < a1.len;
             k8 = k * PANEL_COLS;
             va0 = a0[k];
             va1 = a1[k];

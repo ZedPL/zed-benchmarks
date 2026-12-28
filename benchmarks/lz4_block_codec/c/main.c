@@ -35,7 +35,7 @@
 #define FNV1A_OFFSET_32 UINT32_C(0x811C9DC5)
 #define FNV1A_PRIME_32 UINT32_C(0x01000193)
 
-static const char HDR_PREFIX[32] = "ZED-LZ4-FRAME|node=00|seq=0000| ";
+static const char HDR_PREFIX[33] = "ZED-LZ4-FRAME|node=00|seq=0000| ";
 
 static uint8_t payload_byte(int idx) {
     int rec = idx / 64;
@@ -54,7 +54,7 @@ static uint8_t payload_byte(int idx) {
         return (uint8_t)('A' + (rec % 8));
     }
     if (off < 48) {
-        static const char MID[4] = "|val";
+        static const char MID[5] = "|val";
         return (uint8_t)MID[off - 44];
     }
     return (uint8_t)(32 + ((rec * 37 + off * 13 + (rec / 4) * 7) % 95));

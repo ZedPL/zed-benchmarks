@@ -111,8 +111,8 @@ local build_token_table() -> ([int[0..=255]], [int[0..=64]], [int[0..=16]]) {
         bs = pick_token(k).bytes();
         blen = bs.len;
         dlen = data.len;
-        off_v: int[0..=64] = if dlen <= 64 { dlen } else { 64 };
-        len_v: int[0..=16] = if blen + 1 <= 16 { blen + 1 } else { 16 };
+        off_v: int[0..=64] = min(max(dlen, 0), 64);
+        len_v: int[0..=16] = min(max(blen + 1, 0), 16);
         offs' = offs.push(off_v);
         lens' = lens.push(len_v);
         d1 = loop j {
@@ -152,7 +152,7 @@ local trim_start(raw: [int[0..=255]], rlim: int[0..=64]) -> int[0..=64] = loop s
     while !done && s < rlim && s < raw.len;
     c = raw[s];
     if c == ASCII_SPACE || c == ASCII_TAB || c == ASCII_LF || c == ASCII_CR {
-        pos' = if s + 1 <= 64 { s + 1 } else { 64 };
+        pos' = min(max(s + 1, 0), 64);
     } else {
         done' = true;
     };
@@ -168,7 +168,7 @@ local trim_end(raw: [int[0..=255]], tstart: int[0..=64], rlim: int[0..=64]) -> i
         idx = rlim - 1 - d;
         c = raw[idx] else #outOfBounds -> @sentinel 0;
         if c == ASCII_SPACE || c == ASCII_TAB || c == ASCII_LF || c == ASCII_CR {
-            end_p' = if idx >= 0 { idx } else { 0 };
+            end_p' = min(max(idx, 0), 64);
         } else {
             done' = true;
         };
@@ -215,12 +215,12 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
                 src = off + j;
                 dst = pos + j;
                 v = tdata[src] else #outOfBounds -> @sentinel 0;
-                b' = if dst < b.len { b.set(dst, v) } else { b };
+                b' = if dst < b.len { b.set(dst, v) else #outOfBounds -> @sentinel b } else { b };
             }.b;
             pos' = cap64(pos + len);
         };
         p4 = fill.pos;
-        raw1 = if p4 < fill.buf.len { fill.buf.set(p4, ASCII_SPACE) } else { fill.buf };
+        raw1 = if p4 < fill.buf.len { fill.buf.set(p4, ASCII_SPACE) else #outOfBounds -> @sentinel fill.buf } else { fill.buf };
         rlim = clamp64(p4 + 1, raw1.len);
         tstart = trim_start(raw1, rlim);
         tend = trim_end(raw1, tstart, rlim);
@@ -243,9 +243,9 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
                     done' = true;
                 } else {
                     is_lead = bitAnd(b, 0xC0) != 0x80;
-                    slice_end' = if is_lead && cp == SLICE_CP && q <= 64 { q } else { slice_end };
+                    slice_end' = if is_lead && cp == SLICE_CP && q <= 64 { min(max(q, 0), 64) } else { slice_end };
                     cp' = if is_lead && cp < 64 { cp + 1 } else { cp };
-                    tok_end' = if q + 1 <= 64 { q + 1 } else { 64 };
+                    tok_end' = min(max(q + 1, 0), 64);
                 };
             };
             tok_end = scan.tok_end;
@@ -256,13 +256,13 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
                 jlen' = cap64(j0 + pref);
                 kept' = if kept < 64 { kept + 1 } else { 64 };
             };
-            p' = if tok_end < tend && tok_end < 64 { tok_end + 1 } else { tend };
+            p' = min(max(if tok_end < tend && tok_end < 64 { tok_end + 1 } else { tend }, 0), 64);
         };
         raw' = raw1;
         nw = words + st.kept;
         nb = bytes + st.jlen;
-        words' = if nw <= 2000000 { nw } else { 2000000 };
-        bytes' = if nb <= 32000000 { nb } else { 32000000 };
+        words' = min(max(nw, 0), 2000000);
+        bytes' = min(max(nb, 0), 32000000);
         hash' = st.h;
     };
     (res.words, res.bytes, res.hash)

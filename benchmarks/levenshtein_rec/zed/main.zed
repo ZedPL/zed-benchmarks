@@ -80,7 +80,7 @@ local gen_seq(len: int[0..=100000], seed: U31) = loop i {
 ///
 /// ## Returns
 /// Exact unit-cost edit distance `D(i, j)`.
-local lev_rec(a: [Sym], b: [Sym], i: int[0..], j: int[0..]) -> int {
+local lev_rec(a: [int], b: [int], i: int[0..], j: int[0..]) -> int {
     if i == 0 { j } else if j == 0 { i } else {
         im1 = i - 1;
         jm1 = j - 1;
@@ -95,7 +95,7 @@ local lev_rec(a: [Sym], b: [Sym], i: int[0..], j: int[0..]) -> int {
 }
 
 /// Evaluates `D(m, n)`, final-row checksum `D(m, 0..=n)`, and final-column checksum `D(0..=m, n)`.
-local eval_rec_table(a: [Sym], b: [Sym], m: int[0..=100000], n: int[0..=100000]) -> (Cost, U56, U56) {
+local eval_rec_table(a: [int], b: [int], m: int[0..=100000], n: int[0..=100000]) -> (Cost, U56, U56) {
     row_chk = loop j {
         initial .chk: U56 = 0;
         while j <= n;
@@ -117,18 +117,18 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
     m = if raw_n < 4 then 4 else raw_n;
     n = max(m - m div 4, 0);
     sa = gen_seq(m, 42);
-    sb = gen_seq(n, sa.state);
+    sb = gen_seq(n, bitAnd(sa.state, 2147483647));
     (dist, row_chk, col_chk) = eval_rec_table(sa.syms, sb.syms, m, n);
     "m="
         ++ fmt_nonneg(m)
         ++ " n="
         ++ fmt_nonneg(n)
         ++ " dist="
-        ++ fmt_nonneg(dist)
+        ++ fmt_nonneg(max(dist, 0))
         ++ " row_chk="
-        ++ fmt_hex14(row_chk, 14, "")
+        ++ fmt_hex14(max(row_chk, 0), 14, "")
         ++ " col_chk="
-        ++ fmt_hex14(col_chk, 14, "")
+        ++ fmt_hex14(max(col_chk, 0), 14, "")
         ++ "\n"
 }
 

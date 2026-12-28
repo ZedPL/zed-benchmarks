@@ -74,9 +74,9 @@ local run_static_bimap(n: int) -> int {
         while i < n;
         op_idx = bitAnd(i, 15);
         op = pick_op(op_idx);
-        code: WireCode = STATIC_BM[op];
-        back = STATIC_BM.inv[code];
-        code2: WireCode = STATIC_BM[back];
+        code: WireCode = STATIC_BM[op] else #notFound -> @sentinel 10;
+        back = STATIC_BM.inv[code] else #notFound -> @sentinel #op0;
+        code2: WireCode = STATIC_BM[back] else #notFound -> @sentinel 10;
         acc' = acc + (code2 - BM_C[#codeBias]) * (op_idx + 1);
     };
     res.acc

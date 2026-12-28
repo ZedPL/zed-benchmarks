@@ -82,16 +82,12 @@ main(m: MainArgs) -> int {
         m.stdout <- "PMU_ERROR: hardware PERF_COUNT_HW_INSTRUCTIONS unavailable\n";
         2
     } else {
-        lin_ratio = f64(ins_8x) / f64(ins_1x);
-        quad_ratio = f64(q_8x) / f64(q_1x);
+        lin_ratio = f64(ins_8x) / f64(ins_1x) else #divByZero -> @sentinel 0.0;
+        quad_ratio = f64(q_8x) / f64(q_1x) else #divByZero -> @sentinel 0.0;
         lin_ok = pmu_linear_pass(ins_1x, ins_8x);
         lin_pref = pmu_linear_preferred(ins_1x, ins_8x);
         quad_rejected = !pmu_linear_pass(q_1x, q_8x);
-        lin_msg = "PMU_LINEAR 1x="
-            ++ show(ins_1x)
-            ++ " 8x="
-            ++ show(ins_8x)
-            ++ " ratio="
+        lin_msg = "PMU_LINEAR 1x=${ins_1x} 8x=${ins_8x} ratio="
             ++ fmt_fixed(lin_ratio, DEC_RATIO)
             ++ "x preferred="
             ++ if lin_pref { "true" } else { "false" }
@@ -99,11 +95,7 @@ main(m: MainArgs) -> int {
             ++ if lin_ok { "PASS" } else { "FAIL" }
             ++ "\n";
         m.stdout <- lin_msg;
-        quad_msg = "PMU_QUAD_NEG_CTRL 1x="
-            ++ show(q_1x)
-            ++ " 8x="
-            ++ show(q_8x)
-            ++ " ratio="
+        quad_msg = "PMU_QUAD_NEG_CTRL 1x=${q_1x} 8x=${q_8x} ratio="
             ++ fmt_fixed(quad_ratio, DEC_RATIO)
             ++ "x rejected="
             ++ if quad_rejected { "PASS" } else { "FAIL" }

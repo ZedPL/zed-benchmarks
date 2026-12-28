@@ -169,7 +169,7 @@ local build_pool() -> ([U56], [SpanWord]) {
             while pos < rlen && pos < rec_raw.len;
             b = rec_raw[pos];
             cand = chunk + b * bmul;
-            nchunk = if cand <= MASK56 then cand else chunk;
+            nchunk: U56 = if cand <= MASK56 then bitAnd(cand, MASK56) else chunk;
             if cnt == 6 {
                 chunk' = 0;
                 bmul' = 1;
@@ -305,7 +305,7 @@ run_bench(raw_n: int[0..=100000000]) -> Utf8String {
         ++ " val_sum="
         ++ fmt_int(res.tv)
         ++ " chk="
-        ++ fmt_hex14(res.ck, 14, "")
+        ++ fmt_hex14(max(res.ck, 0), 14, "")
         ++ "\n"
 }
 

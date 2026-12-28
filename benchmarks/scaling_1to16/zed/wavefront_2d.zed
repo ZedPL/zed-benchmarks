@@ -97,7 +97,7 @@ local gen_seq(len: Dim, seed: U31) = loop i {
 };
 
 /// Recursive 2D Levenshtein edit distance `D(i, j)` lowered to tiled 2D wavefront DP by `rec_dp`.
-local lev_rec(a: [Sym], b: [Sym], i: int[0..], j: int[0..]) -> int {
+local lev_rec(a: [int], b: [int], i: int[0..], j: int[0..]) -> int {
     if i == 0 { j } else if j == 0 { i } else {
         im1 = i - 1;
         jm1 = j - 1;
@@ -114,9 +114,9 @@ local lev_rec(a: [Sym], b: [Sym], i: int[0..], j: int[0..]) -> int {
 /// Executes `wavefront_2d` for [rows] x [cols] across two deterministic pairs and formats stdout.
 run_bench(rows: Dim, cols: Dim) -> Utf8String {
     s1a = gen_seq(rows, LCG_SEED);
-    s1b = gen_seq(cols, s1a.state);
-    s2a = gen_seq(rows, s1b.state);
-    s2b = gen_seq(cols, s2a.state);
+    s1b = gen_seq(cols, bitAnd(s1a.state, 2147483647));
+    s2a = gen_seq(rows, bitAnd(s1b.state, 2147483647));
+    s2b = gen_seq(cols, bitAnd(s2a.state, 2147483647));
     d1 = min(max(lev_rec(s1a.syms, s1b.syms, rows, cols), 0), MAX_DIM);
     d2 = min(max(lev_rec(s2a.syms, s2b.syms, rows, cols), 0), MAX_DIM);
     parts: [Utf8String] = [
@@ -139,10 +139,7 @@ run_bench(rows: Dim, cols: Dim) -> Utf8String {
 main(m: MainArgs) {
     arg1 = if m.args.len > 1 { m.args[1] } else { "1024" };
     arg2 = if m.args.len > 2 { m.args[2] } else { "" };
-    (rows, cols) = if arg1 == "--test" { (TEST_DIM, TEST_DIM) } else {
-        r = parse_dim(arg1, DEFAULT_DIM);
-        c = parse_dim(arg2, r);
-        (r, c)
-    };
+    rows: Dim = if arg1 == "--test" { TEST_DIM } else { parse_dim(arg1, DEFAULT_DIM) };
+    cols: Dim = if arg1 == "--test" { TEST_DIM } else { parse_dim(arg2, rows) };
     m.stdout <- run_bench(rows, cols);
 }

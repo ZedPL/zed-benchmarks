@@ -136,7 +136,9 @@ local gen_corpus(nw: WordCnt) -> [U63] {
         s4 = next_rng(s3);
         s5 = next_rng(s4);
         d = bitAnd(s5, 7);
-        nsep = delims[d];
+        nsep: int[10..=63] = if d == 0 { 44 } else if d == 1 { 46 } else if d == 2 { 59 } else if d == 3 {
+            58
+        } else if d == 4 { 33 } else if d == 5 { 63 } else if d == 6 { 10 } else { 32 };
         ca = bitAnd(s4, 7) == 0;
         base0 = if ca || bitAnd(s3, 3) == 0 then 65 else 97;
         base1 = if ca then 65 else 97;
@@ -208,16 +210,16 @@ local probe_insert(ht0: [EntryWord], uq0: UniqueCnt, ck: WordKey) -> ([EntryWord
         initial .done = false;
         while !done && step < TABLE_SIZE;
         if sl < ht.len {
-            ew = ht[sl];
+            ew = ht[sl] else #outOfBounds -> @sentinel 0;
             cur = ew div CNT_SHIFT;
             if cur == ck {
                 cnt = bitAnd(ew, CNT_MASK);
                 new_ew = if cnt < CNT_MASK then bitAnd(ew + 1, 4611686018427387903) else ew;
-                ht' = ht.set(sl, new_ew);
+                ht' = ht.set(sl, new_ew) else #outOfBounds -> @sentinel ht;
                 done' = true;
             } else if ew == 0 {
                 new_ew = min(ck * CNT_SHIFT + 1, 4611686018427387903);
-                ht' = ht.set(sl, new_ew);
+                ht' = ht.set(sl, new_ew) else #outOfBounds -> @sentinel ht;
                 uq' = min(uq + 1, TABLE_SIZE);
                 done' = true;
             } else {

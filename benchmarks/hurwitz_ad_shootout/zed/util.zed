@@ -46,7 +46,7 @@ abs_f64(x: f64) -> f64 = if x < ZERO { -x } else { x };
 /// Quantizes `v` to micro-units (`round(v * 1e6)`), matching the C11 reference `quantize_f64`.
 quantize_f64(v: f64) -> int {
     scaled = v * QUANT_SCALE;
-    if scaled >= ZERO { trunc(scaled + HALF) } else { trunc(scaled - HALF) }
+    if scaled >= ZERO { trunc(scaled + HALF) else #notFinite -> @sentinel 0 } else { trunc(scaled - HALF) else #notFinite -> @sentinel 0 }
 }
 
 /// Mixes a signed quantized integer into a 56-bit checksum accumulator.

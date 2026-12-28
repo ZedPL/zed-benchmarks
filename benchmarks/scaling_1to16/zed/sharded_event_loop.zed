@@ -266,7 +266,7 @@ local step_ingress(
         q_lo' = nlo;
         drop' = if ok then drop else drop + 1;
     };
-    rng' = s;
+    rng' = bitAnd(s, 2147483647);
     ing' = ing + 1;
 };
 
@@ -344,14 +344,14 @@ local run_shard(shard_id: int, total_events: EventCount) -> ShardDigest {
         q_mid' = r_s1.q_mid;
         q_lo' = r_s1.q_lo;
         ch' = r_s2.ch;
-        rng' = r_in.rng;
+        rng' = bitAnd(r_in.rng, 2147483647);
         ing' = r_in.ing;
         proc' = r_s2.proc;
         drop' = r_in.drop;
         pauses' = mid_pauses;
         resumes' = if trig_resume then resumes + 1 else resumes;
         paused' = if trig_resume then false else mid_paused;
-        chk' = r_s2.chk;
+        chk' = bitAnd(r_s2.chk, MASK56);
     };
     ShardDigest(proc: st.proc, drop: st.drop, pauses: st.pauses, resumes: st.resumes, chk: st.chk)
 }

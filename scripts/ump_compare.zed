@@ -66,7 +66,7 @@ local emit_report_outputs(out_dir: Utf8String, rep: UmpCompareReport) -> int {
         if md_ok && spd_ok && hp_ok {
             _ = log_line(
                 "ump_compare complete: "
-                    ++ show(rep.rows.len)
+                    ++ "${rep.rows.len}"
                     ++ " benchmarks, geomean speedup="
                     ++ fmt_ratio(rep.geomean_speedup_x)
                     ++ ", AFTER/C="
@@ -74,7 +74,7 @@ local emit_report_outputs(out_dir: Utf8String, rep: UmpCompareReport) -> int {
                     ++ ", heap reduction=-"
                     ++ fmt_pct(rep.total_heap_reduction_pct)
                     ++ " ("
-                    ++ show(rep.zero_heap_count)
+                    ++ "${rep.zero_heap_count}"
                     ++ " elided to 0 B)",
             );
             EXIT_OK

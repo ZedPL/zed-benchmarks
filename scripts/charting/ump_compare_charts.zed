@@ -187,8 +187,8 @@ local speedup_row_nodes(r: UmpBenchRow, row_y: f64, px: f64, sc_x: Scale, hi_cap
         COLORS[#ink],
         #end,
     );
-    b_bar = rect_node(px, by, bw, BAR_H, BAR_RX, style_fill(COLOR_BEFORE));
-    a_bar = rect_node(px, ay, aw, BAR_H, BAR_RX, style_fill(COLOR_AFTER));
+    b_bar = rect_node(px, by, bw, BAR_H, BAR_RX, style_fill(COLOR_BEFORE, 1.0));
+    a_bar = rect_node(px, ay, aw, BAR_H, BAR_RX, style_fill(COLOR_AFTER, 1.0));
     tip_x = px + fmax(bw, aw) + PILL_GAP;
     ann = fmt_ratio(r.after_vs_c) ++ " vs C  (" ++ fmt_ratio(r.speedup_x) ++ " faster)";
     [lbl, b_bar, a_bar].concat(pill_label(tip_x, row_y + ROW_LABEL_OFF, ann, COLOR_AFTER, true, #start, true))
@@ -272,10 +272,10 @@ local heap_row_nodes(r: UmpBenchRow, row_y: f64, px: f64, sc_x: Scale) -> [Scene
         #end,
     );
     b_bar: [SceneNode] = if bw > 0.0 {
-        [rect_node(px, by, bw, BAR_H, BAR_RX, style_fill(COLOR_BEFORE))]
+        [rect_node(px, by, bw, BAR_H, BAR_RX, style_fill(COLOR_BEFORE, 1.0))]
     } else { [] };
     a_bar: [SceneNode] = if aw > 0.0 {
-        [rect_node(px, ay, aw, BAR_H, BAR_RX, style_fill(COLOR_AFTER))]
+        [rect_node(px, ay, aw, BAR_H, BAR_RX, style_fill(COLOR_AFTER, 1.0))]
     } else { [] };
     tip_x = px + fmax(bw, aw) + PILL_GAP;
     badge = if r.elided_zero_heap { elided_pill(tip_x, row_y + ROW_LABEL_OFF, "0 B ELIDED (-100%)") } else {

@@ -50,8 +50,8 @@ local proto_geomean(rows: [HttpRow], proto: Utf8String) -> (f64, f64) {
         while i < rows.len;
         r = rows[i];
         hit = r.protocol == proto && r.c_rps > 0.0;
-        zr' = if hit && r.zed_rps > 0.0 { zr.push(r.zed_rps / r.c_rps) } else { zr };
-        rr' = if hit && r.rust_rps > 0.0 { rr.push(r.rust_rps / r.c_rps) } else { rr };
+        zr' = if hit && r.zed_rps > 0.0 { zr.push(r.zed_rps / r.c_rps else #divByZero -> @sentinel 0.0) } else { zr };
+        rr' = if hit && r.rust_rps > 0.0 { rr.push(r.rust_rps / r.c_rps else #divByZero -> @sentinel 0.0) } else { rr };
     };
     (safe_geomean(c.zr), safe_geomean(c.rr))
 }
@@ -67,7 +67,7 @@ local proto_bar_panel(px: f64, py: f64, pw: f64, ph: f64, rows: [HttpRow]) -> [S
             y_axis_nodes(px, py, ph, sc_y, y_tks, ["0x", "0.5x", "1.0x", "1.5x", "2.0x"], "Throughput / C"),
         )
         .push(line_node(px, ref_y, px + pw, ref_y, dashed_style(COLORS[#sub], 1.2)));
-    slot = pw / int_to_f64(PROTOCOLS.len);
+    slot = pw / int_to_f64(PROTOCOLS.len) else #divByZero -> @sentinel 1.0;
     bw = 42.0;
     gap = 12.0;
     base_y = py + ph;
@@ -166,7 +166,7 @@ local http_scaling_panel(px: f64, py: f64, pw: f64, ph: f64, doc: JsonDoc) -> [S
             dots' = if c > 0.0 && sp > 0.0 { dots.push(marker_node(cx, cy, 3.6, clr)) } else { dots };
         };
         seg: [SceneNode] = if built.ps.len >= 2 {
-            [#polyline(points: built.ps, style: style_stroke(clr, 2.0))]
+            [#polyline(points: built.ps, style: style_stroke(clr, 2.0, 1.0, ""))]
         } else { [] };
         acc' = acc.concat(seg).concat(built.dots);
     }.acc

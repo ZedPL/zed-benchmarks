@@ -111,8 +111,8 @@ local measure_point(
 ) -> (Utf8String, bool, f64, Utf8String) {
     lo = min(max(cfg.base_core, IDX_ZERO), max(cfg.max_cpu - STEP_ONE, IDX_ZERO));
     hi = min(lo + k - STEP_ONE, max(cfg.max_cpu - STEP_ONE, IDX_ZERO));
-    mask = if lo == hi { show(lo) } else { show(lo) ++ "-" ++ show(hi) };
-    base_cmd = "ZED_THREADS=" ++ show(k) ++ " " ++ shell_quote(bin) ++ " " ++ show(n_val);
+    mask = if lo == hi { "${lo}" } else { "${lo}-${hi}" };
+    base_cmd = "ZED_THREADS=${k} " ++ shell_quote(bin) ++ " ${n_val}";
     cmd = "taskset -c " ++ mask ++ " " ++ base_cmd;
     loop {
         initial w = IDX_ZERO;
@@ -139,22 +139,18 @@ local measure_point(
         run_perf_stat(base_cmd, mask, "sp_" ++ bench).instructions
     };
     b_ms = if base_ms > 0.0 { base_ms } else { st.median_v };
-    spd = if st.median_v > 0.0 { b_ms / st.median_v } else { 1.0 };
-    eff = spd * f64(base_k) / f64(k) * PCT_SCALE;
+    spd = if st.median_v > 0.0 { b_ms / st.median_v else #divByZero -> @sentinel 1.0 } else { 1.0 };
+    eff = spd * f64(base_k) / f64(k) * PCT_SCALE else #divByZero -> @sentinel 0.0;
     par_ok = base_sha == "" || m.sha == base_sha;
     pmu_ok = !cfg.req_pmu || pmu_ins > IDX_ZERO;
-    kv = json_escape(show(k))
-        ++ ":{\"cores\":"
-        ++ show(k)
-        ++ ",\"median_ms\":"
+    kv = json_escape("${k}")
+        ++ ":{\"cores\":${k},\"median_ms\":"
         ++ fmt_fixed(st.median_v, DEC_MS)
         ++ ",\"speedup\":"
         ++ fmt_fixed(spd, DEC_MS)
         ++ ",\"efficiency_pct\":"
         ++ fmt_fixed(eff, DEC_MS)
-        ++ ",\"instructions\":"
-        ++ show(pmu_ins)
-        ++ ",\"parity_ok\":"
+        ++ ",\"instructions\":${pmu_ins},\"parity_ok\":"
         ++ if par_ok { "true" } else { "false" }
         ++ "}";
     (kv, m.ok && par_ok && pmu_ok, st.median_v, m.sha)
@@ -197,16 +193,14 @@ local sweep_one_bench(cfg: ScaleCfg, cores: [int], sel: [Utf8String], bf: JsonFi
                 // Anchor speedup and stdout SHA-256 parity against the first swept core count.
                 cur_bk = if ci == IDX_ZERO { ck } else { bk };
                 pt = measure_point(cfg, bf.key, bin, n_val, ck, cur_bk, bms, bsha);
-                pkvs' = pkvs.push(pt[IDX_ZERO]);
-                bok' = bok && pt[STEP_ONE];
+                pkvs' = pkvs.push(pt[0]);
+                bok' = bok && pt[1];
                 bk' = cur_bk;
-                bms' = if ci == IDX_ZERO { pt[IDX_TWO] } else { bms };
-                bsha' = if ci == IDX_ZERO { pt[IDX_THREE] } else { bsha };
+                bms' = if ci == IDX_ZERO { pt[2] } else { bms };
+                bsha' = if ci == IDX_ZERO { pt[3] } else { bsha };
             };
             kv = json_escape(bf.key)
-                ++ ":{\"n\":"
-                ++ show(n_val)
-                ++ ",\"by_cores\":{"
+                ++ ":{\"n\":${n_val},\"by_cores\":{"
                 ++ str_join(sw.pkvs, ",")
                 ++ "}}";
             (kv, sw.bok, bf.key ++ if sw.bok { " PASS\n" } else { " FAIL\n" })
@@ -220,7 +214,7 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
     mode = if quick { "smoke" } else { cli_str(a, "mode", "bench") };
     cores = parse_core_list(a);
     if cli_bool(a, "dry-run") {
-        (IDX_ZERO, "DRY_RUN scaling_1to16 mode=" ++ mode ++ " cores=" ++ show(cores.len) ++ "\n")
+        (IDX_ZERO, "DRY_RUN scaling_1to16 mode=" ++ mode ++ " cores=${cores.len}\n")
     } else {
         match json_parse(read_text_or("manifest.json", "")) {
             #jsonError -> (EXIT_ERR, "error: cannot parse manifest.json\n"),
@@ -249,15 +243,16 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
                     initial .ok = true;
                     while bi < benches.len;
                     one = sweep_one_bench(cfg, cores, sel, benches[bi]);
-                    kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
-                    ok' = ok && one[STEP_ONE];
-                    log' = log ++ one[IDX_TWO];
+                    kvs' = if one[0] != "" { kvs.push(one[0]) } else { kvs };
+                    ok' = ok && one[1];
+                    log' = log ++ one[2];
                 };
                 out_path = cli_str(a, "out", "results/scaling_1to16.json");
                 c_strs = loop i {
                     initial .out: [Utf8String] = [];
                     while i < cores.len;
-                    out' = out.push(show(cores[i]));
+                    ci_v = cores[i];
+                    out' = out.push("${ci_v}");
                 }.out;
                 ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "sc_ts", "unknown");
                 body = "{\"schema_version\":1,\"kind\":\"scaling_1to16\",\"timestamp_utc\":"
@@ -276,7 +271,7 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
                 _ = ensure_dir("results");
                 wrote_ok = write_text(out_path, body);
                 rep_rc = if wrote_ok && report_path != "" {
-                    run_render_only(out_path, report_path)[IDX_ZERO]
+                    run_render_only(out_path, report_path)[0]
                 } else { IDX_ZERO };
                 if !wrote_ok { (EXIT_ERR, ran.log ++ "error: cannot write " ++ out_path ++ "\n") } else {
                     (
@@ -318,6 +313,6 @@ main(m: MainArgs) -> int {
     } else if render_only != "" { run_render_only(render_only, report_path) } else {
         run_scaling_suite(a, report_path)
     };
-    m.stdout <- res[STEP_ONE];
-    res[IDX_ZERO]
+    m.stdout <- res[1];
+    res[0]
 }

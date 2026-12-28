@@ -83,7 +83,7 @@ local gen_seq(len: int[0..=100000], seed: U31) = loop i {
 /// - [diag]: `D[i][j - 1]`.
 local row_pass(
     ai: Sym,
-    b: [Sym],
+    b: [int],
     row: [Cost],
     j: int[1..=100001],
     n: int[0..=100000],
@@ -94,7 +94,7 @@ local row_pass(
     jm1 = j - 1;
     bj = b[jm1] else #outOfBounds -> @sentinel 0;
     v = min(min(min(up, left) + 1, diag + (if ai == bj then 0 else 1)), MAX_N);
-    row2 = if j < row.len { row.set(j, v) } else { row };
+    row2 = if j < row.len { row.set(j, v) else #outOfBounds -> @sentinel row } else { row };
     row_pass(ai, b, row2, min(j + 1, 100001), n, v, up)
 };
 
@@ -109,31 +109,30 @@ local row_pass(
 /// - [n]: Column count.
 /// - [col_chk]: Final-column checksum over `D[0..=i][n]`.
 local all_rows(
-    a: [Sym],
-    b: [Sym],
+    a: [int],
+    b: [int],
     row: [Cost],
     i: int[0..=100000],
     m: int[0..=100000],
     n: int[0..=100000],
     col_chk: U56,
 ) -> ([Cost], U56) = if i >= m { (row, col_chk) } else {
-    ai = a[i] else #outOfBounds -> @sentinel 0;
+    ai = min(max(a[i] else #outOfBounds -> @sentinel 0, 0), 3);
     first = min(i + 1, MAX_N);
     diag = row[0] else #outOfBounds -> @sentinel 0;
-    r1 = if 0 < row.len { row.set(0, first) } else { row };
+    r1 = if 0 < row.len { row.set(0, first) else #outOfBounds -> @sentinel row } else { row };
     r2 = row_pass(ai, b, r1, 1, n, first, diag);
     last = r2[n] else #outOfBounds -> @sentinel 0;
     all_rows(a, b, r2, min(i + 1, MAX_N), m, n, bitAnd(col_chk * 31 + last, MASK56))
 };
 
 /// Folds the 56-bit rolling checksum `chk = (chk * 31 + v) & MASK56` over every entry of [row].
-local row_checksum(row: [Cost]) -> U56 = loop j {
-    initial chk: U56 = 0;
+local row_checksum(row: [int]) -> U56 = loop j {
+    initial .chk: U56 = 0;
     while j < row.len;
     v = row[j];
     chk' = bitAnd(chk * 31 + v, MASK56);
-    chk'
-};
+}.chk;
 
 /// Executes `levenshtein_dp` for [raw_n] (clamped to `4..=100_000`) and formats stdout.
 ///
@@ -146,7 +145,7 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
     m = if raw_n < 4 then 4 else raw_n;
     n = max(m - m div 4, 0);
     sa = gen_seq(m, 42);
-    sb = gen_seq(n, sa.state);
+    sb = gen_seq(n, bitAnd(sa.state, 2147483647));
     row0 = loop j {
         initial .out: [Cost] = [];
         while j <= n;
@@ -159,11 +158,11 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
         ++ " n="
         ++ fmt_nonneg(n)
         ++ " dist="
-        ++ fmt_nonneg(dist)
+        ++ fmt_nonneg(max(dist, 0))
         ++ " row_chk="
         ++ fmt_hex14(row_checksum(row), 14, "")
         ++ " col_chk="
-        ++ fmt_hex14(col_chk, 14, "")
+        ++ fmt_hex14(max(col_chk, 0), 14, "")
         ++ "\n"
 }
 

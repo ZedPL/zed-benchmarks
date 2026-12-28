@@ -90,7 +90,7 @@ local gen_seq(len: int[0..=100000], seed: U31) = loop i {
 ///
 /// ## Returns
 /// Final row `D[m][0..=n]` and the checksum `col_chk` folded over the final column `D[0..=m][n]`.
-local edit_rows(a: [Sym], b: [Sym], n: int[0..=100000]) = loop i {
+local edit_rows(a: [int], b: [int], n: int[0..=100000]) = loop i {
     initial .row: [Cost] = loop j {
         initial .out: [Cost] = [];
         while j <= n;
@@ -101,7 +101,7 @@ local edit_rows(a: [Sym], b: [Sym], n: int[0..=100000]) = loop i {
     ai = a[i];
     first = min(i + 1, MAX_N);
     diag0 = if row.len > 0 { row[0] } else { 0 };
-    row0: [Cost] = if row.len > 0 { row.set(0, first) } else { row };
+    row0: [Cost] = if row.len > 0 { row.set(0, first) else #outOfBounds -> @sentinel row } else { row };
     // In-place `RC == 1` update of `row[1..=n]` carrying `diag` and `left` in scalar registers.
     next = loop j {
         initial .cur: [Cost] = row0;
@@ -121,7 +121,7 @@ local edit_rows(a: [Sym], b: [Sym], n: int[0..=100000]) = loop i {
 };
 
 /// Folds the 56-bit rolling checksum `chk = (chk * 31 + v) & MASK56` over every entry of [row].
-local row_checksum(row: [Cost]) -> U56 = loop j {
+local row_checksum(row: [int]) -> U56 = loop j {
     initial .chk: U56 = 0;
     while j < row.len;
     v = row[j];
@@ -139,7 +139,7 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
     m = if raw_n < 4 then 4 else raw_n;
     n = max(m - m div 4, 0);
     sa = gen_seq(m, 42);
-    sb = gen_seq(n, sa.state);
+    sb = gen_seq(n, bitAnd(sa.state, 2147483647));
     table = edit_rows(sa.syms, sb.syms, n);
     dist = table.row[n] else #outOfBounds -> @sentinel 0;
     "m="
@@ -147,11 +147,11 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
         ++ " n="
         ++ fmt_nonneg(n)
         ++ " dist="
-        ++ fmt_nonneg(dist)
+        ++ fmt_nonneg(max(dist, 0))
         ++ " row_chk="
         ++ fmt_hex14(row_checksum(table.row), 14, "")
         ++ " col_chk="
-        ++ fmt_hex14(table.col_chk, 14, "")
+        ++ fmt_hex14(max(table.col_chk, 0), 14, "")
         ++ "\n"
 }
 

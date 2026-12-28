@@ -49,7 +49,7 @@ render_arena_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
         "",
         "- **Host / CPU:** " ++ cpu,
         "- **Timestamp:** `" ++ ts ++ "`",
-        "- **Workloads:** `" ++ show(workloads.len) ++ "`",
+        "- **Workloads:** `${workloads.len}`",
         "",
     ];
     chart_sec = if charts_dir != "" {
@@ -94,7 +94,7 @@ local render_workload_table(workloads: [JsonField]) -> [Utf8String] {
         c_ms = if c_m0 > 0.0 { c_m0 } else { json_f64_or(c_l, "throughput_req_s", 0.0) };
         r_ms = if r_m0 > 0.0 { r_m0 } else { json_f64_or(r_l, "throughput_req_s", 0.0) };
         ratio_s = if is_finite_f64(z_ms) && is_finite_f64(c_ms) && z_ms > 0.0 && c_ms > 0.0 {
-            fmt_fixed(z_ms / c_ms, DEC_RATIO) ++ "x"
+            fmt_fixed(z_ms / c_ms else #divByZero -> @sentinel 0.0, DEC_RATIO) ++ "x"
         } else { "—" };
         parity_ok = json_bool_or(w.val, "parity_ok", false);
         row = "| `"
@@ -137,7 +137,7 @@ local render_elf_audit_table(bins: [JsonField]) -> [Utf8String] = if bins.len ==
             ++ " | "
             ++ fmt_fixed(f64(sz) / BYTES_PER_KIB, DEC_KIB)
             ++ " | "
-            ++ show(leaks)
+            ++ "${leaks}"
             ++ " | **"
             ++ if ok { "PASS" } else { "FAIL" }
             ++ "** |";

@@ -101,7 +101,7 @@ local rosen_step(x: [f64], n: int[2..=1000000]) -> [f64] {
 /// Quantizes `v` to micro-units (`round(v * 1e6)`), matching the C reference `quantize_f64`.
 local quantize_f64(v: f64) -> int {
     scaled = v * QUANT_SCALE;
-    if scaled >= ZERO then trunc(scaled + HALF) else trunc(scaled - HALF)
+    if scaled >= ZERO then (trunc(scaled + HALF) else #notFinite -> @sentinel 0) else (trunc(scaled - HALF) else #notFinite -> @sentinel 0)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its ASCII character.

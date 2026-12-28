@@ -323,7 +323,7 @@ local build_cg_state(n: int[1..=16384]) -> ([f64], [f64], [f64], [f64], [f64], f
 }
 
 /// Truncates a finite `f64` value toward zero into an exact signed integer.
-local trunc_f64(x: f64) -> int {
+local trunc_to_int(x: f64) -> int {
     neg = x < 0.0;
     ax = if neg then 0.0 - x else x;
     ext = loop bit {
@@ -343,7 +343,7 @@ local trunc_f64(x: f64) -> int {
 }
 
 /// Rounds finite `f64` [x] half-away-from-zero to nearest integer.
-local round_half_away(x: f64) -> int = if x >= 0.0 then trunc_f64(x + 0.5) else 0 - trunc_f64(0.0 - x + 0.5);
+local round_half_away(x: f64) -> int = if x >= 0.0 then trunc_to_int(x + 0.5) else 0 - trunc_to_int(0.0 - x + 0.5);
 
 /// Executes zero-allocation-per-iteration Conjugate Gradient and verifies true relative residual.
 local run_cg_solver(m: int[2..=128]) -> (int, int, int, int, int, f64, int) {
@@ -394,7 +394,7 @@ local run_cg_solver(m: int[2..=128]) -> (int, int, int, int, int, f64, int) {
         h' = fnv1a_step(h, round_half_away(xs * 1000.0));
     }.h;
     res_ok = if true_rel_res <= REL_TOL * 10.0 then 1 else 0;
-    res_e12 = trunc_f64(true_rel_res * 1.0e12);
+    res_e12 = trunc_to_int(true_rel_res * 1.0e12);
     (n, nnz, solved.iters, res_ok, res_e12, x_norm, chk)
 }
 

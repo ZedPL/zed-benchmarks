@@ -39,22 +39,22 @@ import workloads.{BenchInputs};
 local sum_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
     loop step {
         initial pos: Pos = start;
-        initial sum: U62 = 0;
+        initial .sum: U62 = 0;
         while pos < end && step < 1048575;
         b0 = buf[pos] else #outOfBounds -> @sentinel 0;
         if b0 < VARINT_CONT {
-            sum' = min(sum + b0, 4611686018427387903);
+            sum' = min(max(sum + b0, 0), 4611686018427387903);
             pos' = min(pos + 1, 1048575);
         } else {
             p1 = pos + 1;
             b1 = buf[p1] else #outOfBounds -> @sentinel 0;
             if b1 < VARINT_CONT {
-                sum' = min(sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 4611686018427387903);
+                sum' = min(max(sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 0), 4611686018427387903);
                 pos' = min(pos + 2, 1048575);
             } else {
-                pk = loop vi {
-                    initial j: Pos = min(pos + 2, 1048575);
-                    initial acc: int[0..=4398046511103] = bitOr(
+                vpk = loop vi {
+                    initial .j: Pos = min(pos + 2, 1048575);
+                    initial .acc: int[0..=4398046511103] = bitOr(
                         bitAnd(b0, VARINT_MASK),
                         shl(bitAnd(b1, VARINT_MASK), 7),
                     );
@@ -66,14 +66,12 @@ local sum_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
                     j' = min(j + 1, 1048575);
                     sh' = min(sh + 7, 63);
                     done' = b < VARINT_CONT;
-                    shl(j', 42) + acc'
                 };
-                sum' = min(sum + bitAnd(pk, MASK_U42), 4611686018427387903);
-                pos' = min(shr(pk, 42), 1048575);
+                sum' = min(max(sum + bitAnd(vpk.acc, MASK_U42), 0), 4611686018427387903);
+                pos' = min(max(vpk.j, 0), 1048575);
             };
         };
-        sum'
-    }
+    }.sum
 }
 
 // ============================================================================
@@ -142,11 +140,11 @@ enc_wide(buf: ByteBuf, inp: BenchInputs) -> ByteBuf {
 
 /// Selective single-pass zero-alloc decoder for `WideSelectiveRoute` (fields 1, 18, 25; inline 2B tags).
 dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
-    loop step {
+    st = loop step {
         initial pos: Pos = start;
-        initial rid: U62 = 0;
-        initial prio: U62 = 0;
-        initial msum: U62 = 0;
+        initial .rid: U62 = 0;
+        initial .prio: U62 = 0;
+        initial .msum: U62 = 0;
         while pos < end && step < 1048575;
         tb = buf[pos] else #outOfBounds -> @sentinel 0;
         tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
@@ -157,37 +155,37 @@ dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
             } else { dec_varint_u42(buf, pos, end) }
         };
         tg = bitAnd(tpk, MASK_U42);
-        p0: Pos = min(shr(tpk, 42), 1048575);
+        p0: Pos = min(max(shr(tpk, 42), 0), 1048575);
         fnum = shr(tg, 3);
-        wtype = bitAnd(tg, 7);
+        wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
             pk = dec_varint_u42(buf, p0, end);
             rid' = bitAnd(pk, MASK_U42);
-            pos' = min(shr(pk, 42), 1048575);
+            pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 25 {
             pk = dec_varint_u42(buf, p0, end);
             prio' = bitAnd(pk, MASK_U42);
-            pos' = min(shr(pk, 42), 1048575);
+            pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 18 {
             if wtype == WIRE_LEN {
                 lb = buf[p0] else #outOfBounds -> @sentinel 0;
                 lpk = if lb < VARINT_CONT { shl(min(p0 + 1, 1048575), 42) + lb } else {
                     dec_varint_u42(buf, p0, end)
                 };
-                s0 = min(shr(lpk, 42), 1048575);
-                se = min(s0 + bitAnd(lpk, 1048575), 1048575);
-                msum' = min(msum + sum_packed_span(buf, s0, se), 4611686018427387903);
+                s0: Pos = min(max(shr(lpk, 42), 0), 1048575);
+                se: Pos = min(s0 + bitAnd(lpk, 1048575), 1048575);
+                msum' = min(max(msum + sum_packed_span(buf, s0, se), 0), 4611686018427387903);
                 pos' = se;
             } else {
                 pk = dec_varint_u42(buf, p0, end);
-                msum' = min(msum + bitAnd(pk, MASK_U42), 4611686018427387903);
-                pos' = min(shr(pk, 42), 1048575);
+                msum' = min(max(msum + bitAnd(pk, MASK_U42), 0), 4611686018427387903);
+                pos' = min(max(shr(pk, 42), 0), 1048575);
             };
         } else if wtype == WIRE_LEN {
             lb = buf[p0] else #outOfBounds -> @sentinel 0;
             pos' = if lb < VARINT_CONT { min(p0 + 1 + lb, 1048575) } else {
                 lpk = dec_varint_u42(buf, p0, end);
-                min(shr(lpk, 42) + bitAnd(lpk, 1048575), 1048575)
+                min(max(shr(lpk, 42) + bitAnd(lpk, 1048575), 0), 1048575)
             };
         } else if wtype == WIRE_I64 {
             pos' = min(p0 + 8, 1048575);
@@ -203,9 +201,7 @@ dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         } else {
             pos' = skip_field(buf, p0, end, wtype);
         };
-        if pos' < end { 0 } else {
-            h1 = chk_mix_u64(0, rid');
-            chk_mix(chk_mix(h1, prio'), msum')
-        }
-    }
+    };
+    h1 = chk_mix_u64(0, bitAnd(st.rid, 4611686018427387903));
+    chk_mix(chk_mix(h1, min(max(st.prio, -4611686018427387903), 4611686018427387903)), min(max(st.msum, -4611686018427387903), 4611686018427387903))
 }

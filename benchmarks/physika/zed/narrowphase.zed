@@ -4,7 +4,7 @@
 //! fast-reject AABB culling, resting-contact velocity threshold, and split floor/plate handlers.
 
 import broadphase.{BroadphaseArena};
-import math.{fabs, fclamp};
+import math.{abs_f64, fclamp};
 import state.{ContactArena, SHAPE_SPHERE, WorldState};
 
 /// Degenerate squared-distance tolerance guarding normal division by zero.
@@ -187,13 +187,13 @@ narrowphase_step(w: WorldState, bp: BroadphaseArena, ca_in: ContactArena) -> Con
             a = iget(bp_pa, k);
             b = iget(bp_pb, k);
             dx = fget(w_px, b) - fget(w_px, a);
-            ox = fget(w_hx, a) + fget(w_hx, b) - fabs(dx);
+            ox = fget(w_hx, a) + fget(w_hx, b) - abs_f64(dx);
             if ox > 0.0 {
                 dy = fget(w_py, b) - fget(w_py, a);
-                oy = fget(w_hy, a) + fget(w_hy, b) - fabs(dy);
+                oy = fget(w_hy, a) + fget(w_hy, b) - abs_f64(dy);
                 if oy > 0.0 {
                     dz = fget(w_pz, b) - fget(w_pz, a);
-                    oz = fget(w_hz, a) + fget(w_hz, b) - fabs(dz);
+                    oz = fget(w_hz, a) + fget(w_hz, b) - abs_f64(dz);
                     if oz > 0.0 {
                         sa = iget(w_shape, a);
                         sb = iget(w_shape, b);
@@ -362,8 +362,8 @@ local resolve_with_plate(w: WorldState) -> WorldState {
                     old_z = fget(w_prev_z, i);
                     pxi = fget(w_px, i);
                     pyi = fget(w_py, i);
-                    x_ok = fabs(pxi) <= plate_half + fget(w_hx, i);
-                    y_ok = fabs(pyi) <= plate_half + fget(w_hy, i);
+                    x_ok = abs_f64(pxi) <= plate_half + fget(w_hx, i);
+                    y_ok = abs_f64(pyi) <= plate_half + fget(w_hy, i);
                     if x_ok && y_ok && old_z - hz_i >= plate_bot {
                         cur_vz = fget(vz, i);
                         pz' = fset(pz, i, plate_top + hz_i);
@@ -374,7 +374,7 @@ local resolve_with_plate(w: WorldState) -> WorldState {
                             rec' = rec + 1;
                         };
                     } else {
-                        if fabs(pxi) <= plate_half && fabs(pyi) <= plate_half && cur_z + hz_i < plate_bot {
+                        if abs_f64(pxi) <= plate_half && abs_f64(pyi) <= plate_half && cur_z + hz_i < plate_bot {
                             tun' = tun + 1;
                         };
                         if cur_z < hz_i {

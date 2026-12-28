@@ -407,7 +407,7 @@ local distances(words: [Utf8String]) -> [int] {
             initial .out: [int] = acc;
             while j + i + 1 < cnt;
             jidx = j + i + 1;
-            wj = words[jidx];
+            wj = words[jidx] else #outOfBounds -> @sentinel "";
             out' = out.push(distance(wi, wj));
         }.out;
         acc' = row_acc;

@@ -270,13 +270,13 @@ grpc_parse_route(path: [int]) -> GrpcRoute | #grpcUnimplemented {
         sl = loop i {
             initial .p = -1;
             while 1 + i < path.len && p == -1;
-            p' = if path[1 + i] == 47 then 1 + i else -1;
+            p' = if (path[1 + i] else #outOfBounds -> @sentinel 0) == 47 then 1 + i else -1;
         }.p;
         extra_sl = if sl <= 1 { false } else {
             loop i {
                 initial .found = false;
                 while sl + 1 + i < path.len && !found;
-                found' = path[sl + 1 + i] == 47;
+                found' = (path[sl + 1 + i] else #outOfBounds -> @sentinel 0) == 47;
             }.found
         };
         if sl <= 1 || sl + 1 >= path.len || extra_sl { #grpcUnimplemented } else {

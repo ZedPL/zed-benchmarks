@@ -9,25 +9,24 @@ import dfa_core.{Byte, ByteBuf, Pos, int_to_str};
 /// Builds an adversarial [n]-byte `"a"^(n-1) + "!"` input that forces worst-case backtracking.
 local make_adversarial(n: Pos) -> ByteBuf {
     loop i {
-        initial b: ByteBuf = [];
+        initial .b: ByteBuf = [];
         while i < n;
         ch: Byte = if i + 1 == n { 33 } else { 97 };
         b' = b.push(ch);
-        b'
-    }
+    }.b
 }
 
 /// Deliberately quadratic prefix-rescan matcher for `(a+)+b`.
 local bad_quad_scan(buf: ByteBuf) -> int {
     n: Pos = min(max(buf.len, 0), 1048575);
     loop i {
-        initial hits = 0;
+        initial .hits = 0;
         while i < n;
         found = loop j {
-            initial pos: Pos = i;
-            initial ok = false;
+            initial .pos: Pos = i;
+            initial .ok = false;
             while pos < n && pos < buf.len && !ok && j < 1048575;
-            b: Byte = buf[pos];
+            b: Byte = buf[pos] else #outOfBounds -> @sentinel 0;
             if b == 97 {
                 pos' = min(pos + 1, 1048575);
             } else if b == 98 && pos > i {
@@ -35,11 +34,9 @@ local bad_quad_scan(buf: ByteBuf) -> int {
             } else {
                 pos' = n;
             };
-            ok'
-        };
+        }.ok;
         hits' = if found { hits + 1 } else { hits };
-        hits'
-    }
+    }.hits
 }
 
 /// Measures retired instructions for `bad_quad_scan` on an adversarial input of length [n].

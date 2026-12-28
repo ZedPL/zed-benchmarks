@@ -82,7 +82,7 @@ static uint8_t hex_nibble_val(uint8_t b) {
 }
 
 static uint8_t *build_raw_hex(int64_t n, size_t *out_len) {
-    static const char HEX[16] = "0123456789abcdef";
+    static const char HEX[17] = "0123456789abcdef";
     const size_t total = (size_t)n * (size_t)TLV_FRAME_BYTES * 2;
     uint8_t *buf = (uint8_t *)malloc(total);
     if (!buf) {

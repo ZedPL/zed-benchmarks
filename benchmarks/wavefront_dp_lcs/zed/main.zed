@@ -104,7 +104,7 @@ local fmt_nonneg(v: int[0..]) -> Utf8String = if v < DEC_BASE then dec_digit(v) 
 /// Formats a 56-bit unsigned integer [v] as exactly [rem] zero-padded lowercase hex digits.
 local fmt_hex14(v: int[0..], rem: int[0..=14], acc: Utf8String) -> Utf8String = if rem
     == 0 then acc else fmt_hex14(
-    shr(v, HEX_NIBBLE_SHIFT),
+    v div 16,
     rem - 1,
     hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc,
 );
@@ -150,7 +150,7 @@ local zero_row(cols: Dim) -> [Score] = loop j {
 }.out;
 
 /// Evaluates the 2D weighted LCS recurrence over [a] (`rows`) and [b] (`cols`) using two rolling rows.
-local wavefront_lcs(a: [Sym], b: [Sym], rows: Dim, cols: Dim) = loop i {
+local wavefront_lcs(a: [int], b: [int], rows: Dim, cols: Dim) = loop i {
     initial .prev: [Score] = zero_row(cols);
     initial .curr: [Score] = zero_row(cols);
     initial .col_chk: U56 = 0;
@@ -167,7 +167,7 @@ local wavefront_lcs(a: [Sym], b: [Sym], rows: Dim, cols: Dim) = loop i {
         bj = b[j] else #outOfBounds -> @sentinel 0;
         base = max(up, left);
         cand = if ai == bj then max(base, min(diag + match_gain, MAX_SCORE)) else base;
-        dst' = if jp1 < dst.len { dst.set(jp1, cand) } else { dst };
+        dst' = if jp1 < dst.len { dst.set(jp1, cand) else #outOfBounds -> @sentinel dst } else { dst };
         left' = cand;
         diag' = up;
     };
@@ -177,7 +177,7 @@ local wavefront_lcs(a: [Sym], b: [Sym], rows: Dim, cols: Dim) = loop i {
 };
 
 /// Folds the 56-bit rolling checksum `chk = (chk * 31 + v) & MASK56` over every entry of [row].
-local row_checksum(row: [Score]) -> U56 = loop j {
+local row_checksum(row: [int]) -> U56 = loop j {
     initial .chk: U56 = 0;
     while j < row.len;
     v = row[j];
@@ -187,7 +187,7 @@ local row_checksum(row: [Score]) -> U56 = loop j {
 /// Executes `wavefront_dp_lcs` for dimensions [rows] x [cols] and formats the canonical digest line.
 run_bench(rows: Dim, cols: Dim) -> Utf8String {
     sa = gen_seq(rows, LCG_SEED);
-    sb = gen_seq(cols, sa.state);
+    sb = gen_seq(cols, bitAnd(sa.state, 2147483647));
     table = wavefront_lcs(sa.syms, sb.syms, rows, cols);
     score = table.prev[cols] else #outOfBounds -> @sentinel 0;
     "rows="
@@ -195,11 +195,11 @@ run_bench(rows: Dim, cols: Dim) -> Utf8String {
         ++ " cols="
         ++ fmt_nonneg(cols)
         ++ " score="
-        ++ fmt_nonneg(score)
+        ++ fmt_nonneg(max(score, 0))
         ++ " row_chk="
         ++ fmt_hex14(row_checksum(table.prev), HEX_DIGITS, "")
         ++ " col_chk="
-        ++ fmt_hex14(table.col_chk, HEX_DIGITS, "")
+        ++ fmt_hex14(max(table.col_chk, 0), HEX_DIGITS, "")
         ++ "\n"
 }
 

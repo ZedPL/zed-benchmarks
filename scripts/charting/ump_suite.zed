@@ -156,8 +156,8 @@ local vs_c_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) ->
     p = pill_label(px + max_w + 10.0, yc + 4.0, badge, b_clr, true, #start, true);
     acc' = acc
         .push(txt_node(px - 12.0, yc + 4.0, r.short_label, FONT_TICK, true, COLORS[#ink], #end))
-        .push(rect_node(px, yc - 12.0, zw, 11.0, BAR_RX, style_fill(COLORS[#zed])))
-        .push(rect_node(px, yc + 1.0, cw, 11.0, BAR_RX, style_fill(COLORS[#c])))
+        .push(rect_node(px, yc - 12.0, zw, 11.0, BAR_RX, style_fill(COLORS[#zed], 1.0)))
+        .push(rect_node(px, yc + 1.0, cw, 11.0, BAR_RX, style_fill(COLORS[#c], 1.0)))
         .concat(p);
 }.acc;
 
@@ -210,7 +210,7 @@ local heap_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) ->
     p = pill_label(px + bw + 10.0, yc + 4.0, lbl, COLORS[#rust], true, #start, false);
     acc' = acc
         .push(txt_node(px - 12.0, yc + 4.0, r.short_label, FONT_TICK, true, COLORS[#ink], #end))
-        .push(rect_node(px, yc - 9.0, bw, 18.0, BAR_RX, style_fill(COLORS[#rust])))
+        .push(rect_node(px, yc - 9.0, bw, 18.0, BAR_RX, style_fill(COLORS[#rust], 1.0)))
         .concat(p);
 }.acc;
 
@@ -264,8 +264,8 @@ local elf_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) -> 
     p = pill_label(px + zw + 10.0, yc + 4.0, fmt_bytes(r.zed_elf_bytes), COLORS[#zed], true, #start, true);
     acc' = acc
         .push(txt_node(px - 12.0, yc + 4.0, r.short_label, FONT_TICK, true, COLORS[#ink], #end))
-        .push(rect_node(px, yc - 11.0, zw, 10.0, BAR_RX, style_fill(COLORS[#zed])))
-        .push(rect_node(px, yc + 1.0, cw, 10.0, BAR_RX, style_fill(COLORS[#c])))
+        .push(rect_node(px, yc - 11.0, zw, 10.0, BAR_RX, style_fill(COLORS[#zed], 1.0)))
+        .push(rect_node(px, yc + 1.0, cw, 10.0, BAR_RX, style_fill(COLORS[#c], 1.0)))
         .concat(p);
 }.acc;
 

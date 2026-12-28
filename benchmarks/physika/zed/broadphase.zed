@@ -2,7 +2,7 @@
 //! bindings enabling fused unboxed flat-array loads/stores, strictly descending bucket-chain early-exit when
 //! no bodies are asleep, occupied cell-bound clamping, and Perceus `own` in-place arena reuse (`rc == 1`).
 
-import math.{fabs, floor_cell, fmax};
+import math.{abs_f64, floor_cell, fmax};
 import state.{WorldState, make_int_arr};
 
 /// Power-of-two hash table size (`4096` buckets, mask `4095`).
@@ -326,9 +326,9 @@ local probe_body_aabb(
                         cur' = get_i(bp_next, j, -1);
                         if (j > i || j != i && get_i(w_slp, j, 0) >= SLEEP_SKIP_TICKS)
                             && (cid_i == 0 || cid_i != get_i(w_cid, j, 0))
-                            && fabs(pxi - get_f(w_px, j)) <= pad_x + get_f(w_hx, j)
-                            && fabs(pyi - get_f(w_py, j)) <= pad_y + get_f(w_hy, j)
-                            && fabs(pzi - get_f(w_pz, j)) <= pad_z + get_f(w_hz, j) {
+                            && abs_f64(pxi - get_f(w_px, j)) <= pad_x + get_f(w_hx, j)
+                            && abs_f64(pyi - get_f(w_py, j)) <= pad_y + get_f(w_hy, j)
+                            && abs_f64(pzi - get_f(w_pz, j)) <= pad_z + get_f(w_hz, j) {
                             wa' = set_i(wa, wc, i);
                             wb' = set_i(wb, wc, j);
                             wc' = wc + 1;

@@ -267,7 +267,7 @@ local compute_crc6(payload26: int[0..=67108863]) -> Crc6 = loop step {
     shift = max((PAYLOAD_NIBBLES - 1 - step) * NIBBLE_BITS, 0);
     nib = bitAnd(shr(payload26, shift), NIBBLE_MASK);
     idx: Opcode = bitAnd(bitXor(shr(crc, CRC6_SHIFT2), nib), NIBBLE_MASK);
-    crc' = bitAnd(bitXor(bitAnd(shl(crc, NIBBLE_BITS), CRC6_MASK), CRC6_NIBBLE_LUT[idx]), CRC6_MASK);
+    crc' = bitAnd(bitXor(bitAnd(shl(crc, NIBBLE_BITS), CRC6_MASK), CRC6_NIBBLE_LUT[idx] else #notFound -> @sentinel 0), CRC6_MASK);
 }.crc;
 
 /// Packs `(opcode, dev_id, delta)` and its computed 6-bit CRC-6 into a 32-bit frame word.
@@ -321,7 +321,7 @@ local run_pack_loop(total_frames: FrameCount) = loop i {
     calc_crc = compute_crc6(payload26);
     rng' = s2;
     if f.crc6 == calc_crc {
-        adj = f.delta * OPCODE_SCALE[f.opcode] + OPCODE_BIAS[f.opcode];
+        adj = f.delta * (OPCODE_SCALE[f.opcode] else #notFound -> @sentinel 0) + (OPCODE_BIAS[f.opcode] else #notFound -> @sentinel 0);
         valid' = valid + 1;
         net_delta' = net_delta + adj;
         parity_ones' = parity_ones + word_parity(word);
@@ -346,7 +346,7 @@ run_bench(total_frames: FrameCount) -> Utf8String {
         ++ " net="
         ++ fmt_signed(res.net_delta)
         ++ " chk="
-        ++ fmt_hex14(res.chk, HEX_DIGITS, "")
+        ++ fmt_hex14(max(res.chk, 0), HEX_DIGITS, "")
         ++ "\n"
 }
 

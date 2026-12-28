@@ -68,7 +68,7 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
 /// Formats a `taskset -c` CPU affinity mask `0..k-1` clamped to `max_cpu`.
 local cpu_mask_for(k: int, max_cpu: int) -> Utf8String {
     hi = max(min(k, max_cpu) - STEP_ONE, IDX_ZERO);
-    if hi == IDX_ZERO { "0" } else { "0-" ++ show(hi) }
+    if hi == IDX_ZERO { "0" } else { "0-${hi}" }
 }
 
 /// Checks whether `needle` is in `hay`.
@@ -93,8 +93,8 @@ local measure_point(
     require_pmu: bool,
 ) -> (Utf8String, Utf8String, f64, Utf8String, bool) {
     mask = cpu_mask_for(k, max_cpu);
-    env_p = "ZED_THREADS=" ++ show(k) ++ " RAYON_NUM_THREADS=" ++ show(k) ++ " ";
-    base_cmd = env_p ++ shell_quote(bin) ++ " " ++ show(n_val);
+    env_p = "ZED_THREADS=${k} RAYON_NUM_THREADS=${k} ";
+    base_cmd = env_p ++ shell_quote(bin) ++ " ${n_val}";
     cmd = "taskset -c " ++ mask ++ " " ++ base_cmd;
     loop {
         initial w = IDX_ZERO;
@@ -119,39 +119,29 @@ local measure_point(
     st = compute_stats(m.ts);
     pmu = run_perf_stat(base_cmd, mask, "mp_" ++ bench);
     b_ms = if base_ms > 0.0 { base_ms } else { st.median_v };
-    spd = if st.median_v > 0.0 { b_ms / st.median_v } else { 1.0 };
-    eff = spd * f64(base_k) / f64(k) * PCT_SCALE;
+    spd = if st.median_v > 0.0 { b_ms / st.median_v else #divByZero -> @sentinel 1.0 } else { 1.0 };
+    eff = spd * f64(base_k) / f64(k) * PCT_SCALE else #divByZero -> @sentinel 0.0;
     par_ok = base_sha == "" || m.sha == base_sha;
     pmu_ok = !require_pmu || pmu.valid;
     ok = m.ok && par_ok && pmu_ok;
-    kv = json_escape(show(k))
-        ++ ":{\"cores\":"
-        ++ show(k)
-        ++ ",\"median_ms\":"
+    kv = json_escape("${k}")
+        ++ ":{\"cores\":${k},\"median_ms\":"
         ++ fmt_fixed(st.median_v, DEC_MS)
         ++ ",\"speedup\":"
         ++ fmt_fixed(spd, DEC_MS)
         ++ ",\"efficiency_pct\":"
         ++ fmt_fixed(eff, DEC_MS)
-        ++ ",\"instructions\":"
-        ++ show(pmu.instructions)
-        ++ ",\"cycles\":"
-        ++ show(pmu.cycles)
-        ++ ",\"parity_ok\":"
+        ++ ",\"instructions\":${pmu.instructions},\"cycles\":${pmu.cycles},\"parity_ok\":"
         ++ if par_ok { "true" } else { "false" }
         ++ "}";
     csv = bench
-        ++ ","
-        ++ show(k)
-        ++ ","
+        ++ ",${k},"
         ++ fmt_fixed(st.median_v, DEC_MS)
         ++ ","
         ++ fmt_fixed(spd, DEC_MS)
         ++ ","
         ++ fmt_fixed(eff, DEC_MS)
-        ++ ","
-        ++ show(pmu.instructions)
-        ++ ","
+        ++ ",${pmu.instructions},"
         ++ if par_ok { "true" } else { "false" };
     (kv, csv, st.median_v, m.sha, ok)
 }
@@ -206,24 +196,22 @@ local sweep_one_bench(
                     base_sha,
                     require_pmu,
                 );
-                kvs' = kvs.push(pt[IDX_ZERO]);
-                csv_s' = csv_s ++ pt[STEP_ONE] ++ "\n";
+                kvs' = kvs.push(pt[0]);
+                csv_s' = csv_s ++ pt[1] ++ "\n";
                 base_k' = bk;
-                base_ms' = if i == IDX_ZERO { pt[IDX_CSV] } else { base_ms };
-                base_sha' = if i == IDX_ZERO { pt[IDX_LOG] } else { base_sha };
-                ok' = ok && pt[IDX_OK];
+                base_ms' = if i == IDX_ZERO { pt[2] } else { base_ms };
+                base_sha' = if i == IDX_ZERO { pt[3] } else { base_sha };
+                ok' = ok && pt[4];
             };
             b_kv = json_escape(bf.key)
-                ++ ":{\"n\":"
-                ++ show(n_val)
-                ++ ",\"points\":{"
+                ++ ":{\"n\":${n_val},\"points\":{"
                 ++ str_join(sw.kvs, ",")
                 ++ "}}";
             (
                 b_kv,
                 sw.ok,
                 sw.csv_s,
-                bf.key ++ " cores=" ++ show(cores.len) ++ if sw.ok { " PASS\n" } else { " FAIL\n" },
+                bf.key ++ " cores=${cores.len}" ++ if sw.ok { " PASS\n" } else { " FAIL\n" },
             )
         }
     }
@@ -246,7 +234,7 @@ main(m: MainArgs) -> int {
                 ++ "[--samples N] [--warmup N] [--require-pmu] [--dry-run] [--out-json F] [--out-csv F]\n",
         )
     } else if cli_bool(a, "dry-run") {
-        (IDX_ZERO, "DRY_RUN multicore_scaling mode=" ++ mode ++ " cores=" ++ show(cores.len) ++ "\n")
+        (IDX_ZERO, "DRY_RUN multicore_scaling mode=" ++ mode ++ " cores=${cores.len}\n")
     } else {
         match json_parse(read_text_or("manifest.json", "")) {
             #jsonError -> (EXIT_ERR, "error: cannot parse manifest.json\n"),
@@ -272,10 +260,10 @@ main(m: MainArgs) -> int {
                     one = if keep {
                         sweep_one_bench(bf, mode, cores, max_cpu, warmup, samples, zbin, req_pmu)
                     } else { ("", true, "", "") };
-                    kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
-                    ok' = ok && one[STEP_ONE];
-                    csv_all' = csv_all ++ one[IDX_CSV];
-                    log' = log ++ one[IDX_LOG];
+                    kvs' = if one[0] != "" { kvs.push(one[0]) } else { kvs };
+                    ok' = ok && one[1];
+                    csv_all' = csv_all ++ one[2];
+                    log' = log ++ one[3];
                 };
                 out_json = cli_str(a, "out-json", "results/multicore_scaling.json");
                 out_csv = cli_str(a, "out-csv", "results/multicore_scaling.csv");
@@ -300,6 +288,6 @@ main(m: MainArgs) -> int {
             },
         }
     };
-    m.stdout <- res[STEP_ONE];
-    res[IDX_ZERO]
+    m.stdout <- res[1];
+    res[0]
 }

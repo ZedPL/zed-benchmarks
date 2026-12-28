@@ -36,12 +36,11 @@ local T0_I = 0.24253562503633297;
 
 /// Complex energy objective differentiated by built-in forward-mode `jvp`.
 local complex_step_energy(xr: f64, xi: f64, wr: f64, wi: f64) -> f64 {
-    z = complex(xr, xi);
-    w = complex(wr, wi);
-    p = alg_mul(z, w);
-    n2 = re(alg_mul(p, conj(p)));
+    pr = xr * wr - xi * wi;
+    pi = xr * wi + xi * wr;
+    n2 = pr * pr + pi * pi;
     d = n2 - 1.0;
-    0.5 * d * d + 0.125 * re(p) - 0.0625 * im(p)
+    0.5 * d * d + 0.125 * pr - 0.0625 * pi
 }
 
 /// Runs [n] steps of the native `complex` oscillator + built-in `jvp` sensitivity kernel.

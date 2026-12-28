@@ -137,7 +137,7 @@ local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else
 /// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
 local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
     == 0 then acc else fmt_hex8(
-    shr(v, HEX_NIBBLE_SHIFT),
+    v div 16,
     rem - 1,
     hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc,
 );

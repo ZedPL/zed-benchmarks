@@ -263,13 +263,13 @@ local http_pct_decode_core(buf: [int], sp: ByteSpan) -> [int] | #badRequest {
             initial .out: [int] = [];
             initial .bad = false;
             while pos < end && !bad;
-            b = buf[pos];
+            b = at_i(buf, pos, -1);
             if b == 37 {
                 if pos + 2 >= end {
                     bad' = true;
                 } else {
-                    hi = http_hex_val(buf[pos + 1]);
-                    lo = http_hex_val(buf[pos + 2]);
+                    hi = http_hex_val(at_i(buf, pos + 1, -1));
+                    lo = http_hex_val(at_i(buf, pos + 2, -1));
                     if hi < 0 || lo < 0 {
                         bad' = true;
                     } else {
@@ -382,7 +382,7 @@ local kmp_lps(needle: [int]) -> [int] {
                 k' = at_i(lps, k - 1, 0);
             }.k;
             nj = if at_i(needle, j, -2) == nb then j + 1 else 0;
-            lps' = if i >= 0 && i < lps.len then lps.set(i, nj) else lps;
+            lps' = if i >= 0 && i < lps.len then (lps.set(i, nj) else #outOfBounds -> @sentinel lps) else lps;
             prev' = nj;
         };
     }.lps
@@ -400,7 +400,7 @@ http_kmp_find(buf: [int], sp: ByteSpan, needle: [int]) -> int {
             initial j = 0;
             initial .found = -1;
             while i < end && found == -1;
-            b = buf[i];
+            b = at_i(buf, i, -1);
             nj0 = loop {
                 initial .k = j;
                 while k > 0 && at_i(needle, k, -2) != b;

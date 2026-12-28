@@ -4,7 +4,7 @@
 //! across `1`-thread (`--single-core`) and `N`-thread parallel runs using associative integer reduction
 //! (`>< (+)`).
 
-import math.{fabs, floor_cell};
+import math.{abs_f64, floor_cell};
 import state.{WorldState, fget};
 
 /// Number of rigid bodies aggregated per parallel reduction chunk.
@@ -49,7 +49,7 @@ local chunk_fallen(w: WorldState, start: int) -> int {
     fin = loop i {
         initial .cnt = 0;
         while i < end - start;
-        if fabs(fget(w.qy, start + i)) > 0.2 {
+        if abs_f64(fget(w.qy, start + i)) > 0.2 {
             cnt' = cnt + 1;
         };
     };

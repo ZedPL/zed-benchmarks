@@ -73,7 +73,7 @@ local get_f(xs: [f64], i: int) -> f64 = xs[i] else #outOfBounds -> @sentinel 0.0
 local set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, v) } else { xs };
 
 /// Truncates a finite `f64` toward zero into an exact signed integer.
-local trunc_f64(x: f64) -> int {
+local trunc_to_int(x: f64) -> int {
     neg = x < 0.0;
     ax = if neg then 0.0 - x else x;
     ext = loop bit {
@@ -116,7 +116,7 @@ local poly_cos(x: f64) -> f64 {
 
 /// Strict-IEEE `(cos(theta), sin(theta))` identical to the C11 reference.
 local sincos_pair(theta: f64) -> (f64, f64) {
-    k = trunc_f64(theta / HALF_PI);
+    k = trunc_to_int(theta / HALF_PI);
     r = theta - f64(k) * HALF_PI;
     (r2, q0) = if r > QUARTER_PI { (r - HALF_PI, k + 1) } else if r < -QUARTER_PI {
         (r + HALF_PI, k - 1)
@@ -335,8 +335,8 @@ local run_split_radix_fft(n: int[16..=65536]) -> (f64, int) {
         xr = get_f(re3, i);
         xi = get_f(im3, i);
         e' = e + xr * xr + xi * xi;
-        qr = trunc_f64(xr * 1000000.0);
-        qi = trunc_f64(xi * 1000000.0);
+        qr = trunc_to_int(xr * 1000000.0);
+        qi = trunc_to_int(xi * 1000000.0);
         h' = fnv_fold_i64(fnv_fold_i64(h, qr), qi);
     };
     (res.e / f64(n), res.h)
@@ -392,7 +392,7 @@ local run_heat_stencil(n: int[16..=65536]) -> (f64, int) {
         while i < w * h;
         v = get_f(final_g, i);
         sum' = sum + v;
-        chk' = fnv_fold_i64(chk, trunc_f64(v * 1000000.0));
+        chk' = fnv_fold_i64(chk, trunc_to_int(v * 1000000.0));
     };
     (res.sum, res.chk)
 }
@@ -412,7 +412,7 @@ local fmt_int(n: int) -> Utf8String = if n == 0 { "0" } else if n < 0 { "-" ++ f
 local fmt_f6(v: f64) -> Utf8String {
     neg = v < 0.0;
     av = if neg then -v else v;
-    q = trunc_f64(av * 1000000.0 + 0.5);
+    q = trunc_to_int(av * 1000000.0 + 0.5);
     ip = q div 1000000;
     fp = q mod 1000000;
     pad = loop k {

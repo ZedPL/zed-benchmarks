@@ -1,10 +1,10 @@
 //! Optimized PGS/TGS-Soft contact constraint solver (`rc == 1` in-place SoA reuse).
 //!
 //! Features hoisted SoA array bindings, axis-aligned normal velocity fast paths, converged-contact skipping
-//! (`fabs(imp) > IMP_EPS`), non-negative Coulomb friction, PGS convergence early-exit, and split Baumgarte
+//! (`abs_f64(imp) > IMP_EPS`), non-negative Coulomb friction, PGS convergence early-exit, and split Baumgarte
 //! position correction.
 
-import math.{fabs, fclamp, fmax};
+import math.{abs_f64, fclamp, fmax};
 import state.{ContactArena, SUBSTEP_DT, WorldState};
 
 /// Baumgarte position-stabilization factor applied to penetrating contacts.
@@ -133,13 +133,13 @@ local apply_position_correction(
                 nx = fget(ca_nx, k, 0.0);
                 ny = fget(ca_ny, k, 0.0);
                 nz = fget(ca_nz, k, 1.0);
-                if nx != 0.0 && fabs(nx) > IMP_EPS {
+                if nx != 0.0 && abs_f64(nx) > IMP_EPS {
                     lpx' = fset2(lpx, a, fget(lpx, a, 0.0) - corr * nx, b, fget(lpx, b, 0.0) + corr * nx);
                 };
-                if ny != 0.0 && fabs(ny) > IMP_EPS {
+                if ny != 0.0 && abs_f64(ny) > IMP_EPS {
                     lpy' = fset2(lpy, a, fget(lpy, a, 0.0) - corr * ny, b, fget(lpy, b, 0.0) + corr * ny);
                 };
-                if nz != 0.0 && fabs(nz) > IMP_EPS {
+                if nz != 0.0 && abs_f64(nz) > IMP_EPS {
                     lpz' = fset2(lpz, a, fget(lpz, a, 0.0) - corr * nz, b, fget(lpz, b, 0.0) + corr * nz);
                 };
             };
@@ -232,9 +232,9 @@ local solve_pgs_sweep(
         cand_j = old_j + (-vn + bias) * HALF;
         new_j = if cand_j > 0.0 { cand_j } else { 0.0 };
         imp = new_j - old_j;
-        if fabs(imp) > IMP_EPS {
+        if abs_f64(imp) > IMP_EPS {
             ljn' = fset1(ljn, k, new_j);
-            max_imp' = fmax(max_imp, fabs(imp));
+            max_imp' = fmax(max_imp, abs_f64(imp));
             vxa = fget(lvx, a, 0.0);
             vya = fget(lvy, a, 0.0);
             vza = fget(lvz, a, 0.0);
@@ -251,16 +251,16 @@ local solve_pgs_sweep(
             iz = if imp > 0.0 { imp * nz + fclamp(-(vzb - vza - vn * nz) * HALF, -f_lim, f_lim) } else {
                 imp * nz
             };
-            if ix != 0.0 && fabs(ix) > IMP_EPS {
+            if ix != 0.0 && abs_f64(ix) > IMP_EPS {
                 lvx' = fset2(lvx, a, vxa - ix, b, vxb + ix);
             };
-            if iy != 0.0 && fabs(iy) > IMP_EPS {
+            if iy != 0.0 && abs_f64(iy) > IMP_EPS {
                 lvy' = fset2(lvy, a, vya - iy, b, vyb + iy);
             };
-            if iz != 0.0 && fabs(iz) > IMP_EPS {
+            if iz != 0.0 && abs_f64(iz) > IMP_EPS {
                 lvz' = fset2(lvz, a, vza - iz, b, vzb + iz);
             };
-            if nx != 0.0 && fabs(nx) > HALF && imp > 0.0 {
+            if nx != 0.0 && abs_f64(nx) > HALF && imp > 0.0 {
                 lwy' = fset1(lwy, b, fget(lwy, b, 0.0) + imp * nx * 2.5);
             };
             lslp' = wake_pair(lslp, a, b);

@@ -88,13 +88,13 @@ local FMT_SCALE = 1000000;
 /// Floating-point scale factor (`1e6`) for 6-decimal formatting.
 local FMT_SCALE_F = 1000000.0;
 
-/// IEEE-754 significand bit count (`53`) extracted by `trunc_f64`.
+/// IEEE-754 significand bit count (`53`) extracted by `trunc_to_int`.
 local BIT_LOOP_53 = 53;
 
-/// Top significand bit value (`2^52`) as `f64` for `trunc_f64`.
+/// Top significand bit value (`2^52`) as `f64` for `trunc_to_int`.
 local BIT_F_52 = 4503599627370496.0;
 
-/// Top significand bit value (`2^52`) as `int` for `trunc_f64`.
+/// Top significand bit value (`2^52`) as `int` for `trunc_to_int`.
 local BIT_I_52 = 4503599627370496;
 
 /// Advances the deterministic 31-bit LCG state by one step.
@@ -296,7 +296,7 @@ local build_signal(n: int) -> ([f64], [f64], [f64], [f64], f64) {
 }
 
 /// Truncates a finite `f64` value toward zero into an exact signed integer.
-local trunc_f64(x: f64) -> int {
+local trunc_to_int(x: f64) -> int {
     neg = x < 0.0;
     ax = if neg then 0.0 - x else x;
     ext = loop bit {
@@ -316,7 +316,7 @@ local trunc_f64(x: f64) -> int {
 }
 
 /// Rounds finite `f64` [x] half-away-from-zero to nearest integer.
-local round_half_away(x: f64) -> int = if x >= 0.0 then trunc_f64(x + 0.5) else 0 - trunc_f64(0.0 - x + 0.5);
+local round_half_away(x: f64) -> int = if x >= 0.0 then trunc_to_int(x + 0.5) else 0 - trunc_to_int(0.0 - x + 0.5);
 
 /// Clamps [raw] down to the largest power of two in `[MIN_N, MAX_N]`.
 local clamp_pow2(raw: int) -> int[1..] = if raw < MIN_N { MIN_N } else if raw > MAX_N { MAX_N } else {
@@ -363,7 +363,7 @@ local run_fft_pipeline(n: int[1..]) -> (f64, int, int, int, int) {
     }.me;
     parseval_ok = if parseval_err <= ERR_TOL then 1 else 0;
     roundtrip_ok = if max_err <= ERR_TOL then 1 else 0;
-    max_err_e12 = trunc_f64(max_err * 1.0e12);
+    max_err_e12 = trunc_to_int(max_err * 1.0e12);
     (time_energy, parseval_ok, roundtrip_ok, max_err_e12, chk)
 }
 

@@ -312,34 +312,41 @@ parse_f64(s: Utf8String) -> f64 | #invalidFloat {
     }
 }
 
+/// Formats a non-negative integer in canonical base-10 ASCII.
+local fmt_u64_dec(v: int) -> Utf8String = if v < RADIX_DEC {
+    from_codepoint(BYTE_ZERO + max(v, IDX_ZERO))
+} else {
+    fmt_u64_dec(v div RADIX_DEC) ++ from_codepoint(BYTE_ZERO + v mod RADIX_DEC)
+};
+
 /// Formats a floating-point value `v` with exact `decimals` fractional digits (`0..=6`).
 fmt_fixed(v: f64, decimals: int) -> Utf8String {
     d = min(max(decimals, IDX_ZERO), MAX_FIXED_DEC);
     fv = if is_finite_f64(v) { v } else { 0.0 };
     neg = fv < 0.0;
     mag = if neg { -fv } else { fv };
-    scale_i = loop {
+    scale_i: int[1..] = loop {
         initial i = IDX_ZERO;
-        initial .acc = STEP_ONE;
+        initial .acc: int[1..] = STEP_ONE;
         while i < d;
         acc' = acc * RADIX_DEC;
         i' = i + STEP_ONE;
     }.acc;
     scaled = int(mag * f64(scale_i) + ROUND_HALF) else #notFinite -> @sentinel IDX_ZERO;
-    whole = scaled div scale_i;
-    frac = scaled mod scale_i;
+    whole = scaled div scale_i else #divByZero -> @sentinel IDX_ZERO;
+    frac = scaled mod scale_i else #divByZero -> @sentinel IDX_ZERO;
     sign_str = if neg && scaled > IDX_ZERO { "-" } else { "" };
-    if d == IDX_ZERO { sign_str ++ show(whole) } else {
-        frac_raw = show(frac);
+    if d == IDX_ZERO { sign_str ++ fmt_u64_dec(max(whole, IDX_ZERO)) } else {
+        frac_raw = fmt_u64_dec(max(frac, IDX_ZERO));
         pad = str_repeat("0", d - frac_raw.byte_len);
-        sign_str ++ show(whole) ++ "." ++ pad ++ frac_raw
+        sign_str ++ fmt_u64_dec(max(whole, IDX_ZERO)) ++ "." ++ pad ++ frac_raw
     }
 }
 
 /// Formats an integer with ASCII comma thousands separators (e.g., `1234567 -> "1,234,567"`).
 fmt_int_commas(v: int) -> Utf8String {
     neg = v < IDX_ZERO;
-    s = show(abs(v));
+    s = fmt_u64_dec(abs(v));
     n = s.byte_len;
     parts = loop {
         initial i = IDX_ZERO;

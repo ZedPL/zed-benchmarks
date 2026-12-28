@@ -45,7 +45,7 @@ local URL_HI: U62 = 2594073382144180224;
 
 /// Packs `(matches, hash)` into an unboxed `U62` (`matches` in bits `48..61`).
 pack_res(matches: Pos, h: U48) -> PackedRes {
-    m_clamped: int[0..=16383] = min(matches, 16383);
+    m_clamped: int[0..=16383] = min(max(matches, 0), 16383);
     bitOr(shl(m_clamped, 48), h)
 }
 

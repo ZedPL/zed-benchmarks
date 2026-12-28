@@ -203,8 +203,8 @@ local scan_phdrs(buf: [int], phoff: int, phent: int, phnum: int) -> (bool, bool,
             has_interp' = true;
         } else if p_type == PT_DYNAMIC {
             d = scan_dynamic(buf, p_offset, p_filesz);
-            has_rpath' = has_rpath || d[IDX_ZERO];
-            needed' = needed + d[STEP_ONE];
+            has_rpath' = has_rpath || d[0];
+            needed' = needed + d[1];
         };
         i' = i + STEP_ONE;
     };
@@ -283,14 +283,14 @@ audit_elf64_bytes(buf: [int]) -> Elf64Audit {
             elf_err("section header table out of bounds")
         } else if e_shnum > IDX_ZERO && e_shstrndx >= e_shnum { elf_err("e_shstrndx out of bounds") } else {
             ph = scan_phdrs(buf, e_phoff, e_phent, e_phnum);
-            if !ph[IDX_ZERO] { elf_err(ph[4]) } else {
+            if !ph[0] { elf_err(ph[4]) } else {
                 sh = scan_shdrs(buf, e_shoff, e_shent, e_shnum, e_shstrndx);
-                if !sh[IDX_ZERO] { elf_err(sh[3]) } else {
+                if !sh[0] { elf_err(sh[3]) } else {
                     Elf64Audit(
                         valid: true,
-                        has_interp: ph[STEP_ONE],
+                        has_interp: ph[1],
                         has_rpath: ph[2],
-                        has_dwarf: sh[STEP_ONE],
+                        has_dwarf: sh[1],
                         has_symtab: sh[2],
                         needed_count: ph[3],
                         phdr_count: e_phnum,

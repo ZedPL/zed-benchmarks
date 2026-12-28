@@ -49,7 +49,7 @@ local measure_ml_bin(bin: Utf8String, n_val: int, warmup: int, samples: int, tag
     Utf8String,
     bool,
 ) {
-    cmd = "taskset -c 0 " ++ shell_quote(bin) ++ " " ++ show(n_val);
+    cmd = "taskset -c 0 " ++ shell_quote(bin) ++ " ${n_val}";
     loop {
         initial w = IDX_ZERO;
         while w < warmup;
@@ -123,32 +123,28 @@ local run_one_ml(
             cm = if c_ok { measure_ml_bin(c_bin, n_val, warmup, samples, bid ++ "_c") } else {
                 (0.0, 0.0, "", false)
             };
-            parity = !c_ok || zm[IDX_LOG] != "" && zm[IDX_LOG] == cm[IDX_LOG];
-            ratio = if cm[IDX_ZERO] > 0.0 { zm[IDX_ZERO] / cm[IDX_ZERO] } else { 0.0 };
+            parity = !c_ok || zm[2] != "" && zm[2] == cm[2];
+            ratio = if cm[0] > 0.0 { zm[0] / cm[0] else #divByZero -> @sentinel 0.0 } else { 0.0 };
             kv = json_escape(bid)
-                ++ ":{\"n\":"
-                ++ show(n_val)
-                ++ ",\"zed_median_ms\":"
-                ++ fmt_fixed(zm[IDX_ZERO], DEC_MS)
+                ++ ":{\"n\":${n_val},\"zed_median_ms\":"
+                ++ fmt_fixed(zm[0], DEC_MS)
                 ++ ",\"c_median_ms\":"
-                ++ fmt_fixed(cm[IDX_ZERO], DEC_MS)
+                ++ fmt_fixed(cm[0], DEC_MS)
                 ++ ",\"zed_vs_c\":"
                 ++ fmt_fixed(ratio, DEC_MS)
-                ++ ",\"zed_elf_bytes\":"
-                ++ show(aud.bytes)
-                ++ ",\"sha256\":"
-                ++ json_escape(zm[IDX_LOG])
+                ++ ",\"zed_elf_bytes\":${aud.bytes},\"sha256\":"
+                ++ json_escape(zm[2])
                 ++ ",\"parity_ok\":"
                 ++ if parity { "true" } else { "false" }
                 ++ "}";
             log = bid
                 ++ " zed="
-                ++ fmt_fixed(zm[IDX_ZERO], DEC_MS)
+                ++ fmt_fixed(zm[0], DEC_MS)
                 ++ "ms c="
-                ++ fmt_fixed(cm[IDX_ZERO], DEC_MS)
+                ++ fmt_fixed(cm[0], DEC_MS)
                 ++ "ms parity="
                 ++ if parity { "PASS\n" } else { "FAIL\n" };
-            (kv, zm[IDX_OK] && parity, log)
+            (kv, zm[3] && parity, log)
         }
     }
 }
@@ -170,7 +166,7 @@ main(m: MainArgs) -> int {
                 ++ "[--skip-checks] [--dry-run] [--out F]\n",
         )
     } else if cli_bool(a, "dry-run") {
-        (IDX_ZERO, "DRY_RUN ml_benchmarks mode=" ++ mode ++ " n=" ++ show(n_val) ++ "\n")
+        (IDX_ZERO, "DRY_RUN ml_benchmarks mode=" ++ mode ++ " n=${n_val}\n")
     } else {
         ran = loop i {
             initial .kvs: [Utf8String] = [];
@@ -178,9 +174,9 @@ main(m: MainArgs) -> int {
             initial .log = "";
             while i < ids.len;
             one = run_one_ml(ids[i], n_val, warmup, samples, zbin, cli_bool(a, "skip-checks"));
-            kvs' = if one[IDX_ZERO] != "" { kvs.push(one[IDX_ZERO]) } else { kvs };
-            ok' = ok && one[STEP_ONE];
-            log' = log ++ one[IDX_LOG];
+            kvs' = if one[0] != "" { kvs.push(one[0]) } else { kvs };
+            ok' = ok && one[1];
+            log' = log ++ one[2];
         };
         ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "ml_ts", "unknown");
         out_path = cli_str(a, "out", "results/ml_benchmarks.json");
@@ -188,11 +184,7 @@ main(m: MainArgs) -> int {
             ++ json_escape(ts)
             ++ ",\"mode\":"
             ++ json_escape(mode)
-            ++ ",\"samples\":"
-            ++ show(samples)
-            ++ ",\"warmup\":"
-            ++ show(warmup)
-            ++ ",\"benchmarks\":{"
+            ++ ",\"samples\":${samples},\"warmup\":${warmup},\"benchmarks\":{"
             ++ str_join(ran.kvs, ",")
             ++ "}}\n";
         _ = ensure_dir("results");
@@ -200,6 +192,6 @@ main(m: MainArgs) -> int {
             (EXIT_ERR, ran.log ++ "error: cannot write " ++ out_path ++ "\n")
         } else { (if ran.ok { IDX_ZERO } else { EXIT_ERR }, ran.log ++ "Wrote " ++ out_path ++ "\n") }
     };
-    m.stdout <- res[STEP_ONE];
-    res[IDX_ZERO]
+    m.stdout <- res[1];
+    res[0]
 }

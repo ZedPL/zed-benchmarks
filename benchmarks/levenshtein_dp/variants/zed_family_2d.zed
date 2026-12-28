@@ -72,7 +72,7 @@ local gen_seq(len: int[0..=100000], seed: U31) = loop i {
 };
 
 /// Reads symbol [idx] from [xs], returning `0` when out of bounds.
-local sym_at(xs: [Sym], idx: int) -> Sym = xs[idx] else #outOfBounds -> @sentinel 0;
+local sym_at(xs: [int], idx: int) -> Sym = min(max(xs[idx] else #outOfBounds -> @sentinel 0, 0), 3);
 
 /// Evaluates the full 2D edit-distance indexed family of [a] (rows) against [b] (columns).
 ///
@@ -84,27 +84,25 @@ local sym_at(xs: [Sym], idx: int) -> Sym = xs[idx] else #outOfBounds -> @sentine
 ///
 /// ## Returns
 /// `D[m][n]`, the final-row checksum, and the final-column checksum.
-local edit_table(a: [Sym], b: [Sym], m: int[0..=100000], n: int[0..=100000]) -> (Cost, U56, U56) {
+local edit_table(a: [int], b: [int], m: int[0..=100000], n: int[0..=100000]) -> (Cost, U56, U56) {
     d[i in 1..=m][j in 1..=n] = min(
-        min(d[i - 1][j] + 1, d[i][j - 1] + 1),
-        d[i - 1][j - 1] + (if sym_at(a, i - 1) == sym_at(b, j - 1) then 0 else 1),
+        min((d[i - 1][j] else #notFound -> @sentinel 0) + 1, (d[i][j - 1] else #notFound -> @sentinel 0) + 1),
+        (d[i - 1][j - 1] else #notFound -> @sentinel 0) + (if sym_at(a, i - 1) == sym_at(b, j - 1) then 0 else 1),
     )
         with d[0][j in 0..=n] = j,
         d[i in 1..=m][0] = i;
     row_chk = loop j {
-        initial chk: U56 = 0;
+        initial .chk: U56 = 0;
         while j <= n;
         v = d[m][j] else #notFound -> @sentinel 0;
         chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
-        chk'
-    };
+    }.chk;
     col_chk = loop i {
-        initial chk: U56 = 0;
+        initial .chk: U56 = 0;
         while i <= m;
         v = d[i][n] else #notFound -> @sentinel 0;
         chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
-        chk'
-    };
+    }.chk;
     dist = d[m][n] else #notFound -> @sentinel 0;
     (min(max(dist, 0), MAX_N), row_chk, col_chk)
 }
@@ -120,18 +118,18 @@ run_bench(raw_n: int[0..=100000]) -> Utf8String {
     m = if raw_n < 4 then 4 else raw_n;
     n = max(m - m div 4, 0);
     sa = gen_seq(m, 42);
-    sb = gen_seq(n, sa.state);
+    sb = gen_seq(n, bitAnd(sa.state, 2147483647));
     (dist, row_chk, col_chk) = edit_table(sa.syms, sb.syms, m, n);
     "m="
         ++ fmt_nonneg(m)
         ++ " n="
         ++ fmt_nonneg(n)
         ++ " dist="
-        ++ fmt_nonneg(dist)
+        ++ fmt_nonneg(max(dist, 0))
         ++ " row_chk="
-        ++ fmt_hex14(row_chk, 14, "")
+        ++ fmt_hex14(max(row_chk, 0), 14, "")
         ++ " col_chk="
-        ++ fmt_hex14(col_chk, 14, "")
+        ++ fmt_hex14(max(col_chk, 0), 14, "")
         ++ "\n"
 }
 

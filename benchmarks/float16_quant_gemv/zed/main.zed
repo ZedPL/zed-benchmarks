@@ -122,10 +122,10 @@ local ASCII_HEX_ALPHA_BIAS = 87;
 /// Highest bit count for exact `f64` integer truncation (`53` bits).
 local F64_TRUNC_BITS = 53;
 
-/// Initial power-of-two float for `trunc_f64` (`2^52`).
+/// Initial power-of-two float for `trunc_to_int` (`2^52`).
 local F64_POW52_F = 4503599627370496.0;
 
-/// Initial power-of-two integer for `trunc_f64` (`2^52`).
+/// Initial power-of-two integer for `trunc_to_int` (`2^52`).
 local F64_POW52_I = 4503599627370496;
 
 /// Advances the deterministic 31-bit LCG state by one step.
@@ -177,7 +177,7 @@ local decode_f16(bits: int) -> f64 {
 }
 
 /// Truncates a finite `f64` value toward zero into an exact signed integer.
-local trunc_f64(x: f64) -> int {
+local trunc_to_int(x: f64) -> int {
     neg = x < 0.0;
     ax = if neg then -x else x;
     ext = loop bit {
@@ -264,7 +264,7 @@ local run_gemv(m: int, scales: [int], qbytes: [int], xs: [f64]) -> (int, int) {
             };
             acc' = acc + scale * g_sum.gacc;
         };
-        q_out = trunc_f64(dot.acc * OUT_Q1024_SCALE);
+        q_out = trunc_to_int(dot.acc * OUT_Q1024_SCALE);
         sum_q' = sum_q + q_out;
         chk' = fnv1a_step(chk, q_out);
     };

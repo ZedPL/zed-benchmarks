@@ -279,7 +279,8 @@ local mandel_grid(
 run_bench(n: int[1..=100000]) -> Utf8String {
     inv_n = 2.0 / nonneg_int_to_f64(n);
     n8: int[0..=100000] = bitAnd(n, 131064);
-    tail_mul: int[2..=256] = [256, 128, 64, 32, 16, 8, 4, 2][n mod 8];
+    r8 = n mod 8;
+    tail_mul: int[2..=256] = if r8 == 0 { 256 } else if r8 == 1 { 128 } else if r8 == 2 { 64 } else if r8 == 3 { 32 } else if r8 == 4 { 16 } else if r8 == 5 { 8 } else if r8 == 6 { 4 } else { 2 };
     fin = mandel_grid(n, n8, inv_n, tail_mul);
     n_str = int_to_dec(n);
     "P4 "

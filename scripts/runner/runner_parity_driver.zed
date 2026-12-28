@@ -111,17 +111,15 @@ main() -> int {
     kv = parse_kv_f64("a=1\tlat=-3.25", "lat");
     cli = cli_parse(["p", "--mode", "bench", "--", "--lit"], ["dry-run"], true);
     elf_ok = audit_elf64_bytes(minimal_elf64_hdr()).valid;
-    rep_hash = show(fnv1a64_str(md_b ++ "\n" ++ md_a ++ "\n" ++ md_s ++ "\n" ++ csv_s));
+    rep_hash_v = fnv1a64_str(md_b ++ "\n" ++ md_a ++ "\n" ++ md_s ++ "\n" ++ csv_s);
+    rep_hash = "${rep_hash_v}";
+    tag_hash_v = fnv1a64_str("zed-runners");
     bundle = rep_hash
         ++ "|"
         ++ fmt_fixed(st.median_v, 2)
         ++ "|"
         ++ fmt_fixed(gm, 3)
-        ++ "|"
-        ++ show(pmu.instructions)
-        ++ "|"
-        ++ show(rss)
-        ++ "|"
+        ++ "|${pmu.instructions}|${rss}|"
         ++ fmt_fixed(kv, 2)
         ++ "|"
         ++ cli_str(cli, "mode", "")
@@ -130,10 +128,8 @@ main() -> int {
         ++ "|"
         ++ sanitize_tag("../x")
         ++ "|"
-        ++ json_stringify(j_f64(0.0 / 0.0, 2))
-        ++ "|"
-        ++ show(fnv1a64_str("zed-runners"))
-        ++ "|"
+        ++ json_stringify(j_f64(0.0 / 0.0 else #divByZero -> @sentinel 0.0, 2))
+        ++ "|${tag_hash_v}|"
         ++ if elf_ok && !cli_bool(cli, "lit") { "OK" } else { "FAIL" };
     digest = sha256_str_hex(bundle);
     expected = "e55d0d145d3c837b82869d6bbba0bb687ed2b09226d1a7d80f4c7ceb4538ecbd";

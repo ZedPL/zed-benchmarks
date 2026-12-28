@@ -36,19 +36,21 @@ local TZ = 0.5773502691896257;
 /// Gradient-descent attitude-tracking step size.
 local ETA = 0.002;
 
-/// Differentiable quaternion attitude-tracking energy evaluated via native `quat`/`alg_mul`/`conj`.
+/// Differentiable quaternion attitude-tracking energy evaluated in scalar Cayley-Dickson form for `vjp`.
 local quat_attitude_loss(w: f64, x: f64, y: f64, z: f64) -> f64 {
-    q = quat(w, x, y, z);
-    vb = quat(0.0, BX, BY, BZ);
-    rot = alg_mul(alg_mul(q, vb), conj(q));
-    ir = im(rot);
-    rx = if ir.len > 0 { ir[0] } else { 0.0 };
-    ry = if ir.len > 1 { ir[1] } else { 0.0 };
-    rz = if ir.len > 2 { ir[2] } else { 0.0 };
+    // a = q * vb where vb = (0, BX, BY, BZ)
+    a0 = (0.0 - x * BX) - (BY * y + BZ * z);
+    a1 = (w * BX) - (BY * z - BZ * y);
+    a2 = (BY * w - BZ * x) + (z * BX);
+    a3 = (BY * x + BZ * w) + (0.0 - y * BX);
+    // rot = a * conj(q) where conj(q) = (w, -x, -y, -z)
+    rx = (a0 * (0.0 - x) + a1 * w) - ((0.0 - y) * a3 - (0.0 - z) * a2);
+    ry = ((0.0 - y) * a0 - (0.0 - z) * a1) + (a2 * w + a3 * (0.0 - x));
+    rz = ((0.0 - y) * a1 + (0.0 - z) * a0) + (0.0 - a2 * (0.0 - x) + a3 * w);
     dx = rx - TX;
     dy = ry - TY;
     dz = rz - TZ;
-    nerr = re(alg_mul(q, conj(q))) - 1.0;
+    nerr = (w * w + x * x + y * y + z * z) - 1.0;
     0.5 * (dx * dx + dy * dy + dz * dz) + 0.5 * nerr * nerr
 }
 

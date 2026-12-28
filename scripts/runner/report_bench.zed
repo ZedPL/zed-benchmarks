@@ -57,9 +57,7 @@ render_bench_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
         ++ host
         ++ " | **Timestamp:** `"
         ++ ts
-        ++ "`\n- **Benchmarks:** `"
-        ++ show(benches.len)
-        ++ "` | **Languages:** `"
+        ++ "`\n- **Benchmarks:** `${benches.len}` | **Languages:** `"
         ++ str_join(langs, ", ")
         ++ "`\n"
         ++ chart_blk
@@ -82,11 +80,11 @@ local render_geomean(benches: [JsonField], langs: [Utf8String]) -> Utf8String = 
         z_ms = wall_ms(json_obj_or(lobj, "zed"));
         o_ms = wall_ms(json_obj_or(lobj, lang));
         acc' = if is_finite_f64(z_ms) && is_finite_f64(o_ms) && z_ms > 0.0 && o_ms > 0.0 {
-            acc.push(o_ms / z_ms)
+            acc.push(o_ms / z_ms else #divByZero -> @sentinel 0.0)
         } else { acc };
     }.acc;
     rs_s = if rs.len == IDX_ZERO { "—" } else { fmt_fixed(geomean_f64(rs), DEC_TWO) ++ "x" };
-    out' = out ++ "| **" ++ lang ++ "** | " ++ show(rs.len) ++ " | `" ++ rs_s ++ "` |\n";
+    out' = out ++ "| **" ++ lang ++ "** | ${rs.len} | `" ++ rs_s ++ "` |\n";
 }.out;
 
 /// Renders per-benchmark wall time (Zed vs C), PMU, ELF size, and SHA-256 parity table.
@@ -103,7 +101,9 @@ local render_rows(benches: [JsonField], langs: [Utf8String]) -> Utf8String {
         z_ent = json_obj_or(lobj, "zed");
         z_ms = wall_ms(z_ent);
         c_ms = wall_ms(json_obj_or(lobj, "c"));
-        ratio_s = if z_ms > 0.0 && c_ms > 0.0 { fmt_fixed(z_ms / c_ms, DEC_TWO) ++ "x" } else { "—" };
+        ratio_s = if z_ms > 0.0 && c_ms > 0.0 {
+            fmt_fixed(z_ms / c_ms else #divByZero -> @sentinel 0.0, DEC_TWO) ++ "x"
+        } else { "—" };
         pmu_ins = json_int_or(json_obj_or(z_ent, "pmu"), "instructions", IDX_ZERO);
         z_ins = if pmu_ins > IDX_ZERO { pmu_ins } else { json_int_or(z_ent, "instructions", IDX_ZERO) };
         elf0 = json_int_or(z_ent, "binary_size_bytes", IDX_ZERO);
@@ -121,7 +121,7 @@ local render_rows(benches: [JsonField], langs: [Utf8String]) -> Utf8String {
             ++ " | `"
             ++ ratio_s
             ++ "` | "
-            ++ show(z_ins)
+            ++ "${z_ins}"
             ++ " | "
             ++ fmt_fixed(f64(z_elf) / BYTES_PER_KIB, DEC_KIB)
             ++ " | `"

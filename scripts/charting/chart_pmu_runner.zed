@@ -130,17 +130,13 @@ local pmu_neg_quad_alloc(n: int) -> int {
 
 /// Formats one PMU scaling gate row as a single log line.
 local fmt_gate(name: Utf8String, w1: int, w8: int, expect_linear: bool) -> Utf8String {
-    ratio = if w1 > IDX_ZERO { f64(w8) / f64(w1) } else { 999.0 };
+    ratio = if w1 > IDX_ZERO { f64(w8) / f64(w1) else #divByZero -> @sentinel 999.0 } else { 999.0 };
     is_lin = eval_linear_verdict(w1, w8);
     pref = w1 > IDX_ZERO && w8 * RATIO_DEN <= w1 * PREF_NUM;
     ok = if expect_linear { is_lin } else { w1 > IDX_ZERO && !is_lin };
     st = if ok { "PASS" } else { "FAIL" };
     name
-        ++ " 1x="
-        ++ show(w1)
-        ++ " 8x="
-        ++ show(w8)
-        ++ " ratio="
+        ++ " 1x=${w1} 8x=${w8} ratio="
         ++ fmt_fixed(ratio, DEC_RATIO)
         ++ "x pref="
         ++ if pref { "true" } else { "false" }

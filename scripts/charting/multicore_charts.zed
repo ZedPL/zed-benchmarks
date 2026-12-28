@@ -62,7 +62,7 @@ local metric_series_nodes(
         dots' = if ok { dots.push(marker_node(cx, cy, 4.0, color)) } else { dots };
     };
     seg: [SceneNode] = if built.pts.len >= 2 {
-        [#polyline(points: built.pts, style: style_stroke(color, 2.2))]
+        [#polyline(points: built.pts, style: style_stroke(color, 2.2, 1.0, ""))]
     } else { [] };
     seg.concat(built.dots)
 }
@@ -205,7 +205,7 @@ render_multicore_speedup_svg(doc: JsonDoc) -> AuditedSvg {
         p = pill_label(bx + bw + 8.0, yc + 4.0, fmt_ratio(sp), COLORS[#ink], true, #start, false);
         acc' = acc
             .push(txt_node(bx - 10.0, yc + 4.0, bench_title(k), FONT_TICK, false, COLORS[#ink], #end))
-            .push(rect_node(bx, yc - 10.0, bw, 20.0, BAR_RX, style_fill(series_color(i))))
+            .push(rect_node(bx, yc - 10.0, bw, 20.0, BAR_RX, style_fill(series_color(i), 1.0)))
             .concat(p);
     }.acc;
     s3 = push_layer(s2, "left", p1);

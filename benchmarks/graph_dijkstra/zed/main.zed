@@ -254,8 +254,8 @@ local pull_list(start: LinkIdx, base0: BaseDist, dist: [Dist], heads: [LinkIdx],
             slot = if d < base0 + BUCKET_BITS_1 then bitAnd(d, BUCKET_MASK) else bucket_slot_slow(d, base0);
             old_h = h[slot] else #outOfBounds -> @sentinel -1;
             npw = u * LINK_SHIFT + (old_h + 1);
-            p' = if cur < p.len { p.set(cur, npw) } else { p };
-            h' = if slot < h.len { h.set(slot, cur) } else { h };
+            p' = if cur < p.len { p.set(cur, npw) else #outOfBounds -> @sentinel p } else { p };
+            h' = if slot < h.len { h.set(slot, cur) else #outOfBounds -> @sentinel h } else { h };
         };
     };
     (res.h, res.p)
@@ -320,7 +320,7 @@ local dijk_drain_l0(
         } else {
             pw = p[head] else #outOfBounds -> @sentinel 0;
             nxt = bitAnd(pw, LINK_MASK) - 1;
-            h0: [LinkIdx] = if slot < h.len { h.set(slot, nxt) } else { h };
+            h0: [LinkIdx] = if slot < h.len { h.set(slot, nxt) else #outOfBounds -> @sentinel h } else { h };
             u = pw div LINK_SHIFT;
             cur_d = base0 + off;
             du = d[u] else #outOfBounds -> @sentinel INF_DIST;
@@ -342,11 +342,12 @@ local dijk_drain_l0(
                     nd = cur_d + bitAnd(pk, WT_MASK);
                     dv = rd[v] else #outOfBounds -> @sentinel INF_DIST;
                     if nd < dv {
-                        rd' = if v < rd.len { rd.set(v, nd) } else { rd };
-                        bs = if nd < lim0 then bitAnd(nd, BUCKET_MASK) else bucket_slot_slow(nd, base0);
+                        nd_c: Dist = min(max(nd, 0), INF_DIST);
+                        rd' = if v < rd.len { rd.set(v, nd_c) else #outOfBounds -> @sentinel rd } else { rd };
+                        bs = if nd_c < lim0 then bitAnd(nd_c, BUCKET_MASK) else bucket_slot_slow(nd_c, base0);
                         oh = rh[bs] else #outOfBounds -> @sentinel -1;
                         rp' = rp.push(v * LINK_SHIFT + (oh + 1));
-                        rh' = if bs < rh.len { rh.set(bs, rl) } else { rh };
+                        rh' = if bs < rh.len { rh.set(bs, rl) else #outOfBounds -> @sentinel rh } else { rh };
                         rq' = min(rq + 1, MAX_LINK);
                         rl' = min(rl + 1, MAX_LINK);
                     };

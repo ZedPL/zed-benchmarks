@@ -97,7 +97,7 @@ extract_http_rows(doc: JsonDoc) -> [HttpRow] {
 /// Renders the grouped borderless throughput bars for all HTTP Arena workloads.
 local throughput_bars(rows: [HttpRow], px: f64, py: f64, ph: f64, sc: Scale) -> [SceneNode] {
     n = rows.len;
-    row_h = (ph - 12.0) / int_to_f64(if n > 0 { n } else { 1 });
+    row_h = (ph - 12.0) / int_to_f64(if n > 0 { n } else { 1 }) else #divByZero -> @sentinel 1.0;
     bh = row_h * 0.24;
     loop i {
         initial .acc: [SceneNode] = [];
@@ -108,7 +108,10 @@ local throughput_bars(rows: [HttpRow], px: f64, py: f64, ph: f64, sc: Scale) -> 
         cw = if r.c_rps > 1000.0 { scale_map(sc, r.c_rps) - px } else { 4.0 };
         rw = if r.rust_rps > 1000.0 { scale_map(sc, r.rust_rps) - px } else { 4.0 };
         rt = if r.c_rps > 0.0 {
-            fmt_rps(r.zed_rps) ++ " (" ++ fmt_ratio(r.zed_rps / r.c_rps) ++ " vs C)"
+            fmt_rps(r.zed_rps)
+                ++ " ("
+                ++ fmt_ratio(r.zed_rps / r.c_rps else #divByZero -> @sentinel 0.0)
+                ++ " vs C)"
         } else { fmt_rps(r.zed_rps) };
         p = pill_label(px + zw + 8.0, y0 + bh + 3.0, rt, COLORS[#zed], true, #start, true);
         acc' = acc
@@ -168,11 +171,15 @@ render_http_throughput_svg(doc: JsonDoc) -> AuditedSvg {
 /// Renders one row of the p99/PMU ratio panel.
 local http_ratio_row(r: HttpRow, px: f64, y0: f64, row_h: f64, sc: Scale, use_pmu: bool) -> [SceneNode] {
     bh = row_h * 0.34;
-    z_rat = if use_pmu { if r.c_insns > 0.0 { r.zed_insns / r.c_insns } else { 1.0 } } else {
-        if r.c_p99_us > 0.0 { r.zed_p99_us / r.c_p99_us } else { 1.0 }
+    z_rat = if use_pmu {
+        if r.c_insns > 0.0 { r.zed_insns / r.c_insns else #divByZero -> @sentinel 1.0 } else { 1.0 }
+    } else {
+        if r.c_p99_us > 0.0 { r.zed_p99_us / r.c_p99_us else #divByZero -> @sentinel 1.0 } else { 1.0 }
     };
-    r_rat = if use_pmu { if r.c_insns > 0.0 { r.rust_insns / r.c_insns } else { 1.0 } } else {
-        if r.c_p99_us > 0.0 { r.rust_p99_us / r.c_p99_us } else { 1.0 }
+    r_rat = if use_pmu {
+        if r.c_insns > 0.0 { r.rust_insns / r.c_insns else #divByZero -> @sentinel 1.0 } else { 1.0 }
+    } else {
+        if r.c_p99_us > 0.0 { r.rust_p99_us / r.c_p99_us else #divByZero -> @sentinel 1.0 } else { 1.0 }
     };
     zw = scale_map(sc, if z_rat > 2.2 { 2.2 } else { z_rat }) - px;
     rw = scale_map(sc, if r_rat > 2.2 { 2.2 } else { r_rat }) - px;
@@ -222,7 +229,7 @@ local http_ratio_panel(
         )
         .push(line_node(ref_x, py, ref_x, py + ph, dashed_style(COLORS[#sub], 1.2)));
     n = if rows.len > 0 { rows.len } else { 1 };
-    row_h = (ph - 12.0) / int_to_f64(n);
+    row_h = (ph - 12.0) / int_to_f64(n) else #divByZero -> @sentinel 1.0;
     bars = loop i {
         initial .acc: [SceneNode] = [];
         while i < rows.len;

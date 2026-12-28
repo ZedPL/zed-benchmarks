@@ -109,7 +109,7 @@ local run_bench(n: int) -> (int, int, int, int, int, int) {
         initial .max_v = 0;
         initial .hash = 17;
         while pos < raw.len && count < n;
-        tag = raw[pos];
+        tag = raw[pos] else #outOfBounds -> @sentinel 0;
         (val, p1) = decode_varint(raw, pos + 1);
         flags = raw[p1] else #outOfBounds -> @sentinel 0;
         p2 = p1 + 1;

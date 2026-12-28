@@ -61,7 +61,7 @@ local build_ump_bars_scene(n: int) -> Scene2D {
         bw = scale_map(sc, v) - 88.0;
         clr = series_color(i);
         acc' = acc
-            .push(#rect(x: 88.0, y:, width: bw, height: 12.0, rx: BAR_RX, style: style_fill(clr)))
+            .push(#rect(x: 88.0, y:, width: bw, height: 12.0, rx: BAR_RX, style: style_fill(clr, 1.0)))
             .push(
                 #text(
                     x: 80.0,
@@ -173,17 +173,13 @@ local pmu_neg_quad(n: int) -> int {
 
 /// Formats one PMU gate log line with exact `1x`, `8x`, ratio, preferred ceiling, and status.
 local fmt_gate(name: Utf8String, w1: int, w8: int, expect_linear: bool) -> Utf8String {
-    ratio = if w1 > IDX_ZERO { f64(w8) / f64(w1) } else { 999.0 };
+    ratio = if w1 > IDX_ZERO { f64(w8) / f64(w1) else #divByZero -> @sentinel 999.0 } else { 999.0 };
     is_lin = eval_linear_cap(w1, w8);
     pref = w1 > IDX_ZERO && w8 * RATIO_DEN <= w1 * PREF_NUM;
     ok = if expect_linear { is_lin } else { w1 > IDX_ZERO && !is_lin };
     st = if ok { "PASS" } else { "FAIL" };
     name
-        ++ " 1x="
-        ++ show(w1)
-        ++ " 8x="
-        ++ show(w8)
-        ++ " ratio="
+        ++ " 1x=${w1} 8x=${w8} ratio="
         ++ fmt_fixed(ratio, DEC_RATIO)
         ++ "x pref="
         ++ if pref { "true" } else { "false" }

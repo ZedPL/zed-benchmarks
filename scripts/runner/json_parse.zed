@@ -251,8 +251,8 @@ local parse_str_raw(src: Utf8String, pos: int) -> (int, Utf8String) | #jsonError
                             err' = true;
                         },
                         ures -> {
-                            parts' = p_pre.push(ures[STEP_ONE]);
-                            i' = ures[IDX_ZERO];
+                            parts' = p_pre.push(ures[1]);
+                            i' = ures[0];
                             seg_start' = i';
                         },
                     }
@@ -373,7 +373,7 @@ local parse_object(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonEr
                         err' = true;
                     },
                     k_res -> {
-                        after_k = skip_ws(src, k_res[IDX_ZERO]);
+                        after_k = skip_ws(src, k_res[0]);
                         if s_byte(src, after_k) != BYTE_COLON {
                             err' = true;
                         } else {
@@ -383,7 +383,7 @@ local parse_object(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonEr
                                     err' = true;
                                 },
                                 v_step -> {
-                                    fields' = fields.push(JsonField(key: k_res[STEP_ONE], val: v_step.val));
+                                    fields' = fields.push(JsonField(key: k_res[1], val: v_step.val));
                                     nxt = skip_ws(src, v_step.pos);
                                     b = s_byte(src, nxt);
                                     if b == BYTE_COMMA {
@@ -415,7 +415,7 @@ local parse_value(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonErr
         } else if b == BYTE_DQUOTE {
             match parse_str_raw(src, p) {
                 #jsonError -> #jsonError,
-                s_res -> ParseStep(pos: s_res[IDX_ZERO], val: j_str(s_res[STEP_ONE])),
+                s_res -> ParseStep(pos: s_res[0], val: j_str(s_res[1])),
             }
         } else if b == BYTE_T && str_matches_at(src, p, "true") {
             ParseStep(pos: p + LIT_LEN_4, val: j_bool(true))

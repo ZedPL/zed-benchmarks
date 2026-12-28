@@ -38,7 +38,7 @@ fill_f(n: int, v: f64) -> [f64] = loop i {
 }.out;
 
 /// Rounds finite [x] to the nearest integer (ties away from zero).
-round_i(x: f64) -> int = if x >= 0.0 then trunc(x + 0.5) else trunc(x - 0.5);
+round_i(x: f64) -> int = if x >= 0.0 then (trunc(x + 0.5) else #notFinite -> @sentinel 0) else (trunc(x - 0.5) else #notFinite -> @sentinel 0);
 
 /// Quantizes [x] to micro-units (`round(x * 1e6)`).
 quant_f6(x: f64) -> int = round_i(x * FMT_SCALE_F);

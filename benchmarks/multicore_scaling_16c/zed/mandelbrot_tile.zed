@@ -172,10 +172,7 @@ run_mandelbrot(rows: Dim, cols: Dim) -> Utf8String {
 main(m: MainArgs) {
     arg1 = if m.args.len > 1 { m.args[1] } else { "512" };
     arg2 = if m.args.len > 2 { m.args[2] } else { "" };
-    (rows, cols) = if arg1 == "--test" { (TEST_DIM, TEST_DIM) } else {
-        r = parse_dim(arg1, DEFAULT_DIM);
-        c = parse_dim(arg2, r);
-        (r, c)
-    };
+    rows: Dim = if arg1 == "--test" { TEST_DIM } else { parse_dim(arg1, DEFAULT_DIM) };
+    cols: Dim = if arg1 == "--test" { TEST_DIM } else { parse_dim(arg2, rows) };
     m.stdout <- run_mandelbrot(rows, cols);
 }

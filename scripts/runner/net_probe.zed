@@ -19,7 +19,7 @@ local is_safe_http_path(req_path: Utf8String) -> bool = if !str_starts_with(req_
 probe_loopback_http(port: int[1..=65535], req_path: Utf8String) -> Utf8String = if !is_safe_http_path(
     req_path,
 ) { "" } else {
-    match netTcpConnect("127.0.0.1:" ++ show(port)) {
+    match netTcpConnect("127.0.0.1:${port}") {
         #permissionDenied -> "",
         #ioError -> "",
         #timeout -> "",

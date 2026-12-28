@@ -3,7 +3,7 @@
 //! Tracks maximum `L_inf` displacement for Verlet Fat-AABB broadphase caching and `any_rot` so non-rotating
 //! frames skip the quaternion pass entirely.
 
-import math.{fabs, fast_inv_sqrt_near1, fmax};
+import math.{abs_f64, fast_inv_sqrt_near1, fmax};
 import state.{GRAVITY_Z, WorldState};
 
 /// Per-substep linear velocity damping multiplier.
@@ -40,24 +40,24 @@ local can_sleep(
     owy: f64,
     owz: f64,
     qy_i: f64,
-) -> bool = (cur_z <= hz_i + 0.001 || has_plate && fabs(cur_z - (plate_top + hz_i)) <= 0.001)
+) -> bool = (cur_z <= hz_i + 0.001 || has_plate && abs_f64(cur_z - (plate_top + hz_i)) <= 0.001)
     && ovx * ovx + ovy * ovy + ovz * ovz + owx * owx + owy * owy + owz * owz < SLEEP_VEL_SQ
-    && fabs(qy_i) <= 0.05;
+    && abs_f64(qy_i) <= 0.05;
 
 /// Computes damped angular pitch velocity including domino gravity-tilt torque when tilted near floor.
 local domino_tilt_wy(qy_i: f64, owy: f64, cur_z: f64, hz_i: f64, dt: f64) -> f64 = if qy_i == 0.0 {
     if owy != 0.0 { owy * ANG_DAMP } else { 0.0 }
 } else {
     owy * ANG_DAMP
-        + if fabs(qy_i) > 0.05 && cur_z <= hz_i + 0.02 { if qy_i > 0.0 { 14.0 } else { -14.0 } * dt } else {
+        + if abs_f64(qy_i) > 0.05 && cur_z <= hz_i + 0.02 { if qy_i > 0.0 { 14.0 } else { -14.0 } * dt } else {
             0.0
         }
 };
 
 /// Computes linear x velocity with domino tilt coupling when tilted past threshold.
 local domino_vx(qy_i: f64, tilt_wy: f64, hz_i: f64, nvx: f64) -> f64 = if qy_i != 0.0
-    && fabs(qy_i) > 0.08
-    && fabs(tilt_wy) > 0.2 { nvx + tilt_wy * hz_i * 0.25 } else { nvx };
+    && abs_f64(qy_i) > 0.08
+    && abs_f64(tilt_wy) > 0.2 { nvx + tilt_wy * hz_i * 0.25 } else { nvx };
 
 /// Rebuilds `WorldState` with updated linear positions, velocities, tilt spin, and sleep timers.
 local with_linear_world(
@@ -218,7 +218,7 @@ local integrate_linear(w: WorldState, dt: f64) -> LinearIntegrateResult {
                     if tilt_wy != owy {
                         wy' = wy.set(i, tilt_wy);
                     };
-                    max_v' = fmax(max_v, fmax(fabs(dom_vx), fmax(fabs(nvy), fabs(nvz))));
+                    max_v' = fmax(max_v, fmax(abs_f64(dom_vx), fmax(abs_f64(nvy), abs_f64(nvz))));
                     if st != 0 {
                         sleep_t' = sleep_t.set(i, 0);
                     };

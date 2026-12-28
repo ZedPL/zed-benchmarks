@@ -32,8 +32,8 @@ local find_from(haystack: Utf8String, needle: Utf8String, start: int) -> int {
             matched = loop j {
                 initial .ok = true;
                 while j < nn && ok;
-                hb = haystack.byte_at(start + i + j);
-                nb = needle.byte_at(j);
+                hb = haystack.byte_at(start + i + j) else #outOfBounds -> @sentinel -1;
+                nb = needle.byte_at(j) else #outOfBounds -> @sentinel -2;
                 ok' = hb == nb;
             }.ok;
             pos' = if matched { start + i } else { pos };
@@ -48,14 +48,14 @@ local contains(haystack: Utf8String, needle: Utf8String) -> bool = find_from(hay
 local parse_num_at(s: Utf8String, pos: int) -> int {
     if pos < 0 || pos >= s.byte_len { 0 } else {
         // Guarding `0 <= pos < s.byte_len` makes both the sign check and digit scan statically total.
-        b0 = s.byte_at(pos);
+        b0 = s.byte_at(pos) else #outOfBounds -> @sentinel 0;
         st = if b0 == 45 { pos + 1 } else { pos };
         sign = if b0 == 45 { -1 } else { 1 };
         val = loop i {
             initial .acc = 0;
             initial .done = false;
             while st + i < s.byte_len && !done;
-            b = s.byte_at(st + i);
+            b = s.byte_at(st + i) else #outOfBounds -> @sentinel 0;
             if b >= 48 && b <= 57 {
                 acc' = acc * 10 + (b - 48);
             } else {
@@ -278,23 +278,23 @@ main(m: MainArgs) -> int {
                 ++ " "
                 ++ path
                 ++ " texts="
-                ++ show(r.text_count)
+                ++ "${r.text_count}"
                 ++ " dark="
-                ++ show(r.dark_canvas)
+                ++ "${r.dark_canvas}"
                 ++ " zero_ms="
-                ++ show(r.has_zero_ms)
+                ++ "${r.has_zero_ms}"
                 ++ " small_fonts="
-                ++ show(r.small_fonts)
+                ++ "${r.small_fonts}"
                 ++ " bad_pills="
-                ++ show(r.non_uniform_pills)
+                ++ "${r.non_uniform_pills}"
                 ++ " overlaps="
-                ++ show(r.overlaps)
+                ++ "${r.overlaps}"
                 ++ detail
                 ++ "\n";
             checked' = checked + 1;
             failed' = if ok { failed } else { failed + 1 };
         };
     };
-    m.stdout <- "SVG_AUDIT_SUMMARY checked=" ++ show(res.checked) ++ " failed=" ++ show(res.failed) ++ "\n";
+    m.stdout <- "SVG_AUDIT_SUMMARY checked=${res.checked} failed=${res.failed}\n";
     if res.failed == 0 && res.checked > 0 { 0 } else { 1 }
 }
