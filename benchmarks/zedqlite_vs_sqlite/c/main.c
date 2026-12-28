@@ -249,7 +249,77 @@ static int run_correctness(void) {
     dump_query(db, "big_div", "SELECT 9007199254740993 / 1, 9007199254740993 % 2, -7 / 2, -7 % 2, 1e308 * 10.0, -(1e308 * 10.0);");
     dump_query(db, "dist_q", "SELECT DISTINCT e.x FROM edge_t e ORDER BY e.x ASC;");
 
-    /* 10. Integrity check + DROP INDEX / DROP TABLE */
+    /* 10. Linear ZedqliteTxn parity (commit + savepoint rollback + rollback + onAbort) */
+    exec_must(db, "BEGIN;");
+    exec_must(db, "INSERT INTO dept VALUES (6, 'Platform', 2750.5);");
+    {
+        sqlite3_stmt *qst = NULL;
+        if (sqlite3_prepare_v2(db, "SELECT dname, budget FROM dept WHERE id = ?", -1, &qst, NULL) != SQLITE_OK)
+            die_sql(db, "prep txn_q");
+        sqlite3_bind_int(qst, 1, 6);
+        int qi = 0;
+        while (sqlite3_step(qst) == SQLITE_ROW) {
+            printf("txn_q:%d|", qi++);
+            print_col_canonical(qst, 0);
+            putchar('|');
+            print_col_canonical(qst, 1);
+            putchar('\n');
+        }
+        sqlite3_finalize(qst);
+    }
+    exec_must(db,
+        "SAVEPOINT tx_sp;"
+        "UPDATE dept SET budget = 0.0 WHERE id = 1;"
+        "DELETE FROM dept WHERE id = 3;"
+        "ROLLBACK TO tx_sp;"
+        "RELEASE tx_sp;"
+        "COMMIT;"
+    );
+    exec_must(db, "BEGIN; DELETE FROM dept WHERE id = 6; UPDATE dept SET budget = 1.0 WHERE id = 2; ROLLBACK;");
+    exec_must(db, "BEGIN; INSERT INTO dept VALUES (99, 'Aborted', 9.0); ROLLBACK;");
+    dump_query(db, "txn_dept", "SELECT id, dname, budget FROM dept ORDER BY id;");
+
+    /* 11. ZedqliteMapStore (with store(zedqlite("kv_bench"))) SQL-backed KV parity */
+    {
+        sqlite3 *kv = NULL;
+        if (sqlite3_open(":memory:", &kv) != SQLITE_OK) die_sql(kv, "kv open");
+        exec_must(kv,
+            "CREATE TABLE IF NOT EXISTS kv_bench "
+            "(id INTEGER PRIMARY KEY, k TEXT NOT NULL UNIQUE, v TEXT NOT NULL);"
+            "BEGIN;"
+            "INSERT OR REPLACE INTO kv_bench (k, v) VALUES ('alpha', '1'), ('beta', '2');"
+            "COMMIT;"
+            "INSERT OR REPLACE INTO kv_bench (k, v) VALUES ('gamma', '3');"
+            "INSERT OR REPLACE INTO kv_bench (k, v) VALUES ('alpha', '10');"
+            "INSERT OR REPLACE INTO kv_bench (k, v) VALUES ('O''Reilly', 'a''b');"
+            "DELETE FROM kv_bench WHERE k = 'beta';"
+            "BEGIN;"
+            "INSERT OR REPLACE INTO kv_bench (k, v) VALUES ('tmp', 'gone');"
+            "DELETE FROM kv_bench WHERE k = 'alpha';"
+            "ROLLBACK;"
+            "BEGIN;"
+            "INSERT OR REPLACE INTO kv_bench (k, v) VALUES ('delta', '4');"
+            "INSERT OR REPLACE INTO kv_bench (k, v) VALUES ('drop_me', 'x');"
+            "DELETE FROM kv_bench WHERE k = 'drop_me';"
+            "COMMIT;"
+            "BEGIN;"
+            "INSERT OR REPLACE INTO kv_bench (k, v) VALUES ('aborted', 'no');"
+            "ROLLBACK;"
+        );
+        dump_query(kv, "kv_meta",
+            "SELECT "
+            "(SELECT COUNT(*) FROM kv_bench), "
+            "EXISTS(SELECT 1 FROM kv_bench WHERE k = 'gamma'), "
+            "EXISTS(SELECT 1 FROM kv_bench WHERE k = 'beta'), "
+            "(SELECT v FROM kv_bench WHERE k = 'alpha'), "
+            "(SELECT v FROM kv_bench WHERE k = 'O''Reilly'), "
+            "'ok';");
+        dump_query(kv, "kv_rows", "SELECT k, v FROM kv_bench ORDER BY k ASC;");
+        dump_query(kv, "kv_rt", "SELECT (SELECT COUNT(*) FROM kv_bench), 'ok';");
+        sqlite3_close(kv);
+    }
+
+    /* 12. Integrity check + DROP INDEX / DROP TABLE */
     exec_must(db, "DROP INDEX idx_emp_score; DROP TABLE emp_hi;");
     dump_query(db, "integrity", "PRAGMA integrity_check;");
 
@@ -295,6 +365,41 @@ static int run_interop_write(const char *path) {
     sqlite3_finalize(u);
     sqlite3_finalize(o);
     exec_must(db, "COMMIT;");
+
+    /* Populate kv_store table matching ZedqliteMapStore (with store(zedqlite("kv_store"))) */
+    exec_must(db,
+        "CREATE TABLE IF NOT EXISTS kv_store "
+        "(id INTEGER PRIMARY KEY, k TEXT NOT NULL UNIQUE, v TEXT NOT NULL);"
+        "BEGIN;"
+    );
+    sqlite3_stmt *ks = NULL, *kd = NULL;
+    sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO kv_store (k, v) VALUES (?, ?)", -1, &ks, NULL);
+    sqlite3_prepare_v2(db, "DELETE FROM kv_store WHERE k = ?", -1, &kd, NULL);
+    for (int i = 1; i <= 20; ++i) {
+        char kbuf[32], vbuf[32];
+        snprintf(kbuf, sizeof(kbuf), "k_%02d", i);
+        snprintf(vbuf, sizeof(vbuf), "v_%d", i * 10);
+        sqlite3_reset(ks);
+        sqlite3_bind_text(ks, 1, kbuf, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(ks, 2, vbuf, -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(ks) != SQLITE_DONE) die_sql(db, "interop ins kv");
+    }
+    for (int i = 1; i <= 5; ++i) {
+        char kbuf[32], vbuf[32];
+        snprintf(kbuf, sizeof(kbuf), "k_%02d", i);
+        snprintf(vbuf, sizeof(vbuf), "upd_%d", i * 100);
+        sqlite3_reset(ks);
+        sqlite3_bind_text(ks, 1, kbuf, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(ks, 2, vbuf, -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(ks) != SQLITE_DONE) die_sql(db, "interop upd kv");
+    }
+    sqlite3_reset(kd);
+    sqlite3_bind_text(kd, 1, "k_20", -1, SQLITE_STATIC);
+    if (sqlite3_step(kd) != SQLITE_DONE) die_sql(db, "interop del kv");
+    sqlite3_finalize(ks);
+    sqlite3_finalize(kd);
+    exec_must(db, "COMMIT;");
+
     sqlite3_close(db);
     printf("WROTE %s\n", path);
     return 0;
@@ -312,6 +417,9 @@ static int run_interop_read(const char *path) {
         "SELECT u.group_id, COUNT(o.id), ROUND(SUM(o.amount), 2) "
         "FROM users u INNER JOIN orders o ON u.id = o.user_id "
         "GROUP BY u.group_id ORDER BY u.group_id ASC;");
+    dump_query(db, "kvcnt", "SELECT COUNT(*) FROM kv_store;");
+    dump_query(db, "kvpt", "SELECT k, v FROM kv_store WHERE k = 'k_03';");
+    dump_query(db, "kvtop", "SELECT k, v FROM kv_store ORDER BY k ASC LIMIT 5;");
     sqlite3_close(db);
     return 0;
 }
@@ -513,6 +621,111 @@ static int run_bench(int n) {
     sqlite3_finalize(st_reins);
     t1 = monotonic_ns();
     print_bench("oltp_mixed", n_oltp * 3, t1 - t0, chk6);
+
+    /* Workload 7: Linear ZedqliteTxn savepoint + rollback + commit cycles */
+    int n_tx = n / 100;
+    if (n_tx < 10) n_tx = 10;
+    uint32_t rng7 = 314159u;
+    int64_t chk7 = 0;
+    t0 = monotonic_ns();
+    sqlite3_stmt *st_t1 = NULL, *st_t2 = NULL, *st_tq = NULL, *st_tz = NULL;
+    sqlite3_prepare_v2(db, "UPDATE accounts SET balance = balance + 1.0 WHERE id = ?", -1, &st_t1, NULL);
+    sqlite3_prepare_v2(db, "UPDATE accounts SET balance = balance + 50.0 WHERE id = ?", -1, &st_t2, NULL);
+    sqlite3_prepare_v2(db, "SELECT balance FROM accounts WHERE id = ?", -1, &st_tq, NULL);
+    sqlite3_prepare_v2(db, "UPDATE accounts SET balance = 0.0 WHERE id = ?", -1, &st_tz, NULL);
+    for (int i = 0; i < n_tx; ++i) {
+        int id_a = (int)(lcg_next(&rng7) % (uint32_t)n) + 1;
+        int id_b = (int)(lcg_next(&rng7) % (uint32_t)n) + 1;
+        exec_must(db, "BEGIN;");
+        sqlite3_reset(st_t1);
+        sqlite3_bind_int(st_t1, 1, id_a);
+        if (sqlite3_step(st_t1) != SQLITE_DONE) die_sql(db, "txn t1");
+        exec_must(db, "SAVEPOINT sp;");
+        sqlite3_reset(st_t2);
+        sqlite3_bind_int(st_t2, 1, id_b);
+        if (sqlite3_step(st_t2) != SQLITE_DONE) die_sql(db, "txn t2");
+        exec_must(db, "ROLLBACK TO sp; RELEASE sp;");
+        sqlite3_reset(st_tq);
+        sqlite3_bind_int(st_tq, 1, id_a);
+        if (sqlite3_step(st_tq) == SQLITE_ROW) {
+            chk7 += (int64_t)llround(sqlite3_column_double(st_tq, 0) * 4.0);
+        }
+        exec_must(db, "COMMIT;");
+
+        exec_must(db, "BEGIN;");
+        sqlite3_reset(st_tz);
+        sqlite3_bind_int(st_tz, 1, id_a);
+        if (sqlite3_step(st_tz) != SQLITE_DONE) die_sql(db, "txn tz");
+        exec_must(db, "ROLLBACK;");
+    }
+    sqlite3_finalize(st_t1);
+    sqlite3_finalize(st_t2);
+    sqlite3_finalize(st_tq);
+    sqlite3_finalize(st_tz);
+    t1 = monotonic_ns();
+    print_bench("linear_txn_sp", n_tx * 2, t1 - t0, chk7);
+
+    /* Workload 8: ZedqliteMapStore (with store(zedqlite("bench_kv"))) KV workload */
+    int n_kv = n / 10;
+    if (n_kv < 40) n_kv = 40;
+    int n_rm = n_kv / 4;
+    uint32_t rng8 = 271828u;
+    int64_t chk8 = 0;
+    t0 = monotonic_ns();
+    {
+        sqlite3 *kv = NULL;
+        if (sqlite3_open(":memory:", &kv) != SQLITE_OK) die_sql(kv, "bench kv open");
+        exec_must(kv,
+            "CREATE TABLE IF NOT EXISTS bench_kv "
+            "(id INTEGER PRIMARY KEY, k TEXT NOT NULL UNIQUE, v TEXT NOT NULL);"
+            "BEGIN;"
+        );
+        sqlite3_stmt *st_ks = NULL, *st_kg = NULL, *st_kd = NULL, *st_kc = NULL;
+        sqlite3_prepare_v2(kv, "INSERT OR REPLACE INTO bench_kv (k, v) VALUES (?, ?)", -1, &st_ks, NULL);
+        sqlite3_prepare_v2(kv, "SELECT v FROM bench_kv WHERE k = ?", -1, &st_kg, NULL);
+        sqlite3_prepare_v2(kv, "DELETE FROM bench_kv WHERE k = ?", -1, &st_kd, NULL);
+        sqlite3_prepare_v2(kv, "SELECT COUNT(*) FROM bench_kv", -1, &st_kc, NULL);
+        for (int i = 0; i < n_kv; ++i) {
+            char kbuf[32], vbuf[32];
+            snprintf(kbuf, sizeof(kbuf), "k_%d", i);
+            snprintf(vbuf, sizeof(vbuf), "%d", i * 7 + 3);
+            sqlite3_reset(st_ks);
+            sqlite3_bind_text(st_ks, 1, kbuf, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_text(st_ks, 2, vbuf, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(st_ks) != SQLITE_DONE) die_sql(kv, "bench kv set");
+        }
+        exec_must(kv, "COMMIT;");
+        for (int i = 0; i < n_kv; ++i) {
+            int idx = (int)(lcg_next(&rng8) % (uint32_t)n_kv);
+            char kbuf[32];
+            snprintf(kbuf, sizeof(kbuf), "k_%d", idx);
+            sqlite3_reset(st_kg);
+            sqlite3_bind_text(st_kg, 1, kbuf, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(st_kg) == SQLITE_ROW) {
+                const unsigned char *txt = sqlite3_column_text(st_kg, 0);
+                if (txt) chk8 += atoll((const char *)txt);
+            }
+        }
+        exec_must(kv, "BEGIN;");
+        for (int i = 0; i <= n_rm; ++i) {
+            char kbuf[32];
+            snprintf(kbuf, sizeof(kbuf), "k_%d", i);
+            sqlite3_reset(st_kd);
+            sqlite3_bind_text(st_kd, 1, kbuf, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(st_kd) != SQLITE_DONE) die_sql(kv, "bench kv del");
+        }
+        exec_must(kv, "COMMIT;");
+        exec_must(kv, "BEGIN; INSERT OR REPLACE INTO bench_kv (k, v) VALUES ('aborted_k', '0'); ROLLBACK;");
+        sqlite3_reset(st_kc);
+        if (sqlite3_step(st_kc) == SQLITE_ROW) chk8 += sqlite3_column_int64(st_kc, 0);
+        sqlite3_finalize(st_ks);
+        sqlite3_finalize(st_kg);
+        sqlite3_finalize(st_kd);
+        sqlite3_finalize(st_kc);
+        sqlite3_close(kv);
+    }
+    t1 = monotonic_ns();
+    print_bench("map_store_kv", n_kv * 2 + n_rm + 1, t1 - t0, chk8);
 
     sqlite3_close(db);
     return 0;
