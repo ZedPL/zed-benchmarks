@@ -1,4 +1,4 @@
-ZEDC ?= /working_dir/.zed_shared_bin/zedc
+ZEDC ?= zedc
 CC ?= gcc
 CFLAGS ?= -std=c11 -O3 -march=native -Wall -Wextra -Werror
 
@@ -15,8 +15,8 @@ check:
 	$(ZEDC) check --deny-warnings --dot-assign zed/chart_svg.zed
 
 parity:
-	ZED_RT_ASSERT_UNIQUE=1 $(ZEDC) run --dot-assign --backend cranelift zed/lz4_proto_pipeline.zed
-	ZED_RT_ASSERT_UNIQUE=1 $(ZEDC) run --dot-assign --backend cranelift zed/neg_controls.zed
+	ZED_RT_ASSERT_UNIQUE=1 $(ZEDC) run --dot-assign zed/lz4_proto_pipeline.zed
+	ZED_RT_ASSERT_UNIQUE=1 $(ZEDC) run --dot-assign zed/neg_controls.zed
 	$(CC) $(CFLAGS) c/lz4_proto_c11.c -o /tmp/lz4_proto_c11
 	taskset -c 0 /tmp/lz4_proto_c11
 	rm -f /tmp/lz4_proto_c11
@@ -30,7 +30,7 @@ neg:
 	  --json --size 32 --runs 3 zed/neg_controls.zed
 
 chart:
-	$(ZEDC) run --dot-assign --backend cranelift zed/chart_svg.zed > lz4_zstd_codec_shootout.svg
+	$(ZEDC) run --dot-assign zed/chart_svg.zed > lz4_zstd_codec_shootout.svg
 
 clean:
 	rm -f /tmp/lz4_proto_c11 /tmp/lz4_zed_aot /tmp/lz4_zed_aot.stripped

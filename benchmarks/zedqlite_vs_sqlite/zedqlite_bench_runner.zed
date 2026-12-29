@@ -455,14 +455,8 @@ self_test_zedqlite_runner() -> int {
         #err(_) -> false,
     };
     agg_neg = match aggregate_bench_samples([c1], [z_bad]) { #err(_) -> true, #ok(_) -> false };
-    elf_ok = audit_pure_static_elf(
-        65536,
-        "",
-        "LOAD",
-        "",
-        "0 T _start\n0 T __wrap___rt_sys_mmap\n0 T __wrap___rt_sys_munmap\n",
-        true,
-    ).ok;
+    elf_s = "0 T _start\n0 T __wrap___rt_sys_mmap\n0 T __wrap___rt_sys_munmap\n";
+    elf_ok = audit_pure_static_elf(65536, "", "LOAD", "", elf_s, true).ok;
     elf_neg = !audit_pure_static_elf(65536, "NEEDED libc.so.6", "", "", "0 T malloc", true).ok
         && !audit_pure_static_elf(65536, "", "", "", "0 T _start", true).ok;
     io_ok = verify_two_way_interop("ok\n", "r1", "r1", "r1", "r1").ok

@@ -1,7 +1,7 @@
 # Reproducible Core-0 Hardware-PMU build & benchmark driver for benchmarks/solver_shootout
 CC      ?= gcc
 CFLAGS  ?= -O3 -march=native -std=c11 -Wall -Wextra -Werror
-ZEDC    ?= /working_dir/.zed_shared_bin/zedc
+ZEDC    ?= zedc
 BUILD   ?= /tmp/solver_shootout_build
 C_SRCS   = c/main.c c/w1_w2.c c/w3_w4.c
 
