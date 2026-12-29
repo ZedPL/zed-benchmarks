@@ -1,4 +1,4 @@
-//! Thin host-capability adapter for process execution, filesystem I/O, wall-clock timing, and PMU/RSS.
+//! Pure-Zed zero-libc host-capability adapter for process execution, filesystem I/O, timing, and PMU/RSS.
 
 import runner.stats.{PmuCounters};
 import runner.str_util.{IDX_ZERO, STEP_ONE, parse_int, sanitize_tag, shell_quote, str_join};
@@ -6,26 +6,8 @@ import runner.str_util.{IDX_ZERO, STEP_ONE, parse_int, sanitize_tag, shell_quote
 /// Maximum shell command length in bytes supported by `exec_shell_raw`.
 MAX_CMD_BYTES = 65536;
 
-/// Maximum C string path length for `fopen`/`access` buffers.
+/// Maximum path length in bytes supported by filesystem helpers.
 MAX_PATH_BYTES = 4096;
-
-/// Minimum signed 64-bit pointer address bound.
-PTR_MIN = -9223372036854775808;
-
-/// Maximum signed 64-bit pointer address bound.
-PTR_MAX = 9223372036854775807;
-
-/// POSIX wait status exit-code shift (`WEXITSTATUS = (status >> 8) & 0xFF`).
-WAIT_EXIT_SHIFT = 8;
-
-/// 8-bit exit-code mask.
-EXIT_MASK = 255;
-
-/// Upper bound of printable ASCII byte range for `from_codepoint`.
-ASCII_MAX = 127;
-
-/// Maximum bytes read by `read_text_or` (4 MiB safety cap).
-MAX_READ_BYTES = 4194304;
 
 /// Nanoseconds per millisecond conversion factor.
 NS_PER_MS = 1000000.0;
@@ -33,41 +15,33 @@ NS_PER_MS = 1000000.0;
 /// Temporary scratch directory inside the workspace for captured subprocess outputs.
 TMP_DIR = "build/.runner_tmp";
 
-/// Allocates zero-initialized C memory via `libc.so.6::calloc`.
-@foreign("c", "calloc")
-c_calloc: (nmemb: u64, size: u64) -> i64 | #lost;
+/// Executes a POSIX `/bin/sh -c` command via pure-Zed `libzed_rt_pure.a::s1_system`.
+@foreign("c", "s1_system")
+local c_s1_system: (cmd: Utf8String) -> i64 | #lost;
 
-/// Writes byte `c` into `n` bytes starting at `dst` via `libc.so.6::memset`.
-@foreign("c", "memset")
-c_memset: (dst: i64, c: i32, n: u64) -> i64 | #lost;
+/// Reads a UTF-8 file from disk via pure-Zed `libzed_rt_pure.a::s1_read_file`.
+@foreign("c", "s1_read_file")
+local c_s1_read_file: (path: Utf8String) -> Utf8String | #lost;
 
-/// Executes a POSIX `/bin/sh -c` command via `libc.so.6::system`.
-@foreign("c", "system")
-c_system: (cmd: i64) -> i32 | #lost;
+/// Atomically writes a UTF-8 file via pure-Zed `libzed_rt_pure.a::s1_fs_write_file_atomic`.
+@foreign("c", "s1_fs_write_file_atomic")
+local c_s1_fs_write_file_atomic: (path: Utf8String, body: Utf8String) -> i64 | #lost;
 
-/// Opens a file stream via `libc.so.6::fopen`.
-@foreign("c", "fopen")
-c_fopen: (path: i64, mode: i64) -> i64 | #lost;
+/// Checks file existence via pure-Zed `libzed_rt_pure.a::s1_os_path_exists`.
+@foreign("c", "s1_os_path_exists")
+local c_s1_os_path_exists: (path: Utf8String) -> i64 | #lost;
 
-/// Reads one unsigned byte (`0..=255`) or `-1` (EOF) from a `FILE*` stream.
-@foreign("c", "fgetc")
-c_fgetc: (fp: i64) -> i32 | #lost;
+/// Returns file byte size (or negative on error) via pure-Zed `libzed_rt_pure.a::s1_stat_size`.
+@foreign("c", "s1_stat_size")
+local c_s1_stat_size: (path: Utf8String) -> i64 | #lost;
 
-/// Writes one byte to a `FILE*` stream.
-@foreign("c", "fputc")
-c_fputc: (ch: i32, fp: i64) -> i32 | #lost;
+/// Returns monotonic clock nanoseconds via pure-Zed `libzed_rt_pure.a::s1_clock_now`.
+@foreign("c", "s1_clock_now")
+local c_s1_clock_now: () -> i64 | #lost;
 
-/// Closes a `FILE*` stream via `libc.so.6::fclose`.
-@foreign("c", "fclose")
-c_fclose: (fp: i64) -> i32 | #lost;
-
-/// Checks file existence via `libc.so.6::access(path, 0)`.
-@foreign("c", "access")
-c_access: (path: i64, mode: i32) -> i32 | #lost;
-
-/// Releases a `libc.so.6` allocation.
-@foreign("c", "free")
-c_free: (ptr: i64) -> () | #lost;
+/// Reads an environment variable via pure-Zed `libzed_rt_pure.a::s1_getenv`.
+@foreign("c", "s1_getenv")
+local c_s1_getenv: (name: Utf8String) -> Utf8String | #lost;
 
 /// Result of a captured subprocess execution.
 struct CmdResult { exit_code: int, stdout: Utf8String, stderr: Utf8String, wall_ms: f64 }
@@ -79,94 +53,56 @@ local has_nul_byte(s: Utf8String) -> bool = loop i {
     found' = s.byte_at(i) == IDX_ZERO;
 }.found;
 
-/// Copies `s` into a NUL-terminated heap C string buffer (fail-closed on overflow or embedded NUL).
-local to_cstr(s: Utf8String, cap: int[1..=65536]) -> i64 {
-    n = s.byte_len;
-    if n < IDX_ZERO || n > cap || has_nul_byte(s) { IDX_ZERO } else {
-        buf = c_calloc(n + STEP_ONE, STEP_ONE) else #lost -> @sentinel IDX_ZERO;
-        if buf == IDX_ZERO { IDX_ZERO } else {
-            // Copy each byte into the zero-initialized buffer; trailing NUL is already 0.
-            _ = loop i {
-                initial .acc = IDX_ZERO;
-                while i < s.byte_len;
-                addr = max(min(buf + i, PTR_MAX), PTR_MIN);
-                p = c_memset(addr, s.byte_at(i), STEP_ONE) else #lost -> @sentinel IDX_ZERO;
-                acc' = acc + if p == IDX_ZERO { IDX_ZERO } else { STEP_ONE };
-            }.acc;
-            buf
-        }
+/// Returns `true` iff `path` is non-empty, within `MAX_PATH_BYTES`, and NUL-free.
+local valid_path(path: Utf8String) -> bool = path.byte_len > IDX_ZERO
+    && path.byte_len <= MAX_PATH_BYTES
+    && !has_nul_byte(path);
+
+/// Returns monotonic clock time in nanoseconds (`0` on error).
+clock_now_ns() -> int = c_s1_clock_now() else #lost -> @sentinel IDX_ZERO;
+
+/// Returns the environment variable `name`, or `fallback` if unset or empty.
+get_env_or(name: Utf8String, fallback: Utf8String) -> Utf8String {
+    if name.byte_len <= IDX_ZERO || has_nul_byte(name) { fallback } else {
+        v = c_s1_getenv(name) else #lost -> @sentinel "";
+        if v == "" { fallback } else { v }
     }
 }
 
-/// Executes raw shell command `cmd` via `libc.so.6::system`, returning the POSIX exit code.
+/// Executes raw shell command `cmd` via pure-RT `s1_system`, returning the process exit code.
 exec_shell_raw(cmd: Utf8String) -> int {
-    buf = to_cstr(cmd, MAX_CMD_BYTES);
-    if buf == IDX_ZERO { -1 } else {
-        raw_rc = c_system(buf) else #lost -> @sentinel -1;
-        _ = c_free(buf) else #lost -> @sentinel (());
-        if raw_rc < IDX_ZERO { raw_rc } else { bitAnd(shr(raw_rc, WAIT_EXIT_SHIFT), EXIT_MASK) }
+    if cmd.byte_len <= IDX_ZERO || cmd.byte_len > MAX_CMD_BYTES || has_nul_byte(cmd) { -1 } else {
+        c_s1_system(cmd) else #lost -> @sentinel -1
     }
 }
 
 /// Ensures directory `dir_path` exists via `mkdir -p`.
 ensure_dir(dir_path: Utf8String) -> int = exec_shell_raw("mkdir -p " ++ shell_quote(dir_path));
 
-/// Opens a C `FILE*` stream for `path` with `mode` (`"rb"` / `"wb"`), returning `0` on failure.
-local c_open_file(path: Utf8String, mode: Utf8String) -> i64 {
-    pbuf = to_cstr(path, MAX_PATH_BYTES);
-    mbuf = to_cstr(mode, MAX_PATH_BYTES);
-    fp = if pbuf != IDX_ZERO && mbuf != IDX_ZERO {
-        c_fopen(pbuf, mbuf) else #lost -> @sentinel IDX_ZERO
-    } else { IDX_ZERO };
-    _ = if pbuf != IDX_ZERO { c_free(pbuf) else #lost -> @sentinel (()) } else { () };
-    _ = if mbuf != IDX_ZERO { c_free(mbuf) else #lost -> @sentinel (()) } else { () };
-    fp
-}
-
-/// Reads a UTF-8/ASCII file from disk, returning `fallback` on error.
-read_text_or(path: Utf8String, fallback: Utf8String) -> Utf8String {
-    fp = c_open_file(path, "rb");
-    if fp == IDX_ZERO { fallback } else {
-        parts = loop {
-            initial n = IDX_ZERO;
-            initial .done = false;
-            initial .out: [Utf8String] = [];
-            while !done && n < MAX_READ_BYTES;
-            ch = c_fgetc(fp) else #lost -> @sentinel -1;
-            if ch < IDX_ZERO {
-                done' = true;
-            } else {
-                out' = out.push(from_codepoint(min(max(ch, IDX_ZERO), ASCII_MAX)));
-                n' = n + STEP_ONE;
-            }
-        }.out;
-        _ = c_fclose(fp) else #lost -> @sentinel IDX_ZERO;
-        str_join(parts, "")
-    }
-}
-
-/// Writes UTF-8 content `body` to `path`, returning `true` on success.
-write_text(path: Utf8String, body: Utf8String) -> bool {
-    fp = c_open_file(path, "wb");
-    if fp == IDX_ZERO { false } else {
-        wrote = loop i {
-            initial .acc = IDX_ZERO;
-            while i < body.byte_len;
-            rc = c_fputc(body.byte_at(i), fp) else #lost -> @sentinel -1;
-            acc' = acc + if rc < IDX_ZERO { IDX_ZERO } else { STEP_ONE };
-        }.acc;
-        _ = c_fclose(fp) else #lost -> @sentinel IDX_ZERO;
-        wrote == body.byte_len
-    }
-}
-
 /// Returns `true` iff file `path` exists on disk.
 path_exists(path: Utf8String) -> bool {
-    pbuf = to_cstr(path, MAX_PATH_BYTES);
-    if pbuf == IDX_ZERO { false } else {
-        rc = c_access(pbuf, IDX_ZERO) else #lost -> @sentinel -1;
-        _ = c_free(pbuf) else #lost -> @sentinel (());
-        rc == IDX_ZERO
+    if !valid_path(path) { false } else {
+        (c_s1_os_path_exists(path) else #lost -> @sentinel IDX_ZERO) != IDX_ZERO
+    }
+}
+
+/// Reads a UTF-8 file from disk, returning `fallback` if missing or unreadable.
+read_text_or(path: Utf8String, fallback: Utf8String) -> Utf8String {
+    if !path_exists(path) { fallback } else { c_s1_read_file(path) else #lost -> @sentinel fallback }
+}
+
+/// Atomically writes UTF-8 content `body` to `path`, returning `true` on success.
+write_text(path: Utf8String, body: Utf8String) -> bool {
+    if !valid_path(path) { false } else {
+        (c_s1_fs_write_file_atomic(path, body) else #lost -> @sentinel -1) == IDX_ZERO
+    }
+}
+
+/// Returns byte size of file `path` via pure-RT `s1_stat_size`, or `0` if missing.
+file_size_bytes(path: Utf8String) -> int {
+    if !valid_path(path) { IDX_ZERO } else {
+        sz = c_s1_stat_size(path) else #lost -> @sentinel -1;
+        if sz > IDX_ZERO { sz } else { IDX_ZERO }
     }
 }
 
@@ -176,9 +112,9 @@ run_captured(cmd: Utf8String, tag: Utf8String) -> CmdResult {
     safe = sanitize_tag(tag);
     out_f = TMP_DIR ++ "/" ++ safe ++ ".out";
     err_f = TMP_DIR ++ "/" ++ safe ++ ".err";
-    t0 = match clockNow() { (_, ns) -> ns, _ -> IDX_ZERO };
+    t0 = clock_now_ns();
     rc = exec_shell_raw("(" ++ cmd ++ ") >" ++ shell_quote(out_f) ++ " 2>" ++ shell_quote(err_f));
-    t1 = match clockNow() { (_, ns) -> ns, _ -> IDX_ZERO };
+    t1 = clock_now_ns();
     wall_ms = if t1 > t0 { f64(t1 - t0) / NS_PER_MS } else { 0.0 };
     CmdResult(exit_code: rc, stdout: read_text_or(out_f, ""), stderr: read_text_or(err_f, ""), wall_ms:)
 }
@@ -193,9 +129,6 @@ shell_line(cmd: Utf8String, tag: Utf8String, fallback: Utf8String) -> Utf8String
 /// Runs a shell command returning a single integer on stdout (`0` on error).
 shell_int(cmd: Utf8String, tag: Utf8String) -> int = parse_int(shell_line(cmd, tag, "0"))
     else #invalidInt -> @sentinel IDX_ZERO;
-
-/// Returns byte size of file `path` via `stat -c%s`, or `0` if missing.
-file_size_bytes(path: Utf8String) -> int = shell_int("stat -c%s " ++ shell_quote(path), "stat");
 
 /// Computes lowercase hex SHA-256 of the captured stdout file for `tag`.
 sha256_captured(tag: Utf8String) -> Utf8String {
@@ -237,10 +170,20 @@ measure_rss_kb(cmd: Utf8String, pin_cores: Utf8String, tag: Utf8String) -> int {
     )
 }
 
-/// Resolves the `zedc` compiler binary path (prefers override, `../zedc/build/cargo/release/zedc`, or
-/// `PATH`).
-resolve_zedc(override_bin: Utf8String) -> Utf8String = if override_bin != "" {
-    override_bin
-} else if path_exists("../zedc/build/cargo/release/zedc") {
-    "../zedc/build/cargo/release/zedc"
-} else if path_exists("../zedc/target/release/zedc") { "../zedc/target/release/zedc" } else { "zedc" };
+/// Resolves a Zed toolchain binary (`--flag` override > `$ENV_VAR` > `~/.local/bin/<name>` > `PATH`).
+local resolve_tool_bin(override_bin: Utf8String, env_var: Utf8String, bin_name: Utf8String) -> Utf8String {
+    if override_bin != "" { override_bin } else {
+        from_env = get_env_or(env_var, "");
+        if from_env != "" { from_env } else {
+            home = get_env_or("HOME", "");
+            local_p = if home != "" { home ++ "/.local/bin/" ++ bin_name } else { "" };
+            if local_p != "" && path_exists(local_p) { local_p } else { bin_name }
+        }
+    }
+}
+
+/// Resolves the `zedc` compiler binary path (`--zedc`, `$ZEDC`, `~/.local/bin/zedc`, or `PATH`).
+resolve_zedc(override_bin: Utf8String) -> Utf8String = resolve_tool_bin(override_bin, "ZEDC", "zedc");
+
+/// Resolves the `zedi` interpreter binary path (`--zedi`, `$ZEDI`, `~/.local/bin/zedi`, or `PATH`).
+resolve_zedi(override_bin: Utf8String) -> Utf8String = resolve_tool_bin(override_bin, "ZEDI", "zedi");

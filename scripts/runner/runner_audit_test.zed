@@ -1,9 +1,10 @@
 //! Comprehensive pure-Zed regression & negative-control test suite for `scripts/runner/**` (`PortCaps = []`).
 
+import run_valgrind_bench.{eval_valgrind_gate};
 import runner.cli_parse.{cli_bool, cli_parse, cli_pos, cli_str};
 import runner.elf_parse.{ELF64_EHDR_SIZE, ELF64_PHENT_MIN, ELF64_SHENT_MIN, audit_elf64_bytes};
 import runner.json_emit.{j_f64, j_int, jf, json_stringify};
-import runner.json_parse.{j_arr, j_obj, j_str, json_parse, json_bool_or, json_f64_or, json_str_or};
+import runner.json_parse.{j_arr, j_bool, j_obj, j_str, json_bool_or, json_f64_or, json_parse, json_str_or};
 import runner.parsers.{parse_kv_f64, parse_perf_csv, parse_time_v_rss_kb};
 import runner.report_arena.{render_arena_report};
 import runner.report_bench.{render_bench_report};
@@ -21,8 +22,8 @@ import runner.str_util.{
     str_contains,
     str_ends_with,
     str_lines,
-    str_starts_with,
     str_repeat,
+    str_starts_with,
 };
 
 /// Writes little-endian `u16` `v` into `buf` at byte offset `off`.
@@ -194,16 +195,12 @@ test_stats_mergesort_and_nan_inf_safety() -> bool {
     nan_v = 0.0 / 0.0;
     pos_inf = 1.0 / 0.0;
     neg_inf = -1.0 / 0.0;
-    // Empty and 1-element
     s0 = compute_stats([]);
     s1 = compute_stats([42.5]);
-    // Reverse-sorted + duplicates + non-finite filtering
     s_mix = compute_stats([nan_v, 5.0, pos_inf, 1.0, 3.0, neg_inf, 2.0, 4.0]);
-    // ln_f64 / exp_f64 / geomean_f64 must terminate and return finite values on NaN/+Inf/-Inf
     ln_ok = ln_f64(pos_inf) == 0.0 && ln_f64(nan_v) == 0.0 && ln_f64(-5.0) == 0.0;
     exp_ok = exp_f64(nan_v) == 0.0 && exp_f64(pos_inf) == 0.0 && is_finite_f64(exp_f64(1.0));
     gm_ok = fmt_fixed(geomean_f64([nan_v, pos_inf, 2.0, 8.0]), 2) == "4.00";
-    // Quantile clamping on out-of-range and NaN q
     sorted = sort_f64([30.0, 10.0, 20.0]);
     q_ok = quantile_sorted(sorted, -1.0) == 10.0
         && quantile_sorted(sorted, 5.0) == 30.0
@@ -233,20 +230,14 @@ test_elf64_valid_and_malformed_negative_controls() -> bool {
         && clean.needed_count == 2;
     dirty = audit_elf64_bytes(build_test_elf64(true, true, true));
     dirty_ok = dirty.valid && dirty.has_rpath && dirty.has_dwarf && dirty.has_symtab;
-    // Negative control 1: truncated header
     nc_trunc = !audit_elf64_bytes(zero_bytes(32)).valid;
-    // Negative control 2: bad magic
     nc_magic = !audit_elf64_bytes(zero_bytes(64)).valid;
-    // Negative control 3: e_shoff overflow / out of bounds
     bad_shoff = set_u64_le(build_test_elf64(false, false, false), 40, 999999);
     nc_shoff = !audit_elf64_bytes(bad_shoff).valid;
-    // Negative control 4: e_shstrndx >= e_shnum
     bad_shstr = set_u16_le(build_test_elf64(false, false, false), 62, 99);
     nc_shstr = !audit_elf64_bytes(bad_shstr).valid;
-    // Negative control 5: e_phoff out of bounds
     bad_phoff = set_u64_le(build_test_elf64(false, false, false), 32, 999999);
     nc_phoff = !audit_elf64_bytes(bad_phoff).valid;
-    // Negative control 6: segment p_filesz overflow
     bad_seg = set_u64_le(build_test_elf64(false, false, false), 96, 999999);
     nc_seg = !audit_elf64_bytes(bad_seg).valid;
     clean_ok && dirty_ok && nc_trunc && nc_magic && nc_shoff && nc_shstr && nc_phoff && nc_seg
@@ -283,7 +274,91 @@ test_report_bench_fail_closed() -> bool {
         j_obj([jf("benchmarks", j_obj([jf("b1", j_obj([jf("languages", j_obj([jf("zed", j_obj([]))]))]))]))]),
         "",
     );
-    str_contains(b_md, "**FAIL**")
+    str_contains(b_md, "**FAIL**") && !str_contains(b_md, "zedi (ms)")
+}
+
+/// Verifies `report_bench` renders `Build (ms)`, `RSS (KiB)`, `ELF (KiB)`, and `zedi` columns when present.
+@test
+test_report_bench_build_rss_elf_and_zedi() -> bool {
+    z_obj = j_obj(
+        [
+            jf("build_ms", j_f64(12.5, 2)),
+            jf("rss_kb", j_int(2048)),
+            jf("binary_size_bytes", j_int(20480)),
+            jf("sha256_ok", j_bool(true)),
+            jf("cold", j_obj([jf("median_ms", j_f64(1.25, 2))])),
+        ],
+    );
+    zi_obj = j_obj(
+        [
+            jf("rss_kb", j_int(4096)),
+            jf("sha256_ok", j_bool(true)),
+            jf("cold", j_obj([jf("median_ms", j_f64(8.5, 2))])),
+        ],
+    );
+    root = j_obj(
+        [
+            jf(
+                "results",
+                j_obj(
+                    [
+                        jf(
+                            "nbody",
+                            j_obj(
+                                [
+                                    jf("verified_sha256", j_str("bdcf7a5967f944dc")),
+                                    jf("languages", j_obj([jf("zed", z_obj), jf("zedi", zi_obj)])),
+                                ],
+                            ),
+                        ),
+                    ],
+                ),
+            ),
+        ],
+    );
+    md = render_bench_report(root, "");
+    str_contains(md, "Build (ms)")
+        && str_contains(md, "RSS (KiB)")
+        && str_contains(md, "ELF (KiB)")
+        && str_contains(md, "zedi (ms)")
+        && str_contains(md, "zedi RSS (KiB)")
+        && str_contains(md, "zedi Parity")
+        && str_contains(md, "12.50")
+        && str_contains(md, "2048")
+        && str_contains(md, "20.0")
+        && str_contains(md, "8.50")
+        && str_contains(md, "4096")
+        && str_contains(md, "**PASS**")
+}
+
+/// Verifies Valgrind log parser gate: 0/0 PASS, leak FAIL, error FAIL, SHA mismatch FAIL, nonzero exit FAIL.
+@test
+test_valgrind_log_parser_gate() -> bool {
+    ok_log = "==1== All heap blocks were freed -- no leaks are possible\n"
+        ++ "==1== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)\n";
+    leak_log = "==1== LEAK SUMMARY:\n==1==    definitely lost: 64 bytes in 1 blocks\n"
+        ++ "==1== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)\n";
+    err_log = "==1== All heap blocks were freed -- no leaks are possible\n"
+        ++ "==1== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)\n";
+    c_pass = eval_valgrind_gate(IDX_ZERO, ok_log, "abc123", "abc123");
+    c_leak = eval_valgrind_gate(IDX_ZERO, leak_log, "abc123", "abc123");
+    c_err = eval_valgrind_gate(IDX_ZERO, err_log, "abc123", "abc123");
+    c_sha = eval_valgrind_gate(IDX_ZERO, ok_log, "deadbeef", "abc123");
+    c_rc = eval_valgrind_gate(42, ok_log, "abc123", "abc123");
+    c_pass.passed
+        && c_pass.reason == "PASS"
+        && !c_leak.passed
+        && !c_leak.all_freed
+        && c_leak.reason == "VG_LEAKS"
+        && !c_err.passed
+        && !c_err.zero_errors
+        && c_err.reason == "VG_ERRORS"
+        && !c_sha.passed
+        && !c_sha.sha_ok
+        && c_sha.reason == "SHA_MISMATCH"
+        && !c_rc.passed
+        && !c_rc.exit_ok
+        && c_rc.reason == "EXIT_NONZERO"
 }
 
 /// Verifies fail-closed `report_arena` and direct-language schema compatibility.
@@ -366,4 +441,23 @@ test_utf8_multibyte_str_and_json() -> bool {
         && json_f64_or(parsed, "n", 0.0) > 42.4
         && json_f64_or(parsed, "n", 0.0) < 42.6
         && json_str_or(parsed2, "city", "") == "café"
+}
+
+/// Standalone pure-RT test runner entrypoint executing all audit & regression tests.
+main(m: MainArgs) -> int {
+    ok = test_sha256_fips_vectors_and_boundaries()
+        && test_json_rfc8259_strictness_and_surrogates()
+        && test_str_util_f64_dos_and_sanitize()
+        && test_stats_mergesort_and_nan_inf_safety()
+        && test_elf64_valid_and_malformed_negative_controls()
+        && test_parsers_regressions()
+        && test_cli_parse_terminator()
+        && test_report_bench_fail_closed()
+        && test_report_bench_build_rss_elf_and_zedi()
+        && test_valgrind_log_parser_gate()
+        && test_report_arena_fail_closed()
+        && test_report_scaling_schema_and_csv()
+        && test_utf8_multibyte_str_and_json();
+    m.stdout <- if ok { "runner_audit_test: 13/13 PASS\n" } else { "runner_audit_test: FAIL\n" };
+    if ok { IDX_ZERO } else { STEP_ONE }
 }

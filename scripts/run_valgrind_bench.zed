@@ -1,0 +1,343 @@
+//! Pure-Zed zero-libc Valgrind `--valgrind-slab` benchmark verification gate
+//! (`scripts/run_valgrind_bench.zed`).
+
+import runner.cli_parse.{CliArgs, cli_bool, cli_csv, cli_parse, cli_str};
+import runner.host_io.{
+    ensure_dir,
+    get_env_or,
+    path_exists,
+    read_text_or,
+    resolve_zedc,
+    resolve_zedi,
+    run_captured,
+    sha256_captured,
+    shell_line,
+    write_text,
+};
+import runner.json_emit.{json_escape};
+import runner.json_parse.{JsonField, json_int_or, json_obj_or, json_parse, json_str_or};
+import runner.str_util.{IDX_ZERO, STEP_ONE, fmt_fixed, shell_quote, str_contains, str_join};
+
+/// JSON schema version for Valgrind benchmark gate reports.
+VG_SCHEMA_VERSION = 1;
+
+/// Decimal places for serialized float timings.
+VG_DEC_MS = 3;
+
+/// Exit code indicating a CLI, build, parity, or Valgrind gate failure.
+VG_EXIT_ERR = 1;
+
+/// Mandatory strict Valgrind flags enforced on every benchmark target.
+VG_CMD_PREFIX = "valgrind --leak-check=full --show-leak-kinds=all "
+    ++ "--errors-for-leak-kinds=all --error-exitcode=42";
+
+/// Required Valgrind stderr string confirming zero memory errors.
+VG_ZERO_ERR_MARKER = "ERROR SUMMARY: 0 errors from 0 contexts";
+
+/// Required Valgrind stderr string confirming zero heap leaks.
+VG_ALL_FREED_MARKER = "All heap blocks were freed -- no leaks are possible";
+
+/// Parsed Valgrind gate verification outcome for one target execution.
+struct ValgrindCheck {
+    zero_errors: bool,
+    all_freed: bool,
+    sha_ok: bool,
+    exit_ok: bool,
+    passed: bool,
+    reason: Utf8String,
+}
+
+/// Configuration for the Valgrind benchmark gate runner.
+struct VgCfg {
+    mode: Utf8String,
+    target: Utf8String,
+    zedc_bin: Utf8String,
+    rt_dir: Utf8String,
+    zedi_vg_bin: Utf8String,
+    out_path: Utf8String,
+    dry_run: bool,
+}
+
+/// Evaluates Valgrind stderr output, process exit code, and stdout SHA-256 against `exp_sha`.
+eval_valgrind_gate(
+    exit_code: int,
+    vg_stderr: Utf8String,
+    got_sha: Utf8String,
+    exp_sha: Utf8String,
+) -> ValgrindCheck {
+    zero_errors = str_contains(vg_stderr, VG_ZERO_ERR_MARKER);
+    all_freed = str_contains(vg_stderr, VG_ALL_FREED_MARKER);
+    sha_ok = exp_sha != "" && got_sha == exp_sha;
+    exit_ok = exit_code == IDX_ZERO;
+    passed = exit_ok && sha_ok && zero_errors && all_freed;
+    reason = if passed { "PASS" } else if !exit_ok { "EXIT_NONZERO" } else if !sha_ok {
+        "SHA_MISMATCH"
+    } else if !zero_errors { "VG_ERRORS" } else { "VG_LEAKS" };
+    ValgrindCheck(zero_errors:, all_freed:, sha_ok:, exit_ok:, passed:, reason:)
+}
+
+/// Checks whether string `needle` appears in array `hay`.
+local str_in_list(hay: [Utf8String], needle: Utf8String) -> bool = loop i {
+    initial .found = false;
+    while i < hay.len && !found;
+    found' = hay[i] == needle;
+}.found;
+
+/// Builds the pure-RT static Valgrind link command for object `obj_p` into binary `bin_p`.
+local build_vg_link_cmd(rt_dir: Utf8String, obj_p: Utf8String, bin_p: Utf8String) -> Utf8String = str_join(
+    [
+        "ld -static -nostdlib -e _start --wrap=__rt_sys_mmap --wrap=__rt_sys_munmap",
+        shell_quote(rt_dir ++ "/zed_start.o"),
+        shell_quote(obj_p),
+        "--start-group",
+        shell_quote(rt_dir ++ "/libzed_rt_pure_valgrind.a"),
+        "--end-group -o",
+        shell_quote(bin_p),
+    ],
+    " ",
+);
+
+/// Encodes one Valgrind target check entry as JSON object text.
+local encode_vg_entry(
+    bench: Utf8String,
+    target: Utf8String,
+    n_val: int,
+    wall_ms: f64,
+    got_sha: Utf8String,
+    exp_sha: Utf8String,
+    chk: ValgrindCheck,
+) -> Utf8String = str_join(
+    [
+        "{\"benchmark\":",
+        json_escape(bench),
+        ",\"target\":",
+        json_escape(target),
+        ",\"n\":",
+        "${n_val}",
+        ",\"wall_ms\":",
+        fmt_fixed(wall_ms, VG_DEC_MS),
+        ",\"stdout_sha256\":",
+        json_escape(got_sha),
+        ",\"expected_sha256\":",
+        json_escape(exp_sha),
+        ",\"exit_ok\":",
+        if chk.exit_ok { "true" } else { "false" },
+        ",\"sha256_ok\":",
+        if chk.sha_ok { "true" } else { "false" },
+        ",\"zero_errors\":",
+        if chk.zero_errors { "true" } else { "false" },
+        ",\"all_freed\":",
+        if chk.all_freed { "true" } else { "false" },
+        ",\"passed\":",
+        if chk.passed { "true" } else { "false" },
+        ",\"status\":",
+        json_escape(chk.reason),
+        "}",
+    ],
+    "",
+);
+
+/// Runs the `zedc` static pure-RT Valgrind gate for one benchmark, returning `(json_item, ok, log)`.
+local run_vg_zedc(cfg: VgCfg, bench: Utf8String, n_val: int, exp_sha: Utf8String) -> (
+    Utf8String,
+    bool,
+    Utf8String,
+) {
+    src = "benchmarks/" ++ bench ++ "/zed/main.zed";
+    obj_p = "build/vg/" ++ bench ++ ".o";
+    bin_p = "build/vg/" ++ bench ++ "_vg";
+    emit_c = shell_quote(cfg.zedc_bin) ++ " emit-obj " ++ shell_quote(src) ++ " " ++ shell_quote(obj_p);
+    link_c = build_vg_link_cmd(cfg.rt_dir, obj_p, bin_p);
+    vg_c = VG_CMD_PREFIX ++ " " ++ shell_quote(bin_p) ++ " " ++ shell_quote("${n_val}");
+    if cfg.dry_run {
+        chk = ValgrindCheck(
+            zero_errors: true,
+            all_freed: true,
+            sha_ok: true,
+            exit_ok: true,
+            passed: true,
+            reason: "DRY_RUN",
+        );
+        log_l = "DRY_RUN zedc "
+            ++ bench
+            ++ " n=${n_val}\n  emit: "
+            ++ emit_c
+            ++ "\n  link: "
+            ++ link_c
+            ++ "\n  run:  "
+            ++ vg_c
+            ++ "\n";
+        (encode_vg_entry(bench, "zedc", n_val, 0.0, exp_sha, exp_sha, chk), true, log_l)
+    } else {
+        _ = ensure_dir("build/vg");
+        er = run_captured(emit_c, "vg_emit_" ++ bench);
+        lr = if er.exit_code == IDX_ZERO { run_captured(link_c, "vg_link_" ++ bench) } else { er };
+        if er.exit_code != IDX_ZERO || lr.exit_code != IDX_ZERO {
+            chk = ValgrindCheck(
+                zero_errors: false,
+                all_freed: false,
+                sha_ok: false,
+                exit_ok: false,
+                passed: false,
+                reason: "BUILD_FAIL",
+            );
+            (
+                encode_vg_entry(bench, "zedc", n_val, er.wall_ms + lr.wall_ms, "", exp_sha, chk),
+                false,
+                "FAIL zedc/" ++ bench ++ " BUILD_FAIL\n",
+            )
+        } else {
+            tag = "vg_zedc_" ++ bench;
+            rr = run_captured(vg_c, tag);
+            sha = sha256_captured(tag);
+            chk = eval_valgrind_gate(rr.exit_code, rr.stderr, sha, exp_sha);
+            log_l = chk.reason ++ " zedc/" ++ bench ++ " wall=" ++ fmt_fixed(rr.wall_ms, VG_DEC_MS) ++ "ms\n";
+            (encode_vg_entry(bench, "zedc", n_val, rr.wall_ms, sha, exp_sha, chk), chk.passed, log_l)
+        }
+    }
+}
+
+/// Runs the `zedi_valgrind` `--interp` Valgrind gate for one benchmark, returning `(json_item, ok, log)`.
+local run_vg_zedi(cfg: VgCfg, bench: Utf8String, n_val: int, exp_sha: Utf8String) -> (
+    Utf8String,
+    bool,
+    Utf8String,
+) {
+    src = "benchmarks/" ++ bench ++ "/zed/main.zed";
+    vg_c = VG_CMD_PREFIX
+        ++ " "
+        ++ shell_quote(cfg.zedi_vg_bin)
+        ++ " --interp "
+        ++ shell_quote(src)
+        ++ " "
+        ++ shell_quote("${n_val}");
+    if cfg.dry_run {
+        chk = ValgrindCheck(
+            zero_errors: true,
+            all_freed: true,
+            sha_ok: true,
+            exit_ok: true,
+            passed: true,
+            reason: "DRY_RUN",
+        );
+        log_l = "DRY_RUN zedi " ++ bench ++ " n=${n_val}\n  run:  " ++ vg_c ++ "\n";
+        (encode_vg_entry(bench, "zedi", n_val, 0.0, exp_sha, exp_sha, chk), true, log_l)
+    } else {
+        tag = "vg_zedi_" ++ bench;
+        rr = run_captured(vg_c, tag);
+        sha = sha256_captured(tag);
+        chk = eval_valgrind_gate(rr.exit_code, rr.stderr, sha, exp_sha);
+        log_l = chk.reason ++ " zedi/" ++ bench ++ " wall=" ++ fmt_fixed(rr.wall_ms, VG_DEC_MS) ++ "ms\n";
+        (encode_vg_entry(bench, "zedi", n_val, rr.wall_ms, sha, exp_sha, chk), chk.passed, log_l)
+    }
+}
+
+/// Runs all requested Valgrind targets (`zedc`, `zedi`, or `both`) for one manifest benchmark.
+local run_vg_bench(cfg: VgCfg, sel_b: [Utf8String], bf: JsonField) -> ([Utf8String], bool, Utf8String) {
+    src = "benchmarks/" ++ bf.key ++ "/zed/main.zed";
+    skip = sel_b.len > IDX_ZERO && !str_in_list(sel_b, bf.key) || !path_exists(src);
+    if skip { ([], true, "") } else {
+        n_key = if cfg.mode == "bench" { "bench_n" } else { "smoke_n" };
+        sha_key = if cfg.mode == "bench" { "bench_sha256" } else { "smoke_sha256" };
+        n_val = json_int_or(bf.val, n_key, STEP_ONE);
+        exp_sha = json_str_or(bf.val, sha_key, "");
+        do_c = cfg.target == "zedc" || cfg.target == "both";
+        do_i = cfg.target == "zedi" || cfg.target == "both";
+        r_c = if do_c { run_vg_zedc(cfg, bf.key, n_val, exp_sha) } else { ("", true, "") };
+        r_i = if do_i { run_vg_zedi(cfg, bf.key, n_val, exp_sha) } else { ("", true, "") };
+        items0: [Utf8String] = if r_c[0] != "" { [r_c[0]] } else { [] };
+        items = if r_i[0] != "" { items0.push(r_i[0]) } else { items0 };
+        (items, r_c[1] && r_i[1], r_c[2] ++ r_i[2])
+    }
+}
+
+/// Serializes the top-level Valgrind benchmark gate JSON report.
+local build_vg_json(ts: Utf8String, cfg: VgCfg, all_ok: bool, entries: [Utf8String]) -> Utf8String = str_join(
+    [
+        "{\"schema_version\":",
+        "${VG_SCHEMA_VERSION}",
+        ",\"timestamp_utc\":",
+        json_escape(ts),
+        ",\"mode\":",
+        json_escape(cfg.mode),
+        ",\"target\":",
+        json_escape(cfg.target),
+        ",\"dry_run\":",
+        if cfg.dry_run { "true" } else { "false" },
+        ",\"all_passed\":",
+        if all_ok { "true" } else { "false" },
+        ",\"results\":[",
+        str_join(entries, ","),
+        "]}\n",
+    ],
+    "",
+);
+
+/// Appends all strings from `src` onto `dst`.
+local append_strs(dst: [Utf8String], src: [Utf8String]) -> [Utf8String] = loop j {
+    initial .acc = dst;
+    while j < src.len;
+    acc' = acc.push(src[j]);
+}.acc;
+
+/// Executes the manifest-driven Valgrind benchmark suite and writes optional JSON output.
+local run_vg_suite(a: CliArgs) -> (int, Utf8String) {
+    target = cli_str(a, "target", "both");
+    valid_t = target == "zedc" || target == "zedi" || target == "both";
+    if !valid_t { (VG_EXIT_ERR, "error: --target must be zedc, zedi, or both\n") } else {
+        match json_parse(read_text_or("manifest.json", "")) {
+            #jsonError -> (VG_EXIT_ERR, "error: cannot parse manifest.json\n"),
+            manifest -> {
+                cfg = VgCfg(
+                    mode: cli_str(a, "mode", "smoke"),
+                    target:,
+                    zedc_bin: resolve_zedc(cli_str(a, "zedc", "")),
+                    rt_dir: cli_str(a, "rt-dir", get_env_or("ZED_RT_DIR", "build/rt")),
+                    zedi_vg_bin: resolve_zedi(cli_str(a, "zedi-vg", "")),
+                    out_path: cli_str(a, "out", ""),
+                    dry_run: cli_bool(a, "dry-run"),
+                );
+                sel_b1 = cli_csv(a, "benchmarks");
+                sel_b = if sel_b1.len > IDX_ZERO { sel_b1 } else { cli_csv(a, "benches") };
+                benches = json_obj_or(manifest, "benchmarks").obj_v;
+                ran = loop bi {
+                    initial .entries: [Utf8String] = [];
+                    initial .ok = true;
+                    initial .log_s = "";
+                    while bi < benches.len;
+                    one = run_vg_bench(cfg, sel_b, benches[bi]);
+                    entries' = append_strs(entries, one[0]);
+                    ok' = ok && one[1];
+                    log_s' = log_s ++ one[2];
+                };
+                ts = if cfg.dry_run { "dry-run" } else {
+                    shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "vg_ts", "unknown")
+                };
+                json_txt = build_vg_json(ts, cfg, ran.ok, ran.entries);
+                wrote_ok = if cfg.out_path != "" { write_text(cfg.out_path, json_txt) } else { true };
+                if !wrote_ok {
+                    (VG_EXIT_ERR, ran.log_s ++ "error: cannot write " ++ cfg.out_path ++ "\n")
+                } else {
+                    summary = if cfg.out_path != "" {
+                        "Wrote " ++ cfg.out_path ++ " (${ran.entries.len} checks)\n"
+                    } else { "" };
+                    (if ran.ok { IDX_ZERO } else { VG_EXIT_ERR }, ran.log_s ++ summary)
+                }
+            },
+        }
+    }
+}
+
+/// Entry point for the pure-Zed Valgrind `--valgrind-slab` benchmark gate.
+main(m: MainArgs) -> int {
+    a = cli_parse(m.args, ["dry-run", "help"], true);
+    res = if cli_bool(a, "help") {
+        (
+            IDX_ZERO,
+            "Usage: run_valgrind_bench [--mode smoke] [--benchmarks a,b] [--target zedc|zedi|both] "
+                ++ "[--zedc PATH] [--rt-dir DIR] [--zedi-vg PATH] [--out F] [--dry-run]\n",
+        )
+    } else { run_vg_suite(a) };
+    m.stdout <- res[1];
+    res[0]
+}

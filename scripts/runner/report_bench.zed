@@ -31,6 +31,20 @@ local wall_ms(e: JsonVal) -> f64 {
     if ms >= 0.0 { ms } else { json_f64_or(json_obj_or(e, "cold"), "median_ms", 0.0) }
 }
 
+/// Returns `true` iff JSON object `o` contains a field named `key`.
+local obj_has_key(o: JsonVal, key: Utf8String) -> bool = loop i {
+    initial .found = false;
+    while i < o.obj_v.len && !found;
+    found' = o.obj_v[i].key == key;
+}.found;
+
+/// Returns `true` iff any benchmark entry contains language `lang`.
+local benches_have_lang(benches: [JsonField], lang: Utf8String) -> bool = loop i {
+    initial .found = false;
+    while i < benches.len && !found;
+    found' = obj_has_key(json_obj_or(benches[i].val, "languages"), lang);
+}.found;
+
 /// Renders the complete `BENCHMARK_REPORT.md` from a parsed benchmark results JSON root.
 render_bench_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
     meta = json_obj_or(root, "metadata");
@@ -50,7 +64,7 @@ render_bench_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
         "\n## Charts\n\n![Wall Time Comparison](" ++ charts_dir ++ "/wall_time.svg)\n"
     } else { "" };
     gm_md = render_geomean(benches, langs);
-    tbl_md = render_rows(benches, langs);
+    tbl_md = render_rows(benches);
     "# Zed Cross-Language Benchmark Report\n\n- **Mode:** `"
         ++ mode
         ++ "` | **Host:** "
@@ -87,47 +101,80 @@ local render_geomean(benches: [JsonField], langs: [Utf8String]) -> Utf8String = 
     out' = out ++ "| **" ++ lang ++ "** | ${rs.len} | `" ++ rs_s ++ "` |\n";
 }.out;
 
-/// Renders per-benchmark wall time (Zed vs C), PMU, ELF size, and SHA-256 parity table.
-local render_rows(benches: [JsonField], langs: [Utf8String]) -> Utf8String {
-    _ = langs;
-    hdr = "## Per-Benchmark Median Wall Time (ms), PMU & SHA-256 Parity\n\n"
-        ++ "| Benchmark | Zed (ms) | C (ms) | Zed/C | Zed Insns | Zed ELF (KiB) | SHA-256 | Parity |\n"
-        ++ "| :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |\n";
+/// Formats the optional `zedi` columns for one benchmark row.
+local format_zedi_cols(lobj: JsonVal) -> Utf8String {
+    has_zi = obj_has_key(lobj, "zedi");
+    zi_ent = json_obj_or(lobj, "zedi");
+    zi_ms = wall_ms(zi_ent);
+    zi_ms_s = if has_zi && zi_ms > 0.0 { fmt_fixed(zi_ms, DEC_TWO) } else { "—" };
+    zi_rss = json_int_or(zi_ent, "rss_kb", IDX_ZERO);
+    zi_rss_s = if has_zi && zi_rss > IDX_ZERO { "${zi_rss}" } else { "—" };
+    zi_par = if !has_zi { "—" } else if json_bool_or(zi_ent, "sha256_ok", false) { "**PASS**" } else {
+        "**FAIL**"
+    };
+    " | " ++ zi_ms_s ++ " | " ++ zi_rss_s ++ " | " ++ zi_par
+}
+
+/// Renders one row of the per-benchmark Markdown table.
+local render_one_row(b: JsonField, show_zedi: bool) -> Utf8String {
+    lobj = json_obj_or(b.val, "languages");
+    has_zed = obj_has_key(lobj, "zed");
+    z_ent = json_obj_or(lobj, "zed");
+    c_ent = json_obj_or(lobj, "c");
+    pri = if has_zed { z_ent } else if obj_has_key(lobj, "c") { c_ent } else { z_ent };
+    z_ms = wall_ms(z_ent);
+    c_ms = wall_ms(c_ent);
+    ratio_s = if z_ms > 0.0 && c_ms > 0.0 {
+        fmt_fixed(z_ms / c_ms else #divByZero -> @sentinel 0.0, DEC_TWO) ++ "x"
+    } else { "—" };
+    b_ms = json_f64_or(pri, "build_ms", 0.0);
+    b_s = if b_ms > 0.0 { fmt_fixed(b_ms, DEC_TWO) } else { "—" };
+    rss_kb = json_int_or(pri, "rss_kb", IDX_ZERO);
+    rss_s = if rss_kb > IDX_ZERO { "${rss_kb}" } else { "—" };
+    elf0 = json_int_or(pri, "binary_size_bytes", IDX_ZERO);
+    elf_b = if elf0 > IDX_ZERO { elf0 } else { json_int_or(pri, "binary_bytes", IDX_ZERO) };
+    elf_s = if elf_b > IDX_ZERO { fmt_fixed(f64(elf_b) / BYTES_PER_KIB, DEC_KIB) } else { "—" };
+    exp = json_str_or(b.val, "verified_sha256", json_str_or(b.val, "expected_sha256", ""));
+    sha_s = if exp.byte_len >= SHA_SHORT_LEN { exp.slice(IDX_ZERO, SHA_SHORT_LEN) } else { "—" };
+    ok_s = if json_bool_or(pri, "sha256_ok", false) { "PASS" } else { "FAIL" };
+    extra = if show_zedi { format_zedi_cols(lobj) } else { "" };
+    "| `"
+        ++ b.key
+        ++ "` | "
+        ++ fmt_fixed(z_ms, DEC_TWO)
+        ++ " | "
+        ++ fmt_fixed(c_ms, DEC_TWO)
+        ++ " | `"
+        ++ ratio_s
+        ++ "` | "
+        ++ b_s
+        ++ " | "
+        ++ rss_s
+        ++ " | "
+        ++ elf_s
+        ++ " | `"
+        ++ sha_s
+        ++ "` | **"
+        ++ ok_s
+        ++ "**"
+        ++ extra
+        ++ " |\n"
+}
+
+/// Renders per-benchmark wall time, build time, RSS, ELF size, SHA-256 parity, and optional `zedi` columns.
+local render_rows(benches: [JsonField]) -> Utf8String {
+    show_zedi = benches_have_lang(benches, "zedi");
+    z_hdr = if show_zedi { " zedi (ms) | zedi RSS (KiB) | zedi Parity |" } else { "" };
+    z_sep = if show_zedi { " ---: | ---: | :--- |" } else { "" };
+    hdr = "## Per-Benchmark Median Wall Time (ms), Build, RSS, ELF & SHA-256 Parity\n\n"
+        ++ "| Benchmark | Zed (ms) | C (ms) | Zed/C | Build (ms) | RSS (KiB) | ELF (KiB) | SHA-256 | Parity |"
+        ++ z_hdr
+        ++ "\n| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | :--- |"
+        ++ z_sep
+        ++ "\n";
     loop bi {
         initial .out = hdr;
         while bi < benches.len;
-        b = benches[bi];
-        lobj = json_obj_or(b.val, "languages");
-        z_ent = json_obj_or(lobj, "zed");
-        z_ms = wall_ms(z_ent);
-        c_ms = wall_ms(json_obj_or(lobj, "c"));
-        ratio_s = if z_ms > 0.0 && c_ms > 0.0 {
-            fmt_fixed(z_ms / c_ms else #divByZero -> @sentinel 0.0, DEC_TWO) ++ "x"
-        } else { "—" };
-        pmu_ins = json_int_or(json_obj_or(z_ent, "pmu"), "instructions", IDX_ZERO);
-        z_ins = if pmu_ins > IDX_ZERO { pmu_ins } else { json_int_or(z_ent, "instructions", IDX_ZERO) };
-        elf0 = json_int_or(z_ent, "binary_size_bytes", IDX_ZERO);
-        z_elf = if elf0 > IDX_ZERO { elf0 } else { json_int_or(z_ent, "binary_bytes", IDX_ZERO) };
-        exp = json_str_or(b.val, "verified_sha256", json_str_or(b.val, "expected_sha256", ""));
-        sha_s = if exp.byte_len >= SHA_SHORT_LEN { exp.slice(IDX_ZERO, SHA_SHORT_LEN) } else { "—" };
-        ok_s = if json_bool_or(z_ent, "sha256_ok", false) { "PASS" } else { "FAIL" };
-        out' = out
-            ++ "| `"
-            ++ b.key
-            ++ "` | "
-            ++ fmt_fixed(z_ms, DEC_TWO)
-            ++ " | "
-            ++ fmt_fixed(c_ms, DEC_TWO)
-            ++ " | `"
-            ++ ratio_s
-            ++ "` | "
-            ++ "${z_ins}"
-            ++ " | "
-            ++ fmt_fixed(f64(z_elf) / BYTES_PER_KIB, DEC_KIB)
-            ++ " | `"
-            ++ sha_s
-            ++ "` | **"
-            ++ ok_s
-            ++ "** |\n";
+        out' = out ++ render_one_row(benches[bi], show_zedi);
     }.out
 }

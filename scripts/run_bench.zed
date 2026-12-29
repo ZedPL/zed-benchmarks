@@ -3,14 +3,15 @@
 import runner.cli_parse.{CliArgs, cli_bool, cli_csv, cli_int, cli_parse, cli_str};
 import runner.host_io.{
     ensure_dir,
+    file_size_bytes,
     measure_rss_kb,
     path_exists,
     read_text_or,
     resolve_zedc,
+    resolve_zedi,
     run_captured,
     run_perf_stat,
     sha256_captured,
-    shell_int,
     shell_line,
     write_text,
 };
@@ -41,9 +42,6 @@ SCHEMA_VERSION = 1;
 /// Decimal places for serialized float metrics.
 JSON_DEC_MS = 3;
 
-/// Tuple index for stdout log text.
-IDX_LOG = 2;
-
 /// Exit code indicating a CLI or parity failure.
 EXIT_ERR = 1;
 
@@ -57,6 +55,7 @@ struct RunCfg {
     skip_pmu: bool,
     dry_run: bool,
     zedc_bin: Utf8String,
+    zedi_bin: Utf8String,
 }
 
 /// Aggregated sample timing and SHA-256 verification outcome for one target.
@@ -70,14 +69,22 @@ local str_in_list(hay: [Utf8String], needle: Utf8String) -> bool = loop i {
 }.found;
 
 /// Resolves template tokens `{root}`, `{build}`, `{bench}`, `{n}` in a manifest command array.
-local format_cmd(tokens: [JsonVal], bench: Utf8String, n_val: int, zedc_bin: Utf8String) -> Utf8String {
+local format_cmd(
+    tokens: [JsonVal],
+    bench: Utf8String,
+    n_val: int,
+    zedc_bin: Utf8String,
+    zedi_bin: Utf8String,
+) -> Utf8String {
     n_s = "${n_val}";
     parts = loop i {
         initial .out: [Utf8String] = [];
         while i < tokens.len;
         raw = tokens[i].str_v;
-        // Substitute explicit zedc binary path only for the leading executable token.
-        t0 = if i == IDX_ZERO && raw == "zedc" { zedc_bin } else { raw };
+        // Substitute explicit zedc/zedi binary paths only for the leading executable token.
+        t0 = if i == IDX_ZERO && raw == "zedc" { zedc_bin } else if i == IDX_ZERO && raw == "zedi" {
+            zedi_bin
+        } else { raw };
         t1 = str_replace(str_replace(t0, "{root}", "."), "{build}", "build");
         out' = out.push(shell_quote(str_replace(str_replace(t1, "{bench}", bench), "{n}", n_s)));
     }.out;
@@ -121,6 +128,7 @@ local measure_samples(
 local encode_lang_json(
     lang: Utf8String,
     n_val: int,
+    build_ms: f64,
     meas: SampleRun,
     pmu: PmuCounters,
     rss: int,
@@ -133,6 +141,8 @@ local encode_lang_json(
             json_escape(lang),
             ":{\"n\":",
             "${n_val}",
+            ",\"build_ms\":",
+            fmt_fixed(build_ms, JSON_DEC_MS),
             ",\"stdout_sha256\":",
             json_escape(meas.last_sha),
             ",\"sha256_ok\":",
@@ -179,15 +189,17 @@ local run_one_lang(
     src_rel = json_str_or(lspec, "source_rel", "");
     has_src = if src_rel != "" { path_exists("benchmarks/" ++ bench ++ "/" ++ src_rel) } else { false };
     if !has_src { ("", true, "") } else if cfg.dry_run {
-        ("", true, "DRY_RUN " ++ bench ++ "/" ++ lang ++ " n=${n_val}\n")
+        rcmd = format_cmd(json_arr_or(lspec, "run_cmd"), bench, n_val, cfg.zedc_bin, cfg.zedi_bin);
+        ("", true, "DRY_RUN " ++ bench ++ "/" ++ lang ++ " n=${n_val} cmd=" ++ rcmd ++ "\n")
     } else {
         _ = ensure_dir("build/" ++ bench);
         b_arr = json_arr_or(lspec, "build_cmd");
-        built = if cfg.no_build || b_arr.len == IDX_ZERO { true } else {
-            run_captured(format_cmd(b_arr, bench, n_val, cfg.zedc_bin), "b_" ++ bench).exit_code == IDX_ZERO
+        b_res = if cfg.no_build || b_arr.len == IDX_ZERO { (true, 0.0) } else {
+            br = run_captured(format_cmd(b_arr, bench, n_val, cfg.zedc_bin, cfg.zedi_bin), "b_" ++ bench);
+            (br.exit_code == IDX_ZERO, br.wall_ms)
         };
-        if !built { ("", false, "BUILD_FAIL " ++ bench ++ "/" ++ lang ++ "\n") } else {
-            base_cmd = format_cmd(json_arr_or(lspec, "run_cmd"), bench, n_val, cfg.zedc_bin);
+        if !b_res[0] { ("", false, "BUILD_FAIL " ++ bench ++ "/" ++ lang ++ "\n") } else {
+            base_cmd = format_cmd(json_arr_or(lspec, "run_cmd"), bench, n_val, cfg.zedc_bin, cfg.zedi_bin);
             cmd = if cfg.pin_cores != "" {
                 "taskset -c " ++ shell_quote(cfg.pin_cores) ++ " " ++ base_cmd
             } else { base_cmd };
@@ -204,10 +216,18 @@ local run_one_lang(
                 )
             } else { run_perf_stat(base_cmd, cfg.pin_cores, "p_" ++ bench) };
             rss = measure_rss_kb(base_cmd, cfg.pin_cores, "m_" ++ bench);
-            bsz = shell_int("stat -c%s " ++ shell_quote("build/" ++ bench ++ "/" ++ lang), "s_" ++ bench);
-            enc = encode_lang_json(lang, n_val, meas, pmu, rss, bsz);
+            bsz = file_size_bytes("build/" ++ bench ++ "/" ++ lang);
+            enc = encode_lang_json(lang, n_val, b_res[1], meas, pmu, rss, bsz);
             tag = if meas.all_ok { " PASS\n" } else { " SHA_MISMATCH\n" };
-            log_l = bench ++ "/" ++ lang ++ " med=" ++ enc[1] ++ "ms" ++ tag;
+            log_l = bench
+                ++ "/"
+                ++ lang
+                ++ " med="
+                ++ enc[1]
+                ++ "ms build="
+                ++ fmt_fixed(b_res[1], JSON_DEC_MS)
+                ++ "ms"
+                ++ tag;
             (enc[0], meas.all_ok, log_l)
         }
     }
@@ -334,6 +354,7 @@ local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdi
                 skip_pmu: cli_bool(a, "skip-pmu"),
                 dry_run: cli_bool(a, "dry-run"),
                 zedc_bin: resolve_zedc(cli_str(a, "zedc", "")),
+                zedi_bin: resolve_zedi(cli_str(a, "zedi", "")),
             );
             mpath = cli_str(a, "merge-from", "");
             mraw = if mpath != "" { read_text_or(mpath, "") } else { "" };
@@ -341,7 +362,8 @@ local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdi
                 if mraw != "" { json_parse(mraw) else #jsonError -> @sentinel j_obj([]) } else { j_obj([]) },
                 "results",
             );
-            sel_b = cli_csv(a, "benches");
+            sel_b1 = cli_csv(a, "benchmarks");
+            sel_b = if sel_b1.len > IDX_ZERO { sel_b1 } else { cli_csv(a, "benches") };
             cl = cli_csv(a, "langs");
             sel_l = if cl.len > IDX_ZERO { cl } else { ["zed", "c"] };
             langs_map = json_obj_or(manifest, "languages");
@@ -356,29 +378,35 @@ local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdi
                 all_ok' = all_ok && one[1];
                 log_s' = log_s ++ one[2];
             };
-            cpu_s = shell_line("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2", "cpu", "x86_64 Linux");
-            ncpu_v = max(
-                parse_int(shell_line("nproc", "nproc", "1")) else #invalidInt -> @sentinel STEP_ONE,
-                STEP_ONE,
-            );
-            ncpu = "${ncpu_v}";
-            ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "ts", "unknown");
-            out_path = cli_str(
-                a,
-                "out",
-                if mode == "bench" { "results/bench_full.json" } else { "results/" ++ mode ++ ".json" },
-            );
-            json_txt = build_bench_json(ts, mode, cfg, cpu_s, ncpu, ran.b_kvs);
-            _ = ensure_dir("results");
-            wrote_ok = write_text(out_path, json_txt);
-            rep_rc = if wrote_ok && report_path != "" {
-                run_render_only(out_path, report_path, cdir)[0]
-            } else { IDX_ZERO };
-            if !wrote_ok { (EXIT_ERR, ran.log_s ++ "error: cannot write " ++ out_path ++ "\n") } else {
-                (
-                    if ran.all_ok && rep_rc == IDX_ZERO { IDX_ZERO } else { EXIT_ERR },
-                    ran.log_s ++ "Wrote " ++ out_path ++ " (${ran.b_kvs.len} benchmarks)\n",
-                )
+            if cfg.dry_run { (IDX_ZERO, ran.log_s) } else {
+                cpu_s = shell_line(
+                    "grep -m1 'model name' /proc/cpuinfo | cut -d: -f2",
+                    "cpu",
+                    "x86_64 Linux",
+                );
+                ncpu_v = max(
+                    parse_int(shell_line("nproc", "nproc", "1")) else #invalidInt -> @sentinel STEP_ONE,
+                    STEP_ONE,
+                );
+                ncpu = "${ncpu_v}";
+                ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "ts", "unknown");
+                out_path = cli_str(
+                    a,
+                    "out",
+                    if mode == "bench" { "results/bench_full.json" } else { "results/" ++ mode ++ ".json" },
+                );
+                json_txt = build_bench_json(ts, mode, cfg, cpu_s, ncpu, ran.b_kvs);
+                _ = ensure_dir("results");
+                wrote_ok = write_text(out_path, json_txt);
+                rep_rc = if wrote_ok && report_path != "" {
+                    run_render_only(out_path, report_path, cdir)[0]
+                } else { IDX_ZERO };
+                if !wrote_ok { (EXIT_ERR, ran.log_s ++ "error: cannot write " ++ out_path ++ "\n") } else {
+                    (
+                        if ran.all_ok && rep_rc == IDX_ZERO { IDX_ZERO } else { EXIT_ERR },
+                        ran.log_s ++ "Wrote " ++ out_path ++ " (${ran.b_kvs.len} benchmarks)\n",
+                    )
+                }
             }
         },
     }
@@ -394,9 +422,9 @@ main(m: MainArgs) -> int {
     res = if cli_bool(a, "help") {
         (
             IDX_ZERO,
-            "Usage: run_bench [--mode smoke|bench] [--benches a,b] [--langs zed,c] "
-                ++ "[--samples N] [--warmup N] [--pin-cores 0] [--no-build] [--skip-pmu] "
-                ++ "[--dry-run] [--merge-from F] [--out F] [--report F] [--render-only F]\n",
+            "Usage: run_bench [--mode smoke|bench] [--benchmarks a,b] [--langs zed,zedi,c] "
+                ++ "[--zedc PATH] [--zedi PATH] [--samples N] [--warmup N] [--pin-cores 0] "
+                ++ "[--no-build] [--skip-pmu] [--dry-run] [--merge-from F] [--out F] [--report F]\n",
         )
     } else if render_only != "" { run_render_only(render_only, report_path, cdir) } else {
         run_bench_suite(a, mode, report_path, cdir)
