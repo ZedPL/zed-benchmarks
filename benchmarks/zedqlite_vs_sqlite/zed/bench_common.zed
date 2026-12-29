@@ -1,0 +1,182 @@
+//! Shared I/O, formatting, SQLite execution, and transaction helpers for `zedqlite_vs_sqlite`.
+
+import libzed.core.ieee754_bits.{pow2_f64};
+import libzed.text.text.ascii.{ascii_decode_hex_val};
+import libzed_framework.src.zedqlite.value.{SqlValue, get_val, val_display};
+import libzed_framework.src.zedqlite.value_fmt.{fmt_sql_int, safe_round};
+import libzed_framework.src.zedqlite.zedqlite.{
+    ZedqliteDb,
+    ZedqliteStmt,
+    zedqlite_changes,
+    zedqlite_exec,
+    zedqlite_open_memory,
+    zedqlite_step,
+};
+import libzed_framework.src.zedqlite.zedqlite_txn.{
+    ZedqliteTxn,
+    zedqlite_txn_exec,
+    zedqlite_txn_release,
+    zedqlite_txn_rollback_to,
+    zedqlite_txn_savepoint,
+};
+
+@foreign("c", "s1_fs_write_file_atomic")
+c_write_bytes: (path: Utf8String, bytes: [int[0..=255]]) -> i64 | #lost;
+
+@foreign("c", "s1_fs_read_file_bytes")
+c_read_bytes: (path: Utf8String) -> i64 | #lost;
+
+@foreign("c", "s1_arr_concat")
+c_take_bytes: (raw: i64, empty: [int[0..=255]]) -> [int[0..=255]] | #lost;
+
+@foreign("c", "s1_rc_drop")
+c_rc_drop: (p: i64) -> () | #lost;
+
+local empty_u8() -> [int[0..=255]] = [];
+
+read_disk_bytes(path: Utf8String) -> [int] | #err(Utf8String) {
+    raw = c_read_bytes(path) else #lost -> @sentinel 0;
+    if raw == 0 { #err("failed reading binary file: " ++ path) } else {
+        bs = c_take_bytes(raw, empty_u8()) else #lost -> @sentinel empty_u8();
+        _ = c_rc_drop(raw) else #lost -> @sentinel (());
+        loop i {
+            initial .o: [int] = [];
+            while i < bs.len;
+            v = bs.get(i) else #outOfBounds -> @sentinel 0;
+            o' = o.push(bitAnd(v, 255));
+        }.o
+    }
+}
+
+write_disk_bytes(path: Utf8String, raw: [int]) -> bool {
+    bs: [int[0..=255]] = loop i {
+        initial .o: [int[0..=255]] = [];
+        while i < raw.len;
+        v = raw.get(i) else #outOfBounds -> @sentinel 0;
+        o' = o.push(bitAnd(v, 255));
+    }.o;
+    rc = c_write_bytes(path, bs) else #lost -> @sentinel -1;
+    rc == 0
+}
+
+lcg_next(s: int) -> int = bitAnd(s * 1103515245 + 12345, 0x7FFFFFFF);
+
+pad_int(v: int, width: int) -> Utf8String = loop {
+    initial .s = fmt_sql_int(v);
+    while s.byte_len < width;
+    s' = "0" ++ s;
+}.s;
+
+fmt_fixed(x: f64, decimals: int) -> Utf8String {
+    scale = if decimals == 1 then 10 else 1000;
+    neg = x < 0.0;
+    ax = if neg then -x else x;
+    iv = safe_round(ax * f64(scale));
+    whole = iv div scale;
+    frac = iv mod scale;
+    (if neg then "-" else "") ++ fmt_sql_int(whole) ++ "." ++ pad_int(frac, decimals)
+}
+
+exec_must(db: ZedqliteDb, sql: Utf8String) -> ZedqliteDb = match zedqlite_exec(db, sql) {
+    #err(e) -> {
+        _ = writeStderr("zedqlite exec error: " ++ e ++ "\n");
+        zedqlite_open_memory()
+    },
+    (db2, _) -> db2,
+};
+
+step_done_must(db: ZedqliteDb, st: ZedqliteStmt) -> (ZedqliteDb, ZedqliteStmt, int) = match zedqlite_step(
+    db,
+    st,
+) {
+    #stepDone(d2, s2) -> (d2, s2, zedqlite_changes(d2)),
+    #stepRow(d2, s2) -> (d2, s2, zedqlite_changes(d2)),
+    #stepErr(e) -> {
+        _ = writeStderr("zedqlite step error: " ++ e ++ "\n");
+        (zedqlite_open_memory(), st, 0)
+    },
+};
+
+print_rows(tag: Utf8String, rows: [[SqlValue]]) -> int {
+    if rows.len == 0 {
+        _ = writeStdout(tag ++ ":EMPTY\n");
+        0
+    } else {
+        loop r {
+            initial .dummy = 0;
+            while r < rows.len;
+            row = rows.get(r) else #outOfBounds -> @sentinel [];
+            parts = loop c {
+                initial .ps: [Utf8String] = [tag ++ ":" ++ fmt_sql_int(r)];
+                while c < row.len;
+                ps' = ps.push("|" ++ val_display(get_val(row, c)));
+            }.ps;
+            _ = writeStdout(parts.concat("") ++ "\n");
+            dummy' = dummy + 1;
+        }.dummy
+    }
+}
+
+dump_query(db: ZedqliteDb, tag: Utf8String, sql: Utf8String) -> ZedqliteDb = match zedqlite_exec(db, sql) {
+    #err(e) -> {
+        _ = writeStderr("zedqlite query error in " ++ tag ++ ": " ++ e ++ "\n");
+        db
+    },
+    (db2, rows) -> {
+        _ = print_rows(tag, rows);
+        db2
+    },
+};
+
+txn_exec_ok(tx: ZedqliteTxn, sql: Utf8String) -> ZedqliteTxn = match zedqlite_txn_exec(tx, sql) {
+    #txnOk(t2, _) -> t2,
+    #txnErr(t2, e) -> {
+        _ = writeStderr("zedqlite txn exec error: " ++ e ++ "\n");
+        t2
+    },
+};
+
+txn_sp_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = match zedqlite_txn_savepoint(tx, name) {
+    #txnSpOk(t2) -> t2,
+    #txnSpErr(t2, e) -> {
+        _ = writeStderr("zedqlite savepoint error: " ++ e ++ "\n");
+        t2
+    },
+};
+
+txn_rb_to_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = match zedqlite_txn_rollback_to(tx, name) {
+    #txnSpOk(t2) -> t2,
+    #txnSpErr(t2, e) -> {
+        _ = writeStderr("zedqlite rollback_to error: " ++ e ++ "\n");
+        t2
+    },
+};
+
+txn_rel_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = match zedqlite_txn_release(tx, name) {
+    #txnSpOk(t2) -> t2,
+    #txnSpErr(t2, e) -> {
+        _ = writeStderr("zedqlite release error: " ++ e ++ "\n");
+        t2
+    },
+};
+
+opt_str(v: Utf8String | #notFound) -> Utf8String = match v { #notFound -> "NULL", s -> s };
+
+print_bench(name: Utf8String, ops: int, ns: int, chk: int) -> int {
+    ms = f64(ns) / 1000000.0;
+    ops_sec = if ms > 0.0 then f64(ops) * 1000.0 / ms else 0.0;
+    _ = writeStdout(
+        "WORKLOAD "
+            ++ name
+            ++ " ops="
+            ++ fmt_sql_int(ops)
+            ++ " ms="
+            ++ fmt_fixed(ms, 3)
+            ++ " ops_per_sec="
+            ++ fmt_fixed(ops_sec, 1)
+            ++ " checksum="
+            ++ fmt_sql_int(chk)
+            ++ "\n",
+    );
+    0
+}

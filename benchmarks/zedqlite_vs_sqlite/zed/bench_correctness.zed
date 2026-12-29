@@ -1,0 +1,396 @@
+//! Differential correctness workloads for `zedqlite_vs_sqlite` (SQL, linear `ZedqliteTxn`,
+//! `ZedqliteMapStore`).
+
+import bench_common.{
+    dump_query,
+    exec_must,
+    lcg_next,
+    opt_str,
+    pad_int,
+    print_rows,
+    txn_exec_ok,
+    txn_rb_to_ok,
+    txn_rel_ok,
+    txn_sp_ok,
+};
+import libzed_framework.src.zedqlite.value_fmt.{fmt_sql_int};
+import libzed_framework.src.zedqlite.zedqlite.{
+    ZedqliteDb,
+    zedqlite_bind_int,
+    zedqlite_bind_named,
+    zedqlite_bind_null,
+    zedqlite_bind_real,
+    zedqlite_bind_text,
+    zedqlite_close,
+    zedqlite_column_int,
+    zedqlite_column_text,
+    zedqlite_finalize,
+    zedqlite_open_memory,
+    zedqlite_prepare,
+    zedqlite_reset,
+    zedqlite_step,
+};
+import libzed_framework.src.zedqlite.zedqlite_store.{
+    zedqlite,
+    zedqlite_store_begin_txn,
+    zedqlite_store_close,
+    zedqlite_store_commit,
+    zedqlite_store_export_bytes,
+    zedqlite_store_from_map,
+    zedqlite_store_integrity_ok,
+    zedqlite_store_on_abort,
+    zedqlite_store_open_bytes,
+    zedqlite_store_rollback,
+    zedqlite_store_txn_remove,
+    zedqlite_store_txn_set,
+};
+import libzed_framework.src.zedqlite.zedqlite_txn.{
+    commit,
+    onAbort,
+    rollback,
+    zedqlite_begin_txn,
+    zedqlite_txn_query,
+};
+
+local run_correctness_txn(db_in: ZedqliteDb) -> ZedqliteDb {
+    db1 = match zedqlite_begin_txn(db_in) {
+        #err(e) -> {
+            _ = writeStderr("begin txn err: " ++ e ++ "\n");
+            db_in
+        },
+        tx0 -> {
+            tx1 = txn_exec_ok(tx0, "INSERT INTO dept VALUES (6, 'Platform', 2750.5);");
+            tx2 = match zedqlite_txn_query(
+                tx1,
+                "SELECT dname, budget FROM dept WHERE id = ?;",
+                [#sqlInt(6)],
+            ) {
+                #txnQueryErr(t, e) -> {
+                    _ = writeStderr("txn_q err: " ++ e ++ "\n");
+                    t
+                },
+                #txnRows(t, rows, _) -> {
+                    _ = print_rows("txn_q", rows);
+                    t
+                },
+            };
+            tx3 = txn_sp_ok(tx2, "tx_sp");
+            tx4 = txn_exec_ok(
+                tx3,
+                "UPDATE dept SET budget = 0.0 WHERE id = 1; DELETE FROM dept WHERE id = 3;",
+            );
+            tx5 = txn_rel_ok(txn_rb_to_ok(tx4, "tx_sp"), "tx_sp");
+            match commit(tx5) {
+                #err(e) -> {
+                    _ = writeStderr("commit err: " ++ e ++ "\n");
+                    zedqlite_open_memory()
+                },
+                d2 -> d2,
+            }
+        },
+    };
+    db2 = match zedqlite_begin_txn(db1) {
+        #err(_) -> db1,
+        tx0 -> rollback(
+            txn_exec_ok(tx0, "DELETE FROM dept WHERE id = 6; UPDATE dept SET budget = 1.0 WHERE id = 2;"),
+        ),
+    };
+    db3 = match zedqlite_begin_txn(db2) {
+        #err(_) -> db2,
+        tx0 -> onAbort(txn_exec_ok(tx0, "INSERT INTO dept VALUES (99, 'Aborted', 9.0);")),
+    };
+    dump_query(db3, "txn_dept", "SELECT id, dname, budget FROM dept ORDER BY id;")
+}
+
+local run_correctness_store() -> int {
+    seed: Map(Utf8String, Utf8String) = Map().set("beta", "2").set("alpha", "1") with store(
+        zedqlite("kv_bench"),
+    );
+    match zedqlite_store_from_map(seed, zedqlite("kv_bench")) {
+        #err(e) -> {
+            _ = writeStderr("store_from_map err: " ++ e ++ "\n");
+            1
+        },
+        s0 -> {
+            s1 = s0.set("gamma", "3").set("alpha", "10").set("O'Reilly", "a'b").remove("beta");
+            s2 = s1.begin.set("tmp", "gone").remove("alpha").rollback;
+            s3 = match zedqlite_store_begin_txn(s2) {
+                #err(_) -> s2,
+                t0 -> {
+                    t1 = zedqlite_store_txn_set(zedqlite_store_txn_set(t0, "delta", "4"), "drop_me", "x");
+                    t2 = zedqlite_store_txn_remove(t1, "drop_me");
+                    match zedqlite_store_commit(t2) { #err(_) -> s2, sc -> sc }
+                },
+            };
+            s4 = match zedqlite_store_begin_txn(s3) {
+                #err(_) -> s3,
+                t0 -> zedqlite_store_rollback(zedqlite_store_txn_set(t0, "rolled", "no")),
+            };
+            s5 = match zedqlite_store_begin_txn(s4) {
+                #err(_) -> s4,
+                t0 -> zedqlite_store_on_abort(zedqlite_store_txn_set(t0, "aborted", "no")),
+            };
+            has_g = if s5.contains("gamma") then "1" else "0";
+            has_b = if s5.contains("beta") then "1" else "0";
+            ic_s = if zedqlite_store_integrity_ok(s5) then "ok" else "fail";
+            _ = writeStdout(
+                "kv_meta:0|"
+                    ++ fmt_sql_int(s5.len)
+                    ++ "|"
+                    ++ has_g
+                    ++ "|"
+                    ++ has_b
+                    ++ "|"
+                    ++ opt_str(s5.get("alpha"))
+                    ++ "|"
+                    ++ opt_str(s5.get("O'Reilly"))
+                    ++ "|"
+                    ++ ic_s
+                    ++ "\n",
+            );
+            es = s5.entries;
+            _ = loop i {
+                initial .dummy = 0;
+                while i < es.len;
+                pair = es.get(i) else #outOfBounds -> @sentinel (("", ""));
+                _ = writeStdout("kv_rows:" ++ fmt_sql_int(i) ++ "|" ++ pair[0] ++ "|" ++ pair[1] ++ "\n");
+                dummy' = dummy + 1;
+            }.dummy;
+            raw = zedqlite_store_export_bytes(s5);
+            _ = match zedqlite_store_open_bytes(raw, zedqlite("kv_bench")) {
+                #err(e) -> {
+                    _ = writeStderr("store_open_bytes err: " ++ e ++ "\n");
+                    0
+                },
+                s_rt -> {
+                    rt_ic = if zedqlite_store_integrity_ok(s_rt) then "ok" else "fail";
+                    _ = writeStdout("kv_rt:0|" ++ fmt_sql_int(s_rt.len) ++ "|" ++ rt_ic ++ "\n");
+                    _ = zedqlite_store_close(s_rt);
+                    0
+                },
+            };
+            _ = zedqlite_store_close(s5);
+            0
+        },
+    }
+}
+
+run_correctness() -> int {
+    db0 = zedqlite_open_memory();
+    db1 = exec_must(
+        db0,
+        "CREATE TABLE dept (id INTEGER PRIMARY KEY, dname TEXT NOT NULL, budget REAL DEFAULT 100.0);"
+            ++ "CREATE TABLE emp (id INTEGER PRIMARY KEY, dept_id INTEGER, name TEXT NOT NULL,"
+            ++ " score INTEGER, salary REAL);"
+            ++ "CREATE INDEX idx_emp_dept ON emp(dept_id);"
+            ++ "CREATE INDEX idx_emp_score ON emp(score);"
+            ++ "CREATE UNIQUE INDEX idx_dept_name ON dept(dname);"
+            ++ "INSERT INTO dept VALUES (1, 'Engineering', 5000.5), (2, 'Sales', 3200.25),"
+            ++ " (3, 'Research', 4100.0), (4, 'Legal', 1500.0);",
+    );
+    db2 = exec_must(db1, "BEGIN;");
+    db3 = match zedqlite_prepare(
+        db2,
+        "INSERT INTO emp (id, dept_id, name, score, salary) VALUES (?, ?, ?, ?, ?)",
+    ) {
+        #err(e) -> {
+            _ = writeStderr("prep ins err: " ++ e ++ "\n");
+            db2
+        },
+        ins0 -> {
+            res = loop idx {
+                initial .d = db2;
+                initial .st = ins0;
+                initial .rng = 1234567;
+                while idx < 500;
+                i = idx + 1;
+                (r1, dept_id) = if i mod 17 == 0 { (rng, -1) } else {
+                    rn = lcg_next(rng);
+                    (rn, rn mod 3 + 1)
+                };
+                r2 = lcg_next(r1);
+                score = r2 mod 100;
+                sal = 50.0 + f64(i * 13 mod 200) * 1.25;
+                nm = "emp_" ++ pad_int(i, 3);
+                s1 = zedqlite_bind_int(zedqlite_reset(st), 1, i);
+                s2 = if dept_id < 0 then zedqlite_bind_null(s1, 2) else zedqlite_bind_int(s1, 2, dept_id);
+                s3 = zedqlite_bind_real(zedqlite_bind_int(zedqlite_bind_text(s2, 3, nm), 4, score), 5, sal);
+                match zedqlite_step(d, s3) {
+                    #stepDone(d2, st2) -> {
+                        (d', st', rng') = (d2, st2, r2);
+                    },
+                    _ -> {
+                        rng' = r2;
+                    },
+                };
+            };
+            _ = zedqlite_finalize(res.st);
+            res.d
+        },
+    };
+    db4 = exec_must(db3, "COMMIT;");
+    db5 = dump_query(
+        db4,
+        "cnt_all",
+        "SELECT COUNT(*), MIN(id), MAX(id), SUM(score), ROUND(AVG(salary), 2) FROM emp;",
+    );
+    db6 = dump_query(db5, "pk_seek", "SELECT id, dept_id, name, score, salary FROM emp WHERE id = 257;");
+    db7 = dump_query(db6, "idx_eq", "SELECT id, name, score FROM emp WHERE score = 42 ORDER BY id ASC;");
+    db8 = dump_query(
+        db7,
+        "idx_rng",
+        "SELECT COUNT(*), SUM(id), MIN(score), MAX(score) FROM emp WHERE score BETWEEN 20 AND 35;",
+    );
+    db9 = dump_query(
+        db8,
+        "left_grp",
+        "SELECT d.id, d.dname, COUNT(e.id), COALESCE(SUM(e.score), 0),"
+            ++ " ROUND(COALESCE(AVG(e.salary), 0.0), 2) "
+            ++ "FROM dept d LEFT JOIN emp e ON d.id = e.dept_id "
+            ++ "GROUP BY d.id, d.dname ORDER BY d.id ASC;",
+    );
+    db10 = dump_query(
+        db9,
+        "inner_hv",
+        "SELECT d.dname, COUNT(e.id) AS cnt, ROUND(SUM(e.salary), 2) AS tot "
+            ++ "FROM emp e INNER JOIN dept d ON e.dept_id = d.id "
+            ++ "WHERE e.score >= 50 GROUP BY d.dname HAVING COUNT(e.id) >= 50"
+            ++ " ORDER BY tot DESC, d.dname ASC;",
+    );
+    db11 = dump_query(db10, "null_dept", "SELECT COUNT(*), MIN(id), MAX(id) FROM emp WHERE dept_id IS NULL;");
+    db12 = dump_query(
+        db11,
+        "top_lim",
+        "SELECT id, name, score, salary FROM emp WHERE dept_id = 1"
+            ++ " ORDER BY score DESC, id ASC LIMIT 5 OFFSET 3;",
+    );
+    db13 = dump_query(db12, "dist_dept", "SELECT DISTINCT dept_id FROM emp ORDER BY dept_id ASC;");
+    db14 = dump_query(
+        db13,
+        "union_q",
+        "SELECT id FROM dept UNION SELECT dept_id FROM emp WHERE dept_id IS NOT NULL ORDER BY 1 ASC;",
+    );
+    db15 = dump_query(
+        db14,
+        "except_q",
+        "SELECT id FROM dept EXCEPT SELECT dept_id FROM emp WHERE dept_id IS NOT NULL ORDER BY 1 ASC;",
+    );
+    db16 = dump_query(
+        db15,
+        "inter_q",
+        "SELECT id FROM dept INTERSECT SELECT dept_id FROM emp WHERE dept_id IS NOT NULL ORDER BY 1 ASC;",
+    );
+    db17 = exec_must(
+        db16,
+        "UPDATE emp SET score = score + 10, salary = salary + 25.5 WHERE id IN (10, 20, 30);"
+            ++ "DELETE FROM emp WHERE id BETWEEN 491 AND 500;"
+            ++ "INSERT OR IGNORE INTO dept VALUES (1, 'Dup', 0.0);"
+            ++ "INSERT OR REPLACE INTO dept VALUES (4, 'LegalOps', 1800.5);"
+            ++ "CREATE TABLE emp_hi (id INTEGER PRIMARY KEY, name TEXT, score INTEGER);"
+            ++ "INSERT INTO emp_hi SELECT id, name, score FROM emp WHERE score >= 95 ORDER BY id;",
+    );
+    db18 = dump_query(db17, "after_dml", "SELECT COUNT(*), SUM(score), ROUND(SUM(salary), 2) FROM emp;");
+    db19 = dump_query(db18, "after_hi", "SELECT COUNT(*), MIN(id), MAX(id) FROM emp_hi;");
+    db20 = dump_query(db19, "after_dept", "SELECT id, dname, budget FROM dept ORDER BY id;");
+    db21 = exec_must(
+        db20,
+        "BEGIN; UPDATE emp SET score = 0 WHERE id <= 50; DELETE FROM emp WHERE id = 1; ROLLBACK;",
+    );
+    db22 = dump_query(db21, "after_rb", "SELECT id, score FROM emp WHERE id IN (1, 10, 20) ORDER BY id;");
+    db23 = exec_must(
+        db22,
+        "BEGIN; SAVEPOINT outer_sp; INSERT INTO dept VALUES (5, 'Infra', 2500.0);"
+            ++ "SAVEPOINT inner_sp; UPDATE dept SET budget = 0.0 WHERE id = 1; DELETE FROM dept WHERE id = 2;"
+            ++ "ROLLBACK TO inner_sp; RELEASE inner_sp; RELEASE outer_sp; COMMIT;",
+    );
+    db24 = dump_query(db23, "after_sp", "SELECT id, dname, budget FROM dept ORDER BY id;");
+    db25 = dump_query(
+        db24,
+        "exprs",
+        "SELECT ABS(-42), LENGTH('sqlite'), LOWER('AbC'), UPPER('aBc'), "
+            ++ "SUBSTR('abcdef', 2, 3), TRIM('  xy  '), LTRIM('..hi', '.'), RTRIM('hi..', '.'), "
+            ++ "REPLACE('foo bar foo', 'foo', 'baz'), COALESCE(NULL, NULL, 'hit'), "
+            ++ "IFNULL(NULL, 99), NULLIF(5, 5), NULLIF(5, 6), "
+            ++ "TYPEOF(NULL), TYPEOF(7), TYPEOF(3.5), TYPEOF('a'), TYPEOF(X'0A0B'), HEX(X'DEADBEEF'), "
+            ++ "ROUND(3.14159, 2), CAST('123' AS INTEGER) + 7, 'a' || '-' || 'b';",
+    );
+    db26 = dump_query(
+        db25,
+        "case_like",
+        "SELECT id, CASE WHEN score >= 80 THEN 'A' WHEN score >= 40 THEN 'B' ELSE 'C' END "
+            ++ "FROM emp WHERE name LIKE 'emp_00%' AND name GLOB 'emp_00[1-5]' OR id = 10 "
+            ++ "ORDER BY id ASC;",
+    );
+    db27 = dump_query(
+        db26,
+        "case_like2",
+        "SELECT id, CASE WHEN score >= 80 THEN 'A' WHEN score >= 40 THEN 'B' ELSE 'C' END "
+            ++ "FROM emp WHERE name LIKE 'emp_00%' ORDER BY id ASC;",
+    );
+    _ = match zedqlite_prepare(
+        db27,
+        "SELECT id, name, score FROM emp WHERE id = :target AND score >= :min_s",
+    ) {
+        #err(_) -> 0,
+        nst -> {
+            n1 = zedqlite_bind_named(zedqlite_bind_named(nst, ":target", #sqlInt(10)), ":min_s", #sqlInt(0));
+            res = loop {
+                initial .d = db27;
+                initial .s = n1;
+                initial .r = 0;
+                initial .done = false;
+                while !done;
+                match zedqlite_step(d, s) {
+                    #stepRow(d2, s2) -> {
+                        _ = writeStdout(
+                            "named:"
+                                ++ fmt_sql_int(r)
+                                ++ "|"
+                                ++ fmt_sql_int(zedqlite_column_int(s2, 0))
+                                ++ "|"
+                                ++ zedqlite_column_text(s2, 1)
+                                ++ "|"
+                                ++ fmt_sql_int(zedqlite_column_int(s2, 2))
+                                ++ "\n",
+                        );
+                        (d', s', r') = (d2, s2, r + 1);
+                    },
+                    _ -> {
+                        done' = true;
+                    },
+                };
+            };
+            _ = zedqlite_finalize(res.s);
+            res.r
+        },
+    };
+    db280 = exec_must(
+        db27,
+        "CREATE TABLE edge_t (id INTEGER PRIMARY KEY, x INTEGER);"
+            ++ "CREATE INDEX idx_edge_x ON edge_t(x);"
+            ++ "INSERT INTO edge_t VALUES (-3, 5), (-2, 10), (1, 15), (2, NULL), (3, 20);",
+    );
+    db28a = dump_query(db280, "idx_le_nn", "SELECT id FROM edge_t WHERE x <= 15;");
+    db28b = dump_query(db28a, "lim_zero", "SELECT id FROM edge_t LIMIT 0;");
+    db28c = dump_query(db28b, "lim_neg", "SELECT id FROM edge_t LIMIT -1;");
+    db28d = dump_query(db28c, "rid_f_eq", "SELECT id FROM edge_t WHERE id = 2.5;");
+    db28e = dump_query(db28d, "rid_i_eq", "SELECT id FROM edge_t WHERE id = 2.0;");
+    db28f = dump_query(db28e, "rid_s_eq", "SELECT id FROM edge_t WHERE id = '2';");
+    db28g = dump_query(db28f, "rid_b_eq", "SELECT id FROM edge_t WHERE id = '2a';");
+    db28h = dump_query(db28g, "rid_lt_f", "SELECT id FROM edge_t WHERE id < 2.5;");
+    db28i = dump_query(db28h, "rid_gt_f", "SELECT id FROM edge_t WHERE id > -2.5;");
+    db28j = dump_query(db28i, "rid_le_t", "SELECT id FROM edge_t WHERE id <= 'abc';");
+    db28k = dump_query(
+        db28j,
+        "big_div",
+        "SELECT 9007199254740993 / 1, 9007199254740993 % 2, -7 / 2, -7 % 2,"
+            ++ " 1e308 * 10.0, -(1e308 * 10.0);",
+    );
+    db28l = dump_query(db28k, "dist_q", "SELECT DISTINCT e.x FROM edge_t e ORDER BY e.x ASC;");
+    db28m = run_correctness_txn(db28l);
+    _ = run_correctness_store();
+    db28 = exec_must(db28m, "DROP INDEX idx_emp_score; DROP TABLE emp_hi;");
+    db29 = dump_query(db28, "integrity", "PRAGMA integrity_check;");
+    _ = zedqlite_close(db29);
+    0
+}

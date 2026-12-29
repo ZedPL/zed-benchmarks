@@ -1,0 +1,174 @@
+//! Two-way SQLite 3 binary interoperability drivers (`--interop-write`, `--interop-read`).
+
+import bench_common.{dump_query, exec_must, opt_str, pad_int, read_disk_bytes, write_disk_bytes};
+import libzed_framework.src.zedqlite.value_fmt.{fmt_sql_int};
+import libzed_framework.src.zedqlite.zedqlite.{
+    zedqlite_bind_int,
+    zedqlite_bind_real,
+    zedqlite_bind_text,
+    zedqlite_close,
+    zedqlite_export_bytes,
+    zedqlite_finalize,
+    zedqlite_open_bytes,
+    zedqlite_open_memory,
+    zedqlite_prepare,
+    zedqlite_reset,
+    zedqlite_step,
+};
+import libzed_framework.src.zedqlite.zedqlite_store.{
+    zedqlite,
+    zedqlite_store_close,
+    zedqlite_store_export_bytes,
+    zedqlite_store_open_db,
+};
+
+run_interop_write(path: Utf8String) -> int {
+    db0 = zedqlite_open_memory();
+    db1 = exec_must(
+        db0,
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, group_id INTEGER, name TEXT NOT NULL, balance REAL);"
+            ++ "CREATE INDEX idx_users_group ON users(group_id);"
+            ++ "CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, item TEXT, amount REAL);"
+            ++ "CREATE INDEX idx_orders_user ON orders(user_id);"
+            ++ "BEGIN;",
+    );
+    db2 = match zedqlite_prepare(db1, "INSERT INTO users (id, group_id, name, balance) VALUES (?, ?, ?, ?)") {
+        #err(_) -> db1,
+        u0 -> match zedqlite_prepare(
+            db1,
+            "INSERT INTO orders (id, user_id, item, amount) VALUES (?, ?, ?, ?)",
+        ) {
+            #err(_) -> db1,
+            o0 -> {
+                res = loop idx {
+                    initial .d = db1;
+                    initial .su = u0;
+                    initial .so = o0;
+                    while idx < 250;
+                    i = idx + 1;
+                    su1 = zedqlite_bind_real(
+                        zedqlite_bind_text(
+                            zedqlite_bind_int(zedqlite_bind_int(zedqlite_reset(su), 1, i), 2, i mod 10 + 1),
+                            3,
+                            "user_" ++ pad_int(i, 3),
+                        ),
+                        4,
+                        f64(i) * 2.5,
+                    );
+                    (d1, su2) = match zedqlite_step(d, su1) { #stepDone(dx, sx) -> (dx, sx), _ -> (d, su1) };
+                    so1 = zedqlite_bind_real(
+                        zedqlite_bind_text(
+                            zedqlite_bind_int(
+                                zedqlite_bind_int(zedqlite_reset(so), 1, i),
+                                2,
+                                i * 7 mod 250 + 1,
+                            ),
+                            3,
+                            "sku_" ++ pad_int(i mod 20, 2),
+                        ),
+                        4,
+                        f64(i mod 30 + 1) * 3.25,
+                    );
+                    (d2, so2) = match zedqlite_step(d1, so1) {
+                        #stepDone(dx, sx) -> (dx, sx),
+                        _ -> (d1, so1),
+                    };
+                    (d', su', so') = (d2, su2, so2);
+                };
+                _ = zedqlite_finalize(res.su);
+                _ = zedqlite_finalize(res.so);
+                res.d
+            },
+        },
+    };
+    db3 = exec_must(db2, "COMMIT;");
+    (raw, ok_st) = match zedqlite_store_open_db(db3, zedqlite("kv_store")) {
+        #err(e) -> {
+            _ = writeStderr("interop kv_store err: " ++ e ++ "\n");
+            (zedqlite_export_bytes(db3), false)
+        },
+        ks0 -> {
+            ks1 = loop idx {
+                initial .cur = ks0.begin;
+                while idx < 20;
+                i = idx + 1;
+                cur' = cur.set("k_" ++ pad_int(i, 2), "v_" ++ fmt_sql_int(i * 10));
+            }.cur;
+            ks2 = loop idx {
+                initial .cur = ks1;
+                while idx < 5;
+                i = idx + 1;
+                cur' = cur.set("k_" ++ pad_int(i, 2), "upd_" ++ fmt_sql_int(i * 100));
+            }.cur;
+            ks3 = ks2.remove("k_20").commit;
+            bs = zedqlite_store_export_bytes(ks3);
+            _ = zedqlite_store_close(ks3);
+            (bs, true)
+        },
+    };
+    ok = ok_st && write_disk_bytes(path, raw);
+    if !ok_st {
+        _ = zedqlite_close(db3);
+    }
+    if ok {
+        _ = writeStdout("WROTE " ++ path ++ "\n");
+        0
+    } else {
+        _ = writeStderr("failed writing " ++ path ++ "\n");
+        1
+    }
+}
+
+run_interop_read(path: Utf8String) -> int = match read_disk_bytes(path) {
+    #err(e) -> {
+        _ = writeStderr(e ++ "\n");
+        1
+    },
+    raw -> match zedqlite_open_bytes(raw) {
+        #err(e) -> {
+            _ = writeStderr("open_bytes err: " ++ e ++ "\n");
+            1
+        },
+        db0 -> {
+            db1 = dump_query(db0, "ic", "PRAGMA integrity_check;");
+            db2 = dump_query(
+                db1,
+                "ucnt",
+                "SELECT COUNT(*), MIN(id), MAX(id), ROUND(SUM(balance), 2) FROM users;",
+            );
+            db3 = dump_query(db2, "upt", "SELECT id, group_id, name, balance FROM users WHERE id = 137;");
+            db4 = dump_query(db3, "uidx", "SELECT COUNT(*), SUM(id) FROM users WHERE group_id = 5;");
+            db5 = dump_query(
+                db4,
+                "join_agg",
+                "SELECT u.group_id, COUNT(o.id), ROUND(SUM(o.amount), 2) "
+                    ++ "FROM users u INNER JOIN orders o ON u.id = o.user_id "
+                    ++ "GROUP BY u.group_id ORDER BY u.group_id ASC;",
+            );
+            match zedqlite_store_open_db(db5, zedqlite("kv_store")) {
+                #err(e) -> {
+                    _ = writeStderr("interop read kv_store err: " ++ e ++ "\n");
+                    _ = zedqlite_close(db5);
+                    1
+                },
+                ks -> {
+                    _ = writeStdout("kvcnt:0|" ++ fmt_sql_int(ks.len) ++ "\n");
+                    _ = writeStdout("kvpt:0|k_03|" ++ opt_str(ks.get("k_03")) ++ "\n");
+                    es = ks.entries;
+                    lim = if es.len < 5 then es.len else 5;
+                    _ = loop i {
+                        initial .dummy = 0;
+                        while i < lim;
+                        pair = es.get(i) else #outOfBounds -> @sentinel (("", ""));
+                        _ = writeStdout(
+                            "kvtop:" ++ fmt_sql_int(i) ++ "|" ++ pair[0] ++ "|" ++ pair[1] ++ "\n",
+                        );
+                        dummy' = dummy + 1;
+                    }.dummy;
+                    _ = zedqlite_store_close(ks);
+                    0
+                },
+            }
+        },
+    },
+};
