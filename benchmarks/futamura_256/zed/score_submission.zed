@@ -1,0 +1,363 @@
+//! Pure-Zed Futamura 256 submission verifier and scorer (`score_submission`).
+//!
+//! Imports the exhaustive BFS proven floor (`594`: `8 + 30 + 114 + 80 + 24 = 256`) and 88-kind NPN symmetry
+//! classifier from `floor_solver.zed`, reads a Futamura 256 submission file, verifies all `256 x 8` truth
+//! tables, and reports exact operation counts and symmetry.
+
+import floor_solver.{arr_get, arr_set, compute_best, count_symmetry, make_arr};
+
+/// 8-bit all-ones truth-table mask (`0xFF`).
+local ALL = 255;
+
+/// Total number of elementary cellular automaton rules (`0..=255`).
+local N_RULES = 256;
+
+/// Truth table of input wire `l` (`0xF0`).
+local WIRE_L = 240;
+
+/// Truth table of input wire `c` (`0xCC`).
+local WIRE_C = 204;
+
+/// Truth table of input wire `r` (`0xAA`).
+local WIRE_R = 170;
+
+/// Default top-N excess rules displayed when `--all` is not passed.
+local TOP_OVER = 10;
+
+/// Default submission path when no CLI path argument is supplied.
+local DEFAULT_PATH = "submissions/zed.txt";
+
+/// ASCII tab (`'\t'`).
+local CH_TAB = 9;
+
+/// ASCII line feed (`'\n'`).
+local CH_LF = 10;
+
+/// ASCII carriage return (`'\r'`).
+local CH_CR = 13;
+
+/// ASCII space (`' '`).
+local CH_SPACE = 32;
+
+/// ASCII comment leader (`'#'`).
+local CH_HASH = 35;
+
+/// ASCII digit `'0'`.
+local CH_ZERO = 48;
+
+/// ASCII digit `'9'`.
+local CH_NINE = 57;
+
+/// ASCII equals sign (`'='`).
+local CH_EQ = 61;
+
+/// Parses a non-negative base-10 integer string [s], returning `-1` if invalid.
+local parse_uint(s: Utf8String) -> int {
+    len = s.byte_len;
+    if len <= 0 { -1 } else {
+        res = loop i {
+            initial .acc = 0;
+            initial .ok = true;
+            while .ok && i < len;
+            b = s.byte_at(i) else #outOfBounds -> -1;
+            if b >= CH_ZERO && b <= CH_NINE {
+                .acc' = .acc * 10 + (b - CH_ZERO);
+            } else {
+                .ok' = false;
+            }
+        };
+        if res.ok then res.acc else -1
+    }
+}
+
+/// Tokenizes one submission line [line], stripping `#` comments and isolating `=`.
+local tokenize_line(line: Utf8String) -> [Utf8String] {
+    len = line.byte_len;
+    res = loop i {
+        initial .toks: [Utf8String] = [];
+        initial .start = -1;
+        initial .stop = false;
+        while !.stop && i < len;
+        b = line.byte_at(i) else #outOfBounds -> CH_SPACE;
+        if b == CH_HASH {
+            if .start >= 0 {
+                .toks' = .toks.push(line.slice(.start, i) else #outOfBounds -> "");
+                .start' = -1;
+            }
+            .stop' = true;
+        } else if b == CH_SPACE || b == CH_TAB || b == CH_CR {
+            if .start >= 0 {
+                .toks' = .toks.push(line.slice(.start, i) else #outOfBounds -> "");
+                .start' = -1;
+            }
+        } else if b == CH_EQ {
+            t0 = if .start >= 0 then .toks.push(line.slice(.start, i) else #outOfBounds -> "") else .toks;
+            .toks' = t0.push("=");
+            .start' = -1;
+        } else if .start < 0 {
+            .start' = i;
+        }
+    };
+    if res.start >= 0 { res.toks.push(line.slice(res.start, len) else #outOfBounds -> "") } else { res.toks }
+}
+
+/// Splits [text] into lines on `'\n'`.
+local split_lines(text: Utf8String) -> [Utf8String] {
+    len = text.byte_len;
+    res = loop i {
+        initial .lines: [Utf8String] = [];
+        initial .start = 0;
+        while i < len;
+        b = text.byte_at(i) else #outOfBounds -> 0;
+        if b == CH_LF {
+            .lines' = .lines.push(text.slice(.start, i) else #outOfBounds -> "");
+            .start' = i + 1;
+        }
+    };
+    if res.start < len { res.lines.push(text.slice(res.start, len) else #outOfBounds -> "") } else {
+        res.lines
+    }
+}
+
+/// Looks up [name] in parallel wire tables ([names], [vals]), returning `-1` if absent.
+local find_wire(names: [Utf8String], vals: [int], name: Utf8String) -> int = loop i {
+    initial .found = -1;
+    while .found < 0 && i < names.len;
+    nm = names[i] else #outOfBounds -> "";
+    if nm == name {
+        .found' = arr_get(vals, i, -1);
+    }
+}.found;
+
+/// Evaluates a binary gate [op] on truth tables ([a], [b]), returning `-1` if unknown.
+local eval_binop(op: Utf8String, a: int, b: int) -> int = if op == "and" { bitAnd(a, b) } else if op == "or" {
+    bitOr(a, b)
+} else if op == "xor" { bitXor(a, b) } else if op == "nand" { bitXor(ALL, bitAnd(a, b)) } else if op
+    == "nor" { bitXor(ALL, bitOr(a, b)) } else if op == "xnor" { bitXor(ALL, bitXor(a, b)) } else if op
+    == "andn" { bitAnd(a, bitXor(ALL, b)) } else if op == "orn" { bitOr(a, bitXor(ALL, b)) } else { -1 };
+
+/// Safely reads token [idx] from [toks], returning `""` if out of bounds.
+local tok_get(toks: [Utf8String], idx: int) -> Utf8String = toks[idx] else #outOfBounds -> "";
+
+/// Parses and truth-table-evaluates a submission file [text].
+local parse_submission(text: Utf8String) -> ([int], [int], [int], Utf8String) {
+    lines = split_lines(text);
+    res = loop i {
+        initial .done = make_arr(N_RULES, 0);
+        initial .tt = make_arr(N_RULES, 0);
+        initial .ops = make_arr(N_RULES, 0);
+        initial .cur = -1;
+        initial .cnt = 0;
+        initial .wn: [Utf8String] = [];
+        initial .wv: [int] = [];
+        initial .err = "";
+        while .err.byte_len == 0 && i < lines.len;
+        ln = i + 1;
+        toks = tokenize_line(lines[i] else #outOfBounds -> "");
+        nt = toks.len;
+        if nt > 0 {
+            w0 = tok_get(toks, 0);
+            if w0 == "rule" && nt == 2 {
+                rn = parse_uint(tok_get(toks, 1));
+                cur_r = .cur;
+                if cur_r >= 0 {
+                    .err' = "line ${ln}: rule ${cur_r} has no return";
+                } else if rn < 0 || rn >= N_RULES || arr_get(.done, rn, 1) != 0 {
+                    .err' = "line ${ln}: expected a new rule number from 0 to 255";
+                } else {
+                    .cur' = rn;
+                    .cnt' = 0;
+                    .wn' = ["l", "c", "r", "0", "1"];
+                    .wv' = [WIRE_L, WIRE_C, WIRE_R, 0, ALL];
+                }
+            } else if .cur < 0 {
+                .err' = "line ${ln}: expected `rule N`";
+            } else if w0 == "return" && nt == 2 {
+                nm = tok_get(toks, 1);
+                v = find_wire(.wn, .wv, nm);
+                if v < 0 {
+                    .err' = "line ${ln}: unknown name ${nm}";
+                } else {
+                    .done' = arr_set(.done, .cur, 1);
+                    .tt' = arr_set(.tt, .cur, v);
+                    .ops' = arr_set(.ops, .cur, .cnt);
+                    .cur' = -1;
+                }
+            } else if nt == 4 && tok_get(toks, 1) == "=" && tok_get(toks, 2) == "not" {
+                nm = tok_get(toks, 3);
+                a = find_wire(.wn, .wv, nm);
+                if a < 0 {
+                    .err' = "line ${ln}: unknown name ${nm}";
+                } else if find_wire(.wn, .wv, w0) >= 0 {
+                    .err' = "line ${ln}: ${w0} is already defined";
+                } else {
+                    .wn' = .wn.push(w0);
+                    .wv' = .wv.push(bitXor(ALL, a));
+                }
+            } else if nt == 5 && tok_get(toks, 1) == "=" {
+                op = tok_get(toks, 2);
+                a = find_wire(.wn, .wv, tok_get(toks, 3));
+                b = find_wire(.wn, .wv, tok_get(toks, 4));
+                val = if a >= 0 && b >= 0 then eval_binop(op, a, b) else -1;
+                if a < 0 || b < 0 {
+                    .err' = "line ${ln}: unknown operand";
+                } else if val < 0 {
+                    .err' = "line ${ln}: unknown op ${op}";
+                } else if find_wire(.wn, .wv, w0) >= 0 {
+                    .err' = "line ${ln}: ${w0} is already defined";
+                } else {
+                    .wn' = .wn.push(w0);
+                    .wv' = .wv.push(val);
+                    .cnt' = .cnt + 1;
+                }
+            } else {
+                .err' = "line ${ln}: cannot read line";
+            }
+        }
+    };
+    final_err = if res.err.byte_len > 0 { res.err } else if res.cur >= 0 {
+        "rule ${res.cur} has no return"
+    } else { "" };
+    (res.done, res.tt, res.ops, final_err)
+}
+
+/// Returns rules strictly above [best], sorted by descending excess then ascending rule.
+local sort_over(ops: [int], best: [int]) -> [int] {
+    over = loop r {
+        initial .a: [int] = [];
+        while r < N_RULES;
+        if arr_get(ops, r, 0) > arr_get(best, r, 0) {
+            .a' = .a.push(r);
+        }
+    }.a;
+    n = over.len;
+    loop i {
+        initial .a = over;
+        while i < n;
+        best_pos = loop j {
+            initial .p = i;
+            while j < n;
+            if j > i {
+                rp = arr_get(.a, .p, 0);
+                rj = arr_get(.a, j, 0);
+                dp = arr_get(ops, rp, 0) - arr_get(best, rp, 0);
+                dj = arr_get(ops, rj, 0) - arr_get(best, rj, 0);
+                if dj > dp || dj == dp && rj < rp {
+                    .p' = j;
+                }
+            }
+        }.p;
+        if best_pos != i {
+            vi = arr_get(.a, i, 0);
+            vp = arr_get(.a, best_pos, 0);
+            .a' = arr_set(arr_set(.a, i, vp), best_pos, vi);
+        }
+    }.a
+}
+
+/// Formats the worst-excess rules list (top 10 or all when [show_all] is true).
+local format_over(over: [int], ops: [int], best: [int], show_all: bool) -> Utf8String {
+    lim = if show_all || over.len <= TOP_OVER then over.len else TOP_OVER;
+    body = loop i {
+        initial .out = "";
+        while i < lim;
+        r = arr_get(over, i, 0);
+        c = arr_get(ops, r, 0);
+        b = arr_get(best, r, 0);
+        .out' = .out ++ "  rule ${r}: ${c} operations, ${b} possible\n";
+    }.out;
+    if !show_all && over.len > TOP_OVER {
+        rem = over.len - TOP_OVER;
+        body ++ "  ... ${rem} more, use --all\n"
+    } else { body }
+}
+
+/// CLI entry point verifying the floor, reading a submission, and printing the score report.
+main(m: MainArgs) -> int {
+    cli = loop i {
+        initial .path = DEFAULT_PATH;
+        initial .all = false;
+        while i < m.args.len;
+        if i > 0 {
+            arg = m.args[i] else #outOfBounds -> "";
+            if arg == "--all" {
+                .all' = true;
+            } else {
+                .path' = arg;
+            }
+        }
+    };
+    best = compute_best();
+    hist = loop r {
+        initial .h = make_arr(5, 0);
+        initial .sum = 0;
+        while r < N_RULES;
+        b = arr_get(best, r, 0);
+        .h' = arr_set(.h, b, arr_get(.h, b, 0) + 1);
+        .sum' = .sum + b;
+    };
+    content = readFile(cli.path);
+    if !(content is Utf8String) {
+        m.stdout <- "ERROR: cannot read ${cli.path}\n";
+        1
+    } else {
+        parsed = parse_submission(content);
+        done = parsed[0];
+        tt = parsed[1];
+        ops = parsed[2];
+        err = parsed[3];
+        if err.byte_len > 0 {
+            m.stdout <- "${err}\n";
+            1
+        } else {
+            chk = loop r {
+                initial .miss = 0;
+                initial .wrong = 0;
+                initial .below = 0;
+                initial .hit = 0;
+                initial .tot = 0;
+                while r < N_RULES;
+                if arr_get(done, r, 0) == 0 {
+                    .miss' = .miss + 1;
+                } else if arr_get(tt, r, -1) != r {
+                    .wrong' = .wrong + 1;
+                } else {
+                    c = arr_get(ops, r, 0);
+                    b = arr_get(best, r, 0);
+                    .tot' = .tot + c;
+                    if c < b {
+                        .below' = .below + 1;
+                    } else if c == b {
+                        .hit' = .hit + 1;
+                    }
+                }
+            };
+            if chk.miss > 0 || chk.wrong > 0 {
+                m.stdout <- "REJECTED: ${chk.miss} missing, ${chk.wrong} wrong\n";
+                1
+            } else if chk.below > 0 {
+                m.stdout <- "IMPOSSIBLE: below proven minimum on ${chk.below} rules\n";
+                2
+            } else {
+                sym = count_symmetry(ops);
+                h0 = arr_get(hist.h, 0, 0);
+                h1 = arr_get(hist.h, 1, 0);
+                h2 = arr_get(hist.h, 2, 0);
+                h3 = arr_get(hist.h, 3, 0);
+                h4 = arr_get(hist.h, 4, 0);
+                extra = chk.tot - hist.sum;
+                over = sort_over(ops, best);
+                tail = format_over(over, ops, best, cli.all);
+                hdr = "proven floor: ${hist.sum} (${h0} + ${h1} + ${h2} + ${h3} + ${h4} = 256 rules, ";
+                m.stdout <- hdr
+                    ++ "${sym[0]} kinds)\n"
+                    ++ "all 256 rules correct\n"
+                    ++ "at the minimum: ${chk.hit} of 256\n"
+                    ++ "operations: ${chk.tot} (minimum ${hist.sum}, ${extra} extra)\n"
+                    ++ "88-kind symmetry: ${sym[1]} of ${sym[0]}\n"
+                    ++ tail;
+                0
+            }
+        }
+    }
+}

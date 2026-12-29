@@ -1,0 +1,28 @@
+//! Generic Elementary Cellular Automaton (ECA) interpreter (`futamura_256`).
+//!
+//! Implements the single generic 8-row minterm interpreter `step(rule, l, c, r)` matching
+//! `https://github.com/keithadler/futamura-256` (`baseline/rule.c`) with zero rule-specific branches,
+//! circuits, or lookup tables.
+
+/// Number of 3-bit neighborhood rows (`0..=7`) in an elementary cellular automaton.
+local ECA_ROWS = 8;
+
+/// Bit mask selecting the left-neighbor polarity bit (`4`) of row index `i`.
+local MASK_LEFT = 4;
+
+/// Bit mask selecting the center-cell polarity bit (`2`) of row index `i`.
+local MASK_CENTER = 2;
+
+/// Bit mask selecting the right-neighbor polarity bit (`1`) of row index `i`.
+local MASK_RIGHT = 1;
+
+/// Generic 64-cell bit-parallel ECA interpreter for any rule `0..=255`.
+step(rule: int, l: int, c: int, r: int) -> int = loop i {
+    initial .out = 0;
+    while i < ECA_ROWS;
+    lm = if bitAnd(i, MASK_LEFT) != 0 then l else bitNot(l);
+    cm = if bitAnd(i, MASK_CENTER) != 0 then c else bitNot(c);
+    rm = if bitAnd(i, MASK_RIGHT) != 0 then r else bitNot(r);
+    row = bitAnd(bitAnd(lm, cm), rm);
+    .out' = if bitAnd(shr(rule, i), 1) != 0 then bitOr(.out, row) else .out;
+}.out;

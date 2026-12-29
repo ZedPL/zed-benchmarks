@@ -1,0 +1,24 @@
+//! Futamura 256 standalone 256-rule binary-size target (`rules_only`).
+//!
+//! Imports all 256 `mix`-specialized rules from `rules_lo` and `rules_hi` and retains every rule in the
+//! linked executable without CLI or stdio overhead for apples-to-apples stripped binary-size measurement
+//! against `c/rules_only.c`.
+
+import rules_hi.{eval_all_hi};
+import rules_lo.{eval_all_lo};
+
+/// Fixed 64-bit left-neighbor seed retaining all 256 specialized rules.
+local SEED_L = 0x0037_79B9_7F4A_7C15;
+
+/// Fixed 64-bit center-cell seed retaining all 256 specialized rules.
+local SEED_C = 0x0058_476D_1CE4_E5B9;
+
+/// Fixed 64-bit right-neighbor seed retaining all 256 specialized rules.
+local SEED_R = 0x00D0_49BB_1331_11EB;
+
+/// Minimal entry point evaluating all 256 rules and returning `0` on valid digest.
+main() -> int {
+    lo = eval_all_lo(SEED_L, SEED_C, SEED_R);
+    hi = eval_all_hi(SEED_L, SEED_C, SEED_R);
+    if bitXor(lo, hi) != 0 then 0 else 1
+}

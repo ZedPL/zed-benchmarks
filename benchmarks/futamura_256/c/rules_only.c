@@ -1,0 +1,53 @@
+/* Futamura 256 — C11 standalone 256-rule specialization object.
+ * Based directly on https://github.com/keithadler/futamura-256 (baseline/rule.c).
+ * One generic interpreter `step(rule, l, c, r)` specialized to all 256 elementary
+ * cellular automaton rules `rule_0..rule_255` on 64-bit bit-parallel cell words.
+ */
+#include <stdint.h>
+
+static inline __attribute__((always_inline))
+uint64_t step(uint8_t rule, uint64_t l, uint64_t c, uint64_t r) {
+    uint64_t out = 0;
+    for (int i = 0; i < 8; i++) {
+        uint64_t row = (i & 4 ? l : ~l) & (i & 2 ? c : ~c) & (i & 1 ? r : ~r);
+        if ((rule >> i) & 1) out |= row;
+    }
+    return out;
+}
+
+#define ONE(n) \
+    uint64_t rule_##n(uint64_t l, uint64_t c, uint64_t r) { return step(n, l, c, r); }
+
+
+ONE(0) ONE(1) ONE(2) ONE(3) ONE(4) ONE(5) ONE(6) ONE(7)
+ONE(8) ONE(9) ONE(10) ONE(11) ONE(12) ONE(13) ONE(14) ONE(15)
+ONE(16) ONE(17) ONE(18) ONE(19) ONE(20) ONE(21) ONE(22) ONE(23)
+ONE(24) ONE(25) ONE(26) ONE(27) ONE(28) ONE(29) ONE(30) ONE(31)
+ONE(32) ONE(33) ONE(34) ONE(35) ONE(36) ONE(37) ONE(38) ONE(39)
+ONE(40) ONE(41) ONE(42) ONE(43) ONE(44) ONE(45) ONE(46) ONE(47)
+ONE(48) ONE(49) ONE(50) ONE(51) ONE(52) ONE(53) ONE(54) ONE(55)
+ONE(56) ONE(57) ONE(58) ONE(59) ONE(60) ONE(61) ONE(62) ONE(63)
+ONE(64) ONE(65) ONE(66) ONE(67) ONE(68) ONE(69) ONE(70) ONE(71)
+ONE(72) ONE(73) ONE(74) ONE(75) ONE(76) ONE(77) ONE(78) ONE(79)
+ONE(80) ONE(81) ONE(82) ONE(83) ONE(84) ONE(85) ONE(86) ONE(87)
+ONE(88) ONE(89) ONE(90) ONE(91) ONE(92) ONE(93) ONE(94) ONE(95)
+ONE(96) ONE(97) ONE(98) ONE(99) ONE(100) ONE(101) ONE(102) ONE(103)
+ONE(104) ONE(105) ONE(106) ONE(107) ONE(108) ONE(109) ONE(110) ONE(111)
+ONE(112) ONE(113) ONE(114) ONE(115) ONE(116) ONE(117) ONE(118) ONE(119)
+ONE(120) ONE(121) ONE(122) ONE(123) ONE(124) ONE(125) ONE(126) ONE(127)
+ONE(128) ONE(129) ONE(130) ONE(131) ONE(132) ONE(133) ONE(134) ONE(135)
+ONE(136) ONE(137) ONE(138) ONE(139) ONE(140) ONE(141) ONE(142) ONE(143)
+ONE(144) ONE(145) ONE(146) ONE(147) ONE(148) ONE(149) ONE(150) ONE(151)
+ONE(152) ONE(153) ONE(154) ONE(155) ONE(156) ONE(157) ONE(158) ONE(159)
+ONE(160) ONE(161) ONE(162) ONE(163) ONE(164) ONE(165) ONE(166) ONE(167)
+ONE(168) ONE(169) ONE(170) ONE(171) ONE(172) ONE(173) ONE(174) ONE(175)
+ONE(176) ONE(177) ONE(178) ONE(179) ONE(180) ONE(181) ONE(182) ONE(183)
+ONE(184) ONE(185) ONE(186) ONE(187) ONE(188) ONE(189) ONE(190) ONE(191)
+ONE(192) ONE(193) ONE(194) ONE(195) ONE(196) ONE(197) ONE(198) ONE(199)
+ONE(200) ONE(201) ONE(202) ONE(203) ONE(204) ONE(205) ONE(206) ONE(207)
+ONE(208) ONE(209) ONE(210) ONE(211) ONE(212) ONE(213) ONE(214) ONE(215)
+ONE(216) ONE(217) ONE(218) ONE(219) ONE(220) ONE(221) ONE(222) ONE(223)
+ONE(224) ONE(225) ONE(226) ONE(227) ONE(228) ONE(229) ONE(230) ONE(231)
+ONE(232) ONE(233) ONE(234) ONE(235) ONE(236) ONE(237) ONE(238) ONE(239)
+ONE(240) ONE(241) ONE(242) ONE(243) ONE(244) ONE(245) ONE(246) ONE(247)
+ONE(248) ONE(249) ONE(250) ONE(251) ONE(252) ONE(253) ONE(254) ONE(255)

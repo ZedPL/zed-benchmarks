@@ -1,0 +1,377 @@
+//! Futamura 256 specialized rules 0..127 (`lo`).
+//!
+//! Applies first-class partial evaluation `mix(step_fn, N)` to the single generic interpreter imported from
+//! `interp.zed` for every rule `0..=127`.
+
+import interp.{step};
+
+/// 56-bit unsigned word bitmask (`2^56 - 1`).
+local MASK56 = 72057594037927935;
+
+/// 8-bit truth-table mask (`0xFF`) for verifying all 8 neighborhood rows at once.
+local TT_MASK = 255;
+
+/// Bit-parallel truth-table input word for left neighbor `l` (`0xF0`).
+local TT_L = 240;
+
+/// Bit-parallel truth-table input word for center cell `c` (`0xCC`).
+local TT_C = 204;
+
+/// Bit-parallel truth-table input word for right neighbor `r` (`0xAA`).
+local TT_R = 170;
+
+/// Local forwarding wrapper binding imported `interp.step` for `mix` specialization.
+local step_fn(rule: int, l: int, c: int, r: int) -> int = step(rule, l, c, r);
+
+/// Shifts [acc] left by 1 bit and XOR-folds [val], masked to 56 unsigned bits.
+local mix_acc(acc: int, val: int) -> int = bitAnd(bitXor(shl(acc, 1), val), MASK56);
+
+/// Folds four consecutive rule outputs into [a] in exact ascending rule order.
+local mix4(a: int, v0: int, v1: int, v2: int, v3: int) -> int = mix_acc(
+    mix_acc(mix_acc(mix_acc(a, v0), v1), v2),
+    v3,
+);
+
+/// Counts how many of four consecutive rule outputs match `base..base+3`.
+local chk4(base: int, v0: int, v1: int, v2: int, v3: int) -> int {
+    c0 = if bitAnd(v0, TT_MASK) == base then 1 else 0;
+    c1 = if bitAnd(v1, TT_MASK) == base + 1 then 1 else 0;
+    c2 = if bitAnd(v2, TT_MASK) == base + 2 then 1 else 0;
+    c3 = if bitAnd(v3, TT_MASK) == base + 3 then 1 else 0;
+    c0 + c1 + c2 + c3
+}
+
+rule_0 = mix(step_fn, 0);
+
+rule_1 = mix(step_fn, 1);
+
+rule_2 = mix(step_fn, 2);
+
+rule_3 = mix(step_fn, 3);
+
+rule_4 = mix(step_fn, 4);
+
+rule_5 = mix(step_fn, 5);
+
+rule_6 = mix(step_fn, 6);
+
+rule_7 = mix(step_fn, 7);
+
+rule_8 = mix(step_fn, 8);
+
+rule_9 = mix(step_fn, 9);
+
+rule_10 = mix(step_fn, 10);
+
+rule_11 = mix(step_fn, 11);
+
+rule_12 = mix(step_fn, 12);
+
+rule_13 = mix(step_fn, 13);
+
+rule_14 = mix(step_fn, 14);
+
+rule_15 = mix(step_fn, 15);
+
+rule_16 = mix(step_fn, 16);
+
+rule_17 = mix(step_fn, 17);
+
+rule_18 = mix(step_fn, 18);
+
+rule_19 = mix(step_fn, 19);
+
+rule_20 = mix(step_fn, 20);
+
+rule_21 = mix(step_fn, 21);
+
+rule_22 = mix(step_fn, 22);
+
+rule_23 = mix(step_fn, 23);
+
+rule_24 = mix(step_fn, 24);
+
+rule_25 = mix(step_fn, 25);
+
+rule_26 = mix(step_fn, 26);
+
+rule_27 = mix(step_fn, 27);
+
+rule_28 = mix(step_fn, 28);
+
+rule_29 = mix(step_fn, 29);
+
+rule_30 = mix(step_fn, 30);
+
+rule_31 = mix(step_fn, 31);
+
+rule_32 = mix(step_fn, 32);
+
+rule_33 = mix(step_fn, 33);
+
+rule_34 = mix(step_fn, 34);
+
+rule_35 = mix(step_fn, 35);
+
+rule_36 = mix(step_fn, 36);
+
+rule_37 = mix(step_fn, 37);
+
+rule_38 = mix(step_fn, 38);
+
+rule_39 = mix(step_fn, 39);
+
+rule_40 = mix(step_fn, 40);
+
+rule_41 = mix(step_fn, 41);
+
+rule_42 = mix(step_fn, 42);
+
+rule_43 = mix(step_fn, 43);
+
+rule_44 = mix(step_fn, 44);
+
+rule_45 = mix(step_fn, 45);
+
+rule_46 = mix(step_fn, 46);
+
+rule_47 = mix(step_fn, 47);
+
+rule_48 = mix(step_fn, 48);
+
+rule_49 = mix(step_fn, 49);
+
+rule_50 = mix(step_fn, 50);
+
+rule_51 = mix(step_fn, 51);
+
+rule_52 = mix(step_fn, 52);
+
+rule_53 = mix(step_fn, 53);
+
+rule_54 = mix(step_fn, 54);
+
+rule_55 = mix(step_fn, 55);
+
+rule_56 = mix(step_fn, 56);
+
+rule_57 = mix(step_fn, 57);
+
+rule_58 = mix(step_fn, 58);
+
+rule_59 = mix(step_fn, 59);
+
+rule_60 = mix(step_fn, 60);
+
+rule_61 = mix(step_fn, 61);
+
+rule_62 = mix(step_fn, 62);
+
+rule_63 = mix(step_fn, 63);
+
+rule_64 = mix(step_fn, 64);
+
+rule_65 = mix(step_fn, 65);
+
+rule_66 = mix(step_fn, 66);
+
+rule_67 = mix(step_fn, 67);
+
+rule_68 = mix(step_fn, 68);
+
+rule_69 = mix(step_fn, 69);
+
+rule_70 = mix(step_fn, 70);
+
+rule_71 = mix(step_fn, 71);
+
+rule_72 = mix(step_fn, 72);
+
+rule_73 = mix(step_fn, 73);
+
+rule_74 = mix(step_fn, 74);
+
+rule_75 = mix(step_fn, 75);
+
+rule_76 = mix(step_fn, 76);
+
+rule_77 = mix(step_fn, 77);
+
+rule_78 = mix(step_fn, 78);
+
+rule_79 = mix(step_fn, 79);
+
+rule_80 = mix(step_fn, 80);
+
+rule_81 = mix(step_fn, 81);
+
+rule_82 = mix(step_fn, 82);
+
+rule_83 = mix(step_fn, 83);
+
+rule_84 = mix(step_fn, 84);
+
+rule_85 = mix(step_fn, 85);
+
+rule_86 = mix(step_fn, 86);
+
+rule_87 = mix(step_fn, 87);
+
+rule_88 = mix(step_fn, 88);
+
+rule_89 = mix(step_fn, 89);
+
+rule_90 = mix(step_fn, 90);
+
+rule_91 = mix(step_fn, 91);
+
+rule_92 = mix(step_fn, 92);
+
+rule_93 = mix(step_fn, 93);
+
+rule_94 = mix(step_fn, 94);
+
+rule_95 = mix(step_fn, 95);
+
+rule_96 = mix(step_fn, 96);
+
+rule_97 = mix(step_fn, 97);
+
+rule_98 = mix(step_fn, 98);
+
+rule_99 = mix(step_fn, 99);
+
+rule_100 = mix(step_fn, 100);
+
+rule_101 = mix(step_fn, 101);
+
+rule_102 = mix(step_fn, 102);
+
+rule_103 = mix(step_fn, 103);
+
+rule_104 = mix(step_fn, 104);
+
+rule_105 = mix(step_fn, 105);
+
+rule_106 = mix(step_fn, 106);
+
+rule_107 = mix(step_fn, 107);
+
+rule_108 = mix(step_fn, 108);
+
+rule_109 = mix(step_fn, 109);
+
+rule_110 = mix(step_fn, 110);
+
+rule_111 = mix(step_fn, 111);
+
+rule_112 = mix(step_fn, 112);
+
+rule_113 = mix(step_fn, 113);
+
+rule_114 = mix(step_fn, 114);
+
+rule_115 = mix(step_fn, 115);
+
+rule_116 = mix(step_fn, 116);
+
+rule_117 = mix(step_fn, 117);
+
+rule_118 = mix(step_fn, 118);
+
+rule_119 = mix(step_fn, 119);
+
+rule_120 = mix(step_fn, 120);
+
+rule_121 = mix(step_fn, 121);
+
+rule_122 = mix(step_fn, 122);
+
+rule_123 = mix(step_fn, 123);
+
+rule_124 = mix(step_fn, 124);
+
+rule_125 = mix(step_fn, 125);
+
+rule_126 = mix(step_fn, 126);
+
+rule_127 = mix(step_fn, 127);
+
+/// Evaluates all 128 specialized rules `0..=127` on ([l], [c], [r]).
+eval_all_lo(l: int, c: int, r: int) -> int {
+    a0 = 0;
+    a1 = mix4(a0, rule_0(l, c, r), rule_1(l, c, r), rule_2(l, c, r), rule_3(l, c, r));
+    a2 = mix4(a1, rule_4(l, c, r), rule_5(l, c, r), rule_6(l, c, r), rule_7(l, c, r));
+    a3 = mix4(a2, rule_8(l, c, r), rule_9(l, c, r), rule_10(l, c, r), rule_11(l, c, r));
+    a4 = mix4(a3, rule_12(l, c, r), rule_13(l, c, r), rule_14(l, c, r), rule_15(l, c, r));
+    a5 = mix4(a4, rule_16(l, c, r), rule_17(l, c, r), rule_18(l, c, r), rule_19(l, c, r));
+    a6 = mix4(a5, rule_20(l, c, r), rule_21(l, c, r), rule_22(l, c, r), rule_23(l, c, r));
+    a7 = mix4(a6, rule_24(l, c, r), rule_25(l, c, r), rule_26(l, c, r), rule_27(l, c, r));
+    a8 = mix4(a7, rule_28(l, c, r), rule_29(l, c, r), rule_30(l, c, r), rule_31(l, c, r));
+    a9 = mix4(a8, rule_32(l, c, r), rule_33(l, c, r), rule_34(l, c, r), rule_35(l, c, r));
+    a10 = mix4(a9, rule_36(l, c, r), rule_37(l, c, r), rule_38(l, c, r), rule_39(l, c, r));
+    a11 = mix4(a10, rule_40(l, c, r), rule_41(l, c, r), rule_42(l, c, r), rule_43(l, c, r));
+    a12 = mix4(a11, rule_44(l, c, r), rule_45(l, c, r), rule_46(l, c, r), rule_47(l, c, r));
+    a13 = mix4(a12, rule_48(l, c, r), rule_49(l, c, r), rule_50(l, c, r), rule_51(l, c, r));
+    a14 = mix4(a13, rule_52(l, c, r), rule_53(l, c, r), rule_54(l, c, r), rule_55(l, c, r));
+    a15 = mix4(a14, rule_56(l, c, r), rule_57(l, c, r), rule_58(l, c, r), rule_59(l, c, r));
+    a16 = mix4(a15, rule_60(l, c, r), rule_61(l, c, r), rule_62(l, c, r), rule_63(l, c, r));
+    a17 = mix4(a16, rule_64(l, c, r), rule_65(l, c, r), rule_66(l, c, r), rule_67(l, c, r));
+    a18 = mix4(a17, rule_68(l, c, r), rule_69(l, c, r), rule_70(l, c, r), rule_71(l, c, r));
+    a19 = mix4(a18, rule_72(l, c, r), rule_73(l, c, r), rule_74(l, c, r), rule_75(l, c, r));
+    a20 = mix4(a19, rule_76(l, c, r), rule_77(l, c, r), rule_78(l, c, r), rule_79(l, c, r));
+    a21 = mix4(a20, rule_80(l, c, r), rule_81(l, c, r), rule_82(l, c, r), rule_83(l, c, r));
+    a22 = mix4(a21, rule_84(l, c, r), rule_85(l, c, r), rule_86(l, c, r), rule_87(l, c, r));
+    a23 = mix4(a22, rule_88(l, c, r), rule_89(l, c, r), rule_90(l, c, r), rule_91(l, c, r));
+    a24 = mix4(a23, rule_92(l, c, r), rule_93(l, c, r), rule_94(l, c, r), rule_95(l, c, r));
+    a25 = mix4(a24, rule_96(l, c, r), rule_97(l, c, r), rule_98(l, c, r), rule_99(l, c, r));
+    a26 = mix4(a25, rule_100(l, c, r), rule_101(l, c, r), rule_102(l, c, r), rule_103(l, c, r));
+    a27 = mix4(a26, rule_104(l, c, r), rule_105(l, c, r), rule_106(l, c, r), rule_107(l, c, r));
+    a28 = mix4(a27, rule_108(l, c, r), rule_109(l, c, r), rule_110(l, c, r), rule_111(l, c, r));
+    a29 = mix4(a28, rule_112(l, c, r), rule_113(l, c, r), rule_114(l, c, r), rule_115(l, c, r));
+    a30 = mix4(a29, rule_116(l, c, r), rule_117(l, c, r), rule_118(l, c, r), rule_119(l, c, r));
+    a31 = mix4(a30, rule_120(l, c, r), rule_121(l, c, r), rule_122(l, c, r), rule_123(l, c, r));
+    a32 = mix4(a31, rule_124(l, c, r), rule_125(l, c, r), rule_126(l, c, r), rule_127(l, c, r));
+    a32
+}
+
+/// Self-verifies all 128 specialized rules `0..=127` across all 8 truth-table rows.
+verify_lo() -> int {
+    l = TT_L;
+    c = TT_C;
+    r = TT_R;
+    v0 = 0;
+    v1 = v0 + chk4(0, rule_0(l, c, r), rule_1(l, c, r), rule_2(l, c, r), rule_3(l, c, r));
+    v2 = v1 + chk4(4, rule_4(l, c, r), rule_5(l, c, r), rule_6(l, c, r), rule_7(l, c, r));
+    v3 = v2 + chk4(8, rule_8(l, c, r), rule_9(l, c, r), rule_10(l, c, r), rule_11(l, c, r));
+    v4 = v3 + chk4(12, rule_12(l, c, r), rule_13(l, c, r), rule_14(l, c, r), rule_15(l, c, r));
+    v5 = v4 + chk4(16, rule_16(l, c, r), rule_17(l, c, r), rule_18(l, c, r), rule_19(l, c, r));
+    v6 = v5 + chk4(20, rule_20(l, c, r), rule_21(l, c, r), rule_22(l, c, r), rule_23(l, c, r));
+    v7 = v6 + chk4(24, rule_24(l, c, r), rule_25(l, c, r), rule_26(l, c, r), rule_27(l, c, r));
+    v8 = v7 + chk4(28, rule_28(l, c, r), rule_29(l, c, r), rule_30(l, c, r), rule_31(l, c, r));
+    v9 = v8 + chk4(32, rule_32(l, c, r), rule_33(l, c, r), rule_34(l, c, r), rule_35(l, c, r));
+    v10 = v9 + chk4(36, rule_36(l, c, r), rule_37(l, c, r), rule_38(l, c, r), rule_39(l, c, r));
+    v11 = v10 + chk4(40, rule_40(l, c, r), rule_41(l, c, r), rule_42(l, c, r), rule_43(l, c, r));
+    v12 = v11 + chk4(44, rule_44(l, c, r), rule_45(l, c, r), rule_46(l, c, r), rule_47(l, c, r));
+    v13 = v12 + chk4(48, rule_48(l, c, r), rule_49(l, c, r), rule_50(l, c, r), rule_51(l, c, r));
+    v14 = v13 + chk4(52, rule_52(l, c, r), rule_53(l, c, r), rule_54(l, c, r), rule_55(l, c, r));
+    v15 = v14 + chk4(56, rule_56(l, c, r), rule_57(l, c, r), rule_58(l, c, r), rule_59(l, c, r));
+    v16 = v15 + chk4(60, rule_60(l, c, r), rule_61(l, c, r), rule_62(l, c, r), rule_63(l, c, r));
+    v17 = v16 + chk4(64, rule_64(l, c, r), rule_65(l, c, r), rule_66(l, c, r), rule_67(l, c, r));
+    v18 = v17 + chk4(68, rule_68(l, c, r), rule_69(l, c, r), rule_70(l, c, r), rule_71(l, c, r));
+    v19 = v18 + chk4(72, rule_72(l, c, r), rule_73(l, c, r), rule_74(l, c, r), rule_75(l, c, r));
+    v20 = v19 + chk4(76, rule_76(l, c, r), rule_77(l, c, r), rule_78(l, c, r), rule_79(l, c, r));
+    v21 = v20 + chk4(80, rule_80(l, c, r), rule_81(l, c, r), rule_82(l, c, r), rule_83(l, c, r));
+    v22 = v21 + chk4(84, rule_84(l, c, r), rule_85(l, c, r), rule_86(l, c, r), rule_87(l, c, r));
+    v23 = v22 + chk4(88, rule_88(l, c, r), rule_89(l, c, r), rule_90(l, c, r), rule_91(l, c, r));
+    v24 = v23 + chk4(92, rule_92(l, c, r), rule_93(l, c, r), rule_94(l, c, r), rule_95(l, c, r));
+    v25 = v24 + chk4(96, rule_96(l, c, r), rule_97(l, c, r), rule_98(l, c, r), rule_99(l, c, r));
+    v26 = v25 + chk4(100, rule_100(l, c, r), rule_101(l, c, r), rule_102(l, c, r), rule_103(l, c, r));
+    v27 = v26 + chk4(104, rule_104(l, c, r), rule_105(l, c, r), rule_106(l, c, r), rule_107(l, c, r));
+    v28 = v27 + chk4(108, rule_108(l, c, r), rule_109(l, c, r), rule_110(l, c, r), rule_111(l, c, r));
+    v29 = v28 + chk4(112, rule_112(l, c, r), rule_113(l, c, r), rule_114(l, c, r), rule_115(l, c, r));
+    v30 = v29 + chk4(116, rule_116(l, c, r), rule_117(l, c, r), rule_118(l, c, r), rule_119(l, c, r));
+    v31 = v30 + chk4(120, rule_120(l, c, r), rule_121(l, c, r), rule_122(l, c, r), rule_123(l, c, r));
+    v32 = v31 + chk4(124, rule_124(l, c, r), rule_125(l, c, r), rule_126(l, c, r), rule_127(l, c, r));
+    v32
+}

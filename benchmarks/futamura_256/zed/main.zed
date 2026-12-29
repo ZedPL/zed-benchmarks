@@ -1,0 +1,143 @@
+//! Futamura 256 benchmark harness (`futamura_256`).
+//!
+//! Self-verifies all 256 `mix`-specialized elementary cellular automaton rules against all 8 truth-table
+//! rows, then executes `N` deterministic xorshift iterations across all 256 rules and prints a bit-identical
+//! unsigned 64-bit hexadecimal digest matching `c/main.c`.
+
+import rules_hi.{eval_all_hi, verify_hi};
+import rules_lo.{eval_all_lo, verify_lo};
+
+/// Default iteration count when no CLI argument is provided.
+local DEFAULT_N = 100000;
+
+/// Minimum clamped iteration count.
+local MIN_N = 1;
+
+/// Maximum clamped iteration count.
+local MAX_N = 10000000;
+
+/// Expected total number of verified ECA rules.
+local TOTAL_RULES = 256;
+
+/// 56-bit unsigned word bitmask (`2^56 - 1`) keeping all bitwise ops in small-int range.
+local MASK56 = 72057594037927935;
+
+/// Pre-shift mask for `shl(x, 13)` keeping intermediate values within 56 bits (`2^43 - 1`).
+local MASK43 = 8796093022207;
+
+/// Pre-shift mask for `shl(x, 17)` keeping intermediate values within 56 bits (`2^39 - 1`).
+local MASK39 = 549755813887;
+
+/// Initial xorshift state for left-neighbor word `l`.
+local INIT_L = 0x0037_79B9_7F4A_7C15;
+
+/// Initial xorshift state for center-cell word `c`.
+local INIT_C = 0x0058_476D_1CE4_E5B9;
+
+/// Initial xorshift state for right-neighbor word `r`.
+local INIT_R = 0x00D0_49BB_1331_11EB;
+
+/// Xorshift first left-shift amount.
+local XS_SHL1 = 13;
+
+/// Xorshift middle right-shift amount.
+local XS_SHR = 7;
+
+/// Xorshift final left-shift amount.
+local XS_SHL2 = 17;
+
+/// Decimal radix for CLI integer parsing and formatting.
+local DEC_BASE = 10;
+
+/// Fixed lowercase hex digit width for unsigned 64-bit checksums.
+local HEX_WIDTH = 16;
+
+/// Low 4-bit nibble mask (`0xF`).
+local NIBBLE_MASK = 15;
+
+/// ASCII codepoint for `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII codepoint for `'9'`.
+local ASCII_NINE = 57;
+
+/// ASCII offset mapping nibble values `10..=15` to `'a'..'f'`.
+local ASCII_HEX_A_OFF = 87;
+
+/// CLI argument index for the iteration count override.
+local ARGV_N = 1;
+
+/// Advances a 56-bit unsigned xorshift state [x] by one step without BigInt promotion.
+local xorshift56(x: int) -> int {
+    x1 = bitAnd(bitXor(x, shl(bitAnd(x, MASK43), XS_SHL1)), MASK56);
+    x2 = bitAnd(bitXor(x1, shr(x1, XS_SHR)), MASK56);
+    bitAnd(bitXor(x2, shl(bitAnd(x2, MASK39), XS_SHL2)), MASK56)
+}
+
+/// Shifts [acc] left by 1 bit and XOR-folds [val], masked to 56 unsigned bits.
+local mix_acc(acc: int, val: int) -> int = bitAnd(bitXor(shl(acc, 1), val), MASK56);
+
+/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
+local hex_nibble(n: int) -> Utf8String = from_codepoint(
+    if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
+);
+
+/// Formats an unsigned 64-bit integer [v] as exactly [rem] zero-padded lowercase hex digits.
+local fmt_hex16(v: int, rem: int, acc: Utf8String) -> Utf8String = if rem <= 0 then acc else fmt_hex16(
+    shr(v, 4),
+    rem - 1,
+    hex_nibble(bitAnd(v, NIBBLE_MASK)) ++ acc,
+);
+
+/// Parses a non-negative integer CLI argument [s], clamping to `[MIN_N, MAX_N]`.
+local parse_n(s: Utf8String, fallback: int) -> int {
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc = 0;
+            initial .ok = true;
+            while .ok && i < len;
+            b = s.byte_at(i) else #outOfBounds -> -1;
+            if b >= ASCII_ZERO && b <= ASCII_NINE {
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next <= MAX_N then next else MAX_N;
+            } else {
+                .ok' = false;
+            }
+        };
+        if !parsed.ok { fallback } else if parsed.acc < MIN_N { MIN_N } else { parsed.acc }
+    }
+}
+
+/// Runs [n] deterministic iterations across all 256 specialized rules and returns the digest.
+local run_loop(n: int) -> int = loop i {
+    initial .l = INIT_L;
+    initial .c = INIT_C;
+    initial .r = INIT_R;
+    initial .chk = 0;
+    while i < n;
+    nl = xorshift56(.l);
+    nc = xorshift56(.c);
+    nr = xorshift56(.r);
+    lo = eval_all_lo(nl, nc, nr);
+    hi = eval_all_hi(nl, nc, nr);
+    .l' = nl;
+    .c' = nc;
+    .r' = nr;
+    .chk' = mix_acc(mix_acc(.chk, lo), hi);
+}.chk;
+
+/// CLI entry point verifying all 256 rules, running `N` iterations, and writing the canonical line.
+main(m: MainArgs) -> int {
+    n = if ARGV_N < m.args.len { parse_n(m.args[ARGV_N], DEFAULT_N) } else { DEFAULT_N };
+    verified = verify_lo() + verify_hi();
+    if verified != TOTAL_RULES {
+        m.stdout <- "verification failed: ${verified}/${TOTAL_RULES}\n";
+        1
+    } else {
+        chk = run_loop(n);
+        hex_chk = fmt_hex16(chk, HEX_WIDTH, "");
+        m.stdout <- "futamura_256 n=${n} verified=${verified} chk=${hex_chk}\n";
+        0
+    }
+}
