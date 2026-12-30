@@ -66,7 +66,7 @@ run_w2_quat_vjp(n: int[1..=10000000]) -> Utf8String {
         initial .loss_sum = 0.0;
         initial .gnorm_sum = 0.0;
         while i < n;
-        q1 = alg_mul(quat(qw, qx, qy, qz), dq);
+        q1 = alg_mul(quat(.qw, .qx, .qy, .qz), dq);
         inv1 = 1.0 / sqrt(re(alg_mul(q1, conj(q1))));
         iq1 = im(q1);
         w1 = re(q1) * inv1;
@@ -80,12 +80,12 @@ run_w2_quat_vjp(n: int[1..=10000000]) -> Utf8String {
         y2 = y1 - ETA * gy;
         z2 = z1 - ETA * gz;
         inv2 = 1.0 / sqrt(w2 * w2 + x2 * x2 + y2 * y2 + z2 * z2);
-        qw' = w2 * inv2;
-        qx' = x2 * inv2;
-        qy' = y2 * inv2;
-        qz' = z2 * inv2;
-        loss_sum' = loss_sum + loss;
-        gnorm_sum' = gnorm_sum + sqrt(gw * gw + gx * gx + gy * gy + gz * gz);
+        .qw' = w2 * inv2;
+        .qx' = x2 * inv2;
+        .qy' = y2 * inv2;
+        .qz' = z2 * inv2;
+        .loss_sum' = .loss_sum + loss;
+        .gnorm_sum' = .gnorm_sum + sqrt(gw * gw + gx * gx + gy * gy + gz * gz);
     };
     ql = quantize_f64(fin.loss_sum);
     qg = quantize_f64(fin.gnorm_sum);

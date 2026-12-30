@@ -23,8 +23,8 @@ struct CliArgs { opts: [CliOpt], pos: [Utf8String] }
 /// Returns `true` iff `name` appears in the `bool_flags` list.
 local is_bool_flag(name: Utf8String, bool_flags: [Utf8String]) -> bool = loop i {
     initial .found = false;
-    while i < bool_flags.len && !found;
-    found' = bool_flags[i] == name;
+    while i < bool_flags.len && !.found;
+    .found' = bool_flags[i] == name;
 }.found;
 
 /// Parses `argv` (skipping `argv[0]` program name when `skip_prog` is `true`) into `CliArgs`.
@@ -36,38 +36,38 @@ cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliA
         initial .opts: [CliOpt] = [];
         initial .pos: [Utf8String] = [];
         initial .after_dd = false;
-        while i < argv.len;
-        tok = argv[i] else #outOfBounds -> @sentinel "";
-        if after_dd {
-            pos' = pos.push(tok);
-            i' = i + STEP_ONE;
+        while .i < argv.len;
+        tok = argv[.i] else #outOfBounds -> @sentinel "";
+        if .after_dd {
+            .pos' = .pos.push(tok);
+            .i' = .i + STEP_ONE;
         } else if tok == "--" {
-            after_dd' = true;
-            i' = i + STEP_ONE;
+            .after_dd' = true;
+            .i' = .i + STEP_ONE;
         } else if str_starts_with(tok, "--") && tok.byte_len > DASH_DASH_LEN {
             eq_idx = str_find_from(tok, "=", DASH_DASH_LEN);
             if eq_idx >= IDX_ZERO {
                 k = str_byte_slice(tok, DASH_DASH_LEN, eq_idx);
                 v = str_byte_slice(tok, eq_idx + STEP_ONE, tok.byte_len);
-                opts' = opts.push(CliOpt(key: k, val: v));
-                i' = i + STEP_ONE;
+                .opts' = .opts.push(CliOpt(key: k, val: v));
+                .i' = .i + STEP_ONE;
             } else {
                 k = str_byte_slice(tok, DASH_DASH_LEN, tok.byte_len);
-                if is_bool_flag(k, bool_flags) || i + STEP_ONE >= argv.len {
-                    opts' = opts.push(CliOpt(key: k, val: "true"));
-                    i' = i + STEP_ONE;
+                if is_bool_flag(k, bool_flags) || .i + STEP_ONE >= argv.len {
+                    .opts' = .opts.push(CliOpt(key: k, val: "true"));
+                    .i' = .i + STEP_ONE;
                 } else {
-                    nxt = argv[i + STEP_ONE] else #outOfBounds -> @sentinel "";
-                    opts' = opts.push(CliOpt(key: k, val: nxt));
-                    i' = i + DASH_DASH_LEN;
+                    nxt = argv[.i + STEP_ONE] else #outOfBounds -> @sentinel "";
+                    .opts' = .opts.push(CliOpt(key: k, val: nxt));
+                    .i' = .i + DASH_DASH_LEN;
                 }
             }
         } else if tok == "-h" {
-            opts' = opts.push(CliOpt(key: "help", val: "true"));
-            i' = i + STEP_ONE;
+            .opts' = .opts.push(CliOpt(key: "help", val: "true"));
+            .i' = .i + STEP_ONE;
         } else {
-            pos' = pos.push(tok);
-            i' = i + STEP_ONE;
+            .pos' = .pos.push(tok);
+            .i' = .i + STEP_ONE;
         }
     };
     CliArgs(opts: res.opts, pos: res.pos)
@@ -76,8 +76,8 @@ cli_parse(argv: [Utf8String], bool_flags: [Utf8String], skip_prog: bool) -> CliA
 /// Returns `true` iff flag `key` was supplied on the command line.
 cli_has(a: CliArgs, key: Utf8String) -> bool = loop i {
     initial .found = false;
-    while i < a.opts.len && !found;
-    found' = a.opts[i].key == key;
+    while i < a.opts.len && !.found;
+    .found' = a.opts[i].key == key;
 }.found;
 
 /// Returns the last string value supplied for flag `key`, or `fallback` if absent.
@@ -85,7 +85,7 @@ cli_str(a: CliArgs, key: Utf8String, fallback: Utf8String) -> Utf8String = loop 
     initial .cur = fallback;
     while i < a.opts.len;
     o = a.opts[i];
-    cur' = if o.key == key { o.val } else { cur };
+    .cur' = if o.key == key { o.val } else { .cur };
 }.cur;
 
 /// Returns the integer value supplied for flag `key`, or `fallback` if absent or non-integer.
@@ -109,7 +109,7 @@ cli_csv(a: CliArgs, key: Utf8String) -> [Utf8String] {
             initial .out: [Utf8String] = [];
             while i < parts.len;
             t = parts[i].trim();
-            out' = if t.byte_len > IDX_ZERO { out.push(t) } else { out };
+            .out' = if t.byte_len > IDX_ZERO { .out.push(t) } else { .out };
         }.out
     }
 }

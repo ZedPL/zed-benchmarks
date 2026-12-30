@@ -41,13 +41,13 @@ local parse_pos_int(s: Utf8String, fallback: int) -> int {
         st = loop i {
             initial .acc = 0;
             initial .ok = true;
-            while i < n && ok;
+            while i < n && .ok;
             b = s.byte_at(i);
             if b >= 48 && b <= 57 {
-                acc' = acc * 10 + (b - 48);
+                .acc' = .acc * 10 + (b - 48);
             } else {
-                ok' = false;
-            };
+                .ok' = false;
+            }
         };
         res = if st.ok { st.acc } else { -1 };
         if res > 0 { res } else { fallback }
@@ -115,7 +115,7 @@ local bench_tel(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     wbuf = loop i {
         initial .b: ByteBuf = make_zero_buf(BUF_CAP);
         while i < 64;
-        b' = enc_telemetry(b, inp);
+        .b' = enc_telemetry(.b, inp);
     }.b;
     rp = rev_pos(wbuf);
     wlen = BUF_CAP - rp;
@@ -126,7 +126,7 @@ local bench_tel(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     sres = loop i {
         initial .b: ByteBuf = wbuf;
         while i < iters;
-        b' = enc_telemetry(b, inp);
+        .b' = enc_telemetry(.b, inp);
     }.b;
     t1 = now_ns();
     ins_ser = pmu_read(pmu_fd);
@@ -145,7 +145,7 @@ local bench_tel(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     _ = loop i {
         initial .a: M31 = 0;
         while i < 64;
-        a' = dec_telemetry(sres, sp, BUF_CAP);
+        .a' = dec_telemetry(sres, sp, BUF_CAP);
     }.a;
     hb2 = cur_heap_bytes();
     _ = pmu_go(pmu_fd);
@@ -153,7 +153,7 @@ local bench_tel(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     chk = loop i {
         initial .a: M31 = 0;
         while i < iters;
-        a' = dec_telemetry(sres, sp, BUF_CAP);
+        .a' = dec_telemetry(sres, sp, BUF_CAP);
     }.a;
     t3 = now_ns();
     ins_dec = pmu_read(pmu_fd);
@@ -167,7 +167,7 @@ local bench_packed(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     wbuf = loop i {
         initial .b: ByteBuf = make_zero_buf(BUF_CAP);
         while i < 64;
-        b' = enc_packed(b, inp.deltas, inp.samples);
+        .b' = enc_packed(.b, inp.deltas, inp.samples);
     }.b;
     rp = rev_pos(wbuf);
     wlen = BUF_CAP - rp;
@@ -178,7 +178,7 @@ local bench_packed(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     sres = loop i {
         initial .b: ByteBuf = wbuf;
         while i < iters;
-        b' = enc_packed(b, inp.deltas, inp.samples);
+        .b' = enc_packed(.b, inp.deltas, inp.samples);
     }.b;
     t1 = now_ns();
     ins_ser = pmu_read(pmu_fd);
@@ -197,7 +197,7 @@ local bench_packed(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     _ = loop i {
         initial .a: M31 = 0;
         while i < 64;
-        a' = dec_packed(sres, sp, BUF_CAP);
+        .a' = dec_packed(sres, sp, BUF_CAP);
     }.a;
     hb2 = cur_heap_bytes();
     _ = pmu_go(pmu_fd);
@@ -205,7 +205,7 @@ local bench_packed(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     chk = loop i {
         initial .a: M31 = 0;
         while i < iters;
-        a' = dec_packed(sres, sp, BUF_CAP);
+        .a' = dec_packed(sres, sp, BUF_CAP);
     }.a;
     t3 = now_ns();
     ins_dec = pmu_read(pmu_fd);
@@ -219,7 +219,7 @@ local bench_tree(iters: int, pmu_fd: int) -> Utf8String {
     wbuf = loop i {
         initial .b: ByteBuf = make_zero_buf(BUF_CAP);
         while i < 64;
-        b' = enc_tree(b);
+        .b' = enc_tree(.b);
     }.b;
     rp = rev_pos(wbuf);
     wlen = BUF_CAP - rp;
@@ -230,7 +230,7 @@ local bench_tree(iters: int, pmu_fd: int) -> Utf8String {
     sres = loop i {
         initial .b: ByteBuf = wbuf;
         while i < iters;
-        b' = enc_tree(b);
+        .b' = enc_tree(.b);
     }.b;
     t1 = now_ns();
     ins_ser = pmu_read(pmu_fd);
@@ -249,7 +249,7 @@ local bench_tree(iters: int, pmu_fd: int) -> Utf8String {
     _ = loop i {
         initial .a: M31 = 0;
         while i < 64;
-        a' = dec_tree(sres, sp, BUF_CAP);
+        .a' = dec_tree(sres, sp, BUF_CAP);
     }.a;
     hb2 = cur_heap_bytes();
     _ = pmu_go(pmu_fd);
@@ -257,7 +257,7 @@ local bench_tree(iters: int, pmu_fd: int) -> Utf8String {
     chk = loop i {
         initial .a: M31 = 0;
         while i < iters;
-        a' = dec_tree(sres, sp, BUF_CAP);
+        .a' = dec_tree(sres, sp, BUF_CAP);
     }.a;
     t3 = now_ns();
     ins_dec = pmu_read(pmu_fd);
@@ -280,7 +280,7 @@ local bench_wide(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     wbuf = loop i {
         initial .b: ByteBuf = make_zero_buf(BUF_CAP);
         while i < 64;
-        b' = enc_wide(b, inp);
+        .b' = enc_wide(.b, inp);
     }.b;
     rp = rev_pos(wbuf);
     wlen = BUF_CAP - rp;
@@ -291,7 +291,7 @@ local bench_wide(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     sres = loop i {
         initial .b: ByteBuf = wbuf;
         while i < iters;
-        b' = enc_wide(b, inp);
+        .b' = enc_wide(.b, inp);
     }.b;
     t1 = now_ns();
     ins_ser = pmu_read(pmu_fd);
@@ -310,7 +310,7 @@ local bench_wide(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     _ = loop i {
         initial .a: M31 = 0;
         while i < 64;
-        a' = dec_wide_selective(sres, sp, BUF_CAP);
+        .a' = dec_wide_selective(sres, sp, BUF_CAP);
     }.a;
     hb2 = cur_heap_bytes();
     _ = pmu_go(pmu_fd);
@@ -318,7 +318,7 @@ local bench_wide(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     chk = loop i {
         initial .a: M31 = 0;
         while i < iters;
-        a' = dec_wide_selective(sres, sp, BUF_CAP);
+        .a' = dec_wide_selective(sres, sp, BUF_CAP);
     }.a;
     t3 = now_ns();
     ins_dec = pmu_read(pmu_fd);
@@ -341,7 +341,7 @@ local bench_map(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     wbuf = loop i {
         initial .b: ByteBuf = make_zero_buf(BUF_CAP);
         while i < 64;
-        b' = enc_map(b, inp);
+        .b' = enc_map(.b, inp);
     }.b;
     rp = rev_pos(wbuf);
     wlen = BUF_CAP - rp;
@@ -352,7 +352,7 @@ local bench_map(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     sres = loop i {
         initial .b: ByteBuf = wbuf;
         while i < iters;
-        b' = enc_map(b, inp);
+        .b' = enc_map(.b, inp);
     }.b;
     t1 = now_ns();
     ins_ser = pmu_read(pmu_fd);
@@ -371,7 +371,7 @@ local bench_map(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     _ = loop i {
         initial .a: M31 = 0;
         while i < 64;
-        a' = dec_map(sres, sp, BUF_CAP);
+        .a' = dec_map(sres, sp, BUF_CAP);
     }.a;
     hb2 = cur_heap_bytes();
     _ = pmu_go(pmu_fd);
@@ -379,7 +379,7 @@ local bench_map(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
     chk = loop i {
         initial .a: M31 = 0;
         while i < iters;
-        a' = dec_map(sres, sp, BUF_CAP);
+        .a' = dec_map(sres, sp, BUF_CAP);
     }.a;
     t3 = now_ns();
     ins_dec = pmu_read(pmu_fd);

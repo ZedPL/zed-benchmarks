@@ -77,15 +77,15 @@ local rt_split_path(path: [int]) -> [[int]] = loop {
     while pos < path.len;
     s = loop {
         initial .p = pos;
-        while p < path.len && rt_byte(path, p, 0) == 47;
-        p' = p + 1;
+        while .p < path.len && rt_byte(path, .p, 0) == 47;
+        .p' = .p + 1;
     }.p;
     e = loop {
         initial .p = s;
-        while p < path.len && rt_byte(path, p, 0) != 47;
-        p' = p + 1;
+        while .p < path.len && rt_byte(path, .p, 0) != 47;
+        .p' = .p + 1;
     }.p;
-    segs' = if e > s then segs.push(path.slice(s, e)) else segs;
+    .segs' = if e > s then .segs.push(path.slice(s, e)) else .segs;
     pos' = e;
 }.segs;
 
@@ -95,13 +95,13 @@ local rt_find_child(nodes: [RouteNode], nid: int, seg: [int]) -> int {
     loop {
         initial cur = first;
         initial .found = -1;
-        while cur >= 0 && found == -1;
+        while cur >= 0 && .found == -1;
         nd = rt_node(nodes, cur);
         if http_bytes_eq(nd.seg, seg, false) {
-            found' = cur;
+            .found' = cur;
         } else {
             cur' = nd.next_sibling;
-        };
+        }
     }.found
 }
 
@@ -119,45 +119,45 @@ router_add(r: Router, method: int[0..=7], pattern: Utf8String, handler_id: int) 
         while i < segs.len;
         seg: [int] = segs[i];
         b0 = rt_byte(seg, 0, 0);
-        parent = rt_node(nodes, cur);
+        parent = rt_node(.nodes, .cur);
         if b0 == 42 {
             if parent.wild_child >= 0 {
-                cur' = parent.wild_child;
+                .cur' = parent.wild_child;
             } else {
-                nid = nodes.len;
-                nodes' = rt_set_node(
-                    nodes.push(RouteNode(param_name: seg.slice(1, seg.len))),
-                    cur,
+                nid = .nodes.len;
+                .nodes' = rt_set_node(
+                    .nodes.push(RouteNode(param_name: seg.slice(1, seg.len))),
+                    .cur,
                     parent with { wild_child = nid },
                 );
-                cur' = nid;
-            };
+                .cur' = nid;
+            }
         } else if b0 == 58 {
             if parent.param_child >= 0 {
-                cur' = parent.param_child;
+                .cur' = parent.param_child;
             } else {
-                nid = nodes.len;
-                nodes' = rt_set_node(
-                    nodes.push(RouteNode(param_name: seg.slice(1, seg.len))),
-                    cur,
+                nid = .nodes.len;
+                .nodes' = rt_set_node(
+                    .nodes.push(RouteNode(param_name: seg.slice(1, seg.len))),
+                    .cur,
                     parent with { param_child = nid },
                 );
-                cur' = nid;
-            };
+                .cur' = nid;
+            }
         } else {
-            hit = rt_find_child(nodes, cur, seg);
+            hit = rt_find_child(.nodes, .cur, seg);
             if hit >= 0 {
-                cur' = hit;
+                .cur' = hit;
             } else {
-                nid = nodes.len;
-                nodes' = rt_set_node(
-                    nodes.push(RouteNode(seg:, next_sibling: parent.first_child)),
-                    cur,
+                nid = .nodes.len;
+                .nodes' = rt_set_node(
+                    .nodes.push(RouteNode(seg:, next_sibling: parent.first_child)),
+                    .cur,
                     parent with { first_child = nid },
                 );
-                cur' = nid;
-            };
-        };
+                .cur' = nid;
+            }
+        }
     };
     leaf = rt_node(walk.nodes, walk.cur);
     nh: [int] = if method < leaf.handlers.len { leaf.handlers.set(method, handler_id) } else {
@@ -176,8 +176,8 @@ local rt_leaf_match(leaf: RouteNode, method: int[0..=7], params: [RouteParam], w
     if hid >= 0 { RouteMatch(handler_id: hid, params:, wildcard: wild) } else {
         has_other = loop k {
             initial .any = false;
-            while k < leaf.handlers.len && !any;
-            any' = leaf.handlers[k] >= 0;
+            while k < leaf.handlers.len && !.any;
+            .any' = leaf.handlers[k] >= 0;
         }.any;
         if has_other then #methodNotAllowed else #notFound
     }
@@ -190,19 +190,19 @@ local rt_find_child_span(nodes: [RouteNode], nid: int, path: [int], s: int, e: i
     loop {
         initial cur = first;
         initial .found = -1;
-        while cur >= 0 && found == -1;
+        while cur >= 0 && .found == -1;
         nd = rt_node(nodes, cur);
         eq = nd.seg.len == slen
             && loop k {
                 initial .ok = true;
-                while k < slen && ok;
-                ok' = nd.seg[k] == rt_byte(path, s + k, -2);
+                while k < slen && .ok;
+                .ok' = nd.seg[k] == rt_byte(path, s + k, -2);
             }.ok;
         if eq {
-            found' = cur;
+            .found' = cur;
         } else {
             cur' = nd.next_sibling;
-        };
+        }
     }.found
 }
 
@@ -219,14 +219,14 @@ local rt_match_span_from(
     nd = rt_node(nodes, cur);
     s = loop {
         initial .p = pos;
-        while p < end && rt_byte(path, p, 0) == 47;
-        p' = p + 1;
+        while .p < end && rt_byte(path, .p, 0) == 47;
+        .p' = .p + 1;
     }.p;
     if s >= end { rt_leaf_match(nd, method, params, []) } else {
         e = loop {
             initial .p = s;
-            while p < end && rt_byte(path, p, 0) != 47;
-            p' = p + 1;
+            while .p < end && rt_byte(path, .p, 0) != 47;
+            .p' = .p + 1;
         }.p;
         hit = rt_find_child_span(nodes, cur, path, s, e);
         res_static = if hit >= 0 then rt_match_span_from(
@@ -285,9 +285,9 @@ static_confine_path(raw_rel: [int]) -> [int] | #forbidden {
         dec -> {
             bad_char = loop i {
                 initial .bad = false;
-                while i < dec.len && !bad;
+                while i < dec.len && !.bad;
                 b = dec[i];
-                bad' = b < PATH_CONFINE_BYTE[#space]
+                .bad' = b < PATH_CONFINE_BYTE[#space]
                     || b == PATH_CONFINE_BYTE[#backslash]
                     || b == PATH_CONFINE_BYTE[#colon]
                     || b == PATH_CONFINE_BYTE[#del];
@@ -297,17 +297,17 @@ static_confine_path(raw_rel: [int]) -> [int] | #forbidden {
                 lp = loop i {
                     initial .out: [int] = [];
                     initial .bad = false;
-                    while i < segs.len && !bad;
+                    while i < segs.len && !.bad;
                     seg: [int] = segs[i];
                     is_dot = seg.len == 1 && seg[0] == PATH_CONFINE_BYTE[#dot];
                     is_dotdot = seg.len == 2
                         && seg[0] == PATH_CONFINE_BYTE[#dot]
                         && seg[1] == PATH_CONFINE_BYTE[#dot];
                     if is_dotdot {
-                        bad' = true;
+                        .bad' = true;
                     } else if !is_dot {
-                        out' = http_append_bytes(out.push(47), seg);
-                    };
+                        .out' = http_append_bytes(.out.push(47), seg);
+                    }
                 };
                 if lp.bad then #forbidden else if lp.out.len == 0 then [47] else lp.out
             }
@@ -346,9 +346,9 @@ static_serve(files: [StaticEntry], rel_path: [int], if_none_match: [int]) -> Htt
         clean -> {
             idx = loop i {
                 initial .hit = -1;
-                while i < files.len && hit == -1;
+                while i < files.len && .hit == -1;
                 f = files[i];
-                hit' = if http_bytes_eq(f.path, clean, false) then i else -1;
+                .hit' = if http_bytes_eq(f.path, clean, false) then i else -1;
             }.hit;
             if idx < 0 { #notFound } else {
                 ent = files[idx] else #outOfBounds -> @sentinel StaticEntry();
@@ -375,13 +375,13 @@ json_escape_bytes(s: [int]) -> [int] = loop i {
     initial .out: [int] = [];
     while i < s.len;
     b = bitAnd(s[i], 0xFF);
-    out' = if b == 34 { out.push(92).push(34) } else if b == 92 { out.push(92).push(92) } else if b == 10 {
-        out.push(92).push(110)
-    } else if b == 13 { out.push(92).push(114) } else if b == 9 { out.push(92).push(116) } else if b < 32 {
+    .out' = if b == 34 { .out.push(92).push(34) } else if b == 92 { .out.push(92).push(92) } else if b == 10 {
+        .out.push(92).push(110)
+    } else if b == 13 { .out.push(92).push(114) } else if b == 9 { .out.push(92).push(116) } else if b < 32 {
         hi: int[0..=15] = bitAnd(shr(b, 4), 15);
         lo: int[0..=15] = bitAnd(b, 15);
-        http_append_str(out, "\\u00").push(http_hex_digit(hi)).push(http_hex_digit(lo))
-    } else { out.push(b) };
+        http_append_str(.out, "\\u00").push(http_hex_digit(hi)).push(http_hex_digit(lo))
+    } else { .out.push(b) };
 }.out;
 
 /// Appends one JSON `"key":raw_val` entry onto [dst] using pre-encoded byte slices.

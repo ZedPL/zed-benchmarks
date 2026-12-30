@@ -58,8 +58,8 @@ local metric_series_nodes(
         cx = scale_map(sc_x, cores);
         cy = scale_map(sc_y, raw);
         ok = cores > 0.0 && raw > 0.0;
-        pts' = if ok { pts.push(Point2D(x: cx, y: cy)) } else { pts };
-        dots' = if ok { dots.push(marker_node(cx, cy, 4.0, color)) } else { dots };
+        .pts' = if ok { .pts.push(Point2D(x: cx, y: cy)) } else { .pts };
+        .dots' = if ok { .dots.push(marker_node(cx, cy, 4.0, color)) } else { .dots };
     };
     seg: [SceneNode] = if built.pts.len >= 2 {
         [#polyline(points: built.pts, style: style_stroke(color, 2.2, 1.0, ""))]
@@ -75,7 +75,7 @@ local max_core_speedup(doc: JsonDoc, bnode: int) -> f64 {
         while i < p_arr.len;
         pn = p_arr[i];
         sp = json_f64(doc, json_get(doc, pn, "speedup"), 0.0);
-        best' = if sp > best { sp } else { best };
+        .best' = if sp > .best { sp } else { .best };
     }.best
 }
 
@@ -86,8 +86,8 @@ local scaling_legend_items() -> ([Utf8String], [Utf8String]) {
         initial .clrs: [Utf8String] = [];
         while i < SCALING_KEYS.len;
         k = SCALING_KEYS[i];
-        lbls' = lbls.push(bench_title(k));
-        clrs' = clrs.push(series_color(i));
+        .lbls' = .lbls.push(bench_title(k));
+        .clrs' = .clrs.push(series_color(i));
     };
     (res.lbls, res.clrs)
 }
@@ -156,7 +156,7 @@ local curve_panel(
         seg: [SceneNode] = if bn >= 0 {
             metric_series_nodes(doc, bn, series_color(i), sc_x, sc_y, metric)
         } else { [] };
-        acc' = acc.concat(seg);
+        .acc' = .acc.concat(seg);
     }.acc
 }
 
@@ -203,7 +203,7 @@ render_multicore_speedup_svg(doc: JsonDoc) -> AuditedSvg {
         yc = py + 8.0 + (int_to_f64(i) + 0.5) * row_h;
         bw = if sp > 0.0 { scale_map(sc_b, if sp > 16.5 { 16.5 } else { sp }) - bx } else { 4.0 };
         p = pill_label(bx + bw + 8.0, yc + 4.0, fmt_ratio(sp), COLORS[#ink], true, #start, false);
-        acc' = acc
+        .acc' = .acc
             .push(txt_node(bx - 10.0, yc + 4.0, bench_title(k), FONT_TICK, false, COLORS[#ink], #end))
             .push(rect_node(bx, yc - 10.0, bw, 20.0, BAR_RX, style_fill(series_color(i), 1.0)))
             .concat(p);

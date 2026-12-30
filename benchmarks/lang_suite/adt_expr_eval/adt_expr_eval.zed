@@ -87,7 +87,7 @@ local build_arena(n: int[0..=1048576]) -> [ExprNode] {
             c = s4 mod i;
             { tag:, a:, b:, c: }
         };
-        nodes' = nodes.push(node);
+        .nodes' = .nodes.push(node);
         s' = s4;
     };
     res.nodes
@@ -141,9 +141,9 @@ local eval_arena(nodes: [ExprNode], pass: int[0..=16]) -> int[0..=4294967295] {
         initial .h: int[0..=4294967295] = FNV_OFFSET;
         while i < nodes.len;
         nd = nodes[i];
-        v = simplify_node(nd, vals, env);
-        vals' = vals.push(v);
-        h' = (h * 31 + v mod 256) mod U32_MOD;
+        v = simplify_node(nd, .vals, env);
+        .vals' = .vals.push(v);
+        .h' = (.h * 31 + v mod 256) mod U32_MOD;
     };
     res.h
 }
@@ -164,15 +164,15 @@ local parse_n(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
             initial .acc: int[0..=1048576] = 0;
             initial .saw = false;
             initial .done = false;
-            while i < len && !done;
+            while i < len && !.done;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                next = acc * 10 + (b - 48);
-                acc' = if next <= 1048576 { next } else { 1048576 };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * 10 + (b - 48);
+                .acc' = if next <= 1048576 { next } else { 1048576 };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { fallback } else if st.acc < 1 { 1 } else { st.acc }
     }

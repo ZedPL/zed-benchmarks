@@ -83,7 +83,7 @@ local run_pipeline(n: int) -> int = loop i {
     r0 = make_rec(i);
     r1 = apply_bonus(r0);
     r2 = apply_penalty(r1);
-    total' = bitAnd(total + project_rec(r2), DIGEST_MASK);
+    .total' = bitAnd(.total + project_rec(r2), DIGEST_MASK);
 }.total;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -106,16 +106,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=10000000]) -> int[0..=10
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

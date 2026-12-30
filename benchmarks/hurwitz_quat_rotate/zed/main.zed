@@ -93,9 +93,9 @@ local fmt_f64_6(x: f64) -> Utf8String {
         initial bit_f = BIT_F_52;
         initial bit_i: int[0..] = BIT_I_52;
         while bit < BIT_LOOP_53;
-        if rem >= bit_f {
-            rem' = rem - bit_f;
-            q' = q + bit_i;
+        if .rem >= bit_f {
+            .rem' = .rem - bit_f;
+            .q' = .q + bit_i;
         }
         bit_f' = bit_f * HALF;
         bit_i' = bit_i div 2;
@@ -120,16 +120,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=5000000]) -> int[0..=500
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }
@@ -169,20 +169,20 @@ local run_poses_loop(n: int, dq: Quat, qt0: Quat, qt1: Quat) -> PoseSums {
         initial .sz = 0.0;
         while i < n;
         // Advance orientation by `dq` and renormalize onto S^3.
-        rw = qw * dqw - qx * dqx - qy * dqy - qz * dqz;
-        rx = qw * dqx + qx * dqw + qy * dqz - qz * dqy;
-        ry = qw * dqy - qx * dqz + qy * dqw + qz * dqx;
-        rz = qw * dqz + qx * dqy - qy * dqx + qz * dqw;
+        rw = .qw * dqw - .qx * dqx - .qy * dqy - .qz * dqz;
+        rx = .qw * dqx + .qx * dqw + .qy * dqz - .qz * dqy;
+        ry = .qw * dqy - .qx * dqz + .qy * dqw + .qz * dqx;
+        rz = .qw * dqz + .qx * dqy - .qy * dqx + .qz * dqw;
         inv1 = 1.0 / sqrt(rw * rw + rx * rx + ry * ry + rz * rz);
         q1w = rw * inv1;
         q1x = rx * inv1;
         q1y = ry * inv1;
         q1z = rz * inv1;
         // Rotate vector `v` via Hamilton sandwich `q1 * v * conj(q1)`.
-        aw = -q1x * vx - q1y * vy - q1z * vz;
-        ax = q1w * vx + q1y * vz - q1z * vy;
-        ay = q1w * vy - q1x * vz + q1z * vx;
-        az = q1w * vz + q1x * vy - q1y * vx;
+        aw = -q1x * .vx - q1y * .vy - q1z * .vz;
+        ax = q1w * .vx + q1y * .vz - q1z * .vy;
+        ay = q1w * .vy - q1x * .vz + q1z * .vx;
+        az = q1w * .vz + q1x * .vy - q1y * .vx;
         v1x = aw * -q1x + ax * q1w + ay * -q1z - az * -q1y;
         v1y = aw * -q1y - ax * -q1z + ay * q1w + az * -q1x;
         v1z = aw * -q1z + ax * -q1y - ay * -q1x + az * q1w;
@@ -210,16 +210,16 @@ local run_poses_loop(n: int, dq: Quat, qt0: Quat, qt1: Quat) -> PoseSums {
         v2x = cw * -qbx + cx * qbw + cy * -qbz - cz * -qby;
         v2y = cw * -qby - cx * -qbz + cy * qbw + cz * -qbx;
         v2z = cw * -qbz + cx * -qby - cy * -qbx + cz * qbw;
-        qw' = q1w;
-        qx' = q1x;
-        qy' = q1y;
-        qz' = q1z;
-        vx' = v2x;
-        vy' = v2y;
-        vz' = v2z;
-        sx' = sx + v2x;
-        sy' = sy + v2y;
-        sz' = sz + v2z;
+        .qw' = q1w;
+        .qx' = q1x;
+        .qy' = q1y;
+        .qz' = q1z;
+        .vx' = v2x;
+        .vy' = v2y;
+        .vz' = v2z;
+        .sx' = .sx + v2x;
+        .sy' = .sy + v2y;
+        .sz' = .sz + v2z;
     };
     PoseSums(sx: fin.sx, sy: fin.sy, sz: fin.sz)
 }

@@ -154,40 +154,40 @@ local trace_ray(m: Mesh, bvh: Bvh, stk: [int], ox: f64, oy: f64, oz: f64, dx: f6
             initial .s = set_i(stk, 0, 0);
             initial .sp = 1;
             initial .best_t = INF_T;
-            while sp > 0;
-            sp1 = sp - 1;
-            nid = get_i(s, sp1);
+            while .sp > 0;
+            sp1 = .sp - 1;
+            nid = get_i(.s, sp1);
             cnt = get_i(bvh.tri_cnt, nid);
             if cnt > 0 {
                 first = get_i(bvh.first_tri, nid);
-                best_t' = loop i {
-                    initial .bt = best_t;
+                .best_t' = loop i {
+                    initial .bt = .best_t;
                     while i < cnt;
-                    bt' = moller_trumbore(m, get_i(bvh.tri_idx, first + i), ox, oy, oz, dx, dy, dz, bt);
+                    .bt' = moller_trumbore(m, get_i(bvh.tri_idx, first + i), ox, oy, oz, dx, dy, dz, .bt);
                 }.bt;
-                sp' = sp1;
+                .sp' = sp1;
             } else {
                 lc = get_i(bvh.left_ch, nid);
                 rc = get_i(bvh.right_ch, nid);
-                tl = aabb_slab_tmin(bvh, lc, ox, oy, oz, ix, iy, iz, best_t);
-                tr0 = aabb_slab_tmin(bvh, rc, ox, oy, oz, ix, iy, iz, best_t);
+                tl = aabb_slab_tmin(bvh, lc, ox, oy, oz, ix, iy, iz, .best_t);
+                tr0 = aabb_slab_tmin(bvh, rc, ox, oy, oz, ix, iy, iz, .best_t);
                 if tl < INF_T && tr0 < INF_T {
                     if tl < tr0 {
-                        s' = set_i(set_i(s, sp1, rc), sp1 + 1, lc);
+                        .s' = set_i(set_i(.s, sp1, rc), sp1 + 1, lc);
                     } else {
-                        s' = set_i(set_i(s, sp1, lc), sp1 + 1, rc);
+                        .s' = set_i(set_i(.s, sp1, lc), sp1 + 1, rc);
                     }
-                    sp' = sp1 + 2;
+                    .sp' = sp1 + 2;
                 } else if tl < INF_T {
-                    s' = set_i(s, sp1, lc);
-                    sp' = sp1 + 1;
+                    .s' = set_i(.s, sp1, lc);
+                    .sp' = sp1 + 1;
                 } else if tr0 < INF_T {
-                    s' = set_i(s, sp1, rc);
-                    sp' = sp1 + 1;
+                    .s' = set_i(.s, sp1, rc);
+                    .sp' = sp1 + 1;
                 } else {
-                    sp' = sp1;
-                };
-            };
+                    .sp' = sp1;
+                }
+            }
         };
         (tr.s, tr.best_t)
     }
@@ -201,10 +201,10 @@ local trunc_i(x: f64) -> int {
         initial .p = 1.0;
         initial .k = 0;
         initial .b = 1;
-        while step < 53 && p * 2.0 <= mag;
-        p' = p * 2.0;
-        k' = k + 1;
-        b' = b * 2;
+        while step < 53 && .p * 2.0 <= mag;
+        .p' = .p * 2.0;
+        .k' = .k + 1;
+        .b' = .b * 2;
     };
     res = loop step {
         initial rem = mag;
@@ -214,7 +214,7 @@ local trunc_i(x: f64) -> int {
         while step <= top.k;
         take = rem >= p;
         rem' = if take then rem - p else rem;
-        acc' = if take then acc + bit else acc;
+        .acc' = if take then .acc + bit else .acc;
         p' = p * 0.5;
         bit' = bit div 2;
     }.acc;
@@ -244,16 +244,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }
@@ -271,24 +271,24 @@ local run_raytrace(n: int) -> (int, int, f64, int, int) {
         initial .chk_lo = FNV_OFF_LO;
         initial .rng = 1337;
         while r < n;
-        r1 = lcg_next(rng);
+        r1 = lcg_next(.rng);
         tx = f64(r1) / 2147483648.0 * 18.0 - 9.0;
         r2 = lcg_next(r1);
         ty = f64(r2) / 2147483648.0 * 18.0 - 9.0;
-        rng' = r2;
+        .rng' = r2;
         inv_len = 1.0 / sqrt(tx * tx + ty * ty + 324.0);
-        (stk1, t) = trace_ray(mesh, bvh, stk, 0.0, 0.0, -18.0, tx * inv_len, ty * inv_len, 18.0 * inv_len);
-        stk' = stk1;
+        (stk1, t) = trace_ray(mesh, bvh, .stk, 0.0, 0.0, -18.0, tx * inv_len, ty * inv_len, 18.0 * inv_len);
+        .stk' = stk1;
         q = if t < INF_T then round_i(t * FMT_SCALE_F) else 0;
         if t < INF_T {
-            hits' = hits + 1;
-            dsum' = dsum + t;
+            .hits' = .hits + 1;
+            .dsum' = .dsum + t;
         }
-        xlo = bitAnd(bitXor(chk_lo, bitAnd(q, I31_MASK)), U32_MASK);
+        xlo = bitAnd(bitXor(.chk_lo, bitAnd(q, I31_MASK)), U32_MASK);
         prod = xlo * FNV_PRIME_LO;
-        chk_lo' = bitAnd(prod, U32_MASK);
+        .chk_lo' = bitAnd(prod, U32_MASK);
         carry = prod div U32_SHIFT;
-        chk_hi' = bitAnd(chk_hi * FNV_PRIME_LO + xlo * FNV_PRIME_HI + carry, U32_MASK);
+        .chk_hi' = bitAnd(.chk_hi * FNV_PRIME_LO + xlo * FNV_PRIME_HI + carry, U32_MASK);
     };
     (bvh.num_nodes, res.hits, res.dsum, res.chk_hi, res.chk_lo)
 }

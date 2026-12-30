@@ -200,19 +200,19 @@ local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
         initial .path: [int] = [];
         initial .dirs: [int] = [];
         initial .dup = false;
-        while cur != NIL_NODE && !dup && step < MAX_TREE_DEPTH;
-        ck = i_at(t.keys, cur);
+        while .cur != NIL_NODE && !.dup && step < MAX_TREE_DEPTH;
+        ck = i_at(t.keys, .cur);
         if key < ck {
-            path' = path.push(cur);
-            dirs' = dirs.push(DIR_LEFT);
-            cur' = i_at(t.left, cur);
+            .path' = .path.push(.cur);
+            .dirs' = .dirs.push(DIR_LEFT);
+            .cur' = i_at(t.left, .cur);
         } else if key > ck {
-            path' = path.push(cur);
-            dirs' = dirs.push(DIR_RIGHT);
-            cur' = i_at(t.right, cur);
+            .path' = .path.push(.cur);
+            .dirs' = .dirs.push(DIR_RIGHT);
+            .cur' = i_at(t.right, .cur);
         } else {
-            dup' = true;
-        };
+            .dup' = true;
+        }
     };
     if walk.dup { (t, 0) } else {
         nid = t.keys.len;
@@ -233,33 +233,33 @@ local avl_insert(t: AvlArena, key: int) -> (AvlArena, int) {
             parent = i_at(walk.path, idx);
             dir = i_at(walk.dirs, idx);
             linked = if dir == DIR_LEFT {
-                nl = if parent >= 0 && parent < arena.left.len { arena.left.set(parent, child) } else {
-                    arena.left
+                nl = if parent >= 0 && parent < .arena.left.len { .arena.left.set(parent, .child) } else {
+                    .arena.left
                 };
                 AvlArena(
-                    keys: arena.keys,
+                    keys: .arena.keys,
                     left: nl,
-                    right: arena.right,
-                    height: arena.height,
-                    sz: arena.sz,
-                    root: arena.root,
+                    right: .arena.right,
+                    height: .arena.height,
+                    sz: .arena.sz,
+                    root: .arena.root,
                 )
             } else {
-                nr = if parent >= 0 && parent < arena.right.len { arena.right.set(parent, child) } else {
-                    arena.right
+                nr = if parent >= 0 && parent < .arena.right.len { .arena.right.set(parent, .child) } else {
+                    .arena.right
                 };
                 AvlArena(
-                    keys: arena.keys,
-                    left: arena.left,
+                    keys: .arena.keys,
+                    left: .arena.left,
                     right: nr,
-                    height: arena.height,
-                    sz: arena.sz,
-                    root: arena.root,
+                    height: .arena.height,
+                    sz: .arena.sz,
+                    root: .arena.root,
                 )
             };
             (next_arena, next_root) = rebalance_node(linked, parent);
-            arena' = next_arena;
-            child' = next_root;
+            .arena' = next_arena;
+            .child' = next_root;
         };
         final_arena = AvlArena(
             keys: up.arena.keys,
@@ -278,15 +278,15 @@ local avl_contains(t: AvlArena, key: int) -> int {
     res = loop step {
         initial .cur = t.root;
         initial .hit = 0;
-        while cur != NIL_NODE && hit == 0 && step < MAX_TREE_DEPTH;
-        ck = i_at(t.keys, cur);
+        while .cur != NIL_NODE && .hit == 0 && step < MAX_TREE_DEPTH;
+        ck = i_at(t.keys, .cur);
         if key < ck {
-            cur' = i_at(t.left, cur);
+            .cur' = i_at(t.left, .cur);
         } else if key > ck {
-            cur' = i_at(t.right, cur);
+            .cur' = i_at(t.right, .cur);
         } else {
-            hit' = 1;
-        };
+            .hit' = 1;
+        }
     };
     res.hit
 }
@@ -296,16 +296,16 @@ local avl_count_le(t: AvlArena, bound: int) -> int {
     res = loop step {
         initial .cur = t.root;
         initial .count = 0;
-        while cur != NIL_NODE && step < MAX_TREE_DEPTH;
-        ck = i_at(t.keys, cur);
+        while .cur != NIL_NODE && step < MAX_TREE_DEPTH;
+        ck = i_at(t.keys, .cur);
         if bound < ck {
-            cur' = i_at(t.left, cur);
+            .cur' = i_at(t.left, .cur);
         } else {
-            l = i_at(t.left, cur);
+            l = i_at(t.left, .cur);
             lsz = i_at(t.sz, l);
-            count' = count + lsz + 1;
-            cur' = i_at(t.right, cur);
-        };
+            .count' = .count + lsz + 1;
+            .cur' = i_at(t.right, .cur);
+        }
     };
     res.count
 }
@@ -322,24 +322,24 @@ local run_workload(total_ops: OpCount) = loop i {
     initial .range_sum: U56 = 0;
     initial .chk: U56 = 0;
     while i < total_ops;
-    s = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+    s = bitAnd(.rng * LCG_MULT + LCG_INC, LCG_MASK);
     op_kind = shr(s, OP_SHIFT) mod OP_MOD;
     key = shr(s, KEY_SHIFT) mod KEY_DOMAIN;
-    rng' = s;
+    .rng' = s;
     if op_kind == OP_CONTAINS {
-        res = avl_contains(tree, key);
-        found' = found + res;
-        chk' = bitAnd(chk * CHK_MULT + res + op_kind * OP_CHK_WEIGHT, MASK56);
+        res = avl_contains(.tree, key);
+        .found' = .found + res;
+        .chk' = bitAnd(.chk * CHK_MULT + res + op_kind * OP_CHK_WEIGHT, MASK56);
     } else if op_kind == OP_RANGE {
         span = shr(s, SPAN_SHIFT) mod SPAN_MOD + 1;
-        res = avl_range_count(tree, key, key + span);
-        range_sum' = bitAnd(range_sum + res, MASK56);
-        chk' = bitAnd(chk * CHK_MULT + res + op_kind * OP_CHK_WEIGHT, MASK56);
+        res = avl_range_count(.tree, key, key + span);
+        .range_sum' = bitAnd(.range_sum + res, MASK56);
+        .chk' = bitAnd(.chk * CHK_MULT + res + op_kind * OP_CHK_WEIGHT, MASK56);
     } else {
-        (next_tree, ins) = avl_insert(tree, key);
-        tree' = next_tree;
-        chk' = bitAnd(chk * CHK_MULT + ins + op_kind * OP_CHK_WEIGHT, MASK56);
-    };
+        (next_tree, ins) = avl_insert(.tree, key);
+        .tree' = next_tree;
+        .chk' = bitAnd(.chk * CHK_MULT + ins + op_kind * OP_CHK_WEIGHT, MASK56);
+    }
 };
 
 /// Executes `b_tree_ordered_set` for [total_ops] operations and formats the canonical digest line.

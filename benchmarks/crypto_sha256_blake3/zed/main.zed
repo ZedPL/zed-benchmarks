@@ -94,31 +94,31 @@ local b3_compress(cv: Hash8, lo: Hash8, hi: Hash8, t_lo: int, t_hi: int, blen: i
         initial .m15 = hi.h7;
         while r < 7;
         // Column quarter-rounds followed by diagonal quarter-rounds.
-        (a0, b0, c0, d0) = b3_g(v0, v4, v8, v12, m0, m1);
-        (a1, b1, c1, d1) = b3_g(v1, v5, v9, v13, m2, m3);
-        (a2, b2, c2, d2) = b3_g(v2, v6, v10, v14, m4, m5);
-        (a3, b3, c3, d3) = b3_g(v3, v7, v11, v15, m6, m7);
-        (v0', v5', v10', v15') = b3_g(a0, b1, c2, d3, m8, m9);
-        (v1', v6', v11', v12') = b3_g(a1, b2, c3, d0, m10, m11);
-        (v2', v7', v8', v13') = b3_g(a2, b3, c0, d1, m12, m13);
-        (v3', v4', v9', v14') = b3_g(a3, b0, c1, d2, m14, m15);
+        (a0, b0, c0, d0) = b3_g(.v0, .v4, .v8, .v12, .m0, .m1);
+        (a1, b1, c1, d1) = b3_g(.v1, .v5, .v9, .v13, .m2, .m3);
+        (a2, b2, c2, d2) = b3_g(.v2, .v6, .v10, .v14, .m4, .m5);
+        (a3, b3, c3, d3) = b3_g(.v3, .v7, .v11, .v15, .m6, .m7);
+        (.v0', .v5', .v10', .v15') = b3_g(a0, b1, c2, d3, .m8, .m9);
+        (.v1', .v6', .v11', .v12') = b3_g(a1, b2, c3, d0, .m10, .m11);
+        (.v2', .v7', .v8', .v13') = b3_g(a2, b3, c0, d1, .m12, .m13);
+        (.v3', .v4', .v9', .v14') = b3_g(a3, b0, c1, d2, .m14, .m15);
         // Apply the BLAKE3 message schedule permutation in registers.
-        m0' = m2;
-        m1' = m6;
-        m2' = m3;
-        m3' = m10;
-        m4' = m7;
-        m5' = m0;
-        m6' = m4;
-        m7' = m13;
-        m8' = m1;
-        m9' = m11;
-        m10' = m12;
-        m11' = m5;
-        m12' = m9;
-        m13' = m14;
-        m14' = m15;
-        m15' = m8;
+        .m0' = .m2;
+        .m1' = .m6;
+        .m2' = .m3;
+        .m3' = .m10;
+        .m4' = .m7;
+        .m5' = .m0;
+        .m6' = .m4;
+        .m7' = .m13;
+        .m8' = .m1;
+        .m9' = .m11;
+        .m10' = .m12;
+        .m11' = .m5;
+        .m12' = .m9;
+        .m13' = .m14;
+        .m14' = .m15;
+        .m15' = .m8;
     };
     Hash8(
         h0: bitXor(st.v0, st.v8),
@@ -160,7 +160,7 @@ local b3_chunk_cv(buf: [int], start: int, end: int, ctr: int, root_flag: int) ->
         flags = if b + 1 == n_blks { bitOr(f0, bitOr(B3_CHUNK_END, root_flag)) } else { f0 };
         lo = load_hash8_le(buf, boff, end);
         hi = load_hash8_le(buf, boff + 32, end);
-        cv' = b3_compress(cv, lo, hi, bitAnd(ctr, MASK32), shr(ctr, 32), take, flags);
+        .cv' = b3_compress(.cv, lo, hi, bitAnd(ctr, MASK32), shr(ctr, 32), take, flags);
     }.cv
 }
 
@@ -193,33 +193,35 @@ local b3_hash(buf: [int]) -> Hash8 {
                 // Merge completed right subtrees matching trailing zero bits of `(c + 1)`.
                 m = loop {
                     initial .cur = cv0;
-                    initial .csp = sp;
+                    initial .csp = .sp;
                     initial .tot = c + 1;
-                    while bitAnd(tot, 1) == 0;
-                    li = csp - 1;
-                    left = stk[li] else #outOfBounds -> @sentinel ZERO_HASH;
-                    cur' = b3_parent_cv(left, cur, 0);
-                    csp' = csp - 1;
-                    tot' = shr(tot, 1);
+                    while bitAnd(.tot, 1) == 0;
+                    li = .csp - 1;
+                    left = .stk[li] else #outOfBounds -> @sentinel ZERO_HASH;
+                    .cur' = b3_parent_cv(left, .cur, 0);
+                    .csp' = .csp - 1;
+                    .tot' = shr(.tot, 1);
                 };
-                stk' = if m.csp >= 0 && m.csp < stk.len { stk.set(m.csp, m.cur) } else { stk.push(m.cur) };
-                sp' = m.csp + 1;
+                .stk' = if m.csp >= 0 && m.csp < .stk.len { .stk.set(m.csp, m.cur) } else {
+                    .stk.push(m.cur)
+                };
+                .sp' = m.csp + 1;
             } else {
                 // Fold remaining stack entries down to the final root parent node.
                 fin = loop {
                     initial .cur = cv0;
-                    initial .csp = sp;
-                    while csp > 1;
-                    li = csp - 1;
-                    left = stk[li] else #outOfBounds -> @sentinel ZERO_HASH;
-                    cur' = b3_parent_cv(left, cur, 0);
-                    csp' = csp - 1;
+                    initial .csp = .sp;
+                    while .csp > 1;
+                    li = .csp - 1;
+                    left = .stk[li] else #outOfBounds -> @sentinel ZERO_HASH;
+                    .cur' = b3_parent_cv(left, .cur, 0);
+                    .csp' = .csp - 1;
                 };
                 rli = fin.csp - 1;
-                root_l = stk[rli] else #outOfBounds -> @sentinel ZERO_HASH;
-                out' = b3_parent_cv(root_l, fin.cur, B3_ROOT);
-                sp' = 0;
-            };
+                root_l = .stk[rli] else #outOfBounds -> @sentinel ZERO_HASH;
+                .out' = b3_parent_cv(root_l, fin.cur, B3_ROOT);
+                .sp' = 0;
+            }
         };
         res.out
     }
@@ -258,7 +260,7 @@ local fmt_b3_hex(h: Hash8) -> Utf8String = fmt_b3_word(h.h0)
 local make_seq_bytes(n: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
-    out' = out.push(i mod 251);
+    .out' = .out.push(i mod 251);
 }.out;
 
 /// Parses a non-negative byte length (`0..=1_048_576`) from [s], returning [fallback] if absent.
@@ -270,16 +272,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=104
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

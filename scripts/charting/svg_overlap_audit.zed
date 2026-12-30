@@ -28,15 +28,15 @@ local find_from(haystack: Utf8String, needle: Utf8String, start: int) -> int {
         // `start >= 0`, `start + i <= hn - nn`, and `j < nn` statically bound `start + i + j`.
         loop i {
             initial .pos = -1;
-            while start + i <= hn - nn && pos < 0;
+            while start + i <= hn - nn && .pos < 0;
             matched = loop j {
                 initial .ok = true;
-                while j < nn && ok;
+                while j < nn && .ok;
                 hb = haystack.byte_at(start + i + j) else #outOfBounds -> @sentinel -1;
                 nb = needle.byte_at(j) else #outOfBounds -> @sentinel -2;
-                ok' = hb == nb;
+                .ok' = hb == nb;
             }.ok;
-            pos' = if matched { start + i } else { pos };
+            .pos' = if matched { start + i } else { .pos };
         }.pos
     }
 }
@@ -54,13 +54,13 @@ local parse_num_at(s: Utf8String, pos: int) -> int {
         val = loop i {
             initial .acc = 0;
             initial .done = false;
-            while st + i < s.byte_len && !done;
+            while st + i < s.byte_len && !.done;
             b = s.byte_at(st + i) else #outOfBounds -> @sentinel 0;
             if b >= 48 && b <= 57 {
-                acc' = acc * 10 + (b - 48);
+                .acc' = .acc * 10 + (b - 48);
             } else {
-                done' = true;
-            };
+                .done' = true;
+            }
         }.acc;
         sign * val
     }
@@ -90,16 +90,16 @@ local visible_len(body: Utf8String) -> int {
         initial .in_ent = false;
         while i < n;
         b = body.byte_at(i);
-        if in_ent {
+        if .in_ent {
             if b == 59 {
-                in_ent' = false;
-            };
+                .in_ent' = false;
+            }
         } else if b == 38 {
-            cnt' = cnt + 1;
-            in_ent' = true;
+            .cnt' = .cnt + 1;
+            .in_ent' = true;
         } else {
-            cnt' = cnt + 1;
-        };
+            .cnt' = .cnt + 1;
+        }
     }.cnt
 }
 
@@ -115,15 +115,15 @@ local collect_text_boxes(svg: Utf8String) -> [TextBox] {
     loop step {
         initial .pos = 0;
         initial .out: [TextBox] = [];
-        while pos >= 0 && pos < n && step < 4096;
-        t0 = find_from(svg, "<text ", pos);
+        while .pos >= 0 && .pos < n && step < 4096;
+        t0 = find_from(svg, "<text ", .pos);
         if t0 < 0 {
-            pos' = n;
+            .pos' = n;
         } else {
             gt = find_from(svg, ">", t0);
             t1 = if gt >= 0 { find_from(svg, "</text>", gt + 1) } else { -1 };
             if gt < 0 || t1 < 0 {
-                pos' = n;
+                .pos' = n;
             } else {
                 rotated = find_from(svg, "rotate(", t0);
                 is_rot = rotated >= 0 && rotated < gt;
@@ -137,10 +137,10 @@ local collect_text_boxes(svg: Utf8String) -> [TextBox] {
                 h = fs * 78 div 100;
                 x0 = if anc == "middle" { tx - w div 2 } else if anc == "end" { tx - w } else { tx };
                 bx = TextBox(x0:, y0: ty - h, x1: x0 + w, y1: ty, font_px: fs, body:);
-                out' = if !is_rot && chars > 0 { out.push(bx) } else { out };
-                pos' = t1 + 7;
-            };
-        };
+                .out' = if !is_rot && chars > 0 { .out.push(bx) } else { .out };
+                .pos' = t1 + 7;
+            }
+        }
     }.out
 }
 
@@ -155,28 +155,28 @@ local count_non_uniform_pills(svg: Utf8String) -> int {
         initial .pos = start_pos;
         initial .first_w = -1;
         initial .mismatches = 0;
-        while pos >= 0 && pos < end_pos && step < 512;
-        r0 = find_from(svg, "<rect ", pos);
+        while .pos >= 0 && .pos < end_pos && step < 512;
+        r0 = find_from(svg, "<rect ", .pos);
         if r0 < 0 || r0 >= end_pos {
-            pos' = end_pos;
+            .pos' = end_pos;
         } else {
             gt = find_from(svg, ">", r0);
             if gt < 0 || gt > end_pos {
-                pos' = end_pos;
+                .pos' = end_pos;
             } else {
                 rx = attr_int(svg, r0, gt, " rx=\"", 0);
                 if rx == 6 {
                     rw = attr_int(svg, r0, gt, " width=\"", 0);
-                    if first_w < 0 {
-                        first_w' = rw;
+                    if .first_w < 0 {
+                        .first_w' = rw;
                     } else {
-                        diff = if rw >= first_w { rw - first_w } else { first_w - rw };
-                        mismatches' = if diff > 1 { mismatches + 1 } else { mismatches };
-                    };
-                };
-                pos' = gt + 1;
-            };
-        };
+                        diff = if rw >= .first_w { rw - .first_w } else { .first_w - rw };
+                        .mismatches' = if diff > 1 { .mismatches + 1 } else { .mismatches };
+                    }
+                }
+                .pos' = gt + 1;
+            }
+        }
     }.mismatches
 }
 
@@ -190,7 +190,7 @@ audit_svg_string(svg: Utf8String) -> SvgAuditResult {
         initial .cnt = 0;
         while i < boxes.len;
         b = boxes[i];
-        cnt' = if b.font_px < 12 { cnt + 1 } else { cnt };
+        .cnt' = if b.font_px < 12 { .cnt + 1 } else { .cnt };
     }.cnt;
     ov = loop i {
         initial .cnt = 0;
@@ -202,15 +202,15 @@ audit_svg_string(svg: Utf8String) -> SvgAuditResult {
             initial .bi = i + 1;
             initial .c = 0;
             initial .f = "";
-            while bi >= 0 && bi < boxes.len;
-            b = boxes[bi];
+            while .bi >= 0 && .bi < boxes.len;
+            b = boxes[.bi];
             hit = boxes_overlap(a, b);
-            c' = if hit { c + 1 } else { c };
-            f' = if hit && f == "" { a.body ++ " <-> " ++ b.body } else { f };
-            bi' = bi + 1;
+            .c' = if hit { .c + 1 } else { .c };
+            .f' = if hit && .f == "" { a.body ++ " <-> " ++ b.body } else { .f };
+            .bi' = .bi + 1;
         };
-        cnt' = cnt + inner.c;
-        first' = if first == "" && inner.f != "" { inner.f } else { first };
+        .cnt' = .cnt + inner.c;
+        .first' = if .first == "" && inner.f != "" { inner.f } else { .first };
     };
     SvgAuditResult(
         text_count: boxes.len,
@@ -291,9 +291,9 @@ main(m: MainArgs) -> int {
                 ++ "${r.overlaps}"
                 ++ detail
                 ++ "\n";
-            checked' = checked + 1;
-            failed' = if ok { failed } else { failed + 1 };
-        };
+            .checked' = .checked + 1;
+            .failed' = if ok { .failed } else { .failed + 1 };
+        }
     };
     m.stdout <- "SVG_AUDIT_SUMMARY checked=${res.checked} failed=${res.failed}\n";
     if res.failed == 0 && res.checked > 0 { 0 } else { 1 }

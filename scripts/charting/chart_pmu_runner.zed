@@ -41,9 +41,9 @@ local quad_alloc_neg(n: int) -> int = loop i {
     row = loop j {
         initial .xs: [int] = [];
         while j < n;
-        xs' = xs.push(i + j);
+        .xs' = .xs.push(i + j);
     }.xs;
-    tot' = tot + row.len;
+    .tot' = .tot + row.len;
 }.tot;
 
 /// Opens the hardware instruction counter (`PERF_COUNT_HW_INSTRUCTIONS`), returning its fd or `-1`.
@@ -84,7 +84,7 @@ local pmu_clamp_loop(n: int) -> int {
         tot = loop i {
             initial .acc = IDX_ZERO;
             while i < n;
-            acc' = acc + bench_o1_verdict_and_clamp(i);
+            .acc' = .acc + bench_o1_verdict_and_clamp(i);
         }.acc;
         cnt = stop_pmu(fd);
         _ = close_pmu(fd);

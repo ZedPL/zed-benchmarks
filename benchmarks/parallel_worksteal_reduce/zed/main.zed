@@ -99,12 +99,12 @@ local parse_nonneg_int(s: Utf8String, fallback: int[1..=5000000]) -> int[0..=500
         while !done && idx < s.len();
         b = s.byte_at(idx);
         if b is int[48..=57] {
-            next_acc = acc * DEC_BASE + (b - ASCII_ZERO);
-            acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
-            saw' = true;
+            next_acc = .acc * DEC_BASE + (b - ASCII_ZERO);
+            .acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
+            .saw' = true;
         } else {
             done' = true;
-        };
+        }
     };
     if res.saw { res.acc } else { fallback }
 }
@@ -119,8 +119,8 @@ local collatz_item_work(idx: int) -> int {
         while v > 1 && step < COLLATZ_MAX_STEPS;
         nv = if bitAnd(v, EVEN_MASK) == 0 { shr(v, HALF_SHIFT) } else { COLLATZ_MUL * v + COLLATZ_ADD };
         v' = nv;
-        peak' = if nv > peak { nv } else { peak };
-        steps' = steps + 1;
+        .peak' = if nv > .peak { nv } else { .peak };
+        .steps' = .steps + 1;
     };
     h1 = (fin.steps * HORNER_A + fin.peak mod PEAK_MOD) mod POLY_MOD;
     (h1 * HORNER_B + idx mod IDX_MOD * HORNER_C) mod POLY_MOD
@@ -135,15 +135,15 @@ local resolve_workers() -> int {
             initial .acc = 0;
             initial .saw = false;
             initial .done = false;
-            while i < s.byte_len && !done;
+            while i < s.byte_len && !.done;
             b = s.byte_at(i);
             if b >= ASCII_ZERO && b <= ASCII_NINE {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
             st.acc

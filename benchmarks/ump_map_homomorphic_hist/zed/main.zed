@@ -44,8 +44,8 @@ local build_histogram(n: int) -> Map(int, int) = loop i {
     initial .m: Map(int, int) = {};
     while i < n;
     k = (i * KEY_MUL + KEY_ADD) mod BUCKET_COUNT;
-    prev = m.get(k) else #notFound -> @sentinel 0;
-    m' = m.set(k, prev + weight_of(i));
+    prev = .m.get(k) else #notFound -> @sentinel 0;
+    .m' = .m.set(k, prev + weight_of(i));
 }.m;
 
 /// Consumer summing all bucket weights in [m] and returning `(bucket_count, total)`.
@@ -54,7 +54,7 @@ local total_weight(m: Map(int, int)) -> (int, int) {
     total = loop i {
         initial .acc = 0;
         while i < vs.len;
-        acc' = acc + vs[i];
+        .acc' = .acc + vs[i];
     }.acc;
     (vs.len, total)
 }
@@ -85,16 +85,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

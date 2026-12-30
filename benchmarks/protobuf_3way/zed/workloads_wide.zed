@@ -43,13 +43,13 @@ local sum_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
         while pos < end && step < 1048575;
         b0 = buf[pos] else #outOfBounds -> @sentinel 0;
         if b0 < VARINT_CONT {
-            sum' = min(max(sum + b0, 0), 4611686018427387903);
+            .sum' = min(max(.sum + b0, 0), 4611686018427387903);
             pos' = min(pos + 1, 1048575);
         } else {
             p1 = pos + 1;
             b1 = buf[p1] else #outOfBounds -> @sentinel 0;
             if b1 < VARINT_CONT {
-                sum' = min(max(sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 0), 4611686018427387903);
+                .sum' = min(max(.sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 0), 4611686018427387903);
                 pos' = min(pos + 2, 1048575);
             } else {
                 vpk = loop vi {
@@ -60,17 +60,17 @@ local sum_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
                     );
                     initial sh: int[14..=63] = 14;
                     initial done = false;
-                    while !done && j < end && sh < 42 && vi < 10;
-                    b = buf[j] else #outOfBounds -> @sentinel 0;
-                    acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), sh)), MASK_U42);
-                    j' = min(j + 1, 1048575);
+                    while !done && .j < end && sh < 42 && vi < 10;
+                    b = buf[.j] else #outOfBounds -> @sentinel 0;
+                    .acc' = bitAnd(bitOr(.acc, shl(bitAnd(b, VARINT_MASK), sh)), MASK_U42);
+                    .j' = min(.j + 1, 1048575);
                     sh' = min(sh + 7, 63);
                     done' = b < VARINT_CONT;
                 };
-                sum' = min(max(sum + bitAnd(vpk.acc, MASK_U42), 0), 4611686018427387903);
+                .sum' = min(max(.sum + bitAnd(vpk.acc, MASK_U42), 0), 4611686018427387903);
                 pos' = min(max(vpk.j, 0), 1048575);
-            };
-        };
+            }
+        }
     }.sum
 }
 
@@ -160,11 +160,11 @@ dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
             pk = dec_varint_u42(buf, p0, end);
-            rid' = bitAnd(pk, MASK_U42);
+            .rid' = bitAnd(pk, MASK_U42);
             pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 25 {
             pk = dec_varint_u42(buf, p0, end);
-            prio' = bitAnd(pk, MASK_U42);
+            .prio' = bitAnd(pk, MASK_U42);
             pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 18 {
             if wtype == WIRE_LEN {
@@ -174,13 +174,13 @@ dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
                 };
                 s0: Pos = min(max(shr(lpk, 42), 0), 1048575);
                 se: Pos = min(s0 + bitAnd(lpk, 1048575), 1048575);
-                msum' = min(max(msum + sum_packed_span(buf, s0, se), 0), 4611686018427387903);
+                .msum' = min(max(.msum + sum_packed_span(buf, s0, se), 0), 4611686018427387903);
                 pos' = se;
             } else {
                 pk = dec_varint_u42(buf, p0, end);
-                msum' = min(max(msum + bitAnd(pk, MASK_U42), 0), 4611686018427387903);
+                .msum' = min(max(.msum + bitAnd(pk, MASK_U42), 0), 4611686018427387903);
                 pos' = min(max(shr(pk, 42), 0), 1048575);
-            };
+            }
         } else if wtype == WIRE_LEN {
             lb = buf[p0] else #outOfBounds -> @sentinel 0;
             pos' = if lb < VARINT_CONT { min(p0 + 1 + lb, 1048575) } else {
@@ -200,8 +200,11 @@ dec_wide_selective(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
             };
         } else {
             pos' = skip_field(buf, p0, end, wtype);
-        };
+        }
     };
     h1 = chk_mix_u64(0, bitAnd(st.rid, 4611686018427387903));
-    chk_mix(chk_mix(h1, min(max(st.prio, -4611686018427387903), 4611686018427387903)), min(max(st.msum, -4611686018427387903), 4611686018427387903))
+    chk_mix(
+        chk_mix(h1, min(max(st.prio, -4611686018427387903), 4611686018427387903)),
+        min(max(st.msum, -4611686018427387903), 4611686018427387903),
+    )
 }

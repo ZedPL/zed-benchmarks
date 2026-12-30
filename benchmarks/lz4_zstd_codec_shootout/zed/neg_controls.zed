@@ -12,16 +12,16 @@ bench_neg_quadratic(n: int) -> int = loop i {
     inner = loop j {
         initial .s = 0;
         while j < n;
-        s' = s + (i + j) mod 7;
+        .s' = .s + (i + j) mod 7;
     }.s;
-    acc' = acc + inner;
+    .acc' = .acc + inner;
 }.acc;
 
 /// Fail-closed negative control (`ExpectZero`): intentionally allocates a heap array of length [n].
 bench_zero_neg_unexpected_alloc(n: int) -> int = loop i {
     initial .xs: [int] = [];
     while i < n;
-    xs' = xs.push(i);
+    .xs' = .xs.push(i);
 }.xs.len;
 
 /// Verifies corrupt LZ4 header and out-of-bounds back-reference offset reject fail-closed.

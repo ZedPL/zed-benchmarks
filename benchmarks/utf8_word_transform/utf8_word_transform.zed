@@ -188,37 +188,37 @@ local build_corpus(n: int) -> [int] {
         initial .pos = 0;
         initial .rng = CORPUS_SEED;
         initial .buf: [int] = [];
-        while pos < n;
-        rem = n - pos;
-        s1 = next_rng(rng);
+        while .pos < n;
+        rem = n - .pos;
+        s1 = next_rng(.rng);
         kind = s1 mod PCT_MOD;
         s2 = next_rng(s1);
         if rem >= UTF8_LEN_3 && kind < PCT_UTF8_3B {
-            buf' = buf.push(UTF8_EMDASH_B0).push(UTF8_EMDASH_B1).push(UTF8_EMDASH_B2);
-            pos' = pos + UTF8_LEN_3;
-            rng' = s2;
+            .buf' = .buf.push(UTF8_EMDASH_B0).push(UTF8_EMDASH_B1).push(UTF8_EMDASH_B2);
+            .pos' = .pos + UTF8_LEN_3;
+            .rng' = s2;
         } else if rem >= UTF8_LEN_2 && kind < PCT_UTF8_2B {
             cbyte = UTF8_CONT_BASE + bitAnd(s2, UTF8_CONT_MASK);
-            buf' = buf.push(UTF8_LATIN1_LEAD).push(cbyte);
-            pos' = pos + UTF8_LEN_2;
-            rng' = s2;
+            .buf' = .buf.push(UTF8_LATIN1_LEAD).push(cbyte);
+            .pos' = .pos + UTF8_LEN_2;
+            .rng' = s2;
         } else if kind < PCT_DELIM {
-            buf' = buf.push(delim_byte(bitAnd(s2, DELIM_MASK)));
-            pos' = pos + 1;
-            rng' = s2;
+            .buf' = .buf.push(delim_byte(bitAnd(s2, DELIM_MASK)));
+            .pos' = .pos + 1;
+            .rng' = s2;
         } else if kind < PCT_DIGIT {
-            buf' = buf.push(ASCII_ZERO + s2 mod DEC_RADIX);
-            pos' = pos + 1;
-            rng' = s2;
+            .buf' = .buf.push(ASCII_ZERO + s2 mod DEC_RADIX);
+            .pos' = .pos + 1;
+            .rng' = s2;
         } else if kind < PCT_UPPER {
-            buf' = buf.push(ASCII_UPPER_A + s2 mod ALPHA_COUNT);
-            pos' = pos + 1;
-            rng' = s2;
+            .buf' = .buf.push(ASCII_UPPER_A + s2 mod ALPHA_COUNT);
+            .pos' = .pos + 1;
+            .rng' = s2;
         } else {
-            buf' = buf.push(ASCII_LOWER_A + s2 mod ALPHA_COUNT);
-            pos' = pos + 1;
-            rng' = s2;
-        };
+            .buf' = .buf.push(ASCII_LOWER_A + s2 mod ALPHA_COUNT);
+            .pos' = .pos + 1;
+            .rng' = s2;
+        }
     };
     res.buf
 }
@@ -229,23 +229,23 @@ local scan_utf8(buf: [int], n: int) -> (int, int) {
         initial .pos = 0;
         initial .codepoints = 0;
         initial .utf8_multi = 0;
-        while pos < n;
-        b = get_byte(buf, pos);
+        while .pos < n;
+        b = get_byte(buf, .pos);
         if b < UTF8_CONT_BASE {
-            pos' = pos + 1;
-            codepoints' = codepoints + 1;
-        } else if b >= UTF8_2B_MIN && b <= UTF8_2B_MAX && pos + 1 < n {
-            pos' = pos + UTF8_LEN_2;
-            codepoints' = codepoints + 1;
-            utf8_multi' = utf8_multi + 1;
-        } else if b >= UTF8_3B_MIN && b <= UTF8_3B_MAX && pos + UTF8_LEN_2 < n {
-            pos' = pos + UTF8_LEN_3;
-            codepoints' = codepoints + 1;
-            utf8_multi' = utf8_multi + 1;
+            .pos' = .pos + 1;
+            .codepoints' = .codepoints + 1;
+        } else if b >= UTF8_2B_MIN && b <= UTF8_2B_MAX && .pos + 1 < n {
+            .pos' = .pos + UTF8_LEN_2;
+            .codepoints' = .codepoints + 1;
+            .utf8_multi' = .utf8_multi + 1;
+        } else if b >= UTF8_3B_MIN && b <= UTF8_3B_MAX && .pos + UTF8_LEN_2 < n {
+            .pos' = .pos + UTF8_LEN_3;
+            .codepoints' = .codepoints + 1;
+            .utf8_multi' = .utf8_multi + 1;
         } else {
-            pos' = pos + 1;
-            codepoints' = codepoints + 1;
-        };
+            .pos' = .pos + 1;
+            .codepoints' = .codepoints + 1;
+        }
     };
     (res.codepoints, res.utf8_multi)
 }
@@ -258,36 +258,36 @@ local transform_words(buf: [int], n: int) -> ([int], int, int) {
         initial .words = 0;
         initial .folded = 0;
         initial .out: [int] = [];
-        while pos < n;
-        b = get_byte(buf, pos);
-        if b == UTF8_LATIN1_LEAD && pos + 1 < n {
-            b2 = get_byte(buf, pos + 1);
+        while .pos < n;
+        b = get_byte(buf, .pos);
+        if b == UTF8_LATIN1_LEAD && .pos + 1 < n {
+            b2 = get_byte(buf, .pos + 1);
             is_upper = b2 >= LATIN1_UPPER_MIN && b2 <= LATIN1_UPPER_MAX && b2 != LATIN1_MULT_SIGN;
             nb2 = if is_upper then b2 + CASE_FOLD_DELTA else b2;
             is_letter = b2 != LATIN1_MULT_SIGN && b2 != LATIN1_DIV_SIGN;
-            words' = if is_letter && !in_word then words + 1 else words;
-            in_word' = is_letter;
-            folded' = if is_upper then folded + 1 else folded;
-            out' = out.push(UTF8_LATIN1_LEAD).push(nb2);
-            pos' = pos + UTF8_LEN_2;
-        } else if b >= UTF8_3B_MIN && b <= UTF8_3B_MAX && pos + UTF8_LEN_2 < n {
-            b1 = get_byte(buf, pos + 1);
-            b2 = get_byte(buf, pos + UTF8_LEN_2);
-            in_word' = false;
-            out' = out.push(b).push(b1).push(b2);
-            pos' = pos + UTF8_LEN_3;
+            .words' = if is_letter && !.in_word then .words + 1 else .words;
+            .in_word' = is_letter;
+            .folded' = if is_upper then .folded + 1 else .folded;
+            .out' = .out.push(UTF8_LATIN1_LEAD).push(nb2);
+            .pos' = .pos + UTF8_LEN_2;
+        } else if b >= UTF8_3B_MIN && b <= UTF8_3B_MAX && .pos + UTF8_LEN_2 < n {
+            b1 = get_byte(buf, .pos + 1);
+            b2 = get_byte(buf, .pos + UTF8_LEN_2);
+            .in_word' = false;
+            .out' = .out.push(b).push(b1).push(b2);
+            .pos' = .pos + UTF8_LEN_3;
         } else {
             is_upper = b >= ASCII_UPPER_A && b <= ASCII_UPPER_Z;
             nb = if is_upper then b + CASE_FOLD_DELTA else b;
             is_word = is_upper
                 || b >= ASCII_LOWER_A && b <= ASCII_LOWER_Z
                 || b >= ASCII_ZERO && b <= ASCII_NINE;
-            words' = if is_word && !in_word then words + 1 else words;
-            in_word' = is_word;
-            folded' = if is_upper then folded + 1 else folded;
-            out' = out.push(nb);
-            pos' = pos + 1;
-        };
+            .words' = if is_word && !.in_word then .words + 1 else .words;
+            .in_word' = is_word;
+            .folded' = if is_upper then .folded + 1 else .folded;
+            .out' = .out.push(nb);
+            .pos' = .pos + 1;
+        }
     };
     (res.out, res.words, res.folded)
 }
@@ -298,7 +298,7 @@ local digest_fnv1a32(buf: [int], n: int) -> int {
         initial .h = FNV1A_OFFSET_32;
         while i < n;
         b = get_byte(buf, i);
-        h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
+        .h' = bitAnd(bitXor(.h, b) * FNV1A_PRIME_32, U32_MASK);
     };
     res.h
 }
@@ -340,16 +340,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=10000000]) -> int[0..=10
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_RADIX + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }

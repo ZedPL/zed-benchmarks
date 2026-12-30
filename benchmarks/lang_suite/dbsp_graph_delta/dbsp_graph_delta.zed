@@ -24,7 +24,7 @@ local make_zeros(len: int[0..=64]) -> [int] {
     res = loop i {
         initial .arr: [int] = [];
         while i < len;
-        arr' = arr.push(0);
+        .arr' = .arr.push(0);
     };
     res.arr
 }
@@ -60,10 +60,14 @@ bench_dbsp_graph_delta(n: int[0..=1048576]) -> int[0..=1000000006] {
         // Exact bilinear DBSP delta for `sum_w (out_deg[w] * in_deg[w])`.
         delta_join = if u == v { d * old_in_u + old_out_u * d + d * d } else { d * old_in_u + old_out_v * d };
         next_sum = join_sum + delta_join;
-        out_deg' = if u < out_deg.len { out_deg.set(u, new_out_u) else #outOfBounds -> @sentinel out_deg } else { out_deg };
-        in_deg' = if v < in_deg.len { in_deg.set(v, new_in_v) else #outOfBounds -> @sentinel in_deg } else { in_deg };
+        out_deg' = if u < out_deg.len {
+            out_deg.set(u, new_out_u) else #outOfBounds -> @sentinel out_deg
+        } else { out_deg };
+        in_deg' = if v < in_deg.len { in_deg.set(v, new_in_v) else #outOfBounds -> @sentinel in_deg } else {
+            in_deg
+        };
         join_sum' = next_sum;
-        acc' = wrap_mod(acc * 31 + next_sum);
+        .acc' = wrap_mod(.acc * 31 + next_sum);
     };
     res.acc
 }
@@ -76,15 +80,15 @@ local parse_n(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
             initial .acc: int[0..=1048576] = 0;
             initial .saw = false;
             initial .done = false;
-            while i < len && !done;
+            while i < len && !.done;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                next = acc * 10 + (b - 48);
-                acc' = if next <= 1048576 { next } else { 1048576 };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * 10 + (b - 48);
+                .acc' = if next <= 1048576 { next } else { 1048576 };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { fallback } else if st.acc < 1 { 1 } else { st.acc }
     }

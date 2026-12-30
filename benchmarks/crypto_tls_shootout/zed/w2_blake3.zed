@@ -234,24 +234,24 @@ run_w2_blake3(n: int[0..=1000000]) -> Utf8String {
         initial .cv = B3Cv(v0: IV0, v1: IV1, v2: IV2, v3: IV3, v4: IV4, v5: IV5, v6: IV6, v7: IV7);
         while i < n;
         msg = B3Msg(
-            m0: cv.v0,
-            m1: cv.v1,
-            m2: cv.v2,
-            m3: cv.v3,
-            m4: cv.v4,
-            m5: cv.v5,
-            m6: cv.v6,
-            m7: cv.v7,
+            m0: .cv.v0,
+            m1: .cv.v1,
+            m2: .cv.v2,
+            m3: .cv.v3,
+            m4: .cv.v4,
+            m5: .cv.v5,
+            m6: .cv.v6,
+            m7: .cv.v7,
             m8: add32(i, 0x0102_0304),
             m9: add32(i, 0x0506_0708),
             m10: add32(i, 0x090A_0B0C),
             m11: add32(i, 0x0D0E_0F10),
-            m12: bitXor(cv.v0, i),
-            m13: bitXor(cv.v1, i),
-            m14: bitXor(cv.v2, i),
-            m15: bitXor(cv.v3, i),
+            m12: bitXor(.cv.v0, i),
+            m13: bitXor(.cv.v1, i),
+            m14: bitXor(.cv.v2, i),
+            m15: bitXor(.cv.v3, i),
         );
-        cv' = b3_compress(cv, msg, i, 0, 64, FLAGS_SINGLE_ROOT);
+        .cv' = b3_compress(.cv, msg, i, 0, 64, FLAGS_SINGLE_ROOT);
     }.cv;
     "w2_blake3 n="
         ++ fmt_nonneg(n)

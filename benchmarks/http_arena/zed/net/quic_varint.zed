@@ -43,7 +43,7 @@ q_decode_varint_raw(buf: [int], off: int) -> (int, int) | #incomplete {
             val = loop i {
                 initial .v = bitAnd(b0, 63);
                 while i + 1 < vlen;
-                v' = shl(v, 8) + q_byte(buf, off + 1 + i);
+                .v' = shl(.v, 8) + q_byte(buf, off + 1 + i);
             }.v;
             (val, off + vlen)
         }
@@ -57,8 +57,8 @@ q_vi_or_empty(dst: [int], v: int) -> [int] = q_append_varint_impl(dst, v)
 /// Skips [count] consecutive QUIC variable-length integers in [buf] from [start], or `-1` on EOF.
 q_skip_varints(buf: [int], start: int, count: int) -> int = loop i {
     initial .p = start;
-    while i < count && p >= 0;
-    p' = match q_decode_varint_raw(buf, p) { #incomplete -> -1, (_, nx) -> nx };
+    while i < count && .p >= 0;
+    .p' = match q_decode_varint_raw(buf, .p) { #incomplete -> -1, (_, nx) -> nx };
 }.p;
 
 /// Computes minimal wire byte length (`1..=4`) for QUIC packet number [pn].
@@ -72,14 +72,14 @@ q_append_pn(dst: [int], pn: int, plen: int[1..=4]) -> [int] = loop i {
     while i < plen;
     rem = plen - 1 - i;
     shift = if rem > 0 then rem * 8 else 0;
-    o' = o.push(bitAnd(shr(pn, shift), 255));
+    .o' = .o.push(bitAnd(shr(pn, shift), 255));
 }.o;
 
 /// Reads a big-endian [nbytes]-byte integer (`1..=4`) starting at [off] in [buf].
 q_read_be(buf: [int], off: int, nbytes: int[1..=4]) -> int = loop i {
     initial .v = 0;
     while i < nbytes;
-    v' = shl(v, 8) + q_byte(buf, off + i);
+    .v' = shl(.v, 8) + q_byte(buf, off + i);
 }.v;
 
 /// Encodes an RFC 9000 §17.2 Long Header QUIC packet (`Initial`, `0-RTT`, `Handshake`, or `Retry`).

@@ -36,15 +36,15 @@ local has_substr(haystack: Utf8String, needle: Utf8String) -> bool {
         // `i <= hn - nn` and `j < nn` statically bound `i + j < haystack.byte_len`.
         loop i {
             initial .found = false;
-            while i <= hn - nn && !found;
+            while i <= hn - nn && !.found;
             matched = loop j {
                 initial .ok = true;
-                while j < nn && ok;
+                while j < nn && .ok;
                 hb = haystack.byte_at(i + j) else #outOfBounds -> @sentinel -1;
                 nb = needle.byte_at(j) else #outOfBounds -> @sentinel -2;
-                ok' = hb == nb;
+                .ok' = hb == nb;
             }.ok;
-            found' = matched;
+            .found' = matched;
         }.found
     }
 }

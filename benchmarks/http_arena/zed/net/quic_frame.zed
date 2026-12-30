@@ -457,16 +457,16 @@ quic_decode_frames(buf: [int]) -> [QuicFrame] | #incomplete | #quicProtocolError
         initial pos = 0;
         initial .frames: [QuicFrame] = [];
         initial .err = 0;
-        while pos < buf.len && err == 0;
+        while pos < buf.len && .err == 0;
         match quic_decode_frame(buf, pos) {
             #incomplete -> {
-                err' = 1;
+                .err' = 1;
             },
             #quicProtocolError -> {
-                err' = 2;
+                .err' = 2;
             },
             fo -> {
-                frames' = frames.push(fo.frame);
+                .frames' = .frames.push(fo.frame);
                 pos' = fo.next_off;
             },
         };

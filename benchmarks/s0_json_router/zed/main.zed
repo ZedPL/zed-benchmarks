@@ -115,15 +115,15 @@ local parse_reqs(s: Utf8String, fallback: ReqCount) -> ReqCount {
             initial .acc: int[0..=10000000] = 0;
             initial .saw = false;
             initial .done = false;
-            while !done && i < len;
+            while !.done && i < len;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                next = acc * 10 + (b - 48);
-                acc' = if next <= MAX_REQS then next else MAX_REQS;
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * 10 + (b - 48);
+                .acc' = if next <= MAX_REQS then next else MAX_REQS;
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_REQS then MIN_REQS else v
@@ -136,10 +136,10 @@ local span_eq(s: Utf8String, start: int, end: int, lit: Utf8String) -> bool {
     if end - start != n { false } else {
         loop k {
             initial .ok = true;
-            while ok && k < n;
+            while .ok && k < n;
             if s_byte(s, start + k) != lit.byte_at(k) {
-                ok' = false;
-            };
+                .ok' = false;
+            }
         }.ok
     }
 }
@@ -151,13 +151,13 @@ local span_parse_int(s: Utf8String, start: int, end: int) -> (bool, int) {
         res = loop k {
             initial .ok = true;
             initial .acc = 0;
-            while ok && k < n;
+            while .ok && k < n;
             b = s_byte(s, start + k);
             if b is int[48..=57] {
-                acc' = acc * 10 + (b - 48);
+                .acc' = .acc * 10 + (b - 48);
             } else {
-                ok' = false;
-            };
+                .ok' = false;
+            }
         };
         (res.ok, res.acc)
     }
@@ -170,22 +170,22 @@ local split_path(path: Utf8String) {
         initial .pos = 0;
         initial .starts: [int] = [];
         initial .ends: [int] = [];
-        while pos < len && step < len;
+        while .pos < len && step < len;
         s0 = loop a {
-            initial .p = pos;
-            while p < len && a < len && s_byte(path, p) == 47;
-            p' = p + 1;
+            initial .p = .pos;
+            while .p < len && a < len && s_byte(path, .p) == 47;
+            .p' = .p + 1;
         }.p;
         e0 = loop b {
             initial .p = s0;
-            while p < len && b < len && s_byte(path, p) != 47;
-            p' = p + 1;
+            while .p < len && b < len && s_byte(path, .p) != 47;
+            .p' = .p + 1;
         }.p;
-        pos' = e0;
+        .pos' = e0;
         if e0 > s0 {
-            starts' = starts.push(s0);
-            ends' = ends.push(e0);
-        };
+            .starts' = .starts.push(s0);
+            .ends' = .ends.push(e0);
+        }
     }
 }
 
@@ -274,14 +274,14 @@ local find_key_value_start(json: Utf8String, key: Utf8String) -> int {
     limit = len - klen - 2;
     loop i {
         initial .found = -1;
-        while found < 0 && i < limit;
+        while .found < 0 && i < limit;
         // Match `"` (34), literal key bytes, `"` (34), `:` (58).
         if s_byte(json, i) == 34
             && s_byte(json, i + 1 + klen) == 34
             && s_byte(json, i + 2 + klen) == 58
             && span_eq(json, i + 1, i + 1 + klen, key) {
-            found' = i + 3 + klen;
-        };
+            .found' = i + 3 + klen;
+        }
     }.found
 }
 
@@ -293,13 +293,13 @@ local scan_json_int(json: Utf8String, key: Utf8String) -> int {
         loop k {
             initial .acc = 0;
             initial .active = true;
-            while active && pos + k < len;
+            while .active && pos + k < len;
             b = s_byte(json, pos + k);
             if b is int[48..=57] {
-                acc' = acc * 10 + (b - 48);
+                .acc' = .acc * 10 + (b - 48);
             } else {
-                active' = false;
-            };
+                .active' = false;
+            }
         }.acc
     }
 }
@@ -312,13 +312,13 @@ local scan_json_str_hash(json: Utf8String, key: Utf8String) -> int {
         loop k {
             initial .h = 0;
             initial .active = true;
-            while active && pos + 1 + k < len;
+            while .active && pos + 1 + k < len;
             b = s_byte(json, pos + 1 + k);
             if b == 34 {
-                active' = false;
+                .active' = false;
             } else {
-                h' = bitAnd(h * 31 + b, 65535);
-            };
+                .h' = bitAnd(.h * 31 + b, 65535);
+            }
         }.h
     }
 }
@@ -370,7 +370,7 @@ local run_router(total_reqs: ReqCount) = loop i {
     initial .chk: U56 = 0;
     while i < total_reqs;
     // Two LCG steps per request match the C11 reference benchmark stream bit-for-bit.
-    s1 = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+    s1 = bitAnd(.rng * LCG_MULT + LCG_INC, LCG_MASK);
     route_case = shr(s1, 16) mod NUM_GEN_CASES;
     p1 = shr(s1, 8) mod 9999 + 1;
     s2 = bitAnd(s1 * LCG_MULT + LCG_INC, LCG_MASK);
@@ -383,15 +383,15 @@ local run_router(total_reqs: ReqCount) = loop i {
     j_qty = scan_json_int(body, "qty");
     j_prio = scan_json_int(body, "prio");
     j_tag = scan_json_str_hash(body, "tag");
-    rng' = s2;
+    .rng' = s2;
     if rm.route_id is #notFound {
-        missed' = missed + 1;
+        .missed' = .missed + 1;
     } else {
-        matched' = matched + 1;
-    };
-    param_sum' = bitAnd(param_sum + rm.param1 + rm.param2, MASK56);
-    chk' = bitAnd(
-        chk * 31 + (ROUTE_CODE[rm.route_id] + 1) + rm.param1 + rm.param2 + j_qty + j_prio + j_tag,
+        .matched' = .matched + 1;
+    }
+    .param_sum' = bitAnd(.param_sum + rm.param1 + rm.param2, MASK56);
+    .chk' = bitAnd(
+        .chk * 31 + (ROUTE_CODE[rm.route_id] + 1) + rm.param1 + rm.param2 + j_qty + j_prio + j_tag,
         MASK56,
     );
 };

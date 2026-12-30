@@ -31,7 +31,7 @@ local emit_svg(m: MainArgs, path: Utf8String, res: AuditedSvg) -> bool = match r
             m.stdout <- "wrote " ++ path ++ "\n";
         } else {
             m.stdout <- "ERROR writing " ++ path ++ "\n";
-        };
+        }
         ok
     },
 };
@@ -46,7 +46,7 @@ local emit_all_ml_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
         ok = if b.id.byte_len > 0 {
             emit_svg(m, root ++ "/charts/" ++ b.id ++ ".svg", render_ml_detail_svg(doc, b))
         } else { false };
-        cnt' = if ok { cnt + 1 } else { cnt };
+        .cnt' = if ok { .cnt + 1 } else { .cnt };
     }.cnt;
     ok_bar = emit_svg(m, root ++ "/docs/charts/ml_vs_c_bar.svg", render_ml_vs_c_bar_svg(doc));
     ok_sc = emit_svg(m, root ++ "/docs/charts/ml_scaling.svg", render_ml_scaling_svg(doc));

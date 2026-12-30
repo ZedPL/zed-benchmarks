@@ -241,7 +241,9 @@ local w3_delta_fill_tco(
     k: int[0..=16383] = if k_raw is int[0..=16383] then k_raw else 0;
     v = r1 div 65536 mod 21 - 10;
     w = if bitAnd(r1 div 16777216, 1) == 1 then 1 else -1;
-    rk1: [int[0..=16383]] = if slot < rk.len { rk.set(slot, k) else #outOfBounds -> @sentinel rk } else { rk };
+    rk1: [int[0..=16383]] = if slot < rk.len { rk.set(slot, k) else #outOfBounds -> @sentinel rk } else {
+        rk
+    };
     rv1: [int] = if slot < rv.len { rv.set(slot, v) else #outOfBounds -> @sentinel rv } else { rv };
     rw1: [int] = if slot < rw.len { rw.set(slot, w) else #outOfBounds -> @sentinel rw } else { rw };
     w_cur = aw[k] else #outOfBounds -> @sentinel 0;
@@ -280,7 +282,9 @@ local w3_delta_slide_tco(
     k: int[0..=16383] = if k_raw is int[0..=16383] then k_raw else 0;
     v = r1 div 65536 mod 21 - 10;
     w = if bitAnd(r1 div 16777216, 1) == 1 then 1 else -1;
-    rk1: [int[0..=16383]] = if slot < rk.len { rk.set(slot, k) else #outOfBounds -> @sentinel rk } else { rk };
+    rk1: [int[0..=16383]] = if slot < rk.len { rk.set(slot, k) else #outOfBounds -> @sentinel rk } else {
+        rk
+    };
     rv1: [int] = if slot < rv.len { rv.set(slot, v) else #outOfBounds -> @sentinel rv } else { rv };
     rw1: [int] = if slot < rw.len { rw.set(slot, w) else #outOfBounds -> @sentinel rw } else { rw };
     w_cur = aw1[k] else #outOfBounds -> @sentinel 0;
@@ -442,16 +446,16 @@ local parse_d(s: Utf8String, fallback: int[1..=64]) -> int[1..=64] {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_D then next else MAX_D;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_RADIX + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_D then next else MAX_D;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_D then MIN_D else v

@@ -12,11 +12,11 @@ local run_quad(n: int) -> int = loop i {
     initial .acc = 17;
     while i < n;
     inner = loop j {
-        initial .h = acc;
+        initial .h = .acc;
         while j < n;
-        h' = mix_hash(h, bitXor(i, j));
+        .h' = mix_hash(.h, bitXor(i, j));
     }.h;
-    acc' = bitAnd(inner + i, HASH_MASK);
+    .acc' = bitAnd(inner + i, HASH_MASK);
 }.acc;
 
 /// Intentional `O(N)` heap-allocating buffer builder used as a fail-closed `O(1)` negative control.
@@ -27,15 +27,15 @@ local run_alloc(n: int) -> int {
         row = loop j {
             initial .r: [int] = [];
             while j < 64;
-            r' = r.push(bitAnd(i * 13 + j * 7, 255));
+            .r' = .r.push(bitAnd(i * 13 + j * 7, 255));
         }.r;
-        acc' = acc.push(row);
+        .acc' = .acc.push(row);
     }.acc;
     loop i {
         initial .sum = 0;
         while i < chunks.len;
         row = chunks[i];
-        sum' = sum + row.len();
+        .sum' = .sum + row.len();
     }.sum
 }
 

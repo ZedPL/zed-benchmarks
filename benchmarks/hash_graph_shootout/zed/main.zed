@@ -75,15 +75,15 @@ local hash_slot(key: int, mask: int) -> int {
 /// Computes the smallest power-of-two table capacity `>= 2 * n`.
 local next_pow2_cap(n: int) -> int = loop {
     initial .cap = 16;
-    while cap < n * 2;
-    cap' = cap * 2;
+    while .cap < n * 2;
+    .cap' = .cap * 2;
 }.cap;
 
 /// Allocates a flat `len`-element `[int]` array filled with [init_val].
 local make_filled(len: int, init_val: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < len;
-    out' = out.push(init_val);
+    .out' = .out.push(init_val);
 }.out;
 
 /// Reads `xs[idx]` with `#outOfBounds` fallback [fb].
@@ -111,34 +111,34 @@ local rh_insert(keys: [int], vals: [int], dists: [int], mask: int, key: int, val
         initial .d = 0;
         initial .done = false;
         initial .added = 0;
-        while !done;
-        sd = at_i(ds, idx, -1);
+        while !.done;
+        sd = at_i(.ds, .idx, -1);
         if sd < 0 {
-            ks' = set_i(ks, idx, k);
-            vs' = set_i(vs, idx, v);
-            ds' = set_i(ds, idx, d);
-            added' = 1;
-            done' = true;
+            .ks' = set_i(.ks, .idx, .k);
+            .vs' = set_i(.vs, .idx, .v);
+            .ds' = set_i(.ds, .idx, .d);
+            .added' = 1;
+            .done' = true;
         } else {
-            sk = at_i(ks, idx, 0);
-            if sk == k {
-                vs' = set_i(vs, idx, v);
-                done' = true;
+            sk = at_i(.ks, .idx, 0);
+            if sk == .k {
+                .vs' = set_i(.vs, .idx, .v);
+                .done' = true;
             } else {
-                if d > sd {
-                    sv = at_i(vs, idx, 0);
-                    ks' = set_i(ks, idx, k);
-                    vs' = set_i(vs, idx, v);
-                    ds' = set_i(ds, idx, d);
-                    k' = sk;
-                    v' = sv;
-                    d' = sd + 1;
+                if .d > sd {
+                    sv = at_i(.vs, .idx, 0);
+                    .ks' = set_i(.ks, .idx, .k);
+                    .vs' = set_i(.vs, .idx, .v);
+                    .ds' = set_i(.ds, .idx, .d);
+                    .k' = sk;
+                    .v' = sv;
+                    .d' = sd + 1;
                 } else {
-                    d' = d + 1;
-                };
-                idx' = bitAnd(idx + 1, mask);
-            };
-        };
+                    .d' = .d + 1;
+                }
+                .idx' = bitAnd(.idx + 1, mask);
+            }
+        }
     };
     (res.ks, res.vs, res.ds, res.added)
 }
@@ -150,17 +150,17 @@ local rh_delete(keys: [int], vals: [int], dists: [int], mask: int, key: int) -> 
         initial .d = 0;
         initial .pos = -1;
         initial .done = false;
-        while !done;
-        sd = at_i(dists, idx, -1);
-        if sd < 0 || d > sd {
-            done' = true;
-        } else if at_i(keys, idx, 0) == key {
-            pos' = idx;
-            done' = true;
+        while !.done;
+        sd = at_i(dists, .idx, -1);
+        if sd < 0 || .d > sd {
+            .done' = true;
+        } else if at_i(keys, .idx, 0) == key {
+            .pos' = .idx;
+            .done' = true;
         } else {
-            idx' = bitAnd(idx + 1, mask);
-            d' = d + 1;
-        };
+            .idx' = bitAnd(.idx + 1, mask);
+            .d' = .d + 1;
+        }
     };
     if found.pos < 0 { (keys, vals, dists, 0) } else {
         shifted = loop {
@@ -169,20 +169,20 @@ local rh_delete(keys: [int], vals: [int], dists: [int], mask: int, key: int) -> 
             initial .ds = dists;
             initial .cur = found.pos;
             initial .done = false;
-            while !done;
-            nxt = bitAnd(cur + 1, mask);
-            nd = at_i(ds, nxt, -1);
+            while !.done;
+            nxt = bitAnd(.cur + 1, mask);
+            nd = at_i(.ds, nxt, -1);
             if nd <= 0 {
-                ds' = set_i(ds, cur, -1);
-                done' = true;
+                .ds' = set_i(.ds, .cur, -1);
+                .done' = true;
             } else {
-                nk = at_i(ks, nxt, 0);
-                nv = at_i(vs, nxt, 0);
-                ks' = set_i(ks, cur, nk);
-                vs' = set_i(vs, cur, nv);
-                ds' = set_i(ds, cur, nd - 1);
-                cur' = nxt;
-            };
+                nk = at_i(.ks, nxt, 0);
+                nv = at_i(.vs, nxt, 0);
+                .ks' = set_i(.ks, .cur, nk);
+                .vs' = set_i(.vs, .cur, nv);
+                .ds' = set_i(.ds, .cur, nd - 1);
+                .cur' = nxt;
+            }
         };
         (shifted.ks, shifted.vs, shifted.ds, 1)
     }
@@ -195,17 +195,17 @@ local rh_lookup(keys: [int], vals: [int], dists: [int], mask: int, key: int) -> 
         initial .d = 0;
         initial .out = -1;
         initial .done = false;
-        while !done;
-        sd = at_i(dists, idx, -1);
-        if sd < 0 || d > sd {
-            done' = true;
-        } else if at_i(keys, idx, 0) == key {
-            out' = at_i(vals, idx, 0);
-            done' = true;
+        while !.done;
+        sd = at_i(dists, .idx, -1);
+        if sd < 0 || .d > sd {
+            .done' = true;
+        } else if at_i(keys, .idx, 0) == key {
+            .out' = at_i(vals, .idx, 0);
+            .done' = true;
         } else {
-            idx' = bitAnd(idx + 1, mask);
-            d' = d + 1;
-        };
+            .idx' = bitAnd(.idx + 1, mask);
+            .d' = .d + 1;
+        }
     };
     res.out
 }
@@ -222,15 +222,15 @@ local run_robin_hood(n: int[1..]) -> (int, int, int, U56) {
         initial .rng: U31 = RH_SEED;
         initial .inserted = 0;
         while i < n;
-        nrng = next_lcg(rng);
+        nrng = next_lcg(.rng);
         key = nrng div HASH_SHIFT mod key_span + 1;
         val = bitAnd(nrng * CHK_MUL + i * 17, VAL_MASK);
-        (ks1, vs1, ds1, added) = rh_insert(ks, vs, ds, mask, key, val);
-        ks' = ks1;
-        vs' = vs1;
-        ds' = ds1;
-        rng' = nrng;
-        inserted' = inserted + added;
+        (ks1, vs1, ds1, added) = rh_insert(.ks, .vs, .ds, mask, key, val);
+        .ks' = ks1;
+        .vs' = vs1;
+        .ds' = ds1;
+        .rng' = nrng;
+        .inserted' = .inserted + added;
     };
     del = loop i {
         initial .ks = ins.ks;
@@ -239,32 +239,32 @@ local run_robin_hood(n: int[1..]) -> (int, int, int, U56) {
         initial .rng: U31 = RH_SEED;
         initial .deleted = 0;
         while i < n;
-        nrng = next_lcg(rng);
+        nrng = next_lcg(.rng);
         key = nrng div HASH_SHIFT mod key_span + 1;
-        rng' = nrng;
+        .rng' = nrng;
         if i mod DEL_STRIDE == 0 {
-            (ks1, vs1, ds1, removed) = rh_delete(ks, vs, ds, mask, key);
-            ks' = ks1;
-            vs' = vs1;
-            ds' = ds1;
-            deleted' = deleted + removed;
-        };
+            (ks1, vs1, ds1, removed) = rh_delete(.ks, .vs, .ds, mask, key);
+            .ks' = ks1;
+            .vs' = vs1;
+            .ds' = ds1;
+            .deleted' = .deleted + removed;
+        }
     };
     q = loop i {
         initial .rng: U31 = RH_SEED;
         initial .hits = 0;
         initial .chk: U56 = 0;
         while i < n * 2;
-        nrng = next_lcg(rng);
+        nrng = next_lcg(.rng);
         key = nrng div HASH_SHIFT mod key_span + 1;
         found = rh_lookup(del.ks, del.vs, del.ds, mask, key);
-        rng' = nrng;
+        .rng' = nrng;
         if found >= 0 {
-            hits' = hits + 1;
-            chk' = bitAnd(chk * CHK_MUL + found + 1, MASK56);
+            .hits' = .hits + 1;
+            .chk' = bitAnd(.chk * CHK_MUL + found + 1, MASK56);
         } else {
-            chk' = bitAnd(chk * CHK_MUL + 7, MASK56);
-        };
+            .chk' = bitAnd(.chk * CHK_MUL + 7, MASK56);
+        }
     };
     (ins.inserted, del.deleted, q.hits, q.chk)
 }
@@ -278,7 +278,7 @@ local build_csr_graph(n: int[1..]) -> ([int], [int]) {
         while u < n;
         v0 = if u + 1 >= n then 0 else u + 1;
         alt = if u + 2 >= n then u + 2 - n else u + 2;
-        s1 = next_lcg(rng);
+        s1 = next_lcg(.rng);
         rv1 = s1 div HASH_SHIFT mod n;
         v1 = if rv1 == u then alt else rv1;
         s2 = next_lcg(s1);
@@ -287,9 +287,9 @@ local build_csr_graph(n: int[1..]) -> ([int], [int]) {
         s3 = next_lcg(s2);
         rv3 = s3 div HASH_SHIFT mod n;
         v3 = if rv3 == u then alt else rv3;
-        rng' = s3;
-        row_ptr' = row_ptr.push(u * OUT_DEGREE);
-        col_idx' = col_idx.push(v0).push(v1).push(v2).push(v3);
+        .rng' = s3;
+        .row_ptr' = .row_ptr.push(u * OUT_DEGREE);
+        .col_idx' = .col_idx.push(v0).push(v1).push(v2).push(v3);
     };
     (res.row_ptr.push(n * OUT_DEGREE), res.col_idx)
 }
@@ -306,40 +306,40 @@ local run_csr_bfs(n: int[1..], row_ptr: [int], col_idx: [int]) -> (int, int, int
         initial .reach = 1;
         initial .max_d = 0;
         initial .sum_d = 0;
-        while head < tail;
-        u = at_i(queue, head, 0);
-        du = at_i(dist, u, 0);
+        while .head < .tail;
+        u = at_i(.queue, .head, 0);
+        du = at_i(.dist, u, 0);
         start = at_i(row_ptr, u, 0);
         end = at_i(row_ptr, u + 1, 0);
         step = loop {
             initial .e = start;
-            initial .d = dist;
-            initial .q = queue;
-            initial .t = tail;
-            initial .rc = reach;
-            initial .md = max_d;
-            initial .sd = sum_d;
-            while e < end;
-            v = at_i(col_idx, e, 0);
-            dv = at_i(d, v, -1);
-            e' = e + 1;
+            initial .d = .dist;
+            initial .q = .queue;
+            initial .t = .tail;
+            initial .rc = .reach;
+            initial .md = .max_d;
+            initial .sd = .sum_d;
+            while .e < end;
+            v = at_i(col_idx, .e, 0);
+            dv = at_i(.d, v, -1);
+            .e' = .e + 1;
             if dv < 0 {
                 nd = du + 1;
-                d' = set_i(d, v, nd);
-                q' = set_i(q, t, v);
-                t' = t + 1;
-                rc' = rc + 1;
-                md' = if nd > md then nd else md;
-                sd' = sd + nd;
-            };
+                .d' = set_i(.d, v, nd);
+                .q' = set_i(.q, .t, v);
+                .t' = .t + 1;
+                .rc' = .rc + 1;
+                .md' = if nd > .md then nd else .md;
+                .sd' = .sd + nd;
+            }
         };
-        dist' = step.d;
-        queue' = step.q;
-        head' = head + 1;
-        tail' = step.t;
-        reach' = step.rc;
-        max_d' = step.md;
-        sum_d' = step.sd;
+        .dist' = step.d;
+        .queue' = step.q;
+        .head' = .head + 1;
+        .tail' = step.t;
+        .reach' = step.rc;
+        .max_d' = step.md;
+        .sum_d' = step.sd;
     };
     (res.reach, res.max_d, res.sum_d)
 }
@@ -356,7 +356,7 @@ local pagerank_step(
     cleared = loop i {
         initial .nr = next_rank;
         while i < n;
-        nr' = set_i(nr, i, base_rank);
+        .nr' = set_i(.nr, i, base_rank);
     }.nr;
     accum = loop u {
         initial .nr = cleared;
@@ -364,19 +364,19 @@ local pagerank_step(
         start = at_i(row_ptr, u, 0);
         end = at_i(row_ptr, u + 1, 0);
         deg = end - start;
-        nr' = if deg > 0 {
+        .nr' = if deg > 0 {
             ru = at_i(rank, u, 0);
             share = ru * PR_DAMP_NUM div (PR_DAMP_DEN * deg);
             loop {
                 initial .e = start;
-                initial .acc = nr;
-                while e < end;
-                v = at_i(col_idx, e, 0);
-                cur = at_i(acc, v, 0);
-                acc' = set_i(acc, v, cur + share);
-                e' = e + 1;
+                initial .acc = .nr;
+                while .e < end;
+                v = at_i(col_idx, .e, 0);
+                cur = at_i(.acc, v, 0);
+                .acc' = set_i(.acc, v, cur + share);
+                .e' = .e + 1;
             }.acc
-        } else { nr };
+        } else { .nr };
     }.nr;
     accum
 }
@@ -388,17 +388,17 @@ local run_csr_pagerank(n: int, row_ptr: [int], col_idx: [int]) -> (int, U56) {
         initial .cur = make_filled(n, PR_SCALE);
         initial .nxt = make_filled(n, base_rank);
         while iter < PR_ITERS;
-        updated = pagerank_step(n, row_ptr, col_idx, cur, nxt, base_rank);
-        cur' = updated;
-        nxt' = cur;
+        updated = pagerank_step(n, row_ptr, col_idx, .cur, .nxt, base_rank);
+        .cur' = updated;
+        .nxt' = .cur;
     }.cur;
     stats = loop u {
         initial .mx = 0;
         initial .chk: U56 = 0;
         while u < n;
         r = at_i(final_rank, u, 0);
-        mx' = if r > mx then r else mx;
-        chk' = bitAnd(chk * CHK_MUL + r, MASK56);
+        .mx' = if r > .mx then r else .mx;
+        .chk' = bitAnd(.chk * CHK_MUL + r, MASK56);
     };
     (stats.mx, stats.chk)
 }
@@ -433,16 +433,16 @@ local parse_nonneg_int(s: Utf8String, fallback: NBound) -> NBound {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }

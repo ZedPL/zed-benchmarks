@@ -83,7 +83,7 @@ h2_append_hblock(dst: [int], stream_id: int, block: [int], end_stream: bool, max
         fl = (if first && end_stream then 1 else 0) + (if is_last then 4 else 0);
         enc = h2_encode_raw_frame(ft, fl, stream_id, block.slice(pos, pos + take), mfs)
             else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
-        out' = http_append_bytes(out, enc);
+        .out' = http_append_bytes(.out, enc);
         pos' = pos + take;
         first' = false;
     }.out
@@ -103,17 +103,17 @@ h2_append_data_windowed(
         initial .pos = 0;
         initial .win = if avail < 0 then 0 else avail;
         initial .out = dst;
-        while pos < body.len && win > 0;
-        rem = body.len - pos;
+        while .pos < body.len && .win > 0;
+        rem = body.len - .pos;
         cap = if rem <= mfs then rem else mfs;
-        take = if cap <= win then cap else win;
-        is_last = pos + take >= body.len && !has_trailers;
+        take = if cap <= .win then cap else .win;
+        is_last = .pos + take >= body.len && !has_trailers;
         fl = if is_last then 1 else 0;
-        fr = h2_encode_raw_frame(0, fl, stream_id, body.slice(pos, pos + take), mfs)
+        fr = h2_encode_raw_frame(0, fl, stream_id, body.slice(.pos, .pos + take), mfs)
             else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
-        out' = http_append_bytes(out, fr);
-        pos' = pos + take;
-        win' = win - take;
+        .out' = http_append_bytes(.out, fr);
+        .pos' = .pos + take;
+        .win' = .win - take;
     };
     (lp.out, lp.pos)
 }

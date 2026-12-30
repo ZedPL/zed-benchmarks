@@ -98,16 +98,16 @@ local parse_clamped(s: Utf8String, fallback: int[1..=5000000]) -> int[1..=500000
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next > MAX_N { MAX_N } else { next };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next > MAX_N { MAX_N } else { next };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw { fallback } else if v < 1 { 1 } else { v }
@@ -126,11 +126,11 @@ local branch_work(branch_id: int, n: int) -> int {
         col = loop st {
             initial .x = x0;
             initial .steps = 0;
-            while st < COLLATZ_STEPS && x > 1;
-            x' = if x mod EVEN_DIV == 0 { x div EVEN_DIV } else { COLLATZ_MUL * x + 1 };
-            steps' = steps + 1;
+            while st < COLLATZ_STEPS && .x > 1;
+            .x' = if .x mod EVEN_DIV == 0 { .x div EVEN_DIV } else { COLLATZ_MUL * .x + 1 };
+            .steps' = .steps + 1;
         };
-        acc' = (acc * MIX_MULT + col.x + col.steps) mod HASH_MOD;
+        .acc' = (.acc * MIX_MULT + col.x + col.steps) mod HASH_MOD;
     }.acc
 }
 
@@ -146,15 +146,15 @@ local resolve_workers() -> int {
             initial .acc = 0;
             initial .saw = false;
             initial .done = false;
-            while i < s.byte_len && !done;
+            while i < s.byte_len && !.done;
             b = s.byte_at(i);
             if b >= ASCII_ZERO && b <= ASCII_NINE {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
             st.acc

@@ -446,16 +446,16 @@ local parse_frame_cnt(s: Utf8String, fallback: FrameCnt) -> FrameCnt {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DECIMAL_BASE + (b - ASCII_ZERO);
-                    acc' = min(next, MAX_FRAMES);
-                    saw' = true;
+                    next = .acc * DECIMAL_BASE + (b - ASCII_ZERO);
+                    .acc' = min(next, MAX_FRAMES);
+                    .saw' = true;
                 } else {
-                    done' = true;
-                };
-            };
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

@@ -10,9 +10,9 @@ HTTP_RECV_MAX_BYTES = 4096;
 local is_safe_http_path(req_path: Utf8String) -> bool = if !str_starts_with(req_path, "/") { false } else {
     loop i {
         initial .ok = true;
-        while i < req_path.byte_len && ok;
+        while i < req_path.byte_len && .ok;
         b = req_path.byte_at(i);
-        ok' = b > BYTE_SPACE && b != BYTE_CR && b != BYTE_LF && b < 127;
+        .ok' = b > BYTE_SPACE && b != BYTE_CR && b != BYTE_LF && b < 127;
     }.ok
 };
 

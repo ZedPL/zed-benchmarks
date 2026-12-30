@@ -165,33 +165,33 @@ local build_clauses(idx: int) -> [int] {
         initial .nm = 0;
         initial .r = seed0;
         while k < NVARS;
-        r1 = next_rng(r);
+        r1 = next_rng(.r);
         b = shl(1, k);
-        pm' = if bitAnd(r1, 1) == 0 then bitOr(pm, b) else pm;
-        nm' = if bitAnd(r1, 1) != 0 then bitOr(nm, b) else nm;
-        r' = r1;
+        .pm' = if bitAnd(r1, 1) == 0 then bitOr(.pm, b) else .pm;
+        .nm' = if bitAnd(r1, 1) != 0 then bitOr(.nm, b) else .nm;
+        .r' = r1;
     };
     res = loop c {
         initial .cl: [int] = [];
         initial .r = plant.r;
         while c < NCLAUSES;
         if fam == FAMILY_CHAIN_UNSAT && c == 0 {
-            cl' = cl.push(pack_clause(1, 1, 1));
+            .cl' = .cl.push(pack_clause(1, 1, 1));
         } else if fam == FAMILY_CHAIN_UNSAT && c < CHAIN_LEN {
-            cl' = cl.push(pack_clause(-c, c + 1, c + 1));
+            .cl' = .cl.push(pack_clause(-c, c + 1, c + 1));
         } else if fam == FAMILY_CHAIN_UNSAT && c == CHAIN_LEN {
-            cl' = cl.push(pack_clause(-CHAIN_LEN, -CHAIN_LEN, -CHAIN_LEN));
+            .cl' = .cl.push(pack_clause(-CHAIN_LEN, -CHAIN_LEN, -CHAIN_LEN));
         } else {
-            (l0, r1) = rand_lit(r);
+            (l0, r1) = rand_lit(.r);
             (l1, r2) = rand_lit(r1);
             (l2, r3) = rand_lit(r2);
             fl0 = if fam == FAMILY_PLANTED_SAT
                 && eval_lit(plant.pm, plant.nm, l0) != VAL_TRUE
                 && eval_lit(plant.pm, plant.nm, l1) != VAL_TRUE
                 && eval_lit(plant.pm, plant.nm, l2) != VAL_TRUE then -l0 else l0;
-            cl' = cl.push(pack_clause(fl0, l1, l2));
-            r' = r3;
-        };
+            .cl' = .cl.push(pack_clause(fl0, l1, l2));
+            .r' = r3;
+        }
     };
     res.cl
 }
@@ -213,51 +213,51 @@ local unit_propagate(clauses: [int], pm0: int, nm0: int, trail0: int, tlen0: int
         initial .props = 0;
         initial .status = PROP_OK;
         initial .changed = true;
-        while changed && status == PROP_OK;
+        while .changed && .status == PROP_OK;
         scan = loop c {
-            initial .p = pm;
-            initial .n = nm;
-            initial .tr = trail;
-            initial .tl = tlen;
-            initial .pr = props;
+            initial .p = .pm;
+            initial .n = .nm;
+            initial .tr = .trail;
+            initial .tl = .tlen;
+            initial .pr = .props;
             initial .st = PROP_OK;
             initial .did = false;
-            while c < clauses.len && st == PROP_OK;
+            while c < clauses.len && .st == PROP_OK;
             w = clauses[c];
             l0 = bitAnd(w, LIT_MASK) - NVARS;
             l1 = bitAnd(shr(w, LIT_BITS), LIT_MASK) - NVARS;
             l2 = bitAnd(shr(w, LIT_SHIFT_2), LIT_MASK) - NVARS;
-            e0 = eval_lit(p, n, l0);
-            e1 = eval_lit(p, n, l1);
-            e2 = eval_lit(p, n, l2);
+            e0 = eval_lit(.p, .n, l0);
+            e1 = eval_lit(.p, .n, l1);
+            e2 = eval_lit(.p, .n, l2);
             if e0 != VAL_TRUE && e1 != VAL_TRUE && e2 != VAL_TRUE {
                 un0 = if e0 == VAL_UNASSIGNED then 1 else 0;
                 un1 = if e1 == VAL_UNASSIGNED then 1 else 0;
                 un2 = if e2 == VAL_UNASSIGNED then 1 else 0;
                 un_cnt = un0 + un1 + un2;
                 if un_cnt == 0 {
-                    st' = PROP_CONFLICT;
+                    .st' = PROP_CONFLICT;
                 } else if un_cnt == 1 {
                     ulit = if un0 == 1 then l0 else if un1 == 1 then l1 else l2;
                     uvar = if ulit > 0 then ulit - 1 else -ulit - 1;
                     uval = if ulit > 0 then VAL_TRUE else VAL_FALSE;
-                    (p1, n1) = set_var(p, n, uvar, uval);
-                    p' = p1;
-                    n' = n1;
-                    tr' = slot_set(tr, tl, uvar);
-                    tl' = tl + 1;
-                    pr' = pr + 1;
-                    did' = true;
-                };
-            };
+                    (p1, n1) = set_var(.p, .n, uvar, uval);
+                    .p' = p1;
+                    .n' = n1;
+                    .tr' = slot_set(.tr, .tl, uvar);
+                    .tl' = .tl + 1;
+                    .pr' = .pr + 1;
+                    .did' = true;
+                }
+            }
         };
-        pm' = scan.p;
-        nm' = scan.n;
-        trail' = scan.tr;
-        tlen' = scan.tl;
-        props' = scan.pr;
-        status' = scan.st;
-        changed' = scan.did;
+        .pm' = scan.p;
+        .nm' = scan.n;
+        .trail' = scan.tr;
+        .tlen' = scan.tl;
+        .props' = scan.pr;
+        .status' = scan.st;
+        .changed' = scan.did;
     };
     (res.status, res.pm, res.nm, res.trail, res.tlen, res.props)
 }
@@ -267,10 +267,10 @@ local pick_unassigned(pos_mask: int, neg_mask: int) -> int {
     assigned = bitOr(pos_mask, neg_mask);
     res = loop v {
         initial .found = -1;
-        while v < NVARS && found < 0;
+        while v < NVARS && .found < 0;
         if bitAnd(assigned, bit_of(v)) == 0 {
-            found' = v;
-        };
+            .found' = v;
+        }
     };
     res.found
 }
@@ -281,13 +281,13 @@ local unwind_trail(pm0: int, nm0: int, trail: int, tlen0: int, target_len: int) 
         initial .pm = pm0;
         initial .nm = nm0;
         initial .tl = tlen0;
-        while tl > target_len;
-        nt = tl - 1;
+        while .tl > target_len;
+        nt = .tl - 1;
         v = slot_get(trail, nt);
-        (p1, n1) = set_var(pm, nm, v, VAL_UNASSIGNED);
-        pm' = p1;
-        nm' = n1;
-        tl' = nt;
+        (p1, n1) = set_var(.pm, .nm, v, VAL_UNASSIGNED);
+        .pm' = p1;
+        .nm' = n1;
+        .tl' = nt;
     };
     (res.pm, res.nm)
 }
@@ -310,19 +310,19 @@ local backtrack_decision(
         initial .tl = tl1;
         initial .found_flip = false;
         initial .flip_var = 0;
-        while lv > 0 && !found_flip;
-        top = lv - 1;
+        while .lv > 0 && !.found_flip;
+        top = .lv - 1;
         target = slot_get(dec_pos, top);
-        (pu, nu) = unwind_trail(p, n, tr1, tl, target);
+        (pu, nu) = unwind_trail(.p, .n, tr1, .tl, target);
         if bitAnd(dec_flipped, bit_of(top)) == 0 {
-            found_flip' = true;
-            flip_var' = slot_get(dec_var, top);
+            .found_flip' = true;
+            .flip_var' = slot_get(dec_var, top);
         } else {
-            lv' = top;
-        };
-        p' = pu;
-        n' = nu;
-        tl' = target;
+            .lv' = top;
+        }
+        .p' = pu;
+        .n' = nu;
+        .tl' = target;
     };
     (bt.lv, bt.p, bt.n, bt.tl, bt.found_flip, bt.flip_var)
 }
@@ -343,61 +343,61 @@ local solve_instance(clauses: [int]) -> (int, int, int, int) {
         initial .done = false;
         initial .is_sat = 0;
         initial .model = 0;
-        while !done;
-        (st, pm1, nm1, tr1, tl1, pr1) = unit_propagate(clauses, pm, nm, trail, tlen);
-        nprops = props + pr1;
+        while !.done;
+        (st, pm1, nm1, tr1, tl1, pr1) = unit_propagate(clauses, .pm, .nm, .trail, .tlen);
+        nprops = .props + pr1;
         if st == PROP_CONFLICT {
-            nconf = conflicts + 1;
+            nconf = .conflicts + 1;
             (bt_lv, bt_p, bt_n, bt_tl, bt_found, bt_var) = backtrack_decision(
-                level,
+                .level,
                 pm1,
                 nm1,
                 tr1,
                 tl1,
-                dec_pos,
-                dec_var,
-                dec_flipped,
+                .dec_pos,
+                .dec_var,
+                .dec_flipped,
             );
             if !bt_found {
-                props' = nprops;
-                conflicts' = nconf;
-                done' = true;
-                is_sat' = 0;
+                .props' = nprops;
+                .conflicts' = nconf;
+                .done' = true;
+                .is_sat' = 0;
             } else {
                 top = bt_lv - 1;
                 (pf, nf) = set_var(bt_p, bt_n, bt_var, VAL_FALSE);
-                pm' = pf;
-                nm' = nf;
-                trail' = slot_set(tr1, bt_tl, bt_var);
-                tlen' = bt_tl + 1;
-                dec_flipped' = bitOr(dec_flipped, bit_of(top));
-                level' = bt_lv;
-                props' = nprops;
-                conflicts' = nconf;
-            };
+                .pm' = pf;
+                .nm' = nf;
+                .trail' = slot_set(tr1, bt_tl, bt_var);
+                .tlen' = bt_tl + 1;
+                .dec_flipped' = bitOr(.dec_flipped, bit_of(top));
+                .level' = bt_lv;
+                .props' = nprops;
+                .conflicts' = nconf;
+            }
         } else {
             pick = pick_unassigned(pm1, nm1);
             if pick < 0 {
-                pm' = pm1;
-                nm' = nm1;
-                props' = nprops;
-                done' = true;
-                is_sat' = 1;
-                model' = pm1;
+                .pm' = pm1;
+                .nm' = nm1;
+                .props' = nprops;
+                .done' = true;
+                .is_sat' = 1;
+                .model' = pm1;
             } else {
                 (pt, nt) = set_var(pm1, nm1, pick, VAL_TRUE);
-                dec_var' = slot_set(dec_var, level, pick);
-                dec_pos' = slot_set(dec_pos, level, tl1);
-                lb = bit_of(level);
-                dec_flipped' = dec_flipped - bitAnd(dec_flipped, lb);
-                pm' = pt;
-                nm' = nt;
-                trail' = slot_set(tr1, tl1, pick);
-                tlen' = tl1 + 1;
-                level' = level + 1;
-                props' = nprops;
-            };
-        };
+                .dec_var' = slot_set(.dec_var, .level, pick);
+                .dec_pos' = slot_set(.dec_pos, .level, tl1);
+                lb = bit_of(.level);
+                .dec_flipped' = .dec_flipped - bitAnd(.dec_flipped, lb);
+                .pm' = pt;
+                .nm' = nt;
+                .trail' = slot_set(tr1, tl1, pick);
+                .tlen' = tl1 + 1;
+                .level' = .level + 1;
+                .props' = nprops;
+            }
+        }
     };
     (res.is_sat, res.props, res.conflicts, res.model)
 }
@@ -413,11 +413,11 @@ local run_pipeline(n: int) -> (int, int, int, int, int) {
         while idx < n;
         clauses = build_clauses(idx);
         (is_sat, pr, cf, model) = solve_instance(clauses);
-        sat_cnt' = sat_cnt + is_sat;
-        unsat_cnt' = unsat_cnt + (1 - is_sat);
-        tot_props' = tot_props + pr;
-        tot_conf' = tot_conf + cf;
-        chk' = fnv1a_step(fnv1a_step(chk, is_sat), model);
+        .sat_cnt' = .sat_cnt + is_sat;
+        .unsat_cnt' = .unsat_cnt + (1 - is_sat);
+        .tot_props' = .tot_props + pr;
+        .tot_conf' = .tot_conf + cf;
+        .chk' = fnv1a_step(fnv1a_step(.chk, is_sat), model);
     };
     (res.sat_cnt, res.unsat_cnt, res.tot_props, res.tot_conf, res.chk)
 }
@@ -450,16 +450,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=200000]) -> int[0..=2000
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_RADIX + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }

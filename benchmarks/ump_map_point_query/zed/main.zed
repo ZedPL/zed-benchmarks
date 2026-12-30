@@ -58,10 +58,10 @@ local build_config_updates(n: int) -> Map(int, int) {
         initial .m: Map(int, int) = {};
         initial .rng = INITIAL_SEED;
         while i < n;
-        nxt = next_rng(rng);
+        nxt = next_rng(.rng);
         k = i mod KEY_MOD;
-        m' = m.set(k, nxt);
-        rng' = nxt;
+        .m' = .m.set(k, nxt);
+        .rng' = nxt;
     };
     res.m
 }
@@ -101,16 +101,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

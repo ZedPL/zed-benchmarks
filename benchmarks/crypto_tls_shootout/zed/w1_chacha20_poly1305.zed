@@ -119,7 +119,7 @@ local cc_block(init: CcState) -> CcState {
     w = loop i {
         initial .st = init;
         while i < 10;
-        st' = cc_dbl_round(st);
+        .st' = cc_dbl_round(.st);
     }.st;
     CcState(
         s0: add32(w.s0, init.s0),
@@ -437,24 +437,24 @@ run_w1_chacha_poly(n: int[0..=1000000]) -> Utf8String {
             s1: C1,
             s2: C2,
             s3: C3,
-            s4: t0,
-            s5: t1,
-            s6: t2,
-            s7: t3,
-            s8: bitXor(t0, 0xA5A5_5A5A),
-            s9: bitXor(t1, 0x3C3C_C3C3),
-            s10: bitXor(t2, 0xF0F0_0F0F),
-            s11: bitXor(t3, 0x1357_9BDF),
+            s4: .t0,
+            s5: .t1,
+            s6: .t2,
+            s7: .t3,
+            s8: bitXor(.t0, 0xA5A5_5A5A),
+            s9: bitXor(.t1, 0x3C3C_C3C3),
+            s10: bitXor(.t2, 0xF0F0_0F0F),
+            s11: bitXor(.t3, 0x1357_9BDF),
             s12: 0,
             s13: i,
-            s14: t0,
-            s15: t1,
+            s14: .t0,
+            s15: .t1,
         );
         tag = aead_step(st, i);
-        t0' = bitXor(t0, tag.t0);
-        t1' = bitXor(t1, tag.t1);
-        t2' = bitXor(t2, tag.t2);
-        t3' = bitXor(t3, tag.t3);
+        .t0' = bitXor(.t0, tag.t0);
+        .t1' = bitXor(.t1, tag.t1);
+        .t2' = bitXor(.t2, tag.t2);
+        .t3' = bitXor(.t3, tag.t3);
     };
     "w1_chacha20_poly1305 n="
         ++ fmt_nonneg(n)

@@ -58,16 +58,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20]) -> int[0..=20] {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * 10 + (b - 48);
-                    acc' = if next <= 20 then next else 20;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * 10 + (b - 48);
+                    .acc' = if next <= 20 then next else 20;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }
@@ -162,135 +162,135 @@ local fannkuch12(n: int[2..=12]) -> (int, int[0..]) {
         initial .par: Parity = 0;
         initial .mf: Flips = 0;
         initial .chk: ChkSum = 0;
-        while r < n;
-        if r == 0 {
-            rm = refill_mask(refill);
-            nc = bitAnd(bitAnd(cnt, U60_MASK - rm) + bitAnd(FULL_CNT15, rm), U60_MASK);
-            fl = if p0 == 0 { 0 } else if p0 == 1 && p1 == 0 { 1 } else {
-                count_flips12(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, 0)
+        while .r < n;
+        if .r == 0 {
+            rm = refill_mask(.refill);
+            nc = bitAnd(bitAnd(.cnt, U60_MASK - rm) + bitAnd(FULL_CNT15, rm), U60_MASK);
+            fl = if .p0 == 0 { 0 } else if .p0 == 1 && .p1 == 0 { 1 } else {
+                count_flips12(.p0, .p1, .p2, .p3, .p4, .p5, .p6, .p7, .p8, .p9, .p10, .p11, 0)
             };
-            nm = if fl > mf then fl else mf;
-            rc = if par == 0 then chk + fl else chk - fl;
-            nk = if rc >= -100000000000000 && rc <= 100000000000000 then rc else chk;
-            r' = 1;
-            refill' = 1;
-            cnt' = nc;
-            mf' = nm;
-            chk' = nk;
-        } else if r == 1 {
-            c1 = bitAnd(cnt, 240);
-            nc = if c1 > 0 then bitAnd(cnt - 16, U60_MASK) else cnt;
-            t0 = p0;
-            p0' = p1;
-            p1' = t0;
-            cnt' = nc;
-            refill' = 1;
+            nm = if fl > .mf then fl else .mf;
+            rc = if .par == 0 then .chk + fl else .chk - fl;
+            nk = if rc >= -100000000000000 && rc <= 100000000000000 then rc else .chk;
+            .r' = 1;
+            .refill' = 1;
+            .cnt' = nc;
+            .mf' = nm;
+            .chk' = nk;
+        } else if .r == 1 {
+            c1 = bitAnd(.cnt, 240);
+            nc = if c1 > 0 then bitAnd(.cnt - 16, U60_MASK) else .cnt;
+            t0 = .p0;
+            .p0' = .p1;
+            .p1' = t0;
+            .cnt' = nc;
+            .refill' = 1;
             if c1 >= 32 {
-                r' = 0;
-                par' = 1 - par;
+                .r' = 0;
+                .par' = 1 - .par;
             } else {
-                r' = 2;
-            };
+                .r' = 2;
+            }
         } else {
-            p16 = pow16(r);
-            cr = bitAnd(cnt, p16 * 15);
-            nc = if cr > 0 then bitAnd(cnt - p16, U60_MASK) else cnt;
+            p16 = pow16(.r);
+            cr = bitAnd(.cnt, p16 * 15);
+            nc = if cr > 0 then bitAnd(.cnt - p16, U60_MASK) else .cnt;
             kp = cr >= p16 * 2;
-            rf = min(r, 11);
+            rf = min(.r, 11);
             nr: int[0..=12] = if kp then 0 else rf + 1;
-            np: Parity = if kp then 1 - par else par;
-            t0 = p0;
-            if r == 2 {
-                p0' = p1;
-                p1' = p2;
-                p2' = t0;
-            } else if r == 3 {
-                p0' = p1;
-                p1' = p2;
-                p2' = p3;
-                p3' = t0;
-            } else if r == 4 {
-                p0' = p1;
-                p1' = p2;
-                p2' = p3;
-                p3' = p4;
-                p4' = t0;
-            } else if r == 5 {
-                p0' = p1;
-                p1' = p2;
-                p2' = p3;
-                p3' = p4;
-                p4' = p5;
-                p5' = t0;
-            } else if r == 6 {
-                p0' = p1;
-                p1' = p2;
-                p2' = p3;
-                p3' = p4;
-                p4' = p5;
-                p5' = p6;
-                p6' = t0;
-            } else if r == 7 {
-                p0' = p1;
-                p1' = p2;
-                p2' = p3;
-                p3' = p4;
-                p4' = p5;
-                p5' = p6;
-                p6' = p7;
-                p7' = t0;
-            } else if r == 8 {
-                p0' = p1;
-                p1' = p2;
-                p2' = p3;
-                p3' = p4;
-                p4' = p5;
-                p5' = p6;
-                p6' = p7;
-                p7' = p8;
-                p8' = t0;
-            } else if r == 9 {
-                p0' = p1;
-                p1' = p2;
-                p2' = p3;
-                p3' = p4;
-                p4' = p5;
-                p5' = p6;
-                p6' = p7;
-                p7' = p8;
-                p8' = p9;
-                p9' = t0;
-            } else if r == 10 {
-                p0' = p1;
-                p1' = p2;
-                p2' = p3;
-                p3' = p4;
-                p4' = p5;
-                p5' = p6;
-                p6' = p7;
-                p7' = p8;
-                p8' = p9;
-                p9' = p10;
-                p10' = t0;
+            np: Parity = if kp then 1 - .par else .par;
+            t0 = .p0;
+            if .r == 2 {
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = t0;
+            } else if .r == 3 {
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = .p3;
+                .p3' = t0;
+            } else if .r == 4 {
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = .p3;
+                .p3' = .p4;
+                .p4' = t0;
+            } else if .r == 5 {
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = .p3;
+                .p3' = .p4;
+                .p4' = .p5;
+                .p5' = t0;
+            } else if .r == 6 {
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = .p3;
+                .p3' = .p4;
+                .p4' = .p5;
+                .p5' = .p6;
+                .p6' = t0;
+            } else if .r == 7 {
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = .p3;
+                .p3' = .p4;
+                .p4' = .p5;
+                .p5' = .p6;
+                .p6' = .p7;
+                .p7' = t0;
+            } else if .r == 8 {
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = .p3;
+                .p3' = .p4;
+                .p4' = .p5;
+                .p5' = .p6;
+                .p6' = .p7;
+                .p7' = .p8;
+                .p8' = t0;
+            } else if .r == 9 {
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = .p3;
+                .p3' = .p4;
+                .p4' = .p5;
+                .p5' = .p6;
+                .p6' = .p7;
+                .p7' = .p8;
+                .p8' = .p9;
+                .p9' = t0;
+            } else if .r == 10 {
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = .p3;
+                .p3' = .p4;
+                .p4' = .p5;
+                .p5' = .p6;
+                .p6' = .p7;
+                .p7' = .p8;
+                .p8' = .p9;
+                .p9' = .p10;
+                .p10' = t0;
             } else {
-                p0' = p1;
-                p1' = p2;
-                p2' = p3;
-                p3' = p4;
-                p4' = p5;
-                p5' = p6;
-                p6' = p7;
-                p7' = p8;
-                p8' = p9;
-                p9' = p10;
-                p10' = p11;
-                p11' = t0;
-            };
-            r' = nr;
-            refill' = rf;
-            cnt' = nc;
-            par' = np;
-        };
+                .p0' = .p1;
+                .p1' = .p2;
+                .p2' = .p3;
+                .p3' = .p4;
+                .p4' = .p5;
+                .p5' = .p6;
+                .p6' = .p7;
+                .p7' = .p8;
+                .p8' = .p9;
+                .p9' = .p10;
+                .p10' = .p11;
+                .p11' = t0;
+            }
+            .r' = nr;
+            .refill' = rf;
+            .cnt' = nc;
+            .par' = np;
+        }
     };
     (st.chk, st.mf)
 }

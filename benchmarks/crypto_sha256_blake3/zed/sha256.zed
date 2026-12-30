@@ -151,40 +151,40 @@ local sha256_compress(st: Hash8, buf: [int], off: int) -> Hash8 {
         initial .w14 = load_be32(buf, off + 56);
         initial .w15 = load_be32(buf, off + 60);
         while r < SHA256_K.len;
-        s1_e = bitXor(bitXor(rotr32(e, 6, 26), rotr32(e, 11, 21)), rotr32(e, 25, 7));
-        ch = bitXor(g, bitAnd(e, bitXor(f, g)));
+        s1_e = bitXor(bitXor(rotr32(.e, 6, 26), rotr32(.e, 11, 21)), rotr32(.e, 25, 7));
+        ch = bitXor(.g, bitAnd(.e, bitXor(.f, .g)));
         kr = SHA256_K[r];
-        t1 = bitAnd(hh + s1_e + ch + kr + w0, MASK32);
-        s0_a = bitXor(bitXor(rotr32(a, 2, 30), rotr32(a, 13, 19)), rotr32(a, 22, 10));
-        maj = bitOr(bitAnd(a, b), bitAnd(c, bitOr(a, b)));
+        t1 = bitAnd(.hh + s1_e + ch + kr + .w0, MASK32);
+        s0_a = bitXor(bitXor(rotr32(.a, 2, 30), rotr32(.a, 13, 19)), rotr32(.a, 22, 10));
+        maj = bitOr(bitAnd(.a, .b), bitAnd(.c, bitOr(.a, .b)));
         t2 = bitAnd(s0_a + maj, MASK32);
-        hh' = g;
-        g' = f;
-        f' = e;
-        e' = bitAnd(d + t1, MASK32);
-        d' = c;
-        c' = b;
-        b' = a;
-        a' = bitAnd(t1 + t2, MASK32);
-        ws0 = bitXor(bitXor(rotr32(w1, 7, 25), rotr32(w1, 18, 14)), shr(w1, 3));
-        ws1 = bitXor(bitXor(rotr32(w14, 17, 15), rotr32(w14, 19, 13)), shr(w14, 10));
-        wn = bitAnd(w0 + ws0 + w9 + ws1, MASK32);
-        w0' = w1;
-        w1' = w2;
-        w2' = w3;
-        w3' = w4;
-        w4' = w5;
-        w5' = w6;
-        w6' = w7;
-        w7' = w8;
-        w8' = w9;
-        w9' = w10;
-        w10' = w11;
-        w11' = w12;
-        w12' = w13;
-        w13' = w14;
-        w14' = w15;
-        w15' = wn;
+        .hh' = .g;
+        .g' = .f;
+        .f' = .e;
+        .e' = bitAnd(.d + t1, MASK32);
+        .d' = .c;
+        .c' = .b;
+        .b' = .a;
+        .a' = bitAnd(t1 + t2, MASK32);
+        ws0 = bitXor(bitXor(rotr32(.w1, 7, 25), rotr32(.w1, 18, 14)), shr(.w1, 3));
+        ws1 = bitXor(bitXor(rotr32(.w14, 17, 15), rotr32(.w14, 19, 13)), shr(.w14, 10));
+        wn = bitAnd(.w0 + ws0 + .w9 + ws1, MASK32);
+        .w0' = .w1;
+        .w1' = .w2;
+        .w2' = .w3;
+        .w3' = .w4;
+        .w4' = .w5;
+        .w5' = .w6;
+        .w6' = .w7;
+        .w7' = .w8;
+        .w8' = .w9;
+        .w9' = .w10;
+        .w10' = .w11;
+        .w11' = .w12;
+        .w12' = .w13;
+        .w13' = .w14;
+        .w14' = .w15;
+        .w15' = wn;
     };
     Hash8(
         h0: bitAnd(st.h0 + res.a, MASK32),
@@ -212,7 +212,7 @@ local build_sha_tail(
     b = if i < rem { get_byte(buf, pos + i) } else if put_mark && i == rem { 128 } else if put_len
         && i >= 56
         && i <= 63 { bitAnd(shr(bit_len, (63 - i) * 8), 255) } else { 0 };
-    out' = out.push(b);
+    .out' = .out.push(b);
 }.out;
 
 /// Streams all bytes of [buf] through FIPS 180-4 SHA-256 and returns the 8-word digest.
@@ -222,7 +222,7 @@ sha256_hash(buf: [int]) -> Hash8 {
     st = loop blk {
         initial .h = IV_WORDS;
         while blk < full;
-        h' = sha256_compress(h, buf, blk * BLOCK_LEN);
+        .h' = sha256_compress(.h, buf, blk * BLOCK_LEN);
     }.h;
     pos = full * BLOCK_LEN;
     rem = n - pos;

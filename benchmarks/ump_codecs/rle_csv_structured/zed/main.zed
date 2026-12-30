@@ -61,7 +61,7 @@ local build_rle_csv(n: int) -> Bytes {
         run_len: int[0..=255] = RUN_BASE + i mod RUN_MOD;
         d_lo: int[0..=255] = ASCII_ZERO + (i * 11 + 5) mod DEC_BASE;
         // 5 RLE pairs (10 bytes): (1, flag), (1, ','), (run_len, d_hi), (1, d_lo), (1, '\n')
-        out' = out.push(Bytes(1, flag, 1, ASCII_COMMA, run_len, d_hi, 1, d_lo, 1, ASCII_LF));
+        .out' = .out.push(Bytes(1, flag, 1, ASCII_COMMA, run_len, d_hi, 1, d_lo, 1, ASCII_LF));
     }.out;
     concat_bytes_balanced(chunks)
 }
@@ -74,7 +74,7 @@ local repeat_byte(cnt: int, b: int[0..=255]) -> Bytes {
         loop r {
             initial .acc = Bytes();
             while r < cnt;
-            acc' = acc.concat(Bytes(b));
+            .acc' = .acc.concat(Bytes(b));
         }.acc
     }
 }
@@ -88,7 +88,7 @@ local rle_expand(compressed: Bytes) -> Bytes {
         cnt = compressed[i0];
         raw_b = compressed[i0 + 1];
         b: int[0..=255] = if raw_b is int[0..=255] { raw_b } else { 0 };
-        out' = out.push(repeat_byte(cnt, b));
+        .out' = .out.push(repeat_byte(cnt, b));
         i0' = i0 + 2;
     }.out;
     concat_bytes_balanced(chunks)
@@ -105,17 +105,17 @@ local bytes_to_records(csv: Bytes) -> [Row] {
         while i < n;
         b = csv[i];
         if b == ASCII_COMMA {
-            in_rev' = true;
+            .in_rev' = true;
         } else if b == ASCII_LF {
-            out' = out.push(Row(active:, revenue: rev));
-            in_rev' = false;
-            active' = false;
-            rev' = 0;
-        } else if !in_rev {
-            active' = b == ASCII_ONE;
+            .out' = .out.push(Row(active: .active, revenue: .rev));
+            .in_rev' = false;
+            .active' = false;
+            .rev' = 0;
+        } else if !.in_rev {
+            .active' = b == ASCII_ONE;
         } else if b is int[48..=57] {
-            rev' = rev * DEC_BASE + (b - ASCII_ZERO);
-        };
+            .rev' = .rev * DEC_BASE + (b - ASCII_ZERO);
+        }
     };
     res.out
 }

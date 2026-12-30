@@ -124,7 +124,7 @@ local compute_left_x(rows: [UmpBenchRow]) -> f64 {
         initial .acc: [Utf8String] = [];
         while i < rows.len;
         r = rows[i];
-        acc' = acc.push(ump_display_name(r.key));
+        .acc' = .acc.push(ump_display_name(r.key));
     }.acc;
     LEFT_PAD + max_label_px(lbls, FONT_TICK, true) + LABEL_GAP
 }
@@ -134,7 +134,7 @@ local max_wall_ratio(rows: [UmpBenchRow]) -> f64 = loop i {
     initial .hi = 2.0;
     while i < rows.len;
     r = rows[i];
-    hi' = fmax(hi, fmax(r.before_vs_c, r.after_vs_c));
+    .hi' = fmax(.hi, fmax(r.before_vs_c, r.after_vs_c));
 }.hi;
 
 /// Computes the maximum heap allocation bytes across `rows` (at least `MIN_HEAP_MAX`).
@@ -142,7 +142,7 @@ local max_heap_bytes(rows: [UmpBenchRow]) -> f64 = loop i {
     initial .hi = MIN_HEAP_MAX;
     while i < rows.len;
     r = rows[i];
-    hi' = fmax(hi, fmax(r.before_heap_bytes, r.after_heap_bytes));
+    .hi' = fmax(.hi, fmax(r.before_heap_bytes, r.after_heap_bytes));
 }.hi;
 
 /// Renders bottom X-axis tick labels and axis title for horizontal bar charts.
@@ -163,7 +163,7 @@ local horiz_x_axis(
         while i < xs.len;
         tx = xs[i];
         lbl = labels[i] else #outOfBounds -> @sentinel "";
-        acc' = acc.push(txt_node(tx, py + ph + 20.0, lbl, FONT_TICK, false, COLORS[#sub], #middle));
+        .acc' = .acc.push(txt_node(tx, py + ph + 20.0, lbl, FONT_TICK, false, COLORS[#sub], #middle));
     }.acc;
     base.push(
         txt_node(px + pw * 0.5, py + ph + 48.0, x_title, FONT_AXIS_LABEL, true, COLORS[#muted], #middle),
@@ -220,7 +220,7 @@ render_ump_speedup_svg(rep: UmpCompareReport) -> AuditedSvg {
     tl = loop k {
         initial .acc: [Utf8String] = [];
         while k < tks.len;
-        acc' = acc.push(fmt_ratio(tks[k]));
+        .acc' = .acc.push(fmt_ratio(tks[k]));
     }.acc;
     ref_x = scale_map(sc_x, 1.0);
     panel = tufte_panel(px, py, pw, ph, "Normalized Wall Time vs C11 (Log10 Scale)", xs, [])
@@ -230,7 +230,7 @@ render_ump_speedup_svg(rep: UmpCompareReport) -> AuditedSvg {
         initial .acc: [SceneNode] = [];
         while i < rep.rows.len;
         r = rep.rows[i];
-        acc' = acc.concat(speedup_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x, hi_cap));
+        .acc' = .acc.concat(speedup_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x, hi_cap));
     }.acc;
     s0 = new_canvas(CHART_W, py + ph + BOTTOM_PAD, title, sub);
     s1 = push_layer(s0, "header", hdr);
@@ -247,7 +247,7 @@ local heap_linear_ticks(hi: f64) -> ([f64], [Utf8String]) {
         initial .acc: [Utf8String] = [];
         while i < tks.len;
         v = tks[i];
-        acc' = acc.push(fmt_bytes(v));
+        .acc' = .acc.push(fmt_bytes(v));
     }.acc;
     (tks, lbls)
 }
@@ -325,7 +325,7 @@ render_ump_heap_elision_svg(rep: UmpCompareReport) -> AuditedSvg {
         initial .acc: [SceneNode] = [];
         while i < rep.rows.len;
         r = rep.rows[i];
-        acc' = acc.concat(heap_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x));
+        .acc' = .acc.concat(heap_row_nodes(r, py + 6.0 + int_to_f64(i) * ROW_PITCH, px, sc_x));
     }.acc;
     s0 = new_canvas(CHART_W, py + ph + BOTTOM_PAD, title, sub);
     s1 = push_layer(s0, "header", hdr);

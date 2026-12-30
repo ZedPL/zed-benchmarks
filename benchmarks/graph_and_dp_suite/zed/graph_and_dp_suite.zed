@@ -66,15 +66,15 @@ local run_dag_dp(n: int) -> (int, int) {
         initial .u = 0;
         initial .best = best0;
         initial .ways = ways0;
-        while u < n;
-        bu = get_i(best, u, 0);
-        wu = get_i(ways, u, 0);
-        (b1, w1) = relax_dag_edge(best, ways, u + 1, bu + edge_weight(u, 0), wu, n);
-        (b2, w2) = relax_dag_edge(b1, w1, u + 2, bu + edge_weight(u, 1), wu, n);
-        (b3, w3) = relax_dag_edge(b2, w2, u + 5, bu + edge_weight(u, 2), wu, n);
-        best' = b3;
-        ways' = w3;
-        u' = u + 1;
+        while .u < n;
+        bu = get_i(.best, .u, 0);
+        wu = get_i(.ways, .u, 0);
+        (b1, w1) = relax_dag_edge(.best, .ways, .u + 1, bu + edge_weight(.u, 0), wu, n);
+        (b2, w2) = relax_dag_edge(b1, w1, .u + 2, bu + edge_weight(.u, 1), wu, n);
+        (b3, w3) = relax_dag_edge(b2, w2, .u + 5, bu + edge_weight(.u, 2), wu, n);
+        .best' = b3;
+        .ways' = w3;
+        .u' = .u + 1;
     };
     final_best = get_i(res.best, n - 1, 0);
     final_ways = get_i(res.ways, n - 1, 0);
@@ -94,19 +94,21 @@ local run_bellman_ford(n: int) -> int {
         initial r = 0;
         initial .dist = dist0;
         while r < BF_ROUNDS;
-        dist' = loop {
+        .dist' = loop {
             initial u = 0;
-            initial .d = dist;
+            initial .d = .dist;
             while u < n;
-            du = get_i(d, u, INF_DIST);
-            d1 = if du < INF_DIST && u + 1 < n { relax_bf_edge(d, u + 1, du + edge_weight(u, 0)) } else { d };
+            du = get_i(.d, u, INF_DIST);
+            d1 = if du < INF_DIST && u + 1 < n { relax_bf_edge(.d, u + 1, du + edge_weight(u, 0)) } else {
+                .d
+            };
             d2 = if du < INF_DIST && u + 3 < n { relax_bf_edge(d1, u + 3, du + edge_weight(u, 1) + 2) } else {
                 d1
             };
             d3 = if du < INF_DIST && u >= 2 { relax_bf_edge(d2, u - 2, du + edge_weight(u, 2) + 4) } else {
                 d2
             };
-            d' = d3;
+            .d' = d3;
             u' = u + 1;
         }.d;
         r' = r + 1;
@@ -114,7 +116,7 @@ local run_bellman_ford(n: int) -> int {
     loop i {
         initial .acc = 0;
         while i < final_dist.len;
-        acc' = (acc + final_dist[i]) mod MOD_P;
+        .acc' = (.acc + final_dist[i]) mod MOD_P;
     }.acc
 }
 
@@ -122,8 +124,8 @@ local run_bellman_ford(n: int) -> int {
 local find_pred(i: int, start_i: int) -> int = loop {
     initial j = i - 1;
     initial .found = -1;
-    while j >= 0 && j >= i - 8 && found == -1;
-    found' = if (j + 1) * 3 <= start_i { j } else { -1 };
+    while j >= 0 && j >= i - 8 && .found == -1;
+    .found' = if (j + 1) * 3 <= start_i { j } else { -1 };
     j' = j - 1;
 }.found;
 
@@ -138,11 +140,11 @@ local run_weighted_intervals(n: int) -> int {
         start_i = if end_i > dur_i { end_i - dur_i } else { 0 };
         w_i = 10 + (i * 37 + 13) mod 97;
         pred = find_pred(i, start_i);
-        prev_val = get_i(arr, pred + 1, 0);
-        skip = get_i(arr, i, 0);
+        prev_val = get_i(.arr, pred + 1, 0);
+        skip = get_i(.arr, i, 0);
         take = w_i + prev_val;
         best = if take > skip { take } else { skip };
-        arr' = arr.push(best);
+        .arr' = .arr.push(best);
         i' = i + 1;
     }.arr;
     get_i(dp, n, 0)
@@ -161,10 +163,10 @@ local banded_row(prev: [int], i: int, n: int) -> [int] {
             cost = if a == b { 0 } else { 1 };
             sub = get_i(prev, k, INF_DIST) + cost;
             del = if k + 1 < BAND_LEN { get_i(prev, k + 1, INF_DIST) + 1 } else { INF_DIST };
-            ins = if k > 0 { get_i(curr, k - 1, INF_DIST) + 1 } else { INF_DIST };
+            ins = if k > 0 { get_i(.curr, k - 1, INF_DIST) + 1 } else { INF_DIST };
             min(min(sub, del), ins)
         };
-        curr' = curr.push(val);
+        .curr' = .curr.push(val);
         k' = k + 1;
     }.curr
 }
@@ -177,14 +179,14 @@ local run_banded_edit(n: int) -> int {
         while k < BAND_LEN;
         j = k - BAND_W;
         v = if j >= 0 && j <= n { j } else { INF_DIST };
-        row' = row.push(v);
+        .row' = .row.push(v);
         k' = k + 1;
     }.row;
     final_row = loop {
         initial i = 1;
         initial .prev = init_prev;
         while i <= n;
-        prev' = banded_row(prev, i, n);
+        .prev' = banded_row(.prev, i, n);
         i' = i + 1;
     }.prev;
     get_i(final_row, BAND_W, INF_DIST)
@@ -242,5 +244,5 @@ main(m: MainArgs) {
             ++ " checksum="
             ++ int_to_dec(checksum)
             ++ "\n";
-    };
+    }
 }

@@ -90,28 +90,28 @@ local run_sim(init: SceneInit, frames: int) -> SimSummary {
         initial .prev_skip = false;
         initial .force_bp = true;
         while step < total_steps;
-        ir = integrate_bodies(w, SUBSTEP_DT);
+        ir = integrate_bodies(.w, SUBSTEP_DT);
         w2 = resolve_planes_and_swept_plate(ir.world);
-        skip_bp = g.count > 0 && !g.impacted && g.broken_count == 0;
-        next_disp = bp_disp + ir.max_disp;
-        need_bp = !skip_bp && (force_bp || prev_skip || next_disp >= FAT_MARGIN || bp_age >= MAX_BP_AGE);
-        bp1 = if skip_bp { clear_broadphase_pairs(bp) } else if need_bp {
-            broadphase_step(w2, bp, false)
-        } else { bp };
-        ca1 = narrowphase_step(w2, bp1, ca);
+        skip_bp = .g.count > 0 && !.g.impacted && .g.broken_count == 0;
+        next_disp = .bp_disp + ir.max_disp;
+        need_bp = !skip_bp && (.force_bp || .prev_skip || next_disp >= FAT_MARGIN || .bp_age >= MAX_BP_AGE);
+        bp1 = if skip_bp { clear_broadphase_pairs(.bp) } else if need_bp {
+            broadphase_step(w2, .bp, false)
+        } else { .bp };
+        ca1 = narrowphase_step(w2, bp1, .ca);
         nc = ca1.count;
         cr = solve_contacts(w2, ca1, SOLVER_ITERS);
-        gr = solve_glue_and_fracture(cr.world, g);
+        gr = solve_glue_and_fracture(cr.world, .g);
         w4 = if nc > 0 || gr.glue.impacted { resolve_planes_and_swept_plate(gr.world) } else { gr.world };
-        w' = w4;
-        g' = gr.glue;
-        bp' = bp1;
-        ca' = cr.ca;
-        ctot' = ctot + nc;
-        bp_disp' = if skip_bp || need_bp { 0.0 } else { next_disp };
-        bp_age' = if skip_bp || need_bp { 1 } else { bp_age + 1 };
-        prev_skip' = skip_bp;
-        force_bp' = gr.glue.broken_count != g.broken_count;
+        .w' = w4;
+        .g' = gr.glue;
+        .bp' = bp1;
+        .ca' = cr.ca;
+        .ctot' = .ctot + nc;
+        .bp_disp' = if skip_bp || need_bp { 0.0 } else { next_disp };
+        .bp_age' = if skip_bp || need_bp { 1 } else { .bp_age + 1 };
+        .prev_skip' = skip_bp;
+        .force_bp' = gr.glue.broken_count != .g.broken_count;
     };
     met = compute_metrics_parallel(fin.w);
     SimSummary(
@@ -163,9 +163,9 @@ local run_neg_quad(n: int) -> Utf8String {
             initial .s = 0.0;
             while j < n;
             d = xi - fget(arr, j);
-            s' = s + d * d + 1.0e-6;
+            .s' = .s + d * d + 1.0e-6;
         };
-        acc' = acc + inner.s;
+        .acc' = .acc + inner.s;
     };
     "scene=neg_quad n=" ++ fmt_int(n) ++ " sum=" ++ fmt_f64_6(fin.acc) ++ "\n"
 }
@@ -185,9 +185,9 @@ local run_neg_alloc(n: int) -> Utf8String {
         s = loop k {
             initial .tot = 0.0;
             while k < tmp.len;
-            tot' = tot + tmp[k];
+            .tot' = .tot + tmp[k];
         };
-        acc' = acc + s.tot;
+        .acc' = .acc + s.tot;
     };
     "scene=neg_alloc n=" ++ fmt_int(n) ++ " sum=" ++ fmt_f64_6(fin.acc) ++ "\n"
 }

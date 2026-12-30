@@ -41,9 +41,9 @@ local x25519(k_in: W8, u_in: W8) -> W8 {
         while step < 255;
         pos: int[0..=255] = bitAnd(254 - step, 255);
         kt = scalar_bit(k, pos);
-        sw = bitXor(swap, kt);
-        px = fe_cswap(x2, x3, sw);
-        pz = fe_cswap(z2, z3, sw);
+        sw = bitXor(.swap, kt);
+        px = fe_cswap(.x2, .x3, sw);
+        pz = fe_cswap(.z2, .z3, sw);
         a = fe_add(px.a, pz.a);
         aa = fe_sq(a);
         b = fe_sub(px.a, pz.a);
@@ -53,11 +53,11 @@ local x25519(k_in: W8, u_in: W8) -> W8 {
         d = fe_sub(px.b, pz.b);
         da = fe_mul(d, a);
         cb = fe_mul(c, b);
-        x3' = fe_sq(fe_add(da, cb));
-        z3' = fe_mul(x1, fe_sq(fe_sub(da, cb)));
-        x2' = fe_mul(aa, bb);
-        z2' = fe_mul(e, fe_add(aa, fe_mul_a24(e)));
-        swap' = kt;
+        .x3' = fe_sq(fe_add(da, cb));
+        .z3' = fe_mul(x1, fe_sq(fe_sub(da, cb)));
+        .x2' = fe_mul(aa, bb);
+        .z2' = fe_mul(e, fe_add(aa, fe_mul_a24(e)));
+        .swap' = kt;
     };
     fx = fe_cswap(st.x2, st.x3, st.swap);
     fz = fe_cswap(st.z2, st.z3, st.swap);
@@ -100,9 +100,9 @@ run_w3_x25519(n: int[0..=1000000]) -> Utf8String {
         initial .k = base9;
         initial .u = base9;
         while i < n;
-        nxt = x25519(k, u);
-        u' = k;
-        k' = nxt;
+        nxt = x25519(.k, .u);
+        .u' = .k;
+        .k' = nxt;
     }.k;
     "w3_x25519 n="
         ++ fmt_nonneg(n)

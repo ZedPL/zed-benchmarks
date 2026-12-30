@@ -49,8 +49,8 @@ struct CmdResult { exit_code: int, stdout: Utf8String, stderr: Utf8String, wall_
 /// Returns `true` iff `s` contains an embedded NUL byte (`0x00`).
 local has_nul_byte(s: Utf8String) -> bool = loop i {
     initial .found = false;
-    while i < s.byte_len && !found;
-    found' = s.byte_at(i) == IDX_ZERO;
+    while i < s.byte_len && !.found;
+    .found' = s.byte_at(i) == IDX_ZERO;
 }.found;
 
 /// Returns `true` iff `path` is non-empty, within `MAX_PATH_BYTES`, and NUL-free.

@@ -22,7 +22,7 @@ local rev_emit_frame(rev: [int], idx: int) -> [int] {
         initial .c = FNV_OFFSET;
         while k < pay_len;
         b = bitAnd(idx * 19 + k * 11 + 5, BYTE_MASK);
-        c' = bitAnd(bitXor(c, b) * FNV_PRIME, MASK32);
+        .c' = bitAnd(bitXor(.c, b) * FNV_PRIME, MASK32);
     }.c;
     r1 = rev_push_u32(rev, chk, false);
     r2 = loop k {
@@ -30,7 +30,7 @@ local rev_emit_frame(rev: [int], idx: int) -> [int] {
         while k < pay_len;
         rk = pay_len - 1 - k;
         b = bitAnd(idx * 19 + rk * 11 + 5, BYTE_MASK);
-        acc' = acc.push(b);
+        .acc' = .acc.push(b);
     }.acc;
     r3 = rev_push_uleb128(r2, pay_len).push(0x12);
     r4 = rev_push_uleb128(r3, fid).push(0x08);
@@ -44,7 +44,7 @@ run_w5_framing(n: int) -> Utf8String {
         initial .buf: [int] = [];
         while step < n;
         idx = n - 1 - step;
-        buf' = rev_emit_frame(buf, idx);
+        .buf' = rev_emit_frame(.buf, idx);
     }.buf;
     wire = rev_finish_bytes(rev);
     total = wire.len;
@@ -53,8 +53,8 @@ run_w5_framing(n: int) -> Utf8String {
         initial .h = 37;
         while k < total;
         b = wire[k];
-        sum' = bitAnd(sum + b, HASH_MASK);
-        h' = if bitAnd(k, 3) == 0 { mix_hash(h, b) } else { h };
+        .sum' = bitAnd(.sum + b, HASH_MASK);
+        .h' = if bitAnd(k, 3) == 0 { mix_hash(.h, b) } else { .h };
     };
     fmt_row("w5", n, total, fin.sum, fin.h)
 }

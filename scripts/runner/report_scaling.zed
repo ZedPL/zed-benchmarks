@@ -53,7 +53,7 @@ local max_core_count(cores: [int]) -> int = loop i {
     initial .mx = STEP_ONE;
     while i < cores.len;
     c = cores[i];
-    mx' = if c > mx { c } else { mx };
+    .mx' = if c > .mx { c } else { .mx };
 }.mx;
 
 /// Escapes a field per RFC 4180 CSV when it contains commas, quotes, or newlines.
@@ -104,7 +104,7 @@ render_multicore_csv(root: JsonVal) -> Utf8String {
         cmap = bench_core_map(b.val);
         pts = cmap.obj_v;
         base_ms = point_wall_ms(json_obj_or(cmap, "1"));
-        acc' = append_csv_points(acc, b.key, pts, base_ms);
+        .acc' = append_csv_points(.acc, b.key, pts, base_ms);
     }.acc;
     str_join(out, "\n") ++ "\n"
 }
@@ -137,14 +137,14 @@ local append_csv_points(
         ++ fmt_fixed(eff, DEC_PCT)
         ++ ",${ins},${cyc},"
         ++ fmt_fixed(ipc, DEC_SPD);
-    out' = out.push(line);
+    .out' = .out.push(line);
 }.out;
 
 /// Appends every element of `b` onto `a`.
 local append_all(a: [Utf8String], b: [Utf8String]) -> [Utf8String] = loop i {
     initial .out = a;
     while i < b.len;
-    out' = out.push(b[i]);
+    .out' = .out.push(b[i]);
 }.out;
 
 /// Extracts integer core counts from a JSON array of numbers.
@@ -163,7 +163,7 @@ local extract_core_list(xs: [JsonVal]) -> [int] = loop i {
         "n",
         IDX_ZERO,
     );
-    out' = if n > IDX_ZERO { out.push(n) } else { out };
+    .out' = if n > IDX_ZERO { .out.push(n) } else { .out };
 }.out;
 
 /// Formats an integer list as comma-separated text.
@@ -172,7 +172,7 @@ local format_int_list(xs: [int]) -> Utf8String {
         initial .out: [Utf8String] = [];
         while i < xs.len;
         xi = xs[i];
-        out' = out.push("${xi}");
+        .out' = .out.push("${xi}");
     }.out;
     str_join(parts, ", ")
 }
@@ -189,12 +189,12 @@ local render_speedup_matrix(benches: [JsonField], cores: [int]) -> [Utf8String] 
         initial .c: [Utf8String] = ["Benchmark", "1c (ms)"];
         while i < cores.len;
         ci_v = cores[i];
-        c' = c.push("${ci_v}c");
+        .c' = .c.push("${ci_v}c");
     }.c;
     sep_cols = loop i {
         initial .c: [Utf8String] = [":---", "---:"];
         while i < cores.len;
-        c' = c.push("---:");
+        .c' = .c.push("---:");
     }.c;
     base: [Utf8String] = [
         "## Speedup Matrix (vs 1 Core)",
@@ -217,9 +217,9 @@ local render_speedup_matrix(benches: [JsonField], cores: [int]) -> [Utf8String] 
             spd = if ms > 0.0 && base_ms > 0.0 {
                 fmt_fixed(base_ms / ms else #divByZero -> @sentinel 0.0, DEC_SPD) ++ "x"
             } else { "—" };
-            c' = c.push(spd);
+            .c' = .c.push(spd);
         }.c;
-        out' = out.push("| " ++ str_join(cells, " | ") ++ " |");
+        .out' = .out.push("| " ++ str_join(cells, " | ") ++ " |");
     }.out;
     rows.push("")
 }
@@ -253,9 +253,9 @@ local render_mermaid_chart(benches: [JsonField], cores: [int]) -> [Utf8String] =
             v = if ms > 0.0 && base_ms > 0.0 {
                 fmt_fixed(base_ms / ms else #divByZero -> @sentinel 0.0, DEC_SPD)
             } else { "0.00" };
-            p' = p.push(v);
+            .p' = .p.push(v);
         }.p;
-        out' = out.push("    line \"" ++ b.key ++ "\" [" ++ str_join(pts, ", ") ++ "]");
+        .out' = .out.push("    line \"" ++ b.key ++ "\" [" ++ str_join(pts, ", ") ++ "]");
     }.out;
     lines.push("```").push("")
 };
@@ -273,8 +273,12 @@ local render_ascii_efficiency(benches: [JsonField], cores: [int]) -> [Utf8String
         c_obj = bench_core_map(b.val);
         base_ms = point_wall_ms(json_obj_or(c_obj, "1"));
         top_ms = point_wall_ms(json_obj_or(c_obj, max_key));
-        spd = if top_ms > 0.0 && base_ms > 0.0 { base_ms / top_ms else #divByZero -> @sentinel 0.0 } else { 0.0 };
-        eff = if max_c > IDX_ZERO { spd / f64(max_c) * PCT_SCALE else #divByZero -> @sentinel 0.0 } else { 0.0 };
+        spd = if top_ms > 0.0 && base_ms > 0.0 { base_ms / top_ms else #divByZero -> @sentinel 0.0 } else {
+            0.0
+        };
+        eff = if max_c > IDX_ZERO { spd / f64(max_c) * PCT_SCALE else #divByZero -> @sentinel 0.0 } else {
+            0.0
+        };
         bar_n = min(
             max(int(eff / PCT_SCALE * f64(ASCII_BAR_WIDTH)) else #notFinite -> @sentinel IDX_ZERO, IDX_ZERO),
             ASCII_BAR_WIDTH,
@@ -288,7 +292,7 @@ local render_ascii_efficiency(benches: [JsonField], cores: [int]) -> [Utf8String
             ++ "x ("
             ++ fmt_fixed(eff, DEC_PCT)
             ++ "%)";
-        out' = out.push(row);
+        .out' = .out.push(row);
     }.out;
     lines.push("```").push("")
 };

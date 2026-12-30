@@ -37,10 +37,10 @@ local trunc_i(x: f64) -> int {
         initial .p = 1.0;
         initial .k = 0;
         initial .b = 1;
-        while step < MANTISSA_BITS && p * 2.0 <= mag;
-        p' = p * 2.0;
-        k' = k + 1;
-        b' = b * 2;
+        while step < MANTISSA_BITS && .p * 2.0 <= mag;
+        .p' = .p * 2.0;
+        .k' = .k + 1;
+        .b' = .b * 2;
     };
     res = loop step {
         initial .rem = mag;
@@ -48,11 +48,11 @@ local trunc_i(x: f64) -> int {
         initial .acc = 0;
         initial .bit = top.b;
         while step <= top.k;
-        take = rem >= p;
-        rem' = if take { rem - p } else { rem };
-        acc' = if take { acc + bit } else { acc };
-        p' = p * 0.5;
-        bit' = bit div 2;
+        take = .rem >= .p;
+        .rem' = if take { .rem - .p } else { .rem };
+        .acc' = if take { .acc + .bit } else { .acc };
+        .p' = .p * 0.5;
+        .bit' = .bit div 2;
     }.acc;
     if neg { 0 - res } else { res }
 }
@@ -78,12 +78,12 @@ bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
         initial .sx = 0.0;
         initial .sy = 0.0;
         while i < n;
-        g = energy_grad(px, py);
+        g = energy_grad(.px, .py);
         gx = g[0];
         gy = g[1];
-        npx: f64 = px - LR * gx;
-        npy: f64 = py - LR * gy;
-        q_cur = quat(qw, qx, qy, qz);
+        npx: f64 = .px - LR * gx;
+        npy: f64 = .py - LR * gy;
+        q_cur = quat(.qw, .qx, .qy, .qz);
         q_next = alg_mul(q_cur, dq);
         n2 = normSq(q_next);
         inv_n = 1.0 / sqrt(n2);
@@ -101,14 +101,14 @@ bench_hurwitz_ad_grad(n: int[0..=1048576]) -> int {
         ir = im(rot);
         rx = if ir.len > 0 { ir[0] } else { 0.0 };
         ry = if ir.len > 1 { ir[1] } else { 0.0 };
-        px' = npx;
-        py' = npy;
-        qw' = uw;
-        qx' = ux;
-        qy' = uy;
-        qz' = uz;
-        sx' = sx + rx;
-        sy' = sy + ry;
+        .px' = npx;
+        .py' = npy;
+        .qw' = uw;
+        .qx' = ux;
+        .qy' = uy;
+        .qz' = uz;
+        .sx' = .sx + rx;
+        .sy' = .sy + ry;
     };
     quantize(res.sx + res.sy + res.px + res.py)
 }
@@ -121,15 +121,15 @@ local parse_n(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
             initial .acc: int[0..=1048576] = 0;
             initial .saw = false;
             initial .done = false;
-            while i < len && !done;
+            while i < len && !.done;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                next = acc * 10 + (b - 48);
-                acc' = if next <= 1048576 { next } else { 1048576 };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * 10 + (b - 48);
+                .acc' = if next <= 1048576 { next } else { 1048576 };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { fallback } else if st.acc < 1 { 1 } else { st.acc }
     }

@@ -33,16 +33,16 @@ local parse_uint(s: Utf8String, fallback: int) -> int {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next > MAX_N { MAX_N } else { next };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next > MAX_N { MAX_N } else { next };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }
@@ -56,9 +56,9 @@ local run_quad(n: int) -> int {
         inner = loop j {
             initial .s = 0;
             while j < n;
-            s' = s + bitXor(i * 31 + j, 17);
+            .s' = .s + bitXor(i * 31 + j, 17);
         };
-        acc' = acc + inner.s;
+        .acc' = .acc + inner.s;
     };
     fin.acc
 }
@@ -78,9 +78,9 @@ local run_alloc(n: int) -> int {
             initial .tot = 0;
             while k < buf.len;
             v = buf[k];
-            tot' = tot + v;
+            .tot' = .tot + v;
         };
-        acc' = acc + sum.tot;
+        .acc' = .acc + sum.tot;
     };
     fin.acc
 }

@@ -121,16 +121,16 @@ local parse_nodes(s: Utf8String, fallback: NodeCount) -> NodeCount {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_NODES then next else MAX_NODES;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_NODES then next else MAX_NODES;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_NODES then MIN_NODES else v
@@ -146,15 +146,15 @@ local resolve_workers() -> int {
             initial .acc = 0;
             initial .saw = false;
             initial .done = false;
-            while i < s.byte_len && !done;
+            while i < s.byte_len && !.done;
             b = s.byte_at(i);
             if b >= ASCII_ZERO && b <= ASCII_NINE {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
             st.acc
@@ -179,19 +179,19 @@ local heap_push_raw(hn: int, hd: int, hlen: int, u: int, d: int) -> int {
     _up = loop {
         initial .i = hlen;
         initial done = false;
-        while i > 0 && !done;
-        p = shr(i - 1, 1);
+        while .i > 0 && !done;
+        p = shr(.i - 1, 1);
         dp = rt_ld64(hd + shl(p, 3));
-        di = rt_ld64(hd + shl(i, 3));
+        di = rt_ld64(hd + shl(.i, 3));
         if dp <= di {
             done' = true;
         } else {
             np = rt_ld64(hn + shl(p, 3));
-            ni = rt_ld64(hn + shl(i, 3));
-            _a = rt_st64(hn + shl(p, 3), ni) + rt_st64(hn + shl(i, 3), np);
-            _b = rt_st64(hd + shl(p, 3), di) + rt_st64(hd + shl(i, 3), dp);
-            i' = p;
-        };
+            ni = rt_ld64(hn + shl(.i, 3));
+            _a = rt_st64(hn + shl(p, 3), ni) + rt_st64(hn + shl(.i, 3), np);
+            _b = rt_st64(hd + shl(p, 3), di) + rt_st64(hd + shl(.i, 3), dp);
+            .i' = p;
+        }
     }.i;
     hlen + 1
 }
@@ -201,24 +201,24 @@ local heap_sift_down_raw(hn: int, hd: int, n: int) -> int = loop {
     initial .i = 0;
     initial done = false;
     while !done;
-    l = shl(i, 1) + 1;
+    l = shl(.i, 1) + 1;
     r = l + 1;
-    di = rt_ld64(hd + shl(i, 3));
+    di = rt_ld64(hd + shl(.i, 3));
     dl = if l < n { rt_ld64(hd + shl(l, 3)) } else { INF_DIST };
     dr = if r < n { rt_ld64(hd + shl(r, 3)) } else { INF_DIST };
     sm = if l < n && dl < di { if r < n && dr < dl { r } else { l } } else if r < n && dr < di { r } else {
-        i
+        .i
     };
-    if sm == i {
+    if sm == .i {
         done' = true;
     } else {
-        ni = rt_ld64(hn + shl(i, 3));
+        ni = rt_ld64(hn + shl(.i, 3));
         nsm = rt_ld64(hn + shl(sm, 3));
         dsm = rt_ld64(hd + shl(sm, 3));
-        _a = rt_st64(hn + shl(i, 3), nsm) + rt_st64(hn + shl(sm, 3), ni);
-        _b = rt_st64(hd + shl(i, 3), dsm) + rt_st64(hd + shl(sm, 3), di);
-        i' = sm;
-    };
+        _a = rt_st64(hn + shl(.i, 3), nsm) + rt_st64(hn + shl(sm, 3), ni);
+        _b = rt_st64(hd + shl(.i, 3), dsm) + rt_st64(hd + shl(sm, 3), di);
+        .i' = sm;
+    }
 }.i;
 
 /// Relaxes directed edge `(u -> v, nd)` in raw buffers, returning updated heap length.
@@ -237,23 +237,23 @@ local run_shard_raw(sid: int, n: NodeCount, hcap: int, work_base: int, stride: i
         initial .k = 0;
         while i < n;
         _s = rt_st64(dist + shl(i, 3), INF_DIST);
-        k' = k + 1;
+        .k' = .k + 1;
     }.k;
     _z = rt_st64(dist, 0);
     hl0 = heap_push_raw(hn, hd, 0, 0, 0);
     _run = loop {
         initial .hl = hl0;
-        while hl > 0;
+        while .hl > 0;
         u = rt_ld64(hn);
         du = rt_ld64(hd);
-        nh = hl - 1;
+        nh = .hl - 1;
         if nh > 0 {
             _m0 = rt_st64(hn, rt_ld64(hn + shl(nh, 3)));
             _m1 = rt_st64(hd, rt_ld64(hd + shl(nh, 3)));
             _sd = heap_sift_down_raw(hn, hd, nh);
         }
         if du > rt_ld64(dist + shl(u, 3)) {
-            hl' = nh;
+            .hl' = nh;
         } else {
             hl1 = relax_edge_raw(dist, hn, hd, nh, (u + 1) mod n, du + (u * 13 + sid * 7 + 1) mod W_MOD + 1);
             hl2 = relax_edge_raw(
@@ -272,7 +272,7 @@ local run_shard_raw(sid: int, n: NodeCount, hcap: int, work_base: int, stride: i
                 (u + 29) mod n,
                 du + (u * 23 + sid * 19 + 9) mod W_MOD + 1,
             );
-            hl' = relax_edge_raw(
+            .hl' = relax_edge_raw(
                 dist,
                 hn,
                 hd,
@@ -280,7 +280,7 @@ local run_shard_raw(sid: int, n: NodeCount, hcap: int, work_base: int, stride: i
                 (u * 3 + 11 + sid) mod n,
                 du + (u * 31 + sid * 29 + 13) mod W_MOD + 1,
             );
-        };
+        }
     }.hl;
     agg = loop i {
         initial .reach = 0;
@@ -290,11 +290,11 @@ local run_shard_raw(sid: int, n: NodeCount, hcap: int, work_base: int, stride: i
         while i < n;
         di = rt_ld64(dist + shl(i, 3));
         if di < INF_DIST {
-            reach' = reach + 1;
-            dsum' = dsum + di;
-            mdist' = if di > mdist { di } else { mdist };
-            chk' = bitAnd(chk * CHK_MULT + di, MASK56);
-        };
+            .reach' = .reach + 1;
+            .dsum' = .dsum + di;
+            .mdist' = if di > .mdist { di } else { .mdist };
+            .chk' = bitAnd(.chk * CHK_MULT + di, MASK56);
+        }
     };
     slot = out_base + shl(sid * OUT_STRIDE_WORDS, 3);
     _o0 = rt_st64(slot, agg.reach) + rt_st64(slot + 8, agg.dsum);
@@ -325,10 +325,10 @@ run_dijkstra(nodes: NodeCount) -> Utf8String {
         initial .chk: U56 = 0;
         while sid < NUM_SHARDS;
         slot = out_base + shl(sid * OUT_STRIDE_WORDS, 3);
-        reach' = reach + rt_ld64(slot);
+        .reach' = .reach + rt_ld64(slot);
         sm = rt_ld64(slot + 16);
-        mdist' = if sm > mdist { sm } else { mdist };
-        chk' = bitAnd(chk + rt_ld64(slot + 24), MASK56);
+        .mdist' = if sm > .mdist { sm } else { .mdist };
+        .chk' = bitAnd(.chk + rt_ld64(slot + 24), MASK56);
     };
     _d0 = rt_rc_drop(dsums);
     _f0 = rt_buf_free(work_base, work_sz);

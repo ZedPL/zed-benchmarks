@@ -132,12 +132,12 @@ local trunc_to_int(x: f64) -> int {
         initial .bf = F64_POW52_F;
         initial .bi = F64_POW52_I;
         while bit < F64_TRUNC_BITS;
-        if rem >= bf {
-            rem' = rem - bf;
-            q' = q + bi;
+        if .rem >= .bf {
+            .rem' = .rem - .bf;
+            .q' = .q + .bi;
         }
-        bf' = bf * 0.5;
-        bi' = bi div 2;
+        .bf' = .bf * 0.5;
+        .bi' = .bi div 2;
     };
     if neg then -ext.q else ext.q
 }
@@ -148,10 +148,10 @@ local build_x() -> [f64] {
         initial .xs: [f64] = [];
         initial .r = X_SEED;
         while k < K_COLS;
-        r1 = next_rng(r);
+        r1 = next_rng(.r);
         v = f64(r1 mod X_GEN_SPAN - X_GEN_BIAS) * X_STEP_F;
-        xs' = xs.push(v);
-        r' = r1;
+        .xs' = .xs.push(v);
+        .r' = r1;
     };
     res.xs
 }
@@ -163,23 +163,23 @@ local build_q4_matrix(m: int) -> ([int], [int]) {
         initial .arr: [int] = [];
         initial .r = W_SEED;
         while i < n_scales;
-        r1 = next_rng(r);
+        r1 = next_rng(.r);
         r2 = next_rng(r1);
         sign_bit = if bitAnd(r1, 1) != 0 then F16_SIGN_BIT else 0;
         exp = F16_GEN_EXP_MIN + r1 div 2 mod F16_GEN_EXP_SPAN;
         mant = bitAnd(r2, F16_MANT_MASK);
         bits = sign_bit + exp * F16_EXP_SHIFT_DIV + mant;
-        arr' = arr.push(bits);
-        r' = r2;
+        .arr' = .arr.push(bits);
+        .r' = r2;
     };
     n_bytes = m * BYTES_PER_ROW;
     qb = loop i {
         initial .arr: [int] = [];
         initial .r = sc.r;
         while i < n_bytes;
-        r1 = next_rng(r);
-        arr' = arr.push(bitAnd(r1, BYTE_MASK));
-        r' = r1;
+        r1 = next_rng(.r);
+        .arr' = .arr.push(bitAnd(r1, BYTE_MASK));
+        .r' = r1;
     };
     (sc.arr, qb.arr)
 }
@@ -207,13 +207,13 @@ local run_gemv(m: int, scales: [int], qbytes: [int], xs: [f64]) -> (int, int) {
                 w1 = f64(bitAnd(packed div NIBBLE_SHIFT_DIV, NIBBLE_MASK) - Q4_ZERO_BIAS);
                 x0 = get_f(xs, g_x_base + j * 2);
                 x1 = get_f(xs, g_x_base + j * 2 + 1);
-                gacc' = gacc + w0 * x0 + w1 * x1;
+                .gacc' = .gacc + w0 * x0 + w1 * x1;
             };
-            acc' = acc + scale * g_sum.gacc;
+            .acc' = .acc + scale * g_sum.gacc;
         };
         q_out = if is_finite_f64(dot.acc) then trunc_to_int(dot.acc * OUT_Q1024_SCALE) else 0;
-        sum_q' = sum_q + q_out;
-        chk' = fnv1a_step(chk, q_out);
+        .sum_q' = .sum_q + q_out;
+        .chk' = fnv1a_step(.chk, q_out);
     };
     (res.sum_q, res.chk)
 }

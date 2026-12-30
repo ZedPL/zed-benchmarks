@@ -39,18 +39,18 @@ parse_perf_csv(stderr_text: Utf8String) -> PmuCounters {
             v = parse_int(val_s) else #invalidInt -> @sentinel NOT_FOUND;
             if v >= IDX_ZERO {
                 if str_contains(ev, "instructions") {
-                    insns' = v;
+                    .insns' = v;
                 } else if str_contains(ev, "cycles") && !str_contains(ev, "stalled") {
-                    cyc' = v;
+                    .cyc' = v;
                 } else if str_contains(ev, "branch-misses") {
-                    brm' = v;
+                    .brm' = v;
                 } else if str_contains(ev, "branches") {
-                    br' = v;
+                    .br' = v;
                 } else if str_contains(ev, "cache-misses") {
-                    cm' = v;
+                    .cm' = v;
                 }
             }
-        };
+        }
     };
     ipc = if res.cyc > IDX_ZERO { f64(res.insns) / f64(res.cyc) } else { 0.0 };
     PmuCounters(
@@ -69,16 +69,16 @@ parse_time_v_rss_kb(stderr_text: Utf8String) -> int {
     lines = str_lines(stderr_text);
     loop i {
         initial .rss = IDX_ZERO;
-        while i < lines.len && rss == IDX_ZERO;
+        while i < lines.len && .rss == IDX_ZERO;
         line = lines[i];
         if str_contains(line, "Maximum resident set size") {
             colon = str_find_from(line, ":", IDX_ZERO);
             if colon >= IDX_ZERO {
                 parsed = parse_int(str_byte_slice(line, colon + STEP_ONE, line.byte_len))
                     else #invalidInt -> @sentinel IDX_ZERO;
-                rss' = if parsed > IDX_ZERO { parsed } else { IDX_ZERO };
+                .rss' = if parsed > IDX_ZERO { parsed } else { IDX_ZERO };
             }
-        };
+        }
     }.rss
 }
 
@@ -90,7 +90,7 @@ parse_kv_f64(line: Utf8String, key: Utf8String) -> f64 {
     loop i {
         initial .val = -1.0;
         initial .found = false;
-        while i < toks.len && !found;
+        while i < toks.len && !.found;
         t = toks[i];
         if str_starts_with(t, prefix) {
             parsed = match parse_f64(str_byte_slice(t, prefix.byte_len, t.byte_len)) {
@@ -98,9 +98,9 @@ parse_kv_f64(line: Utf8String, key: Utf8String) -> f64 {
                 v -> if is_finite_f64(v) { (true, v) } else { (false, -1.0) },
             };
             if parsed[0] {
-                val' = parsed[1];
-                found' = true;
+                .val' = parsed[1];
+                .found' = true;
             }
-        };
+        }
     }.val
 }

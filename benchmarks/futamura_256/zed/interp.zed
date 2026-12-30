@@ -17,8 +17,8 @@ local MASK_CENTER = 2;
 local MASK_RIGHT = 1;
 
 /// Generic 64-cell bit-parallel ECA interpreter for any rule `0..=255`.
-step(rule: int, l: int, c: int, r: int) -> int = loop i {
-    initial .out = 0;
+step(rule: int, l: u64, c: u64, r: u64) -> u64 = loop i {
+    initial .out: u64 = 0;
     while i < ECA_ROWS;
     lm = if bitAnd(i, MASK_LEFT) != 0 then l else bitNot(l);
     cm = if bitAnd(i, MASK_CENTER) != 0 then c else bitNot(c);

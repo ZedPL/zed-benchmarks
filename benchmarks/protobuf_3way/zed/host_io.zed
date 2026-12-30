@@ -54,7 +54,7 @@ local to_cstr(s: Utf8String) -> int {
                 b = s.byte_at(i);
                 addr = max(min(buf + i, PTR_MAX), PTR_MIN);
                 p = c_memset(addr, b, 1) else #lost -> @sentinel 0;
-                acc' = acc + if p == 0 { 0 } else { 1 };
+                .acc' = .acc + if p == 0 { 0 } else { 1 };
             }.acc;
             buf
         }
@@ -85,7 +85,7 @@ write_wire_slice(path: Utf8String, buf: ByteBuf, start: Pos, end: Pos) -> int {
             while idx < end;
             b = buf[idx] else #outOfBounds -> @sentinel 0;
             rc = c_fputc(bitAnd(b, 255), fp64) else #lost -> @sentinel -1;
-            acc' = acc + if rc < 0 { 0 } else { 1 };
+            .acc' = .acc + if rc < 0 { 0 } else { 1 };
             idx' = idx + 1;
         }.acc;
         _ = c_fclose(fp64) else #lost -> @sentinel 0;
@@ -107,9 +107,9 @@ read_wire_bytes(path: Utf8String) -> ByteBuf {
             if ch < 0 {
                 done' = true;
             } else {
-                acc' = acc.push(bitAnd(ch, 255));
+                .acc' = .acc.push(bitAnd(ch, 255));
                 n' = n + 1;
-            };
+            }
         }.acc;
         _ = c_fclose(fp64) else #lost -> @sentinel 0;
         out

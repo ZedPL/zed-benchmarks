@@ -116,7 +116,7 @@ extract_ump_rows(doc: JsonDoc) -> [UmpRow] {
             c_elf_bytes: ce,
             zed_elf_bytes: ze,
         );
-        out' = if id.byte_len > 0 { out.push(row) } else { out };
+        .out' = if id.byte_len > 0 { .out.push(row) } else { .out };
     }.out
 }
 
@@ -126,7 +126,7 @@ ump_geomean_ratio(rows: [UmpRow]) -> f64 {
         initial .acc: [f64] = [];
         while i < rows.len;
         r = rows[i];
-        acc' = if r.zed_over_c > 0.0 { acc.push(r.zed_over_c) } else { acc };
+        .acc' = if r.zed_over_c > 0.0 { .acc.push(r.zed_over_c) } else { .acc };
     }.acc;
     safe_geomean(rats)
 }
@@ -136,7 +136,7 @@ ump_total_heap_bytes(rows: [UmpRow]) -> f64 = loop i {
     initial .tot = 0.0;
     while i < rows.len;
     r = rows[i];
-    tot' = tot + r.heap_bytes;
+    .tot' = .tot + r.heap_bytes;
 }.tot;
 
 /// Renders paired horizontal wall-time bars (Zed BEFORE-UMP vs C -O3) for all rows.
@@ -154,7 +154,7 @@ local vs_c_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) ->
     is_win = r.zed_over_c <= 1.0;
     b_clr = if is_win { COLORS[#julia] } else { COLORS[#zed] };
     p = pill_label(px + max_w + 10.0, yc + 4.0, badge, b_clr, true, #start, true);
-    acc' = acc
+    .acc' = .acc
         .push(txt_node(px - 12.0, yc + 4.0, r.short_label, FONT_TICK, true, COLORS[#ink], #end))
         .push(rect_node(px, yc - 12.0, zw, 11.0, BAR_RX, style_fill(COLORS[#zed], 1.0)))
         .push(rect_node(px, yc + 1.0, cw, 11.0, BAR_RX, style_fill(COLORS[#c], 1.0)))
@@ -208,7 +208,7 @@ local heap_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) ->
     bw = fmax(6.0, scale_map(sc, cl) - px);
     lbl = fmt_bytes(r.heap_bytes);
     p = pill_label(px + bw + 10.0, yc + 4.0, lbl, COLORS[#rust], true, #start, false);
-    acc' = acc
+    .acc' = .acc
         .push(txt_node(px - 12.0, yc + 4.0, r.short_label, FONT_TICK, true, COLORS[#ink], #end))
         .push(rect_node(px, yc - 9.0, bw, 18.0, BAR_RX, style_fill(COLORS[#rust], 1.0)))
         .concat(p);
@@ -262,7 +262,7 @@ local elf_bar_nodes(rows: [UmpRow], px: f64, py: f64, row_h: f64, sc: Scale) -> 
     zw = fmax(4.0, scale_map(sc, zc) - px);
     cw = fmax(4.0, scale_map(sc, cc) - px);
     p = pill_label(px + zw + 10.0, yc + 4.0, fmt_bytes(r.zed_elf_bytes), COLORS[#zed], true, #start, true);
-    acc' = acc
+    .acc' = .acc
         .push(txt_node(px - 12.0, yc + 4.0, r.short_label, FONT_TICK, true, COLORS[#ink], #end))
         .push(rect_node(px, yc - 11.0, zw, 10.0, BAR_RX, style_fill(COLORS[#zed], 1.0)))
         .push(rect_node(px, yc + 1.0, cw, 10.0, BAR_RX, style_fill(COLORS[#c], 1.0)))
@@ -277,7 +277,7 @@ render_ump_elf_sizes_svg(doc: JsonDoc) -> AuditedSvg {
         initial .mx = 0.0;
         while i < rows.len;
         r = rows[i];
-        mx' = fmax(mx, r.zed_elf_bytes);
+        .mx' = fmax(.mx, r.zed_elf_bytes);
     }.mx;
     title = "UMP Suite Stripped Standalone AOT ELF Sizes vs 1 MB Ceiling";
     sub = "Max Zed ELF = "

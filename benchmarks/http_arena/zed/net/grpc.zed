@@ -108,19 +108,19 @@ grpc_decode_stream(buf: [int], max_msg_bytes: int) -> [GrpcMessage]
         initial pos = 0;
         initial .out: [GrpcMessage] = [];
         initial .err = 0;
-        while pos < buf.len && err == 0;
+        while pos < buf.len && .err == 0;
         match grpc_decode_frame(buf, pos, max_msg_bytes) {
             #incomplete -> {
-                err' = 1;
+                .err' = 1;
             },
             #grpcInternal -> {
-                err' = 2;
+                .err' = 2;
             },
             #grpcResourceExhausted -> {
-                err' = 3;
+                .err' = 3;
             },
             fo -> {
-                out' = out.push(fo.msg);
+                .out' = .out.push(fo.msg);
                 pos' = fo.next_off;
             },
         };
@@ -235,22 +235,22 @@ grpc_pb_decode_fields(buf: [int]) -> [GrpcProtoField]
         initial pos = 0;
         initial .out: [GrpcProtoField] = [];
         initial .err = 0;
-        while pos < buf.len && err == 0;
+        while pos < buf.len && .err == 0;
         match pb_decode_one(buf, pos) {
             #protoTruncated -> {
-                err' = 1;
+                .err' = 1;
             },
             #protoInvalidTag -> {
-                err' = 2;
+                .err' = 2;
             },
             #protoInvalidWireType -> {
-                err' = 3;
+                .err' = 3;
             },
             #protoVarintOverflow -> {
-                err' = 4;
+                .err' = 4;
             },
             (fld, np) -> {
-                out' = out.push(fld);
+                .out' = .out.push(fld);
                 pos' = np;
             },
         };
@@ -269,14 +269,14 @@ grpc_parse_route(path: [int]) -> GrpcRoute | #grpcUnimplemented {
     if path.len < 4 || path[0] != 47 { #grpcUnimplemented } else {
         sl = loop i {
             initial .p = -1;
-            while 1 + i < path.len && p == -1;
-            p' = if (path[1 + i] else #outOfBounds -> @sentinel 0) == 47 then 1 + i else -1;
+            while 1 + i < path.len && .p == -1;
+            .p' = if (path[1 + i] else #outOfBounds -> @sentinel 0) == 47 then 1 + i else -1;
         }.p;
         extra_sl = if sl <= 1 { false } else {
             loop i {
                 initial .found = false;
-                while sl + 1 + i < path.len && !found;
-                found' = (path[sl + 1 + i] else #outOfBounds -> @sentinel 0) == 47;
+                while sl + 1 + i < path.len && !.found;
+                .found' = (path[sl + 1 + i] else #outOfBounds -> @sentinel 0) == 47;
             }.found
         };
         if sl <= 1 || sl + 1 >= path.len || extra_sl { #grpcUnimplemented } else {
@@ -294,13 +294,13 @@ grpc_validate_headers(headers: [HttpHeader]) -> GrpcRoute | #grpcInvalidArgument
         while i < headers.len;
         h = headers[i];
         if http_bytes_eq_str(h.name, ":method", false) {
-            is_post' = http_bytes_eq_str(h.value, "POST", false);
+            .is_post' = http_bytes_eq_str(h.value, "POST", false);
         } else if http_bytes_eq_str(h.name, "content-type", true) {
-            is_grpc' = http_bytes_starts_with(h.value, "application/grpc", true)
+            .is_grpc' = http_bytes_starts_with(h.value, "application/grpc", true)
                 && (h.value.len == 16 || if h.value.len > 16 { h.value[16] } else { 0 } is int[43, 59]);
         } else if http_bytes_eq_str(h.name, ":path", false) {
-            path' = h.value;
-        };
+            .path' = h.value;
+        }
     };
     if !scan.is_post || !scan.is_grpc { #grpcInvalidArgument } else { grpc_parse_route(scan.path) }
 }
@@ -326,19 +326,19 @@ local grpc_run_sum(msgs: [GrpcMessage]) -> GrpcDispatchOut {
     lp = loop i {
         initial .tot = 0;
         initial .bad = false;
-        while i < msgs.len && !bad;
+        while i < msgs.len && !.bad;
         pl = msgs[i].payload;
         match grpc_pb_decode_fields(pl) {
             (#protoTruncated | #protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> {
-                bad' = true;
+                .bad' = true;
             },
             fs -> {
-                tot' = tot
+                .tot' = .tot
                     + loop j {
                         initial .s = 0;
                         while j < fs.len;
                         f = fs[j];
-                        s' = if f.field_num == 1 && f.wire_type == 0 then s + f.int_val else s;
+                        .s' = if f.field_num == 1 && f.wire_type == 0 then .s + f.int_val else .s;
                     }.s;
             },
         };
@@ -371,8 +371,8 @@ grpc_dispatch(route: GrpcRoute, msgs: [GrpcMessage]) -> GrpcDispatchOut {
                     initial .b = 0;
                     while i < fs.len;
                     f = fs[i];
-                    a' = if f.field_num == 2 && f.wire_type == 0 then f.int_val else a;
-                    b' = if f.field_num == 3 && f.wire_type == 0 then f.int_val else b;
+                    .a' = if f.field_num == 2 && f.wire_type == 0 then f.int_val else .a;
+                    .b' = if f.field_num == 3 && f.wire_type == 0 then f.int_val else .b;
                 };
                 f3 = grpc_pb_fixed32_field(3, http_crc32(m0.payload))
                     else (#protoInvalidTag | #protoInvalidWireType | #protoVarintOverflow) -> @sentinel [];
@@ -405,7 +405,7 @@ grpc_dispatch(route: GrpcRoute, msgs: [GrpcMessage]) -> GrpcDispatchOut {
                     initial .c = 1;
                     while i < fs.len;
                     f = fs[i];
-                    c' = if f.field_num == 1 && f.wire_type == 0 then f.int_val else c;
+                    .c' = if f.field_num == 1 && f.wire_type == 0 then f.int_val else .c;
                 }.c;
                 cnt = if n_raw < 1 then 1 else if n_raw > 64 then 64 else n_raw;
                 resps = for i in 0..<cnt { http_append_bytes(pb_vi(1, i), pb_vi(2, i * i)) };
@@ -452,7 +452,7 @@ grpc_handle_h2_call(
         while i < out.responses.len;
         pl: [int] = out.responses[i];
         fr = grpc_encode_frame(false, pl, max_msg_bytes) else #grpcResourceExhausted -> @sentinel [];
-        acc' = http_append_bytes(acc, fr);
+        .acc' = http_append_bytes(.acc, fr);
     }.acc;
     h2_encode_response(conn, stream_id, 200, rh, resp_body, grpc_trailers(out.status, out.message))
 }

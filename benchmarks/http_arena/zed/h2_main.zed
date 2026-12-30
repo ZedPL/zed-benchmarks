@@ -53,7 +53,7 @@ local mk_h2_wire() -> [int] {
         )
             else (#h2FrameSizeError | #h2ProtocolError) -> @sentinel [];
         enc' = e.ctx;
-        acc' = http_append_bytes(acc, fr);
+        .acc' = http_append_bytes(.acc, fr);
     }.acc
 }
 
@@ -66,7 +66,7 @@ local run_h2_batch(fx: H2Fixture, acc: FnvAcc, steps: int) -> FnvAcc = loop i {
     initial .a = acc;
     while i < steps;
     out = arena_handle_http2(fx.router, fx.db, fx.conn, fx.wire);
-    a' = fnv_fold_bytes(a, out.wire, out.handled);
+    .a' = fnv_fold_bytes(.a, out.wire, out.handled);
 }.a;
 
 /// Runs 10 monotonic-timed HTTP/2 batches using linear `Clock` threading.

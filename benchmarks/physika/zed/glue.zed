@@ -50,10 +50,10 @@ local any_floor_hit(w: WorldState) -> bool {
     w_hz = w.hz;
     chk = loop i {
         initial .hit = false;
-        while i < n && !hit;
+        while i < n && !.hit;
         if fget(w_pz, i, 0.0) <= fget(w_hz, i, 0.0) + FLOOR_EPS {
-            hit' = true;
-        };
+            .hit' = true;
+        }
     };
     chk.hit
 }
@@ -142,25 +142,25 @@ solve_glue_and_fracture(w: WorldState, g: GlueLinks) -> GlueStepResult {
                 initial .broken = g.broken;
                 initial .bcnt = g.broken_count;
                 while k < g_cnt;
-                if iget(broken, k, 1) == 0 {
+                if iget(.broken, k, 1) == 0 {
                     a = iget(g_la, k, 0);
                     b = iget(g_lb, k, 0);
-                    pxa = fget(px, a, 0.0);
-                    pya = fget(py, a, 0.0);
-                    pza = fget(pz, a, 0.0);
-                    pxb = fget(px, b, 0.0);
-                    pyb = fget(py, b, 0.0);
-                    pzb = fget(pz, b, 0.0);
+                    pxa = fget(.px, a, 0.0);
+                    pya = fget(.py, a, 0.0);
+                    pza = fget(.pz, a, 0.0);
+                    pxb = fget(.px, b, 0.0);
+                    pyb = fget(.py, b, 0.0);
+                    pzb = fget(.pz, b, 0.0);
                     ex = pxb - pxa - fget(g_rdx, k, 0.0);
                     ey = pyb - pya - fget(g_rdy, k, 0.0);
                     ez = pzb - pza - fget(g_rdz, k, 0.0);
                     err_sq = ex * ex + ey * ey + ez * ez;
-                    vxa = fget(vx, a, 0.0);
-                    vya = fget(vy, a, 0.0);
-                    vza = fget(vz, a, 0.0);
-                    vxb = fget(vx, b, 0.0);
-                    vyb = fget(vy, b, 0.0);
-                    vzb = fget(vz, b, 0.0);
+                    vxa = fget(.vx, a, 0.0);
+                    vya = fget(.vy, a, 0.0);
+                    vza = fget(.vz, a, 0.0);
+                    vxb = fget(.vx, b, 0.0);
+                    vyb = fget(.vy, b, 0.0);
+                    vzb = fget(.vz, b, 0.0);
                     dvx = vxb - vxa;
                     dvy = vyb - vya;
                     dvz = vzb - vza;
@@ -172,26 +172,26 @@ solve_glue_and_fracture(w: WorldState, g: GlueLinks) -> GlueStepResult {
                             false
                         };
                         if does_break {
-                            broken' = if k < broken.len { broken.set(k, 1) } else { broken };
-                            cid' = iset2(cid, a, 0, b, 0);
-                            bcnt' = bcnt + 1;
+                            .broken' = if k < .broken.len { .broken.set(k, 1) } else { .broken };
+                            .cid' = iset2(.cid, a, 0, b, 0);
+                            .bcnt' = .bcnt + 1;
                         } else {
                             if err_sq > ZERO_EPS {
-                                px' = fset2(px, a, pxa + ex * GLUE_STIFF, b, pxb - ex * GLUE_STIFF);
-                                py' = fset2(py, a, pya + ey * GLUE_STIFF, b, pyb - ey * GLUE_STIFF);
-                                pz' = fset2(pz, a, pza + ez * GLUE_STIFF, b, pzb - ez * GLUE_STIFF);
-                            };
+                                .px' = fset2(.px, a, pxa + ex * GLUE_STIFF, b, pxb - ex * GLUE_STIFF);
+                                .py' = fset2(.py, a, pya + ey * GLUE_STIFF, b, pyb - ey * GLUE_STIFF);
+                                .pz' = fset2(.pz, a, pza + ez * GLUE_STIFF, b, pzb - ez * GLUE_STIFF);
+                            }
                             if dv_sq > ZERO_EPS {
                                 avx = (vxa + vxb) * HALF;
                                 avy = (vya + vyb) * HALF;
                                 avz = (vza + vzb) * HALF;
-                                vx' = fset2(vx, a, avx, b, avx);
-                                vy' = fset2(vy, a, avy, b, avy);
-                                vz' = fset2(vz, a, avz, b, avz);
-                            };
-                        };
-                    };
-                };
+                                .vx' = fset2(.vx, a, avx, b, avx);
+                                .vy' = fset2(.vy, a, avy, b, avy);
+                                .vz' = fset2(.vz, a, avz, b, avz);
+                            }
+                        }
+                    }
+                }
             };
             with_glue_result(
                 w,

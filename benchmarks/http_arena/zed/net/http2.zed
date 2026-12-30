@@ -210,9 +210,9 @@ local h2_compact_closed(conn: H2Conn) -> H2Conn = if conn.streams.len <= conn.ma
         while i < conn.streams.len;
         st = conn.streams[i];
         if st.state != 6 {
-            ss' = ss.push(st);
-            idx' = idx.set(st.stream_id, ss.len);
-        };
+            .ss' = .ss.push(st);
+            .idx' = .idx.set(st.stream_id, .ss.len);
+        }
     };
     conn with { streams = lp.ss, stream_idx = lp.idx }
 };
@@ -268,9 +268,9 @@ local h2_apply_settings(conn: H2Conn, f: H2Frame) -> H2StepOut | #h2ProtocolErro
             while j < conn.streams.len;
             st = conn.streams[j];
             if st.state is int[3..=5] {
-                mw' = if !has || st.send_window > mw then st.send_window else mw;
-                has' = true;
-            };
+                .mw' = if !.has || st.send_window > .mw then st.send_window else .mw;
+                .has' = true;
+            }
         };
         match p_set_w(
             f.payload,
@@ -287,7 +287,7 @@ local h2_apply_settings(conn: H2Conn, f: H2Frame) -> H2StepOut | #h2ProtocolErro
                     initial .acc: [H2Stream] = [];
                     while j < conn.streams.len;
                     st = conn.streams[j];
-                    acc' = acc.push(
+                    .acc' = .acc.push(
                         st with {
                             send_window = if st.state is int[3..=5] then st.send_window
                                 + delta else st.send_window,

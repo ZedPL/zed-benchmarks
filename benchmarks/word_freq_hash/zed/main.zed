@@ -65,16 +65,16 @@ local parse_nonneg_int(s: Utf8String, fallback: WordCnt) -> WordCnt {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * 10 + (b - 48);
-                    acc' = if next <= 100000000 then next else 100000000;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * 10 + (b - 48);
+                    .acc' = if next <= 100000000 then next else 100000000;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }
@@ -127,7 +127,7 @@ local gen_corpus(nw: WordCnt) -> [U63] {
         initial .rng: U31 = 123456789;
         initial .buf: [U63] = [];
         while i < nw;
-        s1 = next_rng(rng);
+        s1 = next_rng(.rng);
         s2 = next_rng(s1);
         r = s1 mod 100;
         w = if r < 50 then bitAnd(s2, 31) else if r < 85 then 32 + bitAnd(s2, 255) else 288 + s2 mod 3808;
@@ -155,7 +155,7 @@ local gen_corpus(nw: WordCnt) -> [U63] {
         if nwl <= 6 {
             if nwl == 4 {
                 c1 = bitAnd(w4 + nsep * 4294967296 + sp * 1099511627776, 9223372036854775807);
-                buf' = buf.push(c1);
+                .buf' = .buf.push(c1);
             } else {
                 h5 = next_rng(h4);
                 b4 = base1 + h5 div 65536 mod 26;
@@ -164,7 +164,7 @@ local gen_corpus(nw: WordCnt) -> [U63] {
                         w4 + b4 * 4294967296 + nsep * 1099511627776 + sp * 281474976710656,
                         9223372036854775807,
                     );
-                    buf' = buf.push(c1);
+                    .buf' = .buf.push(c1);
                 } else {
                     h6 = next_rng(h5);
                     b5 = base1 + h6 div 65536 mod 26;
@@ -176,13 +176,13 @@ local gen_corpus(nw: WordCnt) -> [U63] {
                             + sp * 72057594037927936,
                         9223372036854775807,
                     );
-                    buf' = buf.push(c1);
-                };
-            };
+                    .buf' = .buf.push(c1);
+                }
+            }
         } else {
-            buf' = emit_long_word(buf, w4, h4, base1, nwl, nsep, sp);
-        };
-        rng' = s5;
+            .buf' = emit_long_word(.buf, w4, h4, base1, nwl, nsep, sp);
+        }
+        .rng' = s5;
     };
     res.buf
 }
@@ -191,7 +191,7 @@ local gen_corpus(nw: WordCnt) -> [U63] {
 local init_table() -> [EntryWord] = loop i {
     initial .acc: [EntryWord] = [];
     while i < TABLE_SIZE;
-    acc' = acc.push(0);
+    .acc' = .acc.push(0);
 }.acc;
 
 /// Hashes packed word key [ck] into an initial table slot in `0..=TABLE_MASK`.
@@ -208,26 +208,26 @@ local probe_insert(ht0: [EntryWord], uq0: UniqueCnt, ck: WordKey) -> ([EntryWord
         initial .ht: [EntryWord] = ht0;
         initial .uq: UniqueCnt = uq0;
         initial .done = false;
-        while !done && step < TABLE_SIZE;
-        if sl < ht.len {
-            ew = ht[sl] else #outOfBounds -> @sentinel 0;
+        while !.done && step < TABLE_SIZE;
+        if .sl < .ht.len {
+            ew = .ht[.sl] else #outOfBounds -> @sentinel 0;
             cur = ew div CNT_SHIFT;
             if cur == ck {
                 cnt = bitAnd(ew, CNT_MASK);
                 new_ew = if cnt < CNT_MASK then bitAnd(ew + 1, 4611686018427387903) else ew;
-                ht' = ht.set(sl, new_ew) else #outOfBounds -> @sentinel ht;
-                done' = true;
+                .ht' = .ht.set(.sl, new_ew) else #outOfBounds -> @sentinel .ht;
+                .done' = true;
             } else if ew == 0 {
                 new_ew = min(ck * CNT_SHIFT + 1, 4611686018427387903);
-                ht' = ht.set(sl, new_ew) else #outOfBounds -> @sentinel ht;
-                uq' = min(uq + 1, TABLE_SIZE);
-                done' = true;
+                .ht' = .ht.set(.sl, new_ew) else #outOfBounds -> @sentinel .ht;
+                .uq' = min(.uq + 1, TABLE_SIZE);
+                .done' = true;
             } else {
-                sl' = bitAnd(sl + 1, TABLE_MASK);
-            };
+                .sl' = bitAnd(.sl + 1, TABLE_MASK);
+            }
         } else {
-            done' = true;
-        };
+            .done' = true;
+        }
     };
     (res.ht, res.uq)
 }
@@ -242,14 +242,14 @@ local scan_bytes(buf: [U63], nc: ChunkIdx, ht0: [EntryWord]) -> ([EntryWord], Wo
         initial .tw: WordCnt = 0;
         initial .uq: UniqueCnt = 0;
         initial .done = false;
-        while !done;
-        if cc == 0 {
-            if wi < nc {
-                c = buf[wi] else #outOfBounds -> @sentinel 0;
-                nwi = min(wi + 1, 30000000);
-                if ck == 0 {
+        while !.done;
+        if .cc == 0 {
+            if .wi < nc {
+                c = buf[.wi] else #outOfBounds -> @sentinel 0;
+                nwi = min(.wi + 1, 30000000);
+                if .ck == 0 {
                     if c <= 64 {
-                        wi' = nwi;
+                        .wi' = nwi;
                     } else {
                         l0 = bitOr(bitAnd(c, 255), 32);
                         l1 = bitOr(bitAnd(c div 256, 255), 32);
@@ -279,80 +279,80 @@ local scan_bytes(buf: [U63], nc: ChunkIdx, ht0: [EntryWord]) -> ([EntryWord], Wo
                                         rem7 = rem6 div 256;
                                         l7 = bitOr(bitAnd(rem7, 255), 32);
                                         if l7 >= 97 && l7 <= 122 {
-                                            wi' = nwi;
-                                            ck' = k7 * 32 + (l7 - 96);
+                                            .wi' = nwi;
+                                            .ck' = k7 * 32 + (l7 - 96);
                                         } else {
-                                            (ht2, uq2) = probe_insert(ht, uq, k7);
-                                            wi' = nwi;
-                                            ht' = ht2;
-                                            tw' = min(tw + 1, 100000000);
-                                            uq' = uq2;
-                                        };
+                                            (ht2, uq2) = probe_insert(.ht, .uq, k7);
+                                            .wi' = nwi;
+                                            .ht' = ht2;
+                                            .tw' = min(.tw + 1, 100000000);
+                                            .uq' = uq2;
+                                        }
                                     } else {
                                         r6 = rem6 div 256;
-                                        (ht2, uq2) = probe_insert(ht, uq, k6);
-                                        wi' = nwi;
-                                        cc' = if r6 <= 64 then 0 else r6;
-                                        ht' = ht2;
-                                        tw' = min(tw + 1, 100000000);
-                                        uq' = uq2;
-                                    };
+                                        (ht2, uq2) = probe_insert(.ht, .uq, k6);
+                                        .wi' = nwi;
+                                        .cc' = if r6 <= 64 then 0 else r6;
+                                        .ht' = ht2;
+                                        .tw' = min(.tw + 1, 100000000);
+                                        .uq' = uq2;
+                                    }
                                 } else {
                                     r5 = rem5 div 256;
-                                    (ht2, uq2) = probe_insert(ht, uq, k5);
-                                    wi' = nwi;
-                                    cc' = if r5 <= 64 then 0 else r5;
-                                    ht' = ht2;
-                                    tw' = min(tw + 1, 100000000);
-                                    uq' = uq2;
-                                };
+                                    (ht2, uq2) = probe_insert(.ht, .uq, k5);
+                                    .wi' = nwi;
+                                    .cc' = if r5 <= 64 then 0 else r5;
+                                    .ht' = ht2;
+                                    .tw' = min(.tw + 1, 100000000);
+                                    .uq' = uq2;
+                                }
                             } else {
                                 r4 = rem4 div 256;
-                                (ht2, uq2) = probe_insert(ht, uq, k4);
-                                wi' = nwi;
-                                cc' = if r4 <= 64 then 0 else r4;
-                                ht' = ht2;
-                                tw' = min(tw + 1, 100000000);
-                                uq' = uq2;
-                            };
+                                (ht2, uq2) = probe_insert(.ht, .uq, k4);
+                                .wi' = nwi;
+                                .cc' = if r4 <= 64 then 0 else r4;
+                                .ht' = ht2;
+                                .tw' = min(.tw + 1, 100000000);
+                                .uq' = uq2;
+                            }
                         } else {
-                            wi' = nwi;
-                            cc' = c;
-                        };
-                    };
+                            .wi' = nwi;
+                            .cc' = c;
+                        }
+                    }
                 } else {
-                    wi' = nwi;
-                    cc' = c;
-                };
-            } else if ck > 0 {
-                (ht2, uq2) = probe_insert(ht, uq, ck);
-                ck' = 0;
-                ht' = ht2;
-                tw' = min(tw + 1, 100000000);
-                uq' = uq2;
-                done' = true;
+                    .wi' = nwi;
+                    .cc' = c;
+                }
+            } else if .ck > 0 {
+                (ht2, uq2) = probe_insert(.ht, .uq, .ck);
+                .ck' = 0;
+                .ht' = ht2;
+                .tw' = min(.tw + 1, 100000000);
+                .uq' = uq2;
+                .done' = true;
             } else {
-                done' = true;
-            };
+                .done' = true;
+            }
         } else {
-            b = bitAnd(cc, 255);
-            ncc = cc div 256;
+            b = bitAnd(.cc, 255);
+            ncc = .cc div 256;
             low = bitOr(b, 32);
             if low >= 97 && low <= 122 {
-                cand = ck * 32 + (low - 96);
-                cc' = ncc;
-                ck' = if cand <= 35184372088831 then cand else ck;
-            } else if ck > 0 {
-                (ht2, uq2) = probe_insert(ht, uq, ck);
-                cc' = if ncc <= 64 then 0 else ncc;
-                ck' = 0;
-                ht' = ht2;
-                tw' = min(tw + 1, 100000000);
-                uq' = uq2;
+                cand = .ck * 32 + (low - 96);
+                .cc' = ncc;
+                .ck' = if cand <= 35184372088831 then cand else .ck;
+            } else if .ck > 0 {
+                (ht2, uq2) = probe_insert(.ht, .uq, .ck);
+                .cc' = if ncc <= 64 then 0 else ncc;
+                .ck' = 0;
+                .ht' = ht2;
+                .tw' = min(.tw + 1, 100000000);
+                .uq' = uq2;
             } else {
-                cc' = if ncc <= 64 then 0 else ncc;
-            };
-        };
+                .cc' = if ncc <= 64 then 0 else ncc;
+            }
+        }
     };
     (st.ht, st.tw, st.uq)
 }
@@ -392,14 +392,14 @@ local collect_top10(ht: [EntryWord]) -> ([WordKey], [WordCnt]) {
         ew = ht[slot] else #outOfBounds -> @sentinel 0;
         if ew != 0 {
             c = bitAnd(ew, CNT_MASK);
-            if c >= min_c {
+            if c >= .min_c {
                 k = min(ew div CNT_SHIFT, 35184372088831);
-                (tk2, tc2) = insert_top10(0, align_key(k), c, tk, tc);
-                tk' = tk2;
-                tc' = tc2;
-                min_c' = if tc2.len > 9 { tc2[9] } else { 0 };
-            };
-        };
+                (tk2, tc2) = insert_top10(0, align_key(k), c, .tk, .tc);
+                .tk' = tk2;
+                .tc' = tc2;
+                .min_c' = if tc2.len > 9 { tc2[9] } else { 0 };
+            }
+        }
     };
     (res.tk, res.tc)
 }

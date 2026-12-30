@@ -188,9 +188,9 @@ safe_geomean(vals: [f64]) -> f64 {
         while i < vals.len;
         v = vals[i];
         if v > 0.0 {
-            acc' = acc + log(v);
-            cnt' = cnt + 1;
-        };
+            .acc' = .acc + log(v);
+            .cnt' = .cnt + 1;
+        }
     };
     if st.cnt > 0 { exp(st.acc / int_to_f64(st.cnt)) } else { 0.0 }
 }
@@ -202,12 +202,12 @@ log10_ticks(lo: f64, hi: f64) -> [f64] {
     loop {
         initial .p = p_start;
         initial .out: [f64] = [];
-        while p <= p_end && out.len < 16;
-        tv = pow10_f64(p);
+        while .p <= p_end && .out.len < 16;
+        tv = pow10_f64(.p);
         if tv >= lo * 0.99 && tv <= hi * 1.01 {
-            out' = out.push(tv);
+            .out' = .out.push(tv);
         }
-        p' = p + 1;
+        .p' = .p + 1;
     }.out
 }
 

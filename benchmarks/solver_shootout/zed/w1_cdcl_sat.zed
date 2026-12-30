@@ -38,7 +38,7 @@ local gen_formula(inst: int) -> [int] {
         initial .s = seed0;
         initial .cls: [int] = [];
         while c < NCLAUSES;
-        s1 = lcg_next(s);
+        s1 = lcg_next(.s);
         s2 = lcg_next(s1);
         s3 = lcg_next(s2);
         v0 = s1 div 16 mod NVARS;
@@ -51,8 +51,8 @@ local gen_formula(inst: int) -> [int] {
             if c == 0 { mk_lit(0, 0) } else if c == 4 { mk_lit(3, 1) } else { mk_lit(c, 0) }
         } else { mk_lit(v1, bitAnd(s2 div 8, 1)) };
         l2 = if fam == 1 && c < 5 { l1 } else { mk_lit(v2, bitAnd(s3 div 8, 1)) };
-        cls' = cls.push(l0).push(l1).push(l2);
-        s' = s3;
+        .cls' = .cls.push(l0).push(l1).push(l2);
+        .s' = s3;
     };
     st.cls
 }
@@ -61,7 +61,7 @@ local gen_formula(inst: int) -> [int] {
 local zeros(len: int) -> [int] = loop i {
     initial .a: [int] = [];
     while i < len;
-    a' = a.push(0);
+    .a' = .a.push(0);
 }.a;
 
 /// Result of iterative unit propagation.
@@ -98,67 +98,67 @@ local propagate(
         initial .c_lit1 = 0;
         initial .c_lit2 = 0;
         initial .changed = true;
-        while changed && !conflict;
+        while .changed && !.conflict;
         scan = loop c {
-            initial .v = vals;
-            initial .lv = levels;
-            initial .tr = trail;
-            initial .tl = tlen;
-            initial .pr = props;
+            initial .v = .vals;
+            initial .lv = .levels;
+            initial .tr = .trail;
+            initial .tl = .tlen;
+            initial .pr = .props;
             initial .conf = false;
             initial .cl0 = 0;
             initial .cl1 = 0;
             initial .cl2 = 0;
             initial .prog = false;
-            while c < ncls && !conf;
+            while c < ncls && !.conf;
             b = c * 3;
             l0 = iget(cls, b, 0);
             l1 = iget(cls, b + 1, 0);
             l2 = iget(cls, b + 2, 0);
-            e0 = eval_lit(v, l0);
-            e1 = eval_lit(v, l1);
-            e2 = eval_lit(v, l2);
+            e0 = eval_lit(.v, l0);
+            e1 = eval_lit(.v, l1);
+            e2 = eval_lit(.v, l2);
             if e0 != 1 && e1 != 1 && e2 != 1 {
                 u = if e0 == 0 { 1 } else { 0 } + if e1 == 0 { 1 } else { 0 } + if e2 == 0 { 1 } else { 0 };
                 if u == 0 {
-                    conf' = true;
-                    cl0' = l0;
-                    cl1' = l1;
-                    cl2' = l2;
+                    .conf' = true;
+                    .cl0' = l0;
+                    .cl1' = l1;
+                    .cl2' = l2;
                 } else if u == 1 {
                     ulit = if e0 == 0 { l0 } else if e1 == 0 { l1 } else { l2 };
                     uvar = ulit div 2;
                     uval = if bitAnd(ulit, 1) == 1 { -1 } else { 1 };
-                    v' = iset(v, uvar, uval);
-                    lv' = iset(lv, uvar, lvl);
-                    tr' = iset(tr, tl, uvar);
-                    tl' = tl + 1;
-                    pr' = pr + 1;
-                    prog' = true;
-                };
-            };
+                    .v' = iset(.v, uvar, uval);
+                    .lv' = iset(.lv, uvar, lvl);
+                    .tr' = iset(.tr, .tl, uvar);
+                    .tl' = .tl + 1;
+                    .pr' = .pr + 1;
+                    .prog' = true;
+                }
+            }
         };
-        vals' = scan.v;
-        levels' = scan.lv;
-        trail' = scan.tr;
-        tlen' = scan.tl;
-        props' = scan.pr;
-        conflict' = scan.conf;
-        c_lit0' = scan.cl0;
-        c_lit1' = scan.cl1;
-        c_lit2' = scan.cl2;
-        changed' = scan.prog;
+        .vals' = scan.v;
+        .levels' = scan.lv;
+        .trail' = scan.tr;
+        .tlen' = scan.tl;
+        .props' = scan.pr;
+        .conflict' = scan.conf;
+        .c_lit0' = scan.cl0;
+        .c_lit1' = scan.cl1;
+        .c_lit2' = scan.cl2;
+        .changed' = scan.prog;
     }
 }
 
 /// Picks the first unassigned variable in `0..NVARS`, or `-1` when all assigned.
 local pick_var(vals: [int]) -> int = loop i {
     initial .found = -1;
-    while i < NVARS && found < 0;
+    while i < NVARS && .found < 0;
     v = iget(vals, i, 1);
     if v == 0 {
-        found' = i;
-    };
+        .found' = i;
+    }
 }.found;
 
 /// Computes the backjump level from a conflict clause's variable levels.
@@ -187,88 +187,88 @@ local solve_instance(cls0: [int]) -> { sat: int, ops: int, model_h: int } {
         initial .ops = 0;
         initial .done = false;
         initial .sat = 0;
-        while !done;
-        p = propagate(cls, ncls, vals, levels, trail, tlen, lvl);
-        ops_p = ops + p.props;
+        while !.done;
+        p = propagate(.cls, .ncls, .vals, .levels, .trail, .tlen, .lvl);
+        ops_p = .ops + p.props;
         if p.conflict {
-            if lvl == 0 {
-                vals' = p.vals;
-                ops' = ops_p + 1;
-                done' = true;
-                sat' = 0;
+            if .lvl == 0 {
+                .vals' = p.vals;
+                .ops' = ops_p + 1;
+                .done' = true;
+                .sat' = 0;
             } else {
-                bt_raw = conflict_bt_level(p.levels, p.c_lit0, p.c_lit1, p.c_lit2, lvl);
+                bt_raw = conflict_bt_level(p.levels, p.c_lit0, p.c_lit1, p.c_lit2, .lvl);
                 // Find highest level <= lvl that still has an untried opposite polarity.
                 ub = loop {
-                    initial .k = lvl;
-                    while k > 0 && iget(dec_pol, k, 1) == 1;
-                    k' = k - 1;
+                    initial .k = .lvl;
+                    while .k > 0 && iget(.dec_pol, .k, 1) == 1;
+                    .k' = .k - 1;
                 }.k;
                 if ub == 0 {
-                    vals' = p.vals;
-                    ops' = ops_p + 1;
-                    done' = true;
-                    sat' = 0;
+                    .vals' = p.vals;
+                    .ops' = ops_p + 1;
+                    .done' = true;
+                    .sat' = 0;
                 } else {
                     // Learn binary blocking clause from top two decisions when budget permits.
                     target_lvl = if bt_raw > 0 && bt_raw < ub { ub } else { ub };
-                    cut = iget(dec_pos, target_lvl, 0);
-                    dv = iget(dec_var, target_lvl, 0);
+                    cut = iget(.dec_pos, target_lvl, 0);
+                    dv = iget(.dec_var, target_lvl, 0);
                     unwound = loop {
                         initial .uv = p.vals;
                         initial .ul = p.levels;
                         initial .ut = p.tlen;
-                        while ut > cut;
-                        ut' = ut - 1;
-                        x = iget(p.trail, ut - 1, 0);
-                        uv' = iset(uv, x, 0);
-                        ul' = iset(ul, x, 0);
+                        while .ut > cut;
+                        .ut' = .ut - 1;
+                        x = iget(p.trail, .ut - 1, 0);
+                        .uv' = iset(.uv, x, 0);
+                        .ul' = iset(.ul, x, 0);
                     };
-                    cls_n = if ncls < MAX_CLAUSES && target_lvl >= 2 {
-                        dv_prev = iget(dec_var, target_lvl - 1, 0);
+                    cls_n = if .ncls < MAX_CLAUSES && target_lvl >= 2 {
+                        dv_prev = iget(.dec_var, target_lvl - 1, 0);
                         l_a = mk_lit(dv, 1);
                         l_b = mk_lit(dv_prev, 1);
-                        cls.push(l_a).push(l_b).push(l_b)
-                    } else { cls };
-                    ncls_n = if ncls < MAX_CLAUSES && target_lvl >= 2 { ncls + 1 } else { ncls };
-                    vals' = iset(unwound.uv, dv, -1);
-                    levels' = iset(unwound.ul, dv, target_lvl);
-                    trail' = iset(p.trail, cut, dv);
-                    dec_pol' = iset(dec_pol, target_lvl, 1);
-                    tlen' = cut + 1;
-                    lvl' = target_lvl;
-                    cls' = cls_n;
-                    ncls' = ncls_n;
-                    ops' = ops_p + 1;
-                };
-            };
+                        .cls.push(l_a).push(l_b).push(l_b)
+                    } else { .cls };
+                    ncls_n = if .ncls < MAX_CLAUSES && target_lvl >= 2 { .ncls + 1 } else { .ncls };
+                    .vals' = iset(unwound.uv, dv, -1);
+                    .levels' = iset(unwound.ul, dv, target_lvl);
+                    .trail' = iset(p.trail, cut, dv);
+                    .dec_pol' = iset(.dec_pol, target_lvl, 1);
+                    .tlen' = cut + 1;
+                    .lvl' = target_lvl;
+                    .cls' = cls_n;
+                    .ncls' = ncls_n;
+                    .ops' = ops_p + 1;
+                }
+            }
         } else {
             nxt = pick_var(p.vals);
             if nxt < 0 {
-                vals' = p.vals;
-                ops' = ops_p;
-                done' = true;
-                sat' = 1;
+                .vals' = p.vals;
+                .ops' = ops_p;
+                .done' = true;
+                .sat' = 1;
             } else {
-                nlvl = lvl + 1;
-                dec_var' = iset(dec_var, nlvl, nxt);
-                dec_pol' = iset(dec_pol, nlvl, 0);
-                dec_pos' = iset(dec_pos, nlvl, p.tlen);
-                vals' = iset(p.vals, nxt, 1);
-                levels' = iset(p.levels, nxt, nlvl);
-                trail' = iset(p.trail, p.tlen, nxt);
-                tlen' = p.tlen + 1;
-                lvl' = nlvl;
-                ops' = ops_p + 1;
-            };
-        };
+                nlvl = .lvl + 1;
+                .dec_var' = iset(.dec_var, nlvl, nxt);
+                .dec_pol' = iset(.dec_pol, nlvl, 0);
+                .dec_pos' = iset(.dec_pos, nlvl, p.tlen);
+                .vals' = iset(p.vals, nxt, 1);
+                .levels' = iset(p.levels, nxt, nlvl);
+                .trail' = iset(p.trail, p.tlen, nxt);
+                .tlen' = p.tlen + 1;
+                .lvl' = nlvl;
+                .ops' = ops_p + 1;
+            }
+        }
     };
     mh = if res.sat == 1 {
         loop i {
             initial .h = 0;
             while i < NVARS;
             bit = if iget(res.vals, i, 0) == 1 { 1 } else { 0 };
-            h' = h * 2 + bit;
+            .h' = .h * 2 + bit;
         }.h
     } else { 0 };
     { sat: res.sat, ops: res.ops, model_h: mh }
@@ -282,9 +282,9 @@ run_w1_cdcl_sat(n: int) -> Utf8String {
         initial .h = 17;
         while i < n;
         r = solve_instance(gen_formula(i));
-        sat_total' = sat_total + r.sat;
-        ops_total' = ops_total + r.ops;
-        h' = mix_hash(mix_hash(h, r.sat * 1024 + r.model_h), r.ops);
+        .sat_total' = .sat_total + r.sat;
+        .ops_total' = .ops_total + r.ops;
+        .h' = mix_hash(mix_hash(.h, r.sat * 1024 + r.model_h), r.ops);
     };
     fmt_row("w1_cdcl_sat", n, agg.sat_total, agg.ops_total, bitAnd(agg.h, HASH_MASK))
 }

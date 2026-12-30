@@ -118,9 +118,9 @@ local build_inputs(n: int) -> [int] {
         initial .xs: [int] = [];
         initial .rng = INPUT_SEED;
         while i < n;
-        s1 = next_rng(rng);
-        xs' = xs.push(s1 mod INPUT_SPAN - INPUT_BIAS);
-        rng' = s1;
+        s1 = next_rng(.rng);
+        .xs' = .xs.push(s1 mod INPUT_SPAN - INPUT_BIAS);
+        .rng' = s1;
     };
     res.xs
 }
@@ -143,10 +143,10 @@ local run_round(inputs: [int], a1: int, b1: int, a2: int, b2: int, thresh: int, 
         while i < inputs.len;
         y = apply_composed_affine(inputs[i], a1, b1, a2, b2);
         if y mod FILTER_MOD >= thresh {
-            klen' = klen + 1;
-            r_sum' = wrap_val(r_sum + y);
-            chk' = fnv1a_step(chk, y + salt);
-        };
+            .klen' = .klen + 1;
+            .r_sum' = wrap_val(.r_sum + y);
+            .chk' = fnv1a_step(.chk, y + salt);
+        }
     };
     (res.klen, res.r_sum, res.chk)
 }
@@ -165,10 +165,10 @@ local run_pipeline(n: int) -> (int, int, int) {
         b2 = AFFINE2_ADD_BASE + r * AFFINE2_ADD_STEP;
         thresh = FILTER_THRESH_BASE + r;
         salt = FOLD_SALT_BASE + r * FOLD_SALT_STEP;
-        (klen, r_sum, next_chk) = run_round(inputs, a1, b1, a2, b2, thresh, salt, chk);
-        kept_tot' = kept_tot + klen;
-        sum_tot' = wrap_val(sum_tot + r_sum);
-        chk' = next_chk;
+        (klen, r_sum, next_chk) = run_round(inputs, a1, b1, a2, b2, thresh, salt, .chk);
+        .kept_tot' = .kept_tot + klen;
+        .sum_tot' = wrap_val(.sum_tot + r_sum);
+        .chk' = next_chk;
     };
     (res.kept_tot, res.sum_tot, res.chk)
 }
@@ -201,16 +201,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=200
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_RADIX + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }

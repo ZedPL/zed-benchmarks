@@ -59,13 +59,13 @@ local run_vmap_grad(n: int) -> (f64, int) {
             initial .x = x0;
             initial .y = y0;
             while s < GD_STEPS;
-            (gx, gy, _) = grad(anharmonic_2d, x, y, p);
-            x' = x - GD_LR * gx;
-            y' = y - GD_LR * gy;
+            (gx, gy, _) = grad(anharmonic_2d, .x, .y, p);
+            .x' = .x - GD_LR * gx;
+            .y' = .y - GD_LR * gy;
         };
         e = anharmonic_2d(fin.x, fin.y, p);
-        tot' = tot + e;
-        chk' = mix_hash(chk, quant_f6(e));
+        .tot' = .tot + e;
+        .chk' = mix_hash(.chk, quant_f6(e));
     };
     (res.tot / f64(n), res.chk)
 }
@@ -78,16 +78,16 @@ local run_ode_scan(n: int, seed_chk: int) -> (f64, int) {
         initial .energy_sum = 0.0;
         initial .chk = seed_chk;
         while i < n;
-        a0 = duffing_acc(x, v);
-        (xm, vm) = step_units(x, v, a0, 0.5 * ODE_DT);
+        a0 = duffing_acc(.x, .v);
+        (xm, vm) = step_units(.x, .v, a0, 0.5 * ODE_DT);
         am = duffing_acc(xm, vm);
-        nx = x + vm * ODE_DT;
-        nv = v + am * ODE_DT;
-        x' = nx;
-        v' = nv;
+        nx = .x + vm * ODE_DT;
+        nv = .v + am * ODE_DT;
+        .x' = nx;
+        .v' = nv;
         en = 0.5 * nv * nv + 0.5 * OMEGA2 * nx * nx + 0.25 * BETA * nx * nx * nx * nx;
-        energy_sum' = energy_sum + en;
-        chk' = if bitAnd(i, 63) == 0 then mix_hash(chk, quant_f6(en)) else chk;
+        .energy_sum' = .energy_sum + en;
+        .chk' = if bitAnd(i, 63) == 0 then mix_hash(.chk, quant_f6(en)) else .chk;
     };
     (res.energy_sum / f64(n), res.chk)
 }

@@ -77,7 +77,7 @@ local run_static_bimap(n: int) -> int {
         code: WireCode = STATIC_BM[op] else #notFound -> @sentinel 10;
         back = STATIC_BM.inv[code] else #notFound -> @sentinel #op0;
         code2: WireCode = STATIC_BM[back] else #notFound -> @sentinel 10;
-        acc' = acc + (code2 - BM_C[#codeBias]) * (op_idx + 1);
+        .acc' = .acc + (code2 - BM_C[#codeBias]) * (op_idx + 1);
     };
     res.acc
 }
@@ -86,8 +86,8 @@ local run_static_bimap(n: int) -> int {
 local floor_pow2(x: int) -> int {
     res = loop {
         initial .p = BM_C[#minM];
-        while p * 2 <= x;
-        p' = p * 2;
+        while .p * 2 <= x;
+        .p' = .p * 2;
     };
     res.p
 }
@@ -99,8 +99,8 @@ local build_dyn_bimap(m: int, mask: int) -> (Map(int, int), Map(int, int)) {
         initial .inv: Map(int, int) = {};
         while k < m;
         v = bitAnd(k * BM_C[#permMul] + BM_C[#permAdd], mask);
-        fwd' = fwd.set(k, v);
-        inv' = inv.set(v, k);
+        .fwd' = .fwd.set(k, v);
+        .inv' = .inv.set(v, k);
     };
     (res.fwd, res.inv)
 }
@@ -113,14 +113,14 @@ local probe_dyn_bimap(n: int, mask: int, fwd: Map(int, int), inv: Map(int, int))
         while i < n;
         k = bitAnd(i * BM_C[#probeMul] + BM_C[#probeAdd], mask);
         (next_acc, next_ok) = match fwd.get(k) {
-            #notFound -> (acc, ok),
+            #notFound -> (.acc, .ok),
             v -> match inv.get(v) {
-                #notFound -> (acc, ok),
-                k2 -> (acc + k2 + v, if k2 == k then ok + 1 else ok),
+                #notFound -> (.acc, .ok),
+                k2 -> (.acc + k2 + v, if k2 == k then .ok + 1 else .ok),
             },
         };
-        acc' = next_acc;
-        ok' = next_ok;
+        .acc' = next_acc;
+        .ok' = next_ok;
     };
     (res.acc, res.ok)
 }
@@ -160,5 +160,5 @@ main(m: MainArgs) {
     } else {
         n = parse_n(arg1, BM_C[#defN]);
         m.stdout <- run_bimap(n);
-    };
+    }
 }

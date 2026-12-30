@@ -6,34 +6,34 @@
 import interp.{step};
 
 /// 56-bit unsigned word bitmask (`2^56 - 1`).
-local MASK56 = 72057594037927935;
+local MASK56: u64 = 72057594037927935;
 
 /// 8-bit truth-table mask (`0xFF`) for verifying all 8 neighborhood rows at once.
-local TT_MASK = 255;
+local TT_MASK: u64 = 255;
 
 /// Bit-parallel truth-table input word for left neighbor `l` (`0xF0`).
-local TT_L = 240;
+local TT_L: u64 = 240;
 
 /// Bit-parallel truth-table input word for center cell `c` (`0xCC`).
-local TT_C = 204;
+local TT_C: u64 = 204;
 
 /// Bit-parallel truth-table input word for right neighbor `r` (`0xAA`).
-local TT_R = 170;
+local TT_R: u64 = 170;
 
 /// Local forwarding wrapper binding imported `interp.step` for `mix` specialization.
-local step_fn(rule: int, l: int, c: int, r: int) -> int = step(rule, l, c, r);
+local step_fn(rule: int, l: u64, c: u64, r: u64) -> u64 = step(rule, l, c, r);
 
 /// Shifts [acc] left by 1 bit and XOR-folds [val], masked to 56 unsigned bits.
-local mix_acc(acc: int, val: int) -> int = bitAnd(bitXor(shl(acc, 1), val), MASK56);
+local mix_acc(acc: u64, val: u64) -> u64 = bitAnd(bitXor(shl(acc, 1), val), MASK56);
 
 /// Folds four consecutive rule outputs into [a] in exact ascending rule order.
-local mix4(a: int, v0: int, v1: int, v2: int, v3: int) -> int = mix_acc(
+local mix4(a: u64, v0: u64, v1: u64, v2: u64, v3: u64) -> u64 = mix_acc(
     mix_acc(mix_acc(mix_acc(a, v0), v1), v2),
     v3,
 );
 
 /// Counts how many of four consecutive rule outputs match `base..base+3`.
-local chk4(base: int, v0: int, v1: int, v2: int, v3: int) -> int {
+local chk4(base: u64, v0: u64, v1: u64, v2: u64, v3: u64) -> int {
     c0 = if bitAnd(v0, TT_MASK) == base then 1 else 0;
     c1 = if bitAnd(v1, TT_MASK) == base + 1 then 1 else 0;
     c2 = if bitAnd(v2, TT_MASK) == base + 2 then 1 else 0;
@@ -298,8 +298,8 @@ rule_126 = mix(step_fn, 126);
 rule_127 = mix(step_fn, 127);
 
 /// Evaluates all 128 specialized rules `0..=127` on ([l], [c], [r]).
-eval_all_lo(l: int, c: int, r: int) -> int {
-    a0 = 0;
+eval_all_lo(l: u64, c: u64, r: u64) -> u64 {
+    a0: u64 = 0;
     a1 = mix4(a0, rule_0(l, c, r), rule_1(l, c, r), rule_2(l, c, r), rule_3(l, c, r));
     a2 = mix4(a1, rule_4(l, c, r), rule_5(l, c, r), rule_6(l, c, r), rule_7(l, c, r));
     a3 = mix4(a2, rule_8(l, c, r), rule_9(l, c, r), rule_10(l, c, r), rule_11(l, c, r));

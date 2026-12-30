@@ -31,16 +31,16 @@ deflate_compress_stream(data: [int], chunk_limit: int) -> [int] {
             take = if rem <= lim then rem else lim;
             is_last = pos + take >= data.len;
             nlen = bitXor(take, 65535);
-            h = out
+            h = .out
                 .push(if is_last then 1 else 0)
                 .push(bitAnd(take, 255))
                 .push(bitAnd(shr(take, 8), 255))
                 .push(bitAnd(nlen, 255))
                 .push(bitAnd(shr(nlen, 8), 255));
-            out' = loop j {
+            .out' = loop j {
                 initial .acc = h;
                 while j < take;
-                acc' = acc.push(bitAnd(hc_byte(data, pos + j), 0xFF));
+                .acc' = .acc.push(bitAnd(hc_byte(data, pos + j), 0xFF));
             }.acc;
             pos' = pos + take;
         }.out
@@ -57,9 +57,9 @@ deflate_decompress_stream(raw: [int]) -> [int] | #badRequest {
         initial .out: [int] = [];
         initial .done = false;
         initial .bad = false;
-        while !done && !bad;
+        while !.done && !.bad;
         if pos + 5 > raw.len {
-            bad' = true;
+            .bad' = true;
         } else {
             hdr = hc_byte(raw, pos);
             btype = bitAnd(shr(hdr, 1), 3);
@@ -67,17 +67,17 @@ deflate_decompress_stream(raw: [int]) -> [int] | #badRequest {
             blen = hc_byte(raw, pos + 1) + shl(hc_byte(raw, pos + 2), 8);
             nlen = hc_byte(raw, pos + 3) + shl(hc_byte(raw, pos + 4), 8);
             if btype != 0 || bitXor(blen, nlen) != 65535 || pos + 5 + blen > raw.len {
-                bad' = true;
+                .bad' = true;
             } else {
-                out' = loop j {
-                    initial .acc = out;
+                .out' = loop j {
+                    initial .acc = .out;
                     while j < blen;
-                    acc' = acc.push(bitAnd(hc_byte(raw, pos + 5 + j), 0xFF));
+                    .acc' = .acc.push(bitAnd(hc_byte(raw, pos + 5 + j), 0xFF));
                 }.acc;
                 pos' = pos + 5 + blen;
-                done' = bfinal == 1;
-            };
-        };
+                .done' = bfinal == 1;
+            }
+        }
     };
     if lp.bad then #badRequest else lp.out
 }

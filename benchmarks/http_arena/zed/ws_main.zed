@@ -39,30 +39,30 @@ local run_ws_batch(fx: WsFixture, acc: FnvAcc, steps: int) -> (WsFixture, FnvAcc
         initial .a = acc;
         while i < steps;
         upg_resp = arena_handle_ws_upgrade(fx.upg, fx.lim);
-        a0 = fnv_fold_bytes(a, upg_resp, 1);
+        a0 = fnv_fold_bytes(.a, upg_resp, 1);
         fl = loop j {
-            initial .cur_rm = rm;
+            initial .cur_rm = .rm;
             initial .aj = a0;
             while j < fx.frames.len;
             fr: [int] = fx.frames[j];
-            (nrm, na) = match arena_handle_ws_frame(cur_rm, 1, fr, 4096) {
-                (#incomplete | #wsProtocolError | #payloadTooLarge) -> (cur_rm, aj),
+            (nrm, na) = match arena_handle_ws_frame(.cur_rm, 1, fr, 4096) {
+                (#incomplete | #wsProtocolError | #payloadTooLarge) -> (.cur_rm, .aj),
                 out -> {
-                    a1 = fnv_fold_bytes(aj, out.reply, 1);
+                    a1 = fnv_fold_bytes(.aj, out.reply, 1);
                     a2 = loop k {
                         initial .ab = a1;
                         while k < out.broadcasts.len;
                         d = out.broadcasts[k];
-                        ab' = fnv_fold_bytes(ab, d.frame, 0);
+                        .ab' = fnv_fold_bytes(.ab, d.frame, 0);
                     }.ab;
                     (out.room, a2)
                 },
             };
-            cur_rm' = nrm;
-            aj' = na;
+            .cur_rm' = nrm;
+            .aj' = na;
         };
-        rm' = fl.cur_rm;
-        a' = fl.aj;
+        .rm' = fl.cur_rm;
+        .a' = fl.aj;
     };
     (fx with { room = lp.rm }, lp.a)
 }

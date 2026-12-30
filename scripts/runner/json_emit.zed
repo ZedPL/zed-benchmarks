@@ -33,10 +33,10 @@ json_escape(s: Utf8String) -> Utf8String {
         esc = escape_json_byte(s.byte_at(i));
         if esc != "" {
             // Flush untouched prefix slice before appending the escape token.
-            p1 = if i > seg_start { parts.push(str_byte_slice(s, seg_start, i)) } else { parts };
-            parts' = p1.push(esc);
-            seg_start' = i + STEP_ONE;
-        };
+            p1 = if i > .seg_start { .parts.push(str_byte_slice(s, .seg_start, i)) } else { .parts };
+            .parts' = p1.push(esc);
+            .seg_start' = i + STEP_ONE;
+        }
     };
     final_parts = if s.byte_len > res.seg_start {
         res.parts.push(str_byte_slice(s, res.seg_start, s.byte_len)).push("\"")
@@ -63,7 +63,7 @@ json_stringify_compact(v: JsonVal) -> Utf8String = match v.kind {
         items = loop i {
             initial .out: [Utf8String] = [];
             while i < v.arr_v.len;
-            out' = out.push(json_stringify_compact(v.arr_v[i]));
+            .out' = .out.push(json_stringify_compact(v.arr_v[i]));
         }.out;
         "[" ++ str_join(items, ",") ++ "]"
     },
@@ -72,7 +72,7 @@ json_stringify_compact(v: JsonVal) -> Utf8String = match v.kind {
             initial .out: [Utf8String] = [];
             while i < v.obj_v.len;
             f = v.obj_v[i];
-            out' = out.push(json_escape(f.key) ++ ":" ++ json_stringify_compact(f.val));
+            .out' = .out.push(json_escape(f.key) ++ ":" ++ json_stringify_compact(f.val));
         }.out;
         "{" ++ str_join(items, ",") ++ "}"
     },

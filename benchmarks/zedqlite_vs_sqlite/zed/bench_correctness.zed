@@ -154,7 +154,7 @@ local run_correctness_store() -> int {
                 while i < es.len;
                 pair = es.get(i) else #outOfBounds -> @sentinel (("", ""));
                 _ = writeStdout("kv_rows:" ++ fmt_sql_int(i) ++ "|" ++ pair[0] ++ "|" ++ pair[1] ++ "\n");
-                dummy' = dummy + 1;
+                .dummy' = .dummy + 1;
             }.dummy;
             raw = zedqlite_store_export_bytes(s5);
             _ = match zedqlite_store_open_bytes(raw, zedqlite("kv_bench")) {
@@ -204,23 +204,23 @@ run_correctness() -> int {
                 initial .rng = 1234567;
                 while idx < 500;
                 i = idx + 1;
-                (r1, dept_id) = if i mod 17 == 0 { (rng, -1) } else {
-                    rn = lcg_next(rng);
+                (r1, dept_id) = if i mod 17 == 0 { (.rng, -1) } else {
+                    rn = lcg_next(.rng);
                     (rn, rn mod 3 + 1)
                 };
                 r2 = lcg_next(r1);
                 score = r2 mod 100;
                 sal = 50.0 + f64(i * 13 mod 200) * 1.25;
                 nm = "emp_" ++ pad_int(i, 3);
-                s1 = zedqlite_bind_int(zedqlite_reset(st), 1, i);
+                s1 = zedqlite_bind_int(zedqlite_reset(.st), 1, i);
                 s2 = if dept_id < 0 then zedqlite_bind_null(s1, 2) else zedqlite_bind_int(s1, 2, dept_id);
                 s3 = zedqlite_bind_real(zedqlite_bind_int(zedqlite_bind_text(s2, 3, nm), 4, score), 5, sal);
-                match zedqlite_step(d, s3) {
+                match zedqlite_step(.d, s3) {
                     #stepDone(d2, st2) -> {
-                        (d', st', rng') = (d2, st2, r2);
+                        (.d', .st', .rng') = (d2, st2, r2);
                     },
                     _ -> {
-                        rng' = r2;
+                        .rng' = r2;
                     },
                 };
             };
@@ -339,12 +339,12 @@ run_correctness() -> int {
                 initial .s = n1;
                 initial .r = 0;
                 initial .done = false;
-                while !done;
-                match zedqlite_step(d, s) {
+                while !.done;
+                match zedqlite_step(.d, .s) {
                     #stepRow(d2, s2) -> {
                         _ = writeStdout(
                             "named:"
-                                ++ fmt_sql_int(r)
+                                ++ fmt_sql_int(.r)
                                 ++ "|"
                                 ++ fmt_sql_int(zedqlite_column_int(s2, 0))
                                 ++ "|"
@@ -353,10 +353,10 @@ run_correctness() -> int {
                                 ++ fmt_sql_int(zedqlite_column_int(s2, 2))
                                 ++ "\n",
                         );
-                        (d', s', r') = (d2, s2, r + 1);
+                        (.d', .s', .r') = (d2, s2, .r + 1);
                     },
                     _ -> {
-                        done' = true;
+                        .done' = true;
                     },
                 };
             };

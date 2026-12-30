@@ -97,7 +97,7 @@ local run_grpc_batch(fx: GrpcFixture, acc: FnvAcc, steps: int) -> FnvAcc = loop 
     initial .a = acc;
     while i < steps;
     out = arena_handle_grpc(fx.conn, fx.wire, 65536);
-    a' = fnv_fold_bytes(a, out.wire, out.handled);
+    .a' = fnv_fold_bytes(.a, out.wire, out.handled);
 }.a;
 
 /// Reads monotonic clock nanoseconds, returning [fallback] on clock failure.

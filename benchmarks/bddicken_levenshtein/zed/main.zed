@@ -25,16 +25,16 @@ local parse_count(s: Utf8String, fallback: int[2..=72]) -> int[2..=72] {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * 10 + (b - 48);
-                    acc' = if next <= MAX_WORDS then next else MAX_WORDS;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * 10 + (b - 48);
+                    .acc' = if next <= MAX_WORDS then next else MAX_WORDS;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if parsed.saw && v >= 2 then v else fallback
@@ -219,7 +219,7 @@ local load_words(count: int[2..=72]) -> [Utf8String] {
             k2 = i - 66;
             p2[k2] else #outOfBounds -> @sentinel ""
         };
-        out' = out.push(w);
+        .out' = .out.push(w);
     }.out
 }
 
@@ -261,7 +261,7 @@ local pack_bytes4(s: Utf8String, n: Cost) -> [Pack4B] {
         b1 = s.byte_at(base + 1) else #outOfBounds -> @sentinel 0;
         b2 = s.byte_at(base + 2) else #outOfBounds -> @sentinel 0;
         b3 = s.byte_at(base + 3) else #outOfBounds -> @sentinel 0;
-        acc' = acc.push(b0 + b1 * 256 + b2 * 65536 + b3 * 16777216);
+        .acc' = .acc.push(b0 + b1 * 256 + b2 * 65536 + b3 * 16777216);
     }.acc
 }
 
@@ -276,7 +276,7 @@ local init_row4(m: Cost) -> [Pack4C] {
         c1 = min(base + 2, 4096);
         c2 = min(base + 3, 4096);
         c3 = min(base + 4, 4096);
-        acc' = acc.push(c0 + c1 * C_S1 + c2 * C_S2 + c3 * C_S3);
+        .acc' = .acc.push(c0 + c1 * C_S1 + c2 * C_S2 + c3 * C_S3);
     }.acc
 }
 
@@ -292,21 +292,21 @@ local step_row4(sb4: [Pack4B], wcnt: Cost, cb: Byte, row_idx: Cost, row: [Pack4C
     initial .r: [Pack4C] = row;
     initial .prev_diag: Cell = row_idx;
     initial .left: Cell = row_idx + 1;
-    while w < wcnt && w < r.len && w < sb4.len;
-    rw = r[w];
+    while w < wcnt && w < .r.len && w < sb4.len;
+    rw = .r[w];
     sw = sb4[w];
     u0: Cell = bitAnd(rw, C_MASK);
     u1: Cell = bitAnd(shr(rw, 14), C_MASK);
     u2: Cell = bitAnd(shr(rw, 28), C_MASK);
     u3: Cell = bitAnd(shr(rw, 42), C_MASK);
-    d0 = wf_cell(bitAnd(sw, 255), cb, u0, left, prev_diag);
+    d0 = wf_cell(bitAnd(sw, 255), cb, u0, .left, .prev_diag);
     d1 = wf_cell(bitAnd(shr(sw, 8), 255), cb, u1, d0, u0);
     d2 = wf_cell(bitAnd(shr(sw, 16), 255), cb, u2, d1, u1);
     d3 = wf_cell(bitAnd(shr(sw, 24), 255), cb, u3, d2, u2);
     nrw = d0 + d1 * C_S1 + d2 * C_S2 + d3 * C_S3;
-    r' = r.set(w, nrw);
-    prev_diag' = u3;
-    left' = d3;
+    .r' = .r.set(w, nrw);
+    .prev_diag' = u3;
+    .left' = d3;
 }.r;
 
 /// Advances 4 rows simultaneously in a single pass over the 4-cell-packed DP row (`4x4` register tile).
@@ -322,8 +322,8 @@ local step_4rows4(sb4: [Pack4B], wcnt: Cost, lw: Pack4B, i0: Cost, row: [Pack4C]
         initial .l1: Cell = i0 + 2;
         initial .l2: Cell = i0 + 3;
         initial .l3: Cell = i0 + 4;
-        while w < wcnt && w < r.len && w < sb4.len;
-        rw = r[w];
+        while w < wcnt && w < .r.len && w < sb4.len;
+        rw = .r[w];
         sw = sb4[w];
         c0 = bitAnd(sw, 255);
         c1 = bitAnd(shr(sw, 8), 255);
@@ -333,29 +333,29 @@ local step_4rows4(sb4: [Pack4B], wcnt: Cost, lw: Pack4B, i0: Cost, row: [Pack4C]
         u1: Cell = bitAnd(shr(rw, 14), C_MASK);
         u2: Cell = bitAnd(shr(rw, 28), C_MASK);
         u3: Cell = bitAnd(shr(rw, 42), C_MASK);
-        a0 = wf_cell(c0, cb0, u0, l0, pd0);
+        a0 = wf_cell(c0, cb0, u0, .l0, .pd0);
         a1 = wf_cell(c1, cb0, u1, a0, u0);
         a2 = wf_cell(c2, cb0, u2, a1, u1);
         a3 = wf_cell(c3, cb0, u3, a2, u2);
-        b0 = wf_cell(c0, cb1, a0, l1, l0);
+        b0 = wf_cell(c0, cb1, a0, .l1, .l0);
         b1 = wf_cell(c1, cb1, a1, b0, a0);
         b2 = wf_cell(c2, cb1, a2, b1, a1);
         b3 = wf_cell(c3, cb1, a3, b2, a2);
-        e0 = wf_cell(c0, cb2, b0, l2, l1);
+        e0 = wf_cell(c0, cb2, b0, .l2, .l1);
         e1 = wf_cell(c1, cb2, b1, e0, b0);
         e2 = wf_cell(c2, cb2, b2, e1, b1);
         e3 = wf_cell(c3, cb2, b3, e2, b2);
-        f0 = wf_cell(c0, cb3, e0, l3, l2);
+        f0 = wf_cell(c0, cb3, e0, .l3, .l2);
         f1 = wf_cell(c1, cb3, e1, f0, e0);
         f2 = wf_cell(c2, cb3, e2, f1, e1);
         f3 = wf_cell(c3, cb3, e3, f2, e2);
         nrw = f0 + f1 * C_S1 + f2 * C_S2 + f3 * C_S3;
-        r' = r.set(w, nrw);
-        pd0' = u3;
-        l0' = a3;
-        l1' = b3;
-        l2' = e3;
-        l3' = f3;
+        .r' = .r.set(w, nrw);
+        .pd0' = u3;
+        .l0' = a3;
+        .l1' = b3;
+        .l2' = e3;
+        .l3' = f3;
     }.r
 }
 
@@ -376,8 +376,8 @@ local distance(s1: Utf8String, s2: Utf8String) -> Cost {
             while wi < lb4.len;
             lw = lb4[wi];
             i0: Cost = min(wi * 4, 4096);
-            row' = if i0 + 3 < n { step_4rows4(sb4, wcnt, lw, i0, row) } else {
-                r1 = step_row4(sb4, wcnt, bitAnd(lw, 255), i0, row);
+            .row' = if i0 + 3 < n { step_4rows4(sb4, wcnt, lw, i0, .row) } else {
+                r1 = step_row4(sb4, wcnt, bitAnd(lw, 255), i0, .row);
                 r2 = if i0 + 1 < n {
                     step_row4(sb4, wcnt, bitAnd(shr(lw, 8), 255), min(i0 + 1, 4096), r1)
                 } else { r1 };
@@ -404,13 +404,13 @@ local distances(words: [Utf8String]) -> [int] {
         while i < cnt;
         wi = words[i];
         row_acc = loop j {
-            initial .out: [int] = acc;
+            initial .out: [int] = .acc;
             while j + i + 1 < cnt;
             jidx = j + i + 1;
             wj = words[jidx] else #outOfBounds -> @sentinel "";
-            out' = out.push(distance(wi, wj));
+            .out' = .out.push(distance(wi, wj));
         }.out;
-        acc' = row_acc;
+        .acc' = row_acc;
     }.acc
 }
 
@@ -419,7 +419,7 @@ local sum_distances(ds: [int]) -> int {
     loop i {
         initial .s = 0;
         while i < ds.len;
-        s' = s + ds[i];
+        .s' = .s + ds[i];
     }.s
 }
 

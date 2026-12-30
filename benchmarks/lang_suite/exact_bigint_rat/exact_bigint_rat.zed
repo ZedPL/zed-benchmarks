@@ -31,7 +31,7 @@ local cf_convergent_digest(seed: int[0..=1048576]) -> int[0..=1000000006] {
         while k < CF_STEPS;
         ak: int[1..=7] = 1 + (k + seed) mod 7;
         step = Mat2(a: ak, b: 1, c: 1, d: 0);
-        m' = mat2_mul(m, step);
+        .m' = mat2_mul(.m, step);
     };
     p = res.m.a;
     q = res.m.c;
@@ -55,7 +55,7 @@ bench_exact_bigint_rat(n: int[0..=1048576]) -> int[0..=1000000006] {
         while i < n;
         d = cf_convergent_digest(i);
         b = rat_step_bonus(i);
-        acc' = (acc * 31 + d + b) mod DIGEST_MOD;
+        .acc' = (.acc * 31 + d + b) mod DIGEST_MOD;
     };
     res.acc
 }
@@ -68,15 +68,15 @@ local parse_n(s: Utf8String, fallback: int[0..=1048576]) -> int[0..=1048576] {
             initial .acc: int[0..=1048576] = 0;
             initial .saw = false;
             initial .done = false;
-            while i < len && !done;
+            while i < len && !.done;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                next = acc * 10 + (b - 48);
-                acc' = if next <= 1048576 { next } else { 1048576 };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * 10 + (b - 48);
+                .acc' = if next <= 1048576 { next } else { 1048576 };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { fallback } else if st.acc < 1 { 1 } else { st.acc }
     }

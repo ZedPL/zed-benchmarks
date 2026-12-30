@@ -20,13 +20,13 @@ local parse_pos(s: Utf8String, fallback: int) -> int {
         st = loop i {
             initial .acc = 0;
             initial .ok = true;
-            while i < n && ok;
+            while i < n && .ok;
             b = s.byte_at(i);
             if b >= 48 && b <= 57 {
-                acc' = acc * 10 + (b - 48);
+                .acc' = .acc * 10 + (b - 48);
             } else {
-                ok' = false;
-            };
+                .ok' = false;
+            }
         };
         res = if st.ok { st.acc } else { -1 };
         if res > 0 { res } else { fallback }
@@ -53,7 +53,7 @@ local run_log(scale: Pos, iters: int) -> Utf8String {
     res = loop i {
         initial .r: PackedRes = 0;
         while i < iters;
-        r' = dfa_log_parse(raw);
+        .r' = dfa_log_parse(raw);
     }.r;
     fmt_check("log_parse", nbytes, res)
 }
@@ -65,7 +65,7 @@ local run_email_url(scale: Pos, iters: int) -> Utf8String {
     res = loop i {
         initial .r: PackedRes = 0;
         while i < iters;
-        r' = dfa_email_url(raw);
+        .r' = dfa_email_url(raw);
     }.r;
     fmt_check("email_url", nbytes, res)
 }
@@ -78,7 +78,7 @@ local run_redos(scale: Pos, iters: int) -> Utf8String {
     res = loop i {
         initial .r: PackedRes = 0;
         while i < iters;
-        r' = dfa_redos_ab(chunks, nbytes);
+        .r' = dfa_redos_ab(chunks, nbytes);
     }.r;
     fmt_check("redos_ab", nbytes, res)
 }
@@ -92,12 +92,12 @@ main(m: MainArgs) -> int {
     iters = parse_pos(arg3, 1);
     if mode == "log_parse" || mode == "all" {
         m.stdout <- run_log(scale, iters);
-    };
+    }
     if mode == "email_url" || mode == "all" {
         m.stdout <- run_email_url(scale, iters);
-    };
+    }
     if mode == "redos_ab" || mode == "all" {
         m.stdout <- run_redos(scale, iters);
-    };
+    }
     0
 }

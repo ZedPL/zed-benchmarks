@@ -63,21 +63,21 @@ local concat_str_balanced(chunks: [Utf8String]) -> Utf8String {
     if chunks.len == 0 { "" } else {
         cur = loop step {
             initial .acc = chunks;
-            while acc.len > 1;
-            n = acc.len;
+            while .acc.len > 1;
+            n = .acc.len;
             next = loop {
                 initial .idx: int[0..] = 0;
                 initial .out: [Utf8String] = [];
-                while idx < n;
-                left = acc[idx];
-                merged = if idx + 1 < n {
-                    right = acc[idx + 1];
+                while .idx < n;
+                left = .acc[.idx];
+                merged = if .idx + 1 < n {
+                    right = .acc[.idx + 1];
                     left ++ right
                 } else { left };
-                out' = out.push(merged);
-                idx' = idx + 2;
+                .out' = .out.push(merged);
+                .idx' = .idx + 2;
             }.out;
-            acc' = next;
+            .acc' = next;
         }.acc;
         if cur.len > 0 { cur[0] } else { "" }
     }
@@ -102,7 +102,7 @@ local build_escaped_ndjson(n: int) -> Utf8String {
         tag = i mod TAG_MOD;
         score = (i * SCORE_MUL + SCORE_ADD) mod SCORE_MOD;
         rec = "k" ++ fmt_int(tag) ++ "\\t\\\"score:" ++ fmt_int(score) ++ "\\\"\\\\ok\\n";
-        out' = out.push(rec);
+        .out' = .out.push(rec);
     }.out;
     concat_str_balanced(chunks)
 }
@@ -120,23 +120,23 @@ local unescape_json_strings(raw: Utf8String) -> Utf8String {
         initial .pos: int[0..] = 0;
         initial .seg = "";
         initial .out: [Utf8String] = [];
-        while pos < len;
-        b0 = raw.byte_at(pos);
+        while .pos < len;
+        b0 = raw.byte_at(.pos);
         b: int[0..=255] = bitAnd(b0, BYTE_MASK);
-        is_esc = b == ASCII_BSLASH && pos + 1 < len;
-        ch = if b == ASCII_BSLASH && pos + 1 < len {
-            n0 = raw.byte_at(pos + 1);
+        is_esc = b == ASCII_BSLASH && .pos + 1 < len;
+        ch = if b == ASCII_BSLASH && .pos + 1 < len {
+            n0 = raw.byte_at(.pos + 1);
             nxt: int[0..=255] = bitAnd(n0, BYTE_MASK);
             decode_escape_char(nxt)
         } else { from_codepoint(b) };
-        next_seg = seg ++ ch;
+        next_seg = .seg ++ ch;
         if ch == "\n" {
-            out' = out.push(next_seg);
-            seg' = "";
+            .out' = .out.push(next_seg);
+            .seg' = "";
         } else {
-            seg' = next_seg;
-        };
-        pos' = pos + if is_esc { 2 } else { 1 };
+            .seg' = next_seg;
+        }
+        .pos' = .pos + if is_esc { 2 } else { 1 };
     };
     chunks = if st.seg.byte_len > 0 { st.out.push(st.seg) } else { st.out };
     concat_str_balanced(chunks)
@@ -149,7 +149,7 @@ local split_ndjson_lines(s: Utf8String) -> [Utf8String] {
         initial .out: [Utf8String] = [];
         while i < parts.len;
         line = parts[i];
-        out' = if line.byte_len > 0 { out.push(line) } else { out };
+        .out' = if line.byte_len > 0 { .out.push(line) } else { .out };
     }.out
 }
 
@@ -160,17 +160,17 @@ local parse_line_score(line: Utf8String) -> int {
         initial .in_num = false;
         initial .done = false;
         initial .acc = 0;
-        while i < len && !done;
+        while i < len && !.done;
         b = line.byte_at(i);
-        if !in_num {
+        if !.in_num {
             if b == ASCII_COLON {
-                in_num' = true;
-            };
+                .in_num' = true;
+            }
         } else if b is int[48..=57] {
-            acc' = acc * DEC_BASE + (b - ASCII_ZERO);
+            .acc' = .acc * DEC_BASE + (b - ASCII_ZERO);
         } else {
-            done' = true;
-        };
+            .done' = true;
+        }
     };
     st.acc
 }
@@ -180,7 +180,7 @@ local parse_scores(lines: [Utf8String]) -> [int] = loop i {
     initial .out: [int] = [];
     while i < lines.len;
     line = lines[i];
-    out' = out.push(parse_line_score(line));
+    .out' = .out.push(parse_line_score(line));
 }.out;
 
 /// Stage 4 (consumer): folds deterministic rolling checksum over [scores].
@@ -205,16 +205,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

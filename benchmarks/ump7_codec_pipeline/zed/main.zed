@@ -95,21 +95,21 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
             initial .acc = chunks;
-            while acc.len > 1;
-            n = acc.len;
+            while .acc.len > 1;
+            n = .acc.len;
             next = loop {
                 initial idx: int[0..] = 0;
                 initial .out: [Bytes] = [];
                 while idx < n;
-                left = acc[idx];
+                left = .acc[idx];
                 merged = if idx + 1 < n {
-                    right = acc[idx + 1];
+                    right = .acc[idx + 1];
                     left.concat(right)
                 } else { left };
-                out' = out.push(merged);
+                .out' = .out.push(merged);
                 idx' = idx + 2;
             }.out;
-            acc' = next;
+            .acc' = next;
         }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
@@ -120,7 +120,7 @@ local gen_packets(n: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
     pkt = (i mod TAG_COUNT + 1) * TAG_SHIFT + bitAnd(i * VAL_MUL + VAL_ADD, U16_MASK);
-    out' = out.push(pkt);
+    .out' = .out.push(pkt);
 }.out;
 
 /// Fused Stage 2 (filter): retains packets matching `TARGET_TAG`.
@@ -128,7 +128,7 @@ local keep_target_packets(pkts: [int]) -> [int] = loop i {
     initial .out: [int] = [];
     while i < pkts.len;
     pkt = pkts[i];
-    out' = if pkt div TAG_SHIFT == TARGET_TAG { out.push(pkt) } else { out };
+    .out' = if pkt div TAG_SHIFT == TARGET_TAG { .out.push(pkt) } else { .out };
 }.out;
 
 /// Fused Stage 3 (transform): extracts and weights the 16-bit payload of each packet.
@@ -136,14 +136,14 @@ local scale_payloads(pkts: [int]) -> [int] = loop i {
     initial .out: [int] = [];
     while i < pkts.len;
     pkt = pkts[i];
-    out' = out.push(bitAnd(pkt, U16_MASK) * PAYLOAD_SCALE + 1);
+    .out' = .out.push(bitAnd(pkt, U16_MASK) * PAYLOAD_SCALE + 1);
 }.out;
 
 /// Fused Stage 4 (consumer): sums all weighted payloads.
 local sum_packets(vals: [int]) -> int = loop i {
     initial .acc = 0;
     while i < vals.len;
-    acc' = acc + vals[i];
+    .acc' = .acc + vals[i];
 }.acc;
 
 /// Composes the 4-stage packet codec pipeline (deforested to `0 B` heap by `cross_fn_fuse`).
@@ -161,7 +161,7 @@ local build_raw_hex(n: int) -> Bytes {
         frame_hex = [byte_to_hex(tag), byte_to_hex(TLV_PAYLOAD_LEN), byte_to_hex(hi), byte_to_hex(lo)].concat(
             "",
         );
-        out' = out.push(frame_hex);
+        .out' = .out.push(frame_hex);
     }.out;
     parts.concat("").bytes()
 }
@@ -192,7 +192,7 @@ local decode_hex(raw: Bytes) -> Bytes {
             hex_nibble_val(b_at(raw, base + 6)) * HEX_BASE + hex_nibble_val(b_at(raw, base + 7)),
             BYTE_MASK,
         );
-        out' = out.push(Bytes(b0, b1, b2, b3));
+        .out' = .out.push(Bytes(b0, b1, b2, b3));
     }.out;
     concat_bytes_balanced(chunks)
 }
@@ -208,7 +208,7 @@ local parse_tlv_frames(bin: Bytes) -> [Frame] {
         plen = b_at(bin, pos + 1);
         hi = b_at(bin, pos + 2);
         lo = b_at(bin, pos + 3);
-        out' = out.push(Frame(tag:, payload_len: plen, value: hi * BYTE_SHIFT + lo));
+        .out' = .out.push(Frame(tag:, payload_len: plen, value: hi * BYTE_SHIFT + lo));
         pos' = pos + TLV_PAYLOAD_LEN + plen;
     }.out
 }
@@ -248,16 +248,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

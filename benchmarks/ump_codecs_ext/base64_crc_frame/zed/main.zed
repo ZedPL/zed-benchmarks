@@ -130,21 +130,21 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
             initial .acc = chunks;
-            while acc.len > 1;
-            n = acc.len;
+            while .acc.len > 1;
+            n = .acc.len;
             next = loop {
                 initial .idx: int[0..] = 0;
                 initial .out: [Bytes] = [];
-                while idx < n;
-                left = acc[idx];
-                merged = if idx + 1 < n {
-                    right = acc[idx + 1];
+                while .idx < n;
+                left = .acc[.idx];
+                merged = if .idx + 1 < n {
+                    right = .acc[.idx + 1];
                     left.concat(right)
                 } else { left };
-                out' = out.push(merged);
-                idx' = idx + 2;
+                .out' = .out.push(merged);
+                .idx' = .idx + 2;
             }.out;
-            acc' = next;
+            .acc' = next;
         }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
@@ -186,7 +186,7 @@ local build_base64_frames(n: int) -> Bytes {
         crc: int[0..=255] = if i mod CORRUPT_MOD == 0 { bitAnd(bitXor(crc_ok, BYTE_MASK), BYTE_MASK) } else {
             crc_ok
         };
-        out' = out.push(encode_b64_frame6(SYNC_MAGIC, chan, hi, lo, aux, crc));
+        .out' = .out.push(encode_b64_frame6(SYNC_MAGIC, chan, hi, lo, aux, crc));
     }.out;
     concat_bytes_balanced(chunks)
 }
@@ -208,7 +208,7 @@ local decode_base64(raw: Bytes) -> Bytes {
         b0: int[0..=255] = bitAnd(v0 * SHIFT_2 + v1 div SHIFT_4, BYTE_MASK);
         b1: int[0..=255] = bitAnd(bitAnd(v1, SHIFT_4 - 1) * SHIFT_4 + v2 div SHIFT_2, BYTE_MASK);
         b2: int[0..=255] = bitAnd(bitAnd(v2, SHIFT_2 - 1) * SHIFT_6 + v3, BYTE_MASK);
-        out' = out.push(Bytes(b0, b1, b2));
+        .out' = .out.push(Bytes(b0, b1, b2));
     }.out;
     concat_bytes_balanced(chunks)
 }
@@ -227,7 +227,7 @@ local split_frames(bin: Bytes) -> [Packet] {
         b4 = b_at(bin, base + 4);
         b5 = b_at(bin, base + 5);
         ok = b0 == SYNC_MAGIC && b5 == frame_crc8(b0, b1, b2, b3, b4);
-        out' = out.push(Packet(channel: b1, payload: b2 * BYTE_SHIFT + b3, valid: ok));
+        .out' = .out.push(Packet(channel: b1, payload: b2 * BYTE_SHIFT + b3, valid: ok));
     }.out
 }
 
@@ -267,16 +267,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

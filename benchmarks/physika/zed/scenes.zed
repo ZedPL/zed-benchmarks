@@ -22,20 +22,20 @@ make_pile_scene(n: int) -> SceneInit {
         initial .hz: [f64] = [];
         initial .shape: [int] = [];
         while i < n;
-        r1 = rng_next(seed);
+        r1 = rng_next(.seed);
         r2 = rng_next(r1.state);
-        seed' = r2.state;
+        .seed' = r2.state;
         jx = -0.01 + r1.value * 0.02;
         ang = r2.value * 0.2;
-        px' = px.push(int_to_f64(i mod 25) * 0.125 + jx);
-        py' = py.push(int_to_f64(i div 25 mod 25) * 0.125);
-        pz' = pz.push(0.2 + int_to_f64(i div 625) * 0.14);
-        qw' = qw.push(1.0 - ang * ang * 0.125);
-        qy' = qy.push(ang * 0.5);
-        hx' = hx.push(0.05);
-        hy' = hy.push(0.05);
-        hz' = hz.push(0.05);
-        shape' = shape.push(if i mod 2 == 1 { SHAPE_SPHERE } else { SHAPE_BOX });
+        .px' = .px.push(int_to_f64(i mod 25) * 0.125 + jx);
+        .py' = .py.push(int_to_f64(i div 25 mod 25) * 0.125);
+        .pz' = .pz.push(0.2 + int_to_f64(i div 625) * 0.14);
+        .qw' = .qw.push(1.0 - ang * ang * 0.125);
+        .qy' = .qy.push(ang * 0.5);
+        .hx' = .hx.push(0.05);
+        .hy' = .hy.push(0.05);
+        .hz' = .hz.push(0.05);
+        .shape' = .shape.push(if i mod 2 == 1 { SHAPE_SPHERE } else { SHAPE_BOX });
     };
     w = WorldState(
         n:,
@@ -83,12 +83,12 @@ make_dominoes_scene(n: int) -> SceneInit {
         while i < n;
         is_lead = i mod 100 == 0;
         ang = if is_lead { 0.22 } else { 0.0 };
-        px' = px.push(int_to_f64(i mod 100) * 0.065);
-        py' = py.push(int_to_f64(i div 100) * 0.2);
-        pz' = pz.push(0.1);
-        qw' = qw.push(1.0 - ang * ang * 0.125);
-        qy' = qy.push(ang * 0.5);
-        wy' = wy.push(if is_lead { 2.5 } else { 0.0 });
+        .px' = .px.push(int_to_f64(i mod 100) * 0.065);
+        .py' = .py.push(int_to_f64(i div 100) * 0.2);
+        .pz' = .pz.push(0.1);
+        .qw' = .qw.push(1.0 - ang * ang * 0.125);
+        .qy' = .qy.push(ang * 0.5);
+        .wy' = .wy.push(if is_lead { 2.5 } else { 0.0 });
     };
     w = WorldState(
         n:,
@@ -133,12 +133,12 @@ make_rain_scene(n: int) -> SceneInit {
         initial .pz: [f64] = [];
         initial .shape: [int] = [];
         while i < n;
-        r1 = rng_next(seed);
-        seed' = r1.state;
-        px' = px.push(-2.5 + int_to_f64(i mod 45) / 9.0);
-        py' = py.push(-2.5 + int_to_f64(i div 45) / 9.0);
-        pz' = pz.push(3.0 + r1.value * 78.0);
-        shape' = shape.push(if i mod 2 == 1 { SHAPE_SPHERE } else { SHAPE_BOX });
+        r1 = rng_next(.seed);
+        .seed' = r1.state;
+        .px' = .px.push(-2.5 + int_to_f64(i mod 45) / 9.0);
+        .py' = .py.push(-2.5 + int_to_f64(i div 45) / 9.0);
+        .pz' = .pz.push(3.0 + r1.value * 78.0);
+        .shape' = .shape.push(if i mod 2 == 1 { SHAPE_SPHERE } else { SHAPE_BOX });
     };
     w = WorldState(
         n:,
@@ -192,14 +192,14 @@ local build_glued_links(side: int) -> GlueLinks {
         gx = i mod sd;
         gy = i div sd mod sd;
         gz = i div s2;
-        a1 = if gx > 0 { la.push(i - 1) } else { la };
-        b1 = if gx > 0 { lb.push(i) } else { lb };
-        dx1 = if gx > 0 { rdx.push(0.1) } else { rdx };
-        dy1 = if gx > 0 { rdy.push(0.0) } else { rdy };
-        dz1 = if gx > 0 { rdz.push(0.0) } else { rdz };
-        t1 = if gx > 0 { th.push(4.0) } else { th };
-        k1 = if gx > 0 { brk.push(0) } else { brk };
-        c1 = if gx > 0 { lcnt + 1 } else { lcnt };
+        a1 = if gx > 0 { .la.push(i - 1) } else { .la };
+        b1 = if gx > 0 { .lb.push(i) } else { .lb };
+        dx1 = if gx > 0 { .rdx.push(0.1) } else { .rdx };
+        dy1 = if gx > 0 { .rdy.push(0.0) } else { .rdy };
+        dz1 = if gx > 0 { .rdz.push(0.0) } else { .rdz };
+        t1 = if gx > 0 { .th.push(4.0) } else { .th };
+        k1 = if gx > 0 { .brk.push(0) } else { .brk };
+        c1 = if gx > 0 { .lcnt + 1 } else { .lcnt };
         a2 = if gy > 0 { a1.push(i - side) } else { a1 };
         b2 = if gy > 0 { b1.push(i) } else { b1 };
         dx2 = if gy > 0 { dx1.push(0.0) } else { dx1 };
@@ -208,14 +208,14 @@ local build_glued_links(side: int) -> GlueLinks {
         t2 = if gy > 0 { t1.push(4.0) } else { t1 };
         k2 = if gy > 0 { k1.push(0) } else { k1 };
         c2 = if gy > 0 { c1 + 1 } else { c1 };
-        la' = if gz > 0 { a2.push(i - s2) } else { a2 };
-        lb' = if gz > 0 { b2.push(i) } else { b2 };
-        rdx' = if gz > 0 { dx2.push(0.0) } else { dx2 };
-        rdy' = if gz > 0 { dy2.push(0.0) } else { dy2 };
-        rdz' = if gz > 0 { dz2.push(0.1) } else { dz2 };
-        th' = if gz > 0 { t2.push(4.0) } else { t2 };
-        brk' = if gz > 0 { k2.push(0) } else { k2 };
-        lcnt' = if gz > 0 { c2 + 1 } else { c2 };
+        .la' = if gz > 0 { a2.push(i - s2) } else { a2 };
+        .lb' = if gz > 0 { b2.push(i) } else { b2 };
+        .rdx' = if gz > 0 { dx2.push(0.0) } else { dx2 };
+        .rdy' = if gz > 0 { dy2.push(0.0) } else { dy2 };
+        .rdz' = if gz > 0 { dz2.push(0.1) } else { dz2 };
+        .th' = if gz > 0 { t2.push(4.0) } else { t2 };
+        .brk' = if gz > 0 { k2.push(0) } else { k2 };
+        .lcnt' = if gz > 0 { c2 + 1 } else { c2 };
     };
     GlueLinks(
         count: res.lcnt,
@@ -245,9 +245,9 @@ make_glued_scene(side: int) -> SceneInit {
         gx = i mod sd;
         gy = i div sd mod sd;
         gz = i div s2;
-        px' = px.push(int_to_f64(gx) * 0.1);
-        py' = py.push(int_to_f64(gy) * 0.1);
-        pz' = pz.push(0.25 + int_to_f64(gz) * 0.1);
+        .px' = .px.push(int_to_f64(gx) * 0.1);
+        .py' = .py.push(int_to_f64(gy) * 0.1);
+        .pz' = .pz.push(0.25 + int_to_f64(gz) * 0.1);
     };
     w = WorldState(
         n:,

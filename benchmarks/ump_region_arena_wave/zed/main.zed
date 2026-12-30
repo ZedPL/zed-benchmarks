@@ -80,7 +80,7 @@ local wave_digest(node: WaveNode) -> int[0..=2147483647] {
         initial .acc: int[0..=2147483647] = 0;
         while j < PAYLOAD_LEN && j < payload.len;
         elem: int[0..=250] = payload[j];
-        acc' = bitAnd(acc + elem * (j + 1), DIGEST_MASK);
+        .acc' = bitAnd(.acc + elem * (j + 1), DIGEST_MASK);
     }.acc;
     bitAnd(body_sum + node.hdr.wave_id + m_sum + m_prod, DIGEST_MASK)
 }
@@ -91,7 +91,7 @@ local run_pipeline(n: int[0..=1000000]) -> int[0..=2147483647] = loop i {
     while i < n;
     wid: int[0..=1000000] = if i <= MAX_N { i } else { MAX_N };
     w = build_wave(wid);
-    total' = bitAnd(total + wave_digest(w), DIGEST_MASK);
+    .total' = bitAnd(.total + wave_digest(w), DIGEST_MASK);
 }.total;
 
 /// Maps a bounded decimal digit `0..=9` to its single ASCII character.
@@ -114,16 +114,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

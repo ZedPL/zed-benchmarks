@@ -97,16 +97,16 @@ local parse_dim(s: Utf8String, fallback: Dim) -> Dim {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_DIM then next else MAX_DIM;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_DIM then next else MAX_DIM;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_DIM then MIN_DIM else v
@@ -131,8 +131,8 @@ local pixel_iters(cr: int, ci: int) -> int = loop it {
         nzi = div_trunc(2 * zr * zi, SCALE) + ci;
         zr' = zr2 - zi2 + cr;
         zi' = nzi;
-        cnt' = cnt + 1;
-    };
+        .cnt' = .cnt + 1;
+    }
 }.cnt;
 
 /// Evaluates one horizontal tile [tid] (`0..NUM_TILES - 1`), packing `(inside << 33) | iters`.
@@ -151,11 +151,11 @@ local run_tile_packed(tid: int, rows: Dim, cols: Dim) -> int {
             while c < cols;
             cr = CR_MIN + div_trunc(c * CR_SPAN, cols);
             it = pixel_iters(cr, ci);
-            rit' = rit + it;
-            rin' = if it == MAX_ITER { rin + 1 } else { rin };
+            .rit' = .rit + it;
+            .rin' = if it == MAX_ITER { .rin + 1 } else { .rin };
         };
-        loc_in' = loc_in + row_res.rin;
-        loc_it' = loc_it + row_res.rit;
+        .loc_in' = .loc_in + row_res.rin;
+        .loc_it' = .loc_it + row_res.rit;
         r' = r + 1;
     };
     shl(st.loc_in, TILE_ITER_SHIFT) + st.loc_it
@@ -170,15 +170,15 @@ local resolve_workers() -> int {
             initial .acc = 0;
             initial .saw = false;
             initial .done = false;
-            while i < s.byte_len && !done;
+            while i < s.byte_len && !.done;
             b = s.byte_at(i);
             if b >= ASCII_ZERO && b <= ASCII_NINE {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
             st.acc

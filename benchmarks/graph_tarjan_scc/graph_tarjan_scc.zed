@@ -116,7 +116,7 @@ local build_csr_fast(v: int[17..=4000000]) -> [PackedEdge] {
         while idx < limit;
         u: VIdx = min(shr(idx, 1), MAX_IDX);
         next_u: VIdx = if u + 1 == v then 0 else min(u + 1, MAX_IDX);
-        s0 = bitAnd(st * LCG_MUL + LCG_INC, LCG_MASK);
+        s0 = bitAnd(.st * LCG_MUL + LCG_INC, LCG_MASK);
         sh0 = shr(s0, 3);
         r0 = if bitAnd(s0, GLOBAL_JUMP_MASK) == 0 { sh0 mod v } else {
             q0 = shr(sh0 * BARRETT_33_MUL, BARRETT_33_SHIFT);
@@ -132,8 +132,8 @@ local build_csr_fast(v: int[17..=4000000]) -> [PackedEdge] {
             if c1 < 0 then c1 + v else if c1 >= v then c1 - v else c1
         };
         d1: VIdx = max(min(if r1 == u then next_u else r1, MAX_IDX), 0);
-        st' = s1;
-        edges' = edges.push(d0 + shl(d1, EDGE_SHIFT));
+        .st' = s1;
+        .edges' = .edges.push(d0 + shl(d1, EDGE_SHIFT));
     };
     res.edges
 }
@@ -147,7 +147,7 @@ local build_csr_small(v: int[3..=16]) -> [PackedEdge] {
         while idx < limit;
         u: VIdx = min(shr(idx, 1), MAX_IDX);
         next_u: VIdx = if u + 1 == v then 0 else min(u + 1, MAX_IDX);
-        s0 = bitAnd(st * LCG_MUL + LCG_INC, LCG_MASK);
+        s0 = bitAnd(.st * LCG_MUL + LCG_INC, LCG_MASK);
         sh0 = shr(s0, 3);
         r0 = if bitAnd(s0, GLOBAL_JUMP_MASK) == 0 { sh0 mod v } else {
             c0 = u + (sh0 mod LOCAL_WINDOW - LOCAL_HALF);
@@ -161,8 +161,8 @@ local build_csr_small(v: int[3..=16]) -> [PackedEdge] {
             if c1 < 0 then (c1 + v) mod v else c1 mod v
         };
         d1: VIdx = max(min(if r1 == u then next_u else r1, MAX_IDX), 0);
-        st' = s1;
-        edges' = edges.push(d0 + shl(d1, EDGE_SHIFT));
+        .st' = s1;
+        .edges' = .edges.push(d0 + shl(d1, EDGE_SHIFT));
     };
     res.edges
 }
@@ -176,21 +176,21 @@ local build_csr_graph(v: int[3..=4000000]) -> [PackedEdge] = if v > LOCAL_HALF {
 local fill_disc(v: int[3..=4000000]) -> [DiscVal] = loop i {
     initial .arr: [DiscVal] = [];
     while i < v;
-    arr' = arr.push(0);
+    .arr' = .arr.push(0);
 }.arr;
 
 /// Allocates a `v`-element vertex stack array initialized to `0`.
 local fill_vidx(v: int[3..=4000000]) -> [VIdx] = loop i {
     initial .arr: [VIdx] = [];
     while i < v;
-    arr' = arr.push(0);
+    .arr' = .arr.push(0);
 }.arr;
 
 /// Allocates a `v`-element packed DFS call-frame stack initialized to `0`.
 local fill_frames(v: int[3..=4000000]) -> [CallFrame] = loop i {
     initial .arr: [CallFrame] = [];
     while i < v;
-    arr' = arr.push(0);
+    .arr' = .arr.push(0);
 }.arr;
 
 /// Updates packed `(scc_count, max_scc)` after popping an SCC of size [psz].
@@ -213,74 +213,78 @@ local tarjan_dfs(e: [PackedEdge], d0: [DiscVal], t0: [VIdx], c0: [CallFrame], st
         initial .sc_ms: ScMs = sc_ms0;
         initial .ck: U56 = chk0;
         initial .psz: VIdx = 0;
-        while cur_ei < DONE_MODE;
-        if cur_ei < OUT_DEGREE {
-            e_idx = cur_u * 2 + shr(cur_ei, 1);
+        while .cur_ei < DONE_MODE;
+        if .cur_ei < OUT_DEGREE {
+            e_idx = .cur_u * 2 + shr(.cur_ei, 1);
             pair = e[e_idx] else #outOfBounds -> @sentinel 0;
             w1: VIdx = shr(pair, EDGE_SHIFT);
-            dw1 = d[w1] else #outOfBounds -> @sentinel FINISHED_DISC;
-            (dw, w, nei, nlow) = if bitAnd(cur_ei, 1) == 0 {
+            dw1 = .d[w1] else #outOfBounds -> @sentinel FINISHED_DISC;
+            (dw, w, nei, nlow) = if bitAnd(.cur_ei, 1) == 0 {
                 w0: VIdx = bitAnd(pair, EDGE_MASK);
-                dw0 = d[w0] else #outOfBounds -> @sentinel FINISHED_DISC;
-                if dw0 == 0 { (0, w0, cur_ei + 1, cur_low) } else { (dw1, w1, cur_ei + 2, min(dw0, cur_low)) }
-            } else { (dw1, w1, cur_ei + 1, cur_low) };
+                dw0 = .d[w0] else #outOfBounds -> @sentinel FINISHED_DISC;
+                if dw0 == 0 { (0, w0, .cur_ei + 1, .cur_low) } else {
+                    (dw1, w1, .cur_ei + 2, min(dw0, .cur_low))
+                }
+            } else { (dw1, w1, .cur_ei + 1, .cur_low) };
             if dw == 0 {
-                d' = if w < d.len { d.set(w, tm) else #outOfBounds -> @sentinel d } else { d };
-                ts' = if tl < ts.len { ts.set(tl, w) else #outOfBounds -> @sentinel ts } else { ts };
-                cs_val = cur_u + shl(nei, EI_SHIFT) + shl(nlow, LOW_SHIFT);
-                cs' = if cl < cs.len { cs.set(cl, cs_val) else #outOfBounds -> @sentinel cs } else { cs };
-                cur_u' = min(max(w, 0), MAX_IDX);
-                cur_ei' = 0;
-                cur_low' = tm;
-                tm' = min(tm + 1, MAX_IDX);
-                tl' = min(tl + 1, MAX_IDX);
-                cl' = min(cl + 1, MAX_IDX);
-            } else {
-                cur_ei' = min(max(nei, 0), 7);
-                cur_low' = min(max(min(dw, nlow), 0), MAX_IDX);
-            };
-        } else if cur_ei == OUT_DEGREE {
-            d_cur = d[cur_u] else #outOfBounds -> @sentinel FINISHED_DISC;
-            if cur_low == d_cur {
-                cur_ei' = POP_MODE;
-                psz' = 0;
-            } else if cl > 0 {
-                cm1 = cl - 1;
-                pf = cs[cm1] else #outOfBounds -> @sentinel 0;
-                cur_u' = min(bitAnd(pf, EDGE_MASK), MAX_IDX);
-                cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
-                cur_low' = min(cur_low, min(max(shr(pf, LOW_SHIFT), 0), MAX_IDX));
-                cl' = cl - 1;
-            } else {
-                cur_ei' = DONE_MODE;
-            };
-        } else {
-            ntl: VIdx = if tl > 0 then tl - 1 else 0;
-            member = ts[ntl] else #outOfBounds -> @sentinel 0;
-            d' = if member < d.len { d.set(member, FINISHED_DISC) else #outOfBounds -> @sentinel d } else {
-                d
-            };
-            tl' = ntl;
-            npsz: VIdx = min(psz + 1, MAX_IDX);
-            nck: U56 = bitAnd(ck * CHK_NODE_MUL + member + 1, MASK56);
-            if member == cur_u {
-                sc_ms' = bump_scc(sc_ms, npsz);
-                ck' = bitAnd(nck * CHK_SCC_MUL + npsz, MASK56);
-                if cl > 0 {
-                    cm1 = cl - 1;
-                    pf = cs[cm1] else #outOfBounds -> @sentinel 0;
-                    cur_u' = min(bitAnd(pf, EDGE_MASK), MAX_IDX);
-                    cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
-                    cur_low' = min(cur_low, min(max(shr(pf, LOW_SHIFT), 0), MAX_IDX));
-                    cl' = cl - 1;
-                } else {
-                    cur_ei' = DONE_MODE;
+                .d' = if w < .d.len { .d.set(w, .tm) else #outOfBounds -> @sentinel .d } else { .d };
+                .ts' = if .tl < .ts.len { .ts.set(.tl, w) else #outOfBounds -> @sentinel .ts } else { .ts };
+                cs_val = .cur_u + shl(nei, EI_SHIFT) + shl(nlow, LOW_SHIFT);
+                .cs' = if .cl < .cs.len { .cs.set(.cl, cs_val) else #outOfBounds -> @sentinel .cs } else {
+                    .cs
                 };
+                .cur_u' = min(max(w, 0), MAX_IDX);
+                .cur_ei' = 0;
+                .cur_low' = .tm;
+                .tm' = min(.tm + 1, MAX_IDX);
+                .tl' = min(.tl + 1, MAX_IDX);
+                .cl' = min(.cl + 1, MAX_IDX);
             } else {
-                psz' = npsz;
-                ck' = nck;
-            };
-        };
+                .cur_ei' = min(max(nei, 0), 7);
+                .cur_low' = min(max(min(dw, nlow), 0), MAX_IDX);
+            }
+        } else if .cur_ei == OUT_DEGREE {
+            d_cur = .d[.cur_u] else #outOfBounds -> @sentinel FINISHED_DISC;
+            if .cur_low == d_cur {
+                .cur_ei' = POP_MODE;
+                .psz' = 0;
+            } else if .cl > 0 {
+                cm1 = .cl - 1;
+                pf = .cs[cm1] else #outOfBounds -> @sentinel 0;
+                .cur_u' = min(bitAnd(pf, EDGE_MASK), MAX_IDX);
+                .cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
+                .cur_low' = min(.cur_low, min(max(shr(pf, LOW_SHIFT), 0), MAX_IDX));
+                .cl' = .cl - 1;
+            } else {
+                .cur_ei' = DONE_MODE;
+            }
+        } else {
+            ntl: VIdx = if .tl > 0 then .tl - 1 else 0;
+            member = .ts[ntl] else #outOfBounds -> @sentinel 0;
+            .d' = if member < .d.len {
+                .d.set(member, FINISHED_DISC) else #outOfBounds -> @sentinel .d
+            } else { .d };
+            .tl' = ntl;
+            npsz: VIdx = min(.psz + 1, MAX_IDX);
+            nck: U56 = bitAnd(.ck * CHK_NODE_MUL + member + 1, MASK56);
+            if member == .cur_u {
+                .sc_ms' = bump_scc(.sc_ms, npsz);
+                .ck' = bitAnd(nck * CHK_SCC_MUL + npsz, MASK56);
+                if .cl > 0 {
+                    cm1 = .cl - 1;
+                    pf = .cs[cm1] else #outOfBounds -> @sentinel 0;
+                    .cur_u' = min(bitAnd(pf, EDGE_MASK), MAX_IDX);
+                    .cur_ei' = bitAnd(shr(pf, EI_SHIFT), 7);
+                    .cur_low' = min(.cur_low, min(max(shr(pf, LOW_SHIFT), 0), MAX_IDX));
+                    .cl' = .cl - 1;
+                } else {
+                    .cur_ei' = DONE_MODE;
+                }
+            } else {
+                .psz' = npsz;
+                .ck' = nck;
+            }
+        }
     };
     (dfs.d, dfs.ts, dfs.cs, (r, dfs.tm, dfs.tl, dfs.sc_ms, dfs.ck))
 }
@@ -296,30 +300,30 @@ local run_tarjan_scc(v: int[3..=4000000], edges: [PackedEdge]) -> (VIdx, VIdx, U
         initial .sc_ms: ScMs = 0;
         initial .chk: U56 = 0;
         while root < v;
-        d_root = disc[root] else #outOfBounds -> @sentinel FINISHED_DISC;
+        d_root = .disc[root] else #outOfBounds -> @sentinel FINISHED_DISC;
         if d_root == 0 {
-            disc1: [DiscVal] = if root < disc.len {
-                disc.set(root, timer) else #outOfBounds -> @sentinel disc
-            } else { disc };
-            ts1: [VIdx] = if t_len < t_stack.len {
-                t_stack.set(t_len, root) else #outOfBounds -> @sentinel t_stack
-            } else { t_stack };
+            disc1: [DiscVal] = if root < .disc.len {
+                .disc.set(root, .timer) else #outOfBounds -> @sentinel .disc
+            } else { .disc };
+            ts1: [VIdx] = if .t_len < .t_stack.len {
+                .t_stack.set(.t_len, root) else #outOfBounds -> @sentinel .t_stack
+            } else { .t_stack };
             (d2, ts2, cs2, st2) = tarjan_dfs(
                 edges,
                 disc1,
                 ts1,
-                call_stack,
-                (root, timer, min(t_len + 1, MAX_IDX), sc_ms, chk),
+                .call_stack,
+                (root, .timer, min(.t_len + 1, MAX_IDX), .sc_ms, .chk),
             );
             (_, tm2, tl2, sm2, ck2) = st2;
-            disc' = d2;
-            t_stack' = ts2;
-            call_stack' = cs2;
-            timer' = tm2;
-            t_len' = tl2;
-            sc_ms' = sm2;
-            chk' = ck2;
-        };
+            .disc' = d2;
+            .t_stack' = ts2;
+            .call_stack' = cs2;
+            .timer' = tm2;
+            .t_len' = tl2;
+            .sc_ms' = sm2;
+            .chk' = ck2;
+        }
     };
     sccs: VIdx = bitAnd(out.sc_ms, EDGE_MASK);
     max_scc: VIdx = shr(out.sc_ms, EDGE_SHIFT);

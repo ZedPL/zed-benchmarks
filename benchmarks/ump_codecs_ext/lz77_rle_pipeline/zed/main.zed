@@ -60,21 +60,21 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
             initial .acc = chunks;
-            while acc.len > 1;
-            n = acc.len;
+            while .acc.len > 1;
+            n = .acc.len;
             next = loop {
                 initial .idx: int[0..] = 0;
                 initial .out: [Bytes] = [];
-                while idx < n;
-                left = acc[idx];
-                merged = if idx + 1 < n {
-                    right = acc[idx + 1];
+                while .idx < n;
+                left = .acc[.idx];
+                merged = if .idx + 1 < n {
+                    right = .acc[.idx + 1];
                     left.concat(right)
                 } else { left };
-                out' = out.push(merged);
-                idx' = idx + 2;
+                .out' = .out.push(merged);
+                .idx' = .idx + 2;
             }.out;
-            acc' = next;
+            .acc' = next;
         }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
@@ -87,7 +87,7 @@ local build_rle_deltas(n: int) -> Bytes {
         while i < n;
         cnt: int[0..=255] = i mod RUN_MOD + 1;
         delta: int[0..=255] = (i * DELTA_MUL + DELTA_ADD) mod DELTA_MOD + 1;
-        out' = out.push(Bytes(cnt, delta));
+        .out' = .out.push(Bytes(cnt, delta));
     }.out;
     concat_bytes_balanced(chunks)
 }
@@ -103,11 +103,11 @@ local rle_expand(raw: Bytes) -> Bytes {
     chunks = loop {
         initial .k: int[0..] = 0;
         initial .out: [Bytes] = [];
-        while k + 1 < n;
-        cnt = raw[k];
-        val: int[0..=255] = raw[k + 1];
-        out' = out.push(expand_run(cnt, val));
-        k' = k + 2;
+        while .k + 1 < n;
+        cnt = raw[.k];
+        val: int[0..=255] = raw[.k + 1];
+        .out' = .out.push(expand_run(cnt, val));
+        .k' = .k + 2;
     }.out;
     concat_bytes_balanced(chunks)
 }
@@ -120,9 +120,9 @@ local delta_decode(expanded: Bytes) -> [int] {
         initial .out: [int] = [];
         while i < n;
         b = expanded[i];
-        nxt = (cur + b) mod DELTA_WRAP;
-        cur' = nxt;
-        out' = out.push(nxt);
+        nxt = (.cur + b) mod DELTA_WRAP;
+        .cur' = nxt;
+        .out' = .out.push(nxt);
     };
     st.out
 }
@@ -169,16 +169,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

@@ -49,18 +49,18 @@ local h1_skip_chunk_trailers(raw: [int], ds: int, n: int) -> (int, bool, int) {
         initial .tp = ds;
         initial .tdone = false;
         initial .terr = 0;
-        while !tdone && terr == 0;
-        tl = http_find_crlf(raw, tp, n);
+        while !.tdone && .terr == 0;
+        tl = http_find_crlf(raw, .tp, n);
         if tl == -1 {
-            terr' = 4;
+            .terr' = 4;
         } else if tl == -2 {
-            terr' = 1;
-        } else if tl == tp {
-            tdone' = true;
-            tp' = tl + 2;
+            .terr' = 1;
+        } else if tl == .tp {
+            .tdone' = true;
+            .tp' = tl + 2;
         } else {
-            tp' = tl + 2;
-        };
+            .tp' = tl + 2;
+        }
     };
     (tr.terr, tr.tdone, tr.tp)
 }
@@ -76,37 +76,37 @@ http1_decode_chunked(raw: [int], off: int, max_bytes: int) -> H1ChunkedOut
         initial .out: [int] = [];
         initial .done = false;
         initial .err = 0;
-        while !done && err == 0;
-        cr = http_find_crlf(raw, pos, n);
+        while !.done && .err == 0;
+        cr = http_find_crlf(raw, .pos, n);
         if cr == -1 {
-            err' = 4;
-        } else if cr <= pos {
-            err' = 1;
+            .err' = 4;
+        } else if cr <= .pos {
+            .err' = 1;
         } else {
-            sz = h1_parse_chunk_size(raw, pos, cr);
+            sz = h1_parse_chunk_size(raw, .pos, cr);
             ds = cr + 2;
             if sz < 0 {
-                err' = 1;
+                .err' = 1;
             } else if sz == 0 {
                 (terr, tdone, tp) = h1_skip_chunk_trailers(raw, ds, n);
-                err' = terr;
-                done' = tdone;
-                pos' = tp;
-            } else if out.len + sz > max_bytes {
-                err' = 2;
+                .err' = terr;
+                .done' = tdone;
+                .pos' = tp;
+            } else if .out.len + sz > max_bytes {
+                .err' = 2;
             } else if ds + sz + 2 > n {
-                err' = 4;
+                .err' = 4;
             } else if h1_b_at(raw, ds + sz) != 13 || h1_b_at(raw, ds + sz + 1) != 10 {
-                err' = 1;
+                .err' = 1;
             } else {
-                out' = loop j {
-                    initial .acc = out;
+                .out' = loop j {
+                    initial .acc = .out;
                     while j < sz;
-                    acc' = acc.push(bitAnd(h1_b_at(raw, ds + j), 0xFF));
+                    .acc' = .acc.push(bitAnd(h1_b_at(raw, ds + j), 0xFF));
                 }.acc;
-                pos' = ds + sz + 2;
-            };
-        };
+                .pos' = ds + sz + 2;
+            }
+        }
     };
     match lp.err {
         1 -> #badRequest,
@@ -179,29 +179,29 @@ http1_parse_pipeline(raw: [int], lim: HttpLimits) -> [HttpRequestView]
         initial pos = 0;
         initial .reqs: [HttpRequestView] = [];
         initial .err = 0;
-        while pos < raw.len && err == 0;
-        if reqs.len >= lim.max_pipeline {
-            err' = 3;
+        while pos < raw.len && .err == 0;
+        if .reqs.len >= lim.max_pipeline {
+            .err' = 3;
         } else {
             match http1_parse_request(raw, pos, lim) {
                 #badRequest -> {
-                    err' = 1;
+                    .err' = 1;
                 },
                 #payloadTooLarge -> {
-                    err' = 2;
+                    .err' = 2;
                 },
                 #headersTooLarge -> {
-                    err' = 3;
+                    .err' = 3;
                 },
                 #incomplete -> {
-                    err' = 4;
+                    .err' = 4;
                 },
                 req -> {
-                    reqs' = reqs.push(req);
+                    .reqs' = .reqs.push(req);
                     pos' = req.consumed;
                 },
             };
-        };
+        }
     };
     match lp.err {
         1 -> #badRequest,
@@ -216,9 +216,9 @@ http1_parse_pipeline(raw: [int], lim: HttpLimits) -> [HttpRequestView]
 http1_find_header(raw: [int], req: HttpRequestView, name_lower: Utf8String) -> ByteSpan | #notFound {
     lp = loop i {
         initial .idx = -1;
-        while i < req.headers.len && idx == -1;
+        while i < req.headers.len && .idx == -1;
         h = req.headers[i];
-        idx' = if http_span_eq_str(raw, h.name, name_lower, true) then i else -1;
+        .idx' = if http_span_eq_str(raw, h.name, name_lower, true) then i else -1;
     }.idx;
     req.headers[lp]?.value else #outOfBounds -> #notFound
 }
@@ -237,13 +237,13 @@ http1_encode_chunked(body: [int], chunk_size: int) -> [int] {
         while pos < body.len;
         rem = body.len - pos;
         take = if rem < cs then rem else cs;
-        h = http_append_hex(out, take, 1).push(13).push(10);
+        h = http_append_hex(.out, take, 1).push(13).push(10);
         d = loop j {
             initial .acc = h;
             while j < take;
-            acc' = acc.push(bitAnd(h1_b_at(body, pos + j), 0xFF));
+            .acc' = .acc.push(bitAnd(h1_b_at(body, pos + j), 0xFF));
         }.acc;
-        out' = d.push(13).push(10);
+        .out' = d.push(13).push(10);
         pos' = pos + take;
     }.out;
     http_append_str(lp, "0\r\n\r\n")
@@ -265,17 +265,17 @@ http1_serialize_response(resp: HttpResponse, chunked: bool) -> [int] | #badReque
     hdr_lp = loop i {
         initial .out = p3;
         initial .bad = false;
-        while i < resp.headers.len && !bad;
+        while i < resp.headers.len && !.bad;
         h = resp.headers[i];
         if !h1_all_tchar(h.name, 0, h.name.len)
             || h1_val_has_ctl(h.value, 0, h.value.len)
             || h.name.len == 14 && http_slice_eq_str(h.name, 0, 14, "content-length", true)
             || h.name.len == 17 && http_slice_eq_str(h.name, 0, 17, "transfer-encoding", true) {
-            bad' = true;
+            .bad' = true;
         } else {
-            o1 = http_append_bytes(out, h.name).push(58).push(32);
-            out' = http_append_bytes(o1, h.value).push(13).push(10);
-        };
+            o1 = http_append_bytes(.out, h.name).push(58).push(32);
+            .out' = http_append_bytes(o1, h.value).push(13).push(10);
+        }
     };
     if hdr_lp.bad { #badRequest } else {
         head = hdr_lp.out.push(13).push(10);

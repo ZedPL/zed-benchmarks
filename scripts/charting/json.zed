@@ -72,12 +72,12 @@ local json_byte(src: Utf8String, pos: int) -> int = src.byte_at(pos) else #outOf
 /// Advances `pos` past JSON whitespace (`space`, `\t`, `\n`, `\r`).
 local skip_ws(src: Utf8String, pos: int) -> int = loop {
     initial .p = pos;
-    while p < src.byte_len
-        && (json_byte(src, p) == 32
-            || json_byte(src, p) == 9
-            || json_byte(src, p) == 10
-            || json_byte(src, p) == 13);
-    p' = p + 1;
+    while .p < src.byte_len
+        && (json_byte(src, .p) == 32
+            || json_byte(src, .p) == 9
+            || json_byte(src, .p) == 10
+            || json_byte(src, .p) == 13);
+    .p' = .p + 1;
 }.p;
 
 /// Parses a JSON string starting at opening `"` at `pos`.
@@ -88,23 +88,23 @@ local parse_string(src: Utf8String, pos: int) -> (int, Utf8String) | #invalidJso
             initial .seg = pos + 1;
             initial .acc = "";
             initial .done = false;
-            while !done && p < src.byte_len;
-            b = json_byte(src, p);
+            while !.done && .p < src.byte_len;
+            b = json_byte(src, .p);
             if b == 34 {
-                acc' = acc ++ str_byte_slice(src, seg, p);
-                p' = p + 1;
-                done' = true;
+                .acc' = .acc ++ str_byte_slice(src, .seg, .p);
+                .p' = .p + 1;
+                .done' = true;
             } else if b == 92 {
-                nb = json_byte(src, p + 1);
+                nb = json_byte(src, .p + 1);
                 esc = if nb == 34 { "\"" } else if nb == 92 { "\\" } else if nb == 47 { "/" } else if nb
                     == 110 { "\n" } else if nb == 114 { "\r" } else if nb == 116 { "\t" } else { "?" };
                 step = if nb == 117 { 6 } else { 2 };
-                acc' = acc ++ str_byte_slice(src, seg, p) ++ esc;
-                p' = p + step;
-                seg' = p + step;
+                .acc' = .acc ++ str_byte_slice(src, .seg, .p) ++ esc;
+                .p' = .p + step;
+                .seg' = .p + step;
             } else {
-                p' = p + 1;
-            };
+                .p' = .p + 1;
+            }
         };
         if !st.done { #invalidJson } else { (st.p, st.acc) }
     }
@@ -119,10 +119,10 @@ local parse_number(src: Utf8String, pos: int) -> (int, f64) | #invalidJson {
         initial .p = p0;
         initial .val = 0.0;
         initial .cnt = 0;
-        while p < src.byte_len && json_byte(src, p) >= 48 && json_byte(src, p) <= 57;
-        val' = val * 10.0 + int_to_f64(json_byte(src, p) - 48);
-        cnt' = cnt + 1;
-        p' = p + 1;
+        while .p < src.byte_len && json_byte(src, .p) >= 48 && json_byte(src, .p) <= 57;
+        .val' = .val * 10.0 + int_to_f64(json_byte(src, .p) - 48);
+        .cnt' = .cnt + 1;
+        .p' = .p + 1;
     };
     if ist.cnt == 0 { #invalidJson } else {
         // Parse optional fractional part following `.`.
@@ -131,10 +131,10 @@ local parse_number(src: Utf8String, pos: int) -> (int, f64) | #invalidJson {
                 initial .p = ist.p + 1;
                 initial .val = ist.val;
                 initial .sc = 0.1;
-                while p < src.byte_len && json_byte(src, p) >= 48 && json_byte(src, p) <= 57;
-                val' = val + int_to_f64(json_byte(src, p) - 48) * sc;
-                sc' = sc * 0.1;
-                p' = p + 1;
+                while .p < src.byte_len && json_byte(src, .p) >= 48 && json_byte(src, .p) <= 57;
+                .val' = .val + int_to_f64(json_byte(src, .p) - 48) * .sc;
+                .sc' = .sc * 0.1;
+                .p' = .p + 1;
             };
             (fr.p, fr.val)
         } else { (ist.p, ist.val) };
@@ -148,9 +148,9 @@ local parse_number(src: Utf8String, pos: int) -> (int, f64) | #invalidJson {
             est = loop {
                 initial .p = ep1;
                 initial .ev = 0;
-                while p < src.byte_len && json_byte(src, p) >= 48 && json_byte(src, p) <= 57;
-                ev' = ev * 10 + (json_byte(src, p) - 48);
-                p' = p + 1;
+                while .p < src.byte_len && json_byte(src, .p) >= 48 && json_byte(src, .p) <= 57;
+                .ev' = .ev * 10 + (json_byte(src, .p) - 48);
+                .p' = .p + 1;
             };
             f = pow10_f64(if eneg { -est.ev } else { est.ev });
             (est.p, fst[1] * f)
@@ -302,9 +302,9 @@ parse_json(src: Utf8String) -> JsonDoc | #invalidJson | #nestingTooDeep {
     init = ParseState(pos: skip_ws(src, 0), nodes: [], stack: [], expect: EX_VAL, pending_key: "", err: 0);
     fin = loop {
         initial .st = init;
-        while st.err == 0 && st.expect != EX_DONE;
-        p = skip_ws(src, st.pos);
-        st' = step_parser(src, st with { pos = p });
+        while .st.err == 0 && .st.expect != EX_DONE;
+        p = skip_ws(src, .st.pos);
+        .st' = step_parser(src, .st with { pos = p });
     }.st;
     if fin.err == 2 { #nestingTooDeep } else if fin.err != 0
         || fin.nodes.len == 0
@@ -320,12 +320,12 @@ json_get(doc: JsonDoc, idx: int, k: Utf8String) -> int {
     loop {
         initial .cur = nd.first_child;
         initial .found = -1;
-        while cur >= 0 && found < 0;
-        cn = json_node(doc, cur);
+        while .cur >= 0 && .found < 0;
+        cn = json_node(doc, .cur);
         if cn.key == k {
-            found' = cur;
+            .found' = .cur;
         }
-        cur' = cn.next_sibling;
+        .cur' = cn.next_sibling;
     }.found
 }
 
@@ -335,9 +335,9 @@ json_children(doc: JsonDoc, idx: int) -> [int] {
     loop {
         initial .cur = nd.first_child;
         initial .out: [int] = [];
-        while cur >= 0;
-        out' = out.push(cur);
-        cur' = json_node(doc, cur).next_sibling;
+        while .cur >= 0;
+        .out' = .out.push(.cur);
+        .cur' = json_node(doc, .cur).next_sibling;
     }.out
 }
 

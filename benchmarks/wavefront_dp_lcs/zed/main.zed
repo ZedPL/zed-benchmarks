@@ -117,15 +117,15 @@ local parse_dim(s: Utf8String, fallback: Dim) -> Dim {
             initial .acc: int[0..=100000] = 0;
             initial .saw = false;
             initial .done = false;
-            while !done && i < len;
+            while !.done && i < len;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next <= MAX_N then next else MAX_N;
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next <= MAX_N then next else MAX_N;
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_N then MIN_N else v
@@ -137,16 +137,16 @@ local gen_seq(len: Dim, seed: U31) = loop i {
     initial .syms: [Sym] = [];
     initial .state: U31 = seed;
     while i < len;
-    s = bitAnd(state * LCG_MULT + LCG_INC, LCG_MASK);
-    state' = s;
-    syms' = syms.push(bitAnd(shr(s, SYM_SHIFT), SYM_MASK));
+    s = bitAnd(.state * LCG_MULT + LCG_INC, LCG_MASK);
+    .state' = s;
+    .syms' = .syms.push(bitAnd(shr(s, SYM_SHIFT), SYM_MASK));
 };
 
 /// Allocates a zero-initialized score row of length `cols + 1`.
 local zero_row(cols: Dim) -> [Score] = loop j {
     initial .out: [Score] = [];
     while j <= cols;
-    out' = out.push(0);
+    .out' = .out.push(0);
 }.out;
 
 /// Evaluates the 2D weighted LCS recurrence over [a] (`rows`) and [b] (`cols`) using two rolling rows.
@@ -158,22 +158,22 @@ local wavefront_lcs(a: [int], b: [int], rows: Dim, cols: Dim) = loop i {
     ai = a[i] else #outOfBounds -> @sentinel 0;
     match_gain = MATCH_BASE + bitAnd(ai, WEIGHT_MASK);
     row_step = loop j {
-        initial .dst: [Score] = curr;
+        initial .dst: [Score] = .curr;
         initial .left: Score = 0;
         initial .diag: Score = 0;
         while j < cols;
         jp1 = j + 1;
-        up = prev[jp1] else #outOfBounds -> @sentinel 0;
+        up = .prev[jp1] else #outOfBounds -> @sentinel 0;
         bj = b[j] else #outOfBounds -> @sentinel 0;
-        base = max(up, left);
-        cand = if ai == bj then max(base, min(diag + match_gain, MAX_SCORE)) else base;
-        dst' = if jp1 < dst.len { dst.set(jp1, cand) else #outOfBounds -> @sentinel dst } else { dst };
-        left' = cand;
-        diag' = up;
+        base = max(up, .left);
+        cand = if ai == bj then max(base, min(.diag + match_gain, MAX_SCORE)) else base;
+        .dst' = if jp1 < .dst.len { .dst.set(jp1, cand) else #outOfBounds -> @sentinel .dst } else { .dst };
+        .left' = cand;
+        .diag' = up;
     };
-    prev' = row_step.dst;
-    curr' = prev;
-    col_chk' = bitAnd(col_chk * CHK_MULT + row_step.left, MASK56);
+    .prev' = row_step.dst;
+    .curr' = .prev;
+    .col_chk' = bitAnd(.col_chk * CHK_MULT + row_step.left, MASK56);
 };
 
 /// Folds the 56-bit rolling checksum `chk = (chk * 31 + v) & MASK56` over every entry of [row].
@@ -181,7 +181,7 @@ local row_checksum(row: [int]) -> U56 = loop j {
     initial .chk: U56 = 0;
     while j < row.len;
     v = row[j];
-    chk' = bitAnd(chk * CHK_MULT + v, MASK56);
+    .chk' = bitAnd(.chk * CHK_MULT + v, MASK56);
 }.chk;
 
 /// Executes `wavefront_dp_lcs` for dimensions [rows] x [cols] and formats the canonical digest line.

@@ -1,11 +1,11 @@
 CC           ?= gcc
 CFLAGS       ?= -O3 -march=native -std=c11 -Wall -Wextra -Werror
-ZED          ?= s1_v25
-ZED_LIBZED   ?= /working_dir/work/libzed
-ZED_RT_DIR   ?= /working_dir/tools/rt_wave2_prim
+ZED          ?= zedc
+ZED_LIBZED   ?= $(HOME)/Work/libzed
+ZED_RT_DIR   ?= $(HOME)/.local/lib/zed/rt
 ZED_RT_LIB   ?= $(ZED_RT_DIR)/libzed_rt_pure.a
 ZED_START_O  ?= $(ZED_RT_DIR)/zed_start.o
-LD           ?= ld
+LD           ?= ld.lld
 STRIP        ?= strip
 BUILD_DIR    ?= build
 N            ?= 100000

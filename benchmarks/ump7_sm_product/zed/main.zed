@@ -76,10 +76,10 @@ local decode_rle_stream(n: int) -> [int] {
         tok = if i == m0 { MARKER_0 } else if i == m1 { MARKER_1 } else if i == m2 { MARKER_2 } else {
             (i * TOK_MUL + TOK_ADD) mod TOK_MOD
         };
-        out' = loop r {
-            initial .acc = out;
+        .out' = loop r {
+            initial .acc = .out;
             while r < run_len;
-            acc' = acc.push(tok);
+            .acc' = .acc.push(tok);
         }.acc;
     }.out
 }
@@ -91,20 +91,20 @@ local scan_marker_fsm(tokens: [int]) -> (int, int) {
         initial .found = false;
         initial .pos = NOT_FOUND_POS;
         initial .scanned_sum = 0;
-        while i < tokens.len && !found;
+        while i < tokens.len && !.found;
         tok = tokens[i];
-        scanned_sum' = scanned_sum + tok * (state + 1);
-        if state == STATE_SAW_M1 && tok == MARKER_2 {
-            found' = true;
-            pos' = i;
-            state' = STATE_IDLE;
-        } else if state == STATE_SAW_M0 && tok == MARKER_1 {
-            state' = STATE_SAW_M1;
+        .scanned_sum' = .scanned_sum + tok * (.state + 1);
+        if .state == STATE_SAW_M1 && tok == MARKER_2 {
+            .found' = true;
+            .pos' = i;
+            .state' = STATE_IDLE;
+        } else if .state == STATE_SAW_M0 && tok == MARKER_1 {
+            .state' = STATE_SAW_M1;
         } else if tok == MARKER_0 {
-            state' = STATE_SAW_M0;
+            .state' = STATE_SAW_M0;
         } else {
-            state' = STATE_IDLE;
-        };
+            .state' = STATE_IDLE;
+        }
     };
     (res.pos, res.scanned_sum)
 }
@@ -120,37 +120,37 @@ local fused_fsm_stream(n: int) -> (int, int) {
         initial .pos = NOT_FOUND_POS;
         initial .tok_idx = 0;
         initial .scanned_sum = 0;
-        while i < n && !found;
+        while i < n && !.found;
         run_len = if i == m0 || i == m1 || i == m2 { 1 } else { i mod RUN_MOD + 1 };
         tok = if i == m0 { MARKER_0 } else if i == m1 { MARKER_1 } else if i == m2 { MARKER_2 } else {
             (i * TOK_MUL + TOK_ADD) mod TOK_MOD
         };
         step = loop r {
-            initial .st = state;
-            initial .fnd = found;
-            initial .p = pos;
-            initial .tidx = tok_idx;
-            initial .ssum = scanned_sum;
-            while r < run_len && !fnd;
-            ssum' = ssum + tok * (st + 1);
-            if st == STATE_SAW_M1 && tok == MARKER_2 {
-                fnd' = true;
-                p' = tidx;
-                st' = STATE_IDLE;
-            } else if st == STATE_SAW_M0 && tok == MARKER_1 {
-                st' = STATE_SAW_M1;
+            initial .st = .state;
+            initial .fnd = .found;
+            initial .p = .pos;
+            initial .tidx = .tok_idx;
+            initial .ssum = .scanned_sum;
+            while r < run_len && !.fnd;
+            .ssum' = .ssum + tok * (.st + 1);
+            if .st == STATE_SAW_M1 && tok == MARKER_2 {
+                .fnd' = true;
+                .p' = .tidx;
+                .st' = STATE_IDLE;
+            } else if .st == STATE_SAW_M0 && tok == MARKER_1 {
+                .st' = STATE_SAW_M1;
             } else if tok == MARKER_0 {
-                st' = STATE_SAW_M0;
+                .st' = STATE_SAW_M0;
             } else {
-                st' = STATE_IDLE;
-            };
-            tidx' = tidx + 1;
+                .st' = STATE_IDLE;
+            }
+            .tidx' = .tidx + 1;
         };
-        state' = step.st;
-        found' = step.fnd;
-        pos' = step.p;
-        tok_idx' = step.tidx;
-        scanned_sum' = step.ssum;
+        .state' = step.st;
+        .found' = step.fnd;
+        .pos' = step.p;
+        .tok_idx' = step.tidx;
+        .scanned_sum' = step.ssum;
     };
     (res.pos, res.scanned_sum)
 }
@@ -181,16 +181,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

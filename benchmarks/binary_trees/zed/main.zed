@@ -17,7 +17,7 @@ local LEAF_IDX = -1;
 local pow2(exp: int[0..=30]) -> int[1..=1073741824] = loop step {
     initial .acc: int[1..=1073741824] = 1;
     while step < exp;
-    acc' = if acc <= 536870912 then acc * 2 else 1073741824;
+    .acc' = if .acc <= 536870912 then .acc * 2 else 1073741824;
 }.acc;
 
 /// Allocates a full binary tree of [depth] as a contiguous `(left, right)` child-index pool.
@@ -29,12 +29,12 @@ local make_tree(depth: int[0..=30]) -> [int] {
         initial .nodes: [int] = [];
         while i < branch_end;
         base = i * 2;
-        nodes' = nodes.push(base + 1).push(base + 2);
+        .nodes' = .nodes.push(base + 1).push(base + 2);
     }.nodes;
     loop j {
         initial .nodes = part1;
         while j < interior - branch_end;
-        nodes' = nodes.push(LEAF_IDX).push(LEAF_IDX);
+        .nodes' = .nodes.push(LEAF_IDX).push(LEAF_IDX);
     }.nodes
 }
 
@@ -56,22 +56,22 @@ local check_tree_with_stack(nodes: [int], stack_in: [int], acc: int[0..]) -> ([i
                 // Interior node whose children are both leaves: counts self + 2 leaves = 3.
                 if sp == 0 {
                     cur' = LEAF_IDX;
-                    sum' = sum + 3;
+                    .sum' = .sum + 3;
                 } else {
                     nsp = sp - 1;
-                    cur' = stack[nsp] else #outOfBounds -> @sentinel LEAF_IDX;
+                    cur' = .stack[nsp] else #outOfBounds -> @sentinel LEAF_IDX;
                     sp' = nsp;
-                    sum' = sum + 3;
-                };
+                    .sum' = .sum + 3;
+                }
             } else {
                 // Descend left and push the right sibling index onto the reusable DFS stack.
                 ri = cur * 2 + 1;
                 rc = nodes[ri] else #outOfBounds -> @sentinel LEAF_IDX;
-                stack' = if sp >= 0 && sp < stack.len { stack.set(sp, rc) } else { stack };
+                .stack' = if sp >= 0 && sp < .stack.len { .stack.set(sp, rc) } else { .stack };
                 sp' = sp + 1;
                 cur' = lc;
-                sum' = sum + 1;
-            };
+                .sum' = .sum + 1;
+            }
         };
         (res.stack, res.sum)
     }
@@ -89,9 +89,9 @@ local check_depth_loop(iterations: int[1..=1073741824], depth: int[0..=30]) -> i
     initial .total: int[0..] = 0;
     while i < iterations;
     t = make_tree(depth);
-    (next_stack, next_total) = check_tree_with_stack(t, stack, total);
+    (next_stack, next_total) = check_tree_with_stack(t, stack, .total);
     stack' = next_stack;
-    total' = next_total;
+    .total' = next_total;
 }.total;
 
 /// Runs the CLBG `binary_trees` benchmark at depth [n] and formats the canonical output report.
@@ -124,7 +124,7 @@ run_bench(n: int[0..=28]) -> Utf8String {
             ++ "\t check: "
             ++ int_to_dec(chk)
             ++ "\n";
-        acc' = acc.push(line);
+        .acc' = .acc.push(line);
         depth' = if depth <= 28 then depth + 2 else 30;
     }.acc;
 

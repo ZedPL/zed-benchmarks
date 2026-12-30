@@ -43,8 +43,8 @@ local run_bench(n: int) -> int {
         initial .d = db1;
         while idx < 20;
         r = idx + 1;
-        d' = exec_must(
-            d,
+        .d' = exec_must(
+            .d,
             "INSERT INTO regions VALUES ("
                 ++ fmt_sql_int(r)
                 ++ ", 'region_"
@@ -71,22 +71,22 @@ local run_bench(n: int) -> int {
                 initial .chk = 0;
                 while idx < n;
                 i = idx + 1;
-                r1 = lcg_next(rng);
+                r1 = lcg_next(.rng);
                 reg = r1 mod 20 + 1;
                 r2 = lcg_next(r1);
                 bal_q = r2 mod 10000 + 100;
                 bal = f64(bal_q) * 0.25;
                 s1 = zedqlite_bind_real(
                     zedqlite_bind_text(
-                        zedqlite_bind_int(zedqlite_bind_int(zedqlite_reset(st), 1, i), 2, reg),
+                        zedqlite_bind_int(zedqlite_bind_int(zedqlite_reset(.st), 1, i), 2, reg),
                         3,
                         "acct_" ++ fmt_sql_int(i),
                     ),
                     4,
                     bal,
                 );
-                (d2, s2, _) = step_done_must(d, s1);
-                (d', st', rng', chk') = (d2, s2, r2, chk + reg + bal_q);
+                (d2, s2, _) = step_done_must(.d, s1);
+                (.d', .st', .rng', .chk') = (d2, s2, r2, .chk + reg + bal_q);
             };
             _ = zedqlite_finalize(res.st);
             (res.d, res.rng, res.chk)
@@ -107,16 +107,16 @@ local run_bench(n: int) -> int {
                 initial .rng = rng_after_ins;
                 while idx < n_led;
                 i = idx + 1;
-                r1 = lcg_next(rng);
+                r1 = lcg_next(.rng);
                 aid = (r1 mod n else #divByZero -> @sentinel 0) + 1;
                 dlt = f64(i mod 50 + 1) * 0.5;
                 s1 = zedqlite_bind_real(
-                    zedqlite_bind_int(zedqlite_bind_int(zedqlite_reset(st), 1, i), 2, aid),
+                    zedqlite_bind_int(zedqlite_bind_int(zedqlite_reset(.st), 1, i), 2, aid),
                     3,
                     dlt,
                 );
-                (d2, s2, _) = step_done_must(d, s1);
-                (d', st', rng') = (d2, s2, r1);
+                (d2, s2, _) = step_done_must(.d, s1);
+                (.d', .st', .rng') = (d2, s2, r1);
             };
             _ = zedqlite_finalize(res.st);
             res.d
@@ -133,21 +133,21 @@ local run_bench(n: int) -> int {
                 initial .rng = 987654;
                 initial .chk = 0;
                 while idx < n;
-                r1 = lcg_next(rng);
+                r1 = lcg_next(.rng);
                 id = (r1 mod n else #divByZero -> @sentinel 0) + 1;
-                s1 = zedqlite_bind_int(zedqlite_reset(st), 1, id);
+                s1 = zedqlite_bind_int(zedqlite_reset(.st), 1, id);
                 match zedqlite_step(db9, s1) {
                     #stepRow(_, s2) -> {
-                        chk' = chk
+                        .chk' = .chk
                             + zedqlite_column_int(s2, 0)
                             + safe_round(zedqlite_column_real(s2, 1) * 4.0);
-                        (st', rng') = (s2, r1);
+                        (.st', .rng') = (s2, r1);
                     },
                     #stepDone(_, s2) -> {
-                        (st', rng') = (s2, r1);
+                        (.st', .rng') = (s2, r1);
                     },
                     _ -> {
-                        rng' = r1;
+                        .rng' = r1;
                     },
                 };
             };
@@ -171,22 +171,22 @@ local run_bench(n: int) -> int {
                     initial .rng = 555111;
                     initial .chk = 0;
                     while idx < q_idx;
-                    r1 = lcg_next(rng);
+                    r1 = lcg_next(.rng);
                     reg1 = r1 mod 20 + 1;
                     eq_st = loop {
-                        initial .s = zedqlite_bind_int(zedqlite_reset(seq), 1, reg1);
-                        initial .c = chk;
+                        initial .s = zedqlite_bind_int(zedqlite_reset(.seq), 1, reg1);
+                        initial .c = .chk;
                         initial .done = false;
-                        while !done;
-                        match zedqlite_step(db9, s) {
+                        while !.done;
+                        match zedqlite_step(db9, .s) {
                             #stepRow(_, s2) -> {
-                                (s', c') = (s2, c + zedqlite_column_int(s2, 0));
+                                (.s', .c') = (s2, .c + zedqlite_column_int(s2, 0));
                             },
                             #stepDone(_, s2) -> {
-                                (s', done') = (s2, true);
+                                (.s', .done') = (s2, true);
                             },
                             _ -> {
-                                done' = true;
+                                .done' = true;
                             },
                         };
                     };
@@ -194,26 +194,26 @@ local run_bench(n: int) -> int {
                     rlo = r2 mod 18 + 1;
                     rg_st = loop {
                         initial .s = zedqlite_bind_int(
-                            zedqlite_bind_int(zedqlite_reset(srg), 1, rlo),
+                            zedqlite_bind_int(zedqlite_reset(.srg), 1, rlo),
                             2,
                             rlo + 2,
                         );
                         initial .c = eq_st.c;
                         initial .done = false;
-                        while !done;
-                        match zedqlite_step(db9, s) {
+                        while !.done;
+                        match zedqlite_step(db9, .s) {
                             #stepRow(_, s2) -> {
-                                (s', c') = (s2, c + zedqlite_column_int(s2, 0));
+                                (.s', .c') = (s2, .c + zedqlite_column_int(s2, 0));
                             },
                             #stepDone(_, s2) -> {
-                                (s', done') = (s2, true);
+                                (.s', .done') = (s2, true);
                             },
                             _ -> {
-                                done' = true;
+                                .done' = true;
                             },
                         };
                     };
-                    (seq', srg', rng', chk') = (eq_st.s, rg_st.s, r2, rg_st.c);
+                    (.seq', .srg', .rng', .chk') = (eq_st.s, rg_st.s, r2, rg_st.c);
                 };
                 _ = zedqlite_finalize(res.seq);
                 _ = zedqlite_finalize(res.srg);

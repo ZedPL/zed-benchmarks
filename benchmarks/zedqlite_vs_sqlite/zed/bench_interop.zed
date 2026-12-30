@@ -48,18 +48,21 @@ run_interop_write(path: Utf8String) -> int {
                     i = idx + 1;
                     su1 = zedqlite_bind_real(
                         zedqlite_bind_text(
-                            zedqlite_bind_int(zedqlite_bind_int(zedqlite_reset(su), 1, i), 2, i mod 10 + 1),
+                            zedqlite_bind_int(zedqlite_bind_int(zedqlite_reset(.su), 1, i), 2, i mod 10 + 1),
                             3,
                             "user_" ++ pad_int(i, 3),
                         ),
                         4,
                         f64(i) * 2.5,
                     );
-                    (d1, su2) = match zedqlite_step(d, su1) { #stepDone(dx, sx) -> (dx, sx), _ -> (d, su1) };
+                    (d1, su2) = match zedqlite_step(.d, su1) {
+                        #stepDone(dx, sx) -> (dx, sx),
+                        _ -> (.d, su1),
+                    };
                     so1 = zedqlite_bind_real(
                         zedqlite_bind_text(
                             zedqlite_bind_int(
-                                zedqlite_bind_int(zedqlite_reset(so), 1, i),
+                                zedqlite_bind_int(zedqlite_reset(.so), 1, i),
                                 2,
                                 i * 7 mod 250 + 1,
                             ),
@@ -73,7 +76,7 @@ run_interop_write(path: Utf8String) -> int {
                         #stepDone(dx, sx) -> (dx, sx),
                         _ -> (d1, so1),
                     };
-                    (d', su', so') = (d2, su2, so2);
+                    (.d', .su', .so') = (d2, su2, so2);
                 };
                 _ = zedqlite_finalize(res.su);
                 _ = zedqlite_finalize(res.so);
@@ -92,13 +95,13 @@ run_interop_write(path: Utf8String) -> int {
                 initial .cur = ks0.begin;
                 while idx < 20;
                 i = idx + 1;
-                cur' = cur.set("k_" ++ pad_int(i, 2), "v_" ++ fmt_sql_int(i * 10));
+                .cur' = .cur.set("k_" ++ pad_int(i, 2), "v_" ++ fmt_sql_int(i * 10));
             }.cur;
             ks2 = loop idx {
                 initial .cur = ks1;
                 while idx < 5;
                 i = idx + 1;
-                cur' = cur.set("k_" ++ pad_int(i, 2), "upd_" ++ fmt_sql_int(i * 100));
+                .cur' = .cur.set("k_" ++ pad_int(i, 2), "upd_" ++ fmt_sql_int(i * 100));
             }.cur;
             ks3 = ks2.remove("k_20").commit;
             bs = zedqlite_store_export_bytes(ks3);
@@ -163,7 +166,7 @@ run_interop_read(path: Utf8String) -> int = match read_disk_bytes(path) {
                         _ = writeStdout(
                             "kvtop:" ++ fmt_sql_int(i) ++ "|" ++ pair[0] ++ "|" ++ pair[1] ++ "\n",
                         );
-                        dummy' = dummy + 1;
+                        .dummy' = .dummy + 1;
                     }.dummy;
                     _ = zedqlite_store_close(ks);
                     0

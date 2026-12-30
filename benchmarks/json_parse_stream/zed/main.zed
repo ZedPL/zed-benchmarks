@@ -339,70 +339,70 @@ local parse_record(idx: int[0..=10000000], s1: U31, s2: U31) -> RecPack {
         initial .ns: NumSum = 0;
         initial .nb: int[0..=127] = 0;
         initial .active = true;
-        while active && step < 18;
+        while .active && step < 18;
         ck = next_chunk(step, idx, s1, s2);
         clen = bitAnd(ck, 7);
         if clen == 0 {
-            active' = false;
+            .active' = false;
         } else {
-            nb' = bitAnd(nb + clen, 127);
+            .nb' = bitAnd(.nb + clen, 127);
             sub = loop k {
                 initial .w: U56 = bitAnd(shr(ck, 3), CHK_MASK);
-                initial .c: U56 = ctl;
-                initial .h: int[0..=16777215] = sh;
-                initial .v: int[0..=4194303] = nv;
-                initial .s: NumSum = ns;
+                initial .c: U56 = .ctl;
+                initial .h: int[0..=16777215] = .sh;
+                initial .v: int[0..=4194303] = .nv;
+                initial .s: NumSum = .ns;
                 while k < clen;
-                b: Byte = bitAnd(w, 255);
-                w' = shr(w, 8);
-                m_r = bitAnd(c, 7);
+                b: Byte = bitAnd(.w, 255);
+                .w' = shr(.w, 8);
+                m_r = bitAnd(.c, 7);
                 if m_r == 1 {
                     if b != 34 && b != 92 && b >= 32 {
-                        h' = bitAnd(h * 31 + b, 16777215);
+                        .h' = bitAnd(.h * 31 + b, 16777215);
                     } else if b == 34 {
-                        nx = if bitAnd(shr(c, 31), 1) == 1 then 24 else if bitAnd(shr(c, 6), 31)
+                        nx = if bitAnd(shr(.c, 31), 1) == 1 then 24 else if bitAnd(shr(.c, 6), 31)
                             == 0 then 48 else 32;
-                        c1 = bitAnd(c, MASK_NO_ME_FLAGS) + nx;
-                        c' = if c1 <= MAX_CTL_SAFE then bitAnd(c1 + STRIDE_STRS, CHK_MASK) else c1;
+                        c1 = bitAnd(.c, MASK_NO_ME_FLAGS) + nx;
+                        .c' = if c1 <= MAX_CTL_SAFE then bitAnd(c1 + STRIDE_STRS, CHK_MASK) else c1;
                     } else {
-                        c' = bitAnd(c, MASK_NO_MODE) + (if b == 92 then 2 else 5);
-                    };
+                        .c' = bitAnd(.c, MASK_NO_MODE) + (if b == 92 then 2 else 5);
+                    }
                 } else if m_r == 3 {
                     if b >= 48 && b <= 57 {
-                        v' = bitAnd(v * 10 + (b - 48), 4194303);
-                        c' = bitOr(c, BIT_NHAS);
-                    } else if bitAnd(shr(c, 33), 1) == 0 {
-                        c' = bitAnd(c, MASK_NO_MODE) + 5;
+                        .v' = bitAnd(.v * 10 + (b - 48), 4194303);
+                        .c' = bitOr(.c, BIT_NHAS);
+                    } else if bitAnd(shr(.c, 33), 1) == 0 {
+                        .c' = bitAnd(.c, MASK_NO_MODE) + 5;
                     } else {
-                        sn = if bitAnd(shr(c, 32), 1) == 1 then s - v else s + v;
-                        s' = if sn >= -100000000 && sn <= 100000000 then sn else s;
-                        v' = 0;
-                        c' = finish_num(c, b);
-                    };
+                        sn = if bitAnd(shr(.c, 32), 1) == 1 then .s - .v else .s + .v;
+                        .s' = if sn >= -100000000 && sn <= 100000000 then sn else .s;
+                        .v' = 0;
+                        .c' = finish_num(.c, b);
+                    }
                 } else if m_r == 0 {
-                    ex = bitAnd(shr(c, 3), 7);
+                    ex = bitAnd(shr(.c, 3), 7);
                     if (ex == 0 || ex == 5) && b >= 48 && b <= 57 {
-                        v' = bitAnd(b - 48, 15);
-                        c' = bitAnd(bitAnd(c, MASK_NO_ME_FLAGS) + BIT_NHAS + 3, CHK_MASK);
+                        .v' = bitAnd(b - 48, 15);
+                        .c' = bitAnd(bitAnd(.c, MASK_NO_ME_FLAGS) + BIT_NHAS + 3, CHK_MASK);
                     } else if (ex == 0 || ex == 5) && b == 45 {
-                        v' = 0;
-                        c' = bitAnd(bitAnd(c, MASK_NO_ME_FLAGS) + BIT_NNEG + 3, CHK_MASK);
+                        .v' = 0;
+                        .c' = bitAnd(bitAnd(.c, MASK_NO_ME_FLAGS) + BIT_NNEG + 3, CHK_MASK);
                     } else {
-                        c' = step_ws(c, b);
-                    };
+                        .c' = step_ws(.c, b);
+                    }
                 } else if m_r == 2 {
                     ok_e = is_valid_esc(b);
-                    h' = if ok_e then bitAnd(h * 31 + b, 16777215) else h;
-                    c' = bitAnd(c, MASK_NO_MODE) + (if ok_e then 1 else 5);
+                    .h' = if ok_e then bitAnd(.h * 31 + b, 16777215) else .h;
+                    .c' = bitAnd(.c, MASK_NO_MODE) + (if ok_e then 1 else 5);
                 } else if m_r == 4 {
-                    c' = step_lit(c, b);
-                };
+                    .c' = step_lit(.c, b);
+                }
             };
-            ctl' = sub.c;
-            sh' = sub.h;
-            nv' = sub.v;
-            ns' = sub.s;
-        };
+            .ctl' = sub.c;
+            .sh' = sub.h;
+            .nv' = sub.v;
+            .ns' = sub.s;
+        }
     };
     pack_rec(rec.ctl, rec.sh, rec.ns, rec.nb)
 }
@@ -423,28 +423,28 @@ local run_parser(total_records: RecordCount) -> BenchTotals = loop i {
     seed' = s2;
     rp = parse_record(i, s1, s2);
     nb = bitAnd(shr(rp, 53), 127);
-    b_n = bytes + nb;
-    bytes' = if b_n <= 100000000000 then b_n else 100000000000;
+    b_n = .bytes + nb;
+    .bytes' = if b_n <= 100000000000 then b_n else 100000000000;
     if bitAnd(shr(rp, 52), 1) == 1 {
         sh = bitAnd(rp, 16777215);
         ns = bitAnd(shr(rp, 24), 2097151) - 512;
         rs = bitAnd(shr(rp, 45), 15);
         rn = bitAnd(shr(rp, 49), 7);
-        v_n = valid + 1;
-        valid' = if v_n <= 100000000000 then v_n else 100000000000;
-        n_n = nums + rn;
-        nums' = if n_n <= 100000000000 then n_n else 100000000000;
-        s_n = strs + rs;
-        strs' = if s_n <= 100000000000 then s_n else 100000000000;
-        sm_n = sum + ns;
-        sum' = if sm_n >= -100000000000000 && sm_n <= 100000000000000 then sm_n else sum;
+        v_n = .valid + 1;
+        .valid' = if v_n <= 100000000000 then v_n else 100000000000;
+        n_n = .nums + rn;
+        .nums' = if n_n <= 100000000000 then n_n else 100000000000;
+        s_n = .strs + rs;
+        .strs' = if s_n <= 100000000000 then s_n else 100000000000;
+        sm_n = .sum + ns;
+        .sum' = if sm_n >= -100000000000000 && sm_n <= 100000000000000 then sm_n else .sum;
         mix = rn * 17 + rs * 31 + bitAnd(ns, 16777215) + sh;
-        chk' = bitAnd(shl(bitAnd(chk, 562949953421311), 7) + chk * 3 + mix + (i + 1), CHK_MASK);
+        .chk' = bitAnd(shl(bitAnd(.chk, 562949953421311), 7) + .chk * 3 + mix + (i + 1), CHK_MASK);
     } else {
-        iv_n = invalid + 1;
-        invalid' = if iv_n <= 100000000000 then iv_n else 100000000000;
-        chk' = bitAnd(shl(bitAnd(chk, 562949953421311), 7) + chk * 3 + (i + 7), CHK_MASK);
-    };
+        iv_n = .invalid + 1;
+        .invalid' = if iv_n <= 100000000000 then iv_n else 100000000000;
+        .chk' = bitAnd(shl(bitAnd(.chk, 562949953421311), 7) + .chk * 3 + (i + 7), CHK_MASK);
+    }
 };
 
 /// Public benchmark entry point returning the canonical formatted summary line.

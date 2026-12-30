@@ -81,7 +81,7 @@ local at_i(xs: [int], idx: int, fb: int) -> int = xs[idx] else #outOfBounds -> @
 http_str_bytes(s: Utf8String) -> [int] = loop i {
     initial .out: [int] = [];
     while i < s.byte_len;
-    out' = out.push(s.byte_at(i));
+    .out' = .out.push(s.byte_at(i));
 }.out;
 
 /// Appends [src] octets onto [dst] using fast flat array concatenation.
@@ -97,7 +97,7 @@ http_append_span(dst: [int], src: [int], sp: ByteSpan) -> [int] = if sp.len <= 0
 http_append_str(dst: [int], s: Utf8String) -> [int] = loop i {
     initial .acc = dst;
     while i < s.byte_len;
-    acc' = acc.push(s.byte_at(i));
+    .acc' = .acc.push(s.byte_at(i));
 }.acc;
 
 /// Appends non-negative integer [n] in ASCII decimal onto [dst].
@@ -112,13 +112,13 @@ http_append_uint(dst: [int], n: int) -> [int] {
             initial cur = n;
             initial .ds: [int] = [];
             while cur > 0;
-            ds' = ds.push(48 + cur mod 10);
+            .ds' = .ds.push(48 + cur mod 10);
             cur' = cur div 10;
         }.ds;
         loop i {
             initial .acc = dst;
             while i < rev.len;
-            acc' = acc.push(at_i(rev, rev.len - 1 - i, 48));
+            .acc' = .acc.push(at_i(rev, rev.len - 1 - i, 48));
         }.acc
     }
 }
@@ -134,15 +134,15 @@ http_append_hex(dst: [int], n: int, min_digits: int) -> [int] {
     rev = loop {
         initial cur = val;
         initial .ds: [int] = [];
-        while cur > 0 || ds.len < min_digits || ds.len == 0;
+        while cur > 0 || .ds.len < min_digits || .ds.len == 0;
         nib: int[0..=15] = bitAnd(cur, 15);
-        ds' = ds.push(http_hex_digit(nib));
+        .ds' = .ds.push(http_hex_digit(nib));
         cur' = shr(cur, 4);
     }.ds;
     loop i {
         initial .acc = dst;
         while i < rev.len;
-        acc' = acc.push(at_i(rev, rev.len - 1 - i, 48));
+        .acc' = .acc.push(at_i(rev, rev.len - 1 - i, 48));
     }.acc
 }
 
@@ -151,10 +151,10 @@ http_span_eq_bytes(buf: [int], sp: ByteSpan, target: [int], ci: bool) -> bool {
     if sp.len != target.len { false } else {
         loop i {
             initial .ok = true;
-            while i < sp.len && ok;
+            while i < sp.len && .ok;
             va = at_i(buf, sp.off + i, -1);
             vb = target[i];
-            ok' = (if ci then http_lower_byte(va) else va) == (if ci then http_lower_byte(vb) else vb);
+            .ok' = (if ci then http_lower_byte(va) else va) == (if ci then http_lower_byte(vb) else vb);
         }.ok
     }
 }
@@ -165,10 +165,10 @@ http_slice_eq_str(buf: [int], off: int, len: int, target: Utf8String, ci: bool) 
     if len != target.byte_len { false } else {
         loop i {
             initial .ok = true;
-            while i < len && ok;
+            while i < len && .ok;
             va = at_i(buf, off + i, -1);
             vb = target.byte_at(i);
-            ok' = (if ci then http_lower_byte(va) else va) == (if ci then http_lower_byte(vb) else vb);
+            .ok' = (if ci then http_lower_byte(va) else va) == (if ci then http_lower_byte(vb) else vb);
         }.ok
     }
 }
@@ -187,10 +187,10 @@ http_bytes_eq(a: [int], b: [int], ci: bool) -> bool {
     if a.len != b.len { false } else {
         loop i {
             initial .ok = true;
-            while i < a.len && ok;
+            while i < a.len && .ok;
             va = a[i];
             vb = b[i];
-            ok' = (if ci then http_lower_byte(va) else va) == (if ci then http_lower_byte(vb) else vb);
+            .ok' = (if ci then http_lower_byte(va) else va) == (if ci then http_lower_byte(vb) else vb);
         }.ok
     }
 }
@@ -212,15 +212,15 @@ http_bytes_starts_with(buf: [int], prefix: Utf8String, ci: bool) -> bool {
 /// Advances [start] past leading HTTP OWS (`SP` and `HTAB`) within `[start, end)`.
 http_trim_left(buf: [int], start: int, end: int) -> int = loop {
     initial .cur = start;
-    while cur < end && at_i(buf, cur, 0) is int[9, 32];
-    cur' = cur + 1;
+    while .cur < end && at_i(buf, .cur, 0) is int[9, 32];
+    .cur' = .cur + 1;
 }.cur;
 
 /// Retreats [end] past trailing HTTP OWS (`SP` and `HTAB`) within `[start, end)`.
 http_trim_right(buf: [int], start: int, end: int) -> int = loop {
     initial .cur = end;
-    while cur > start && at_i(buf, cur - 1, 0) is int[9, 32];
-    cur' = cur - 1;
+    while .cur > start && at_i(buf, .cur - 1, 0) is int[9, 32];
+    .cur' = .cur - 1;
 }.cur;
 
 /// Parses a trimmed ASCII unsigned decimal integer (`0..=2147483647`) in [buf] `[start, end)`.
@@ -231,12 +231,12 @@ http_parse_uint_span(buf: [int], start: int, end: int) -> int | #badRequest {
         lp = loop i {
             initial .val = 0;
             initial .ok = true;
-            while s + i < e && ok;
+            while s + i < e && .ok;
             b = at_i(buf, s + i, 0);
             is_d = b is int[48..=57];
-            next_v = if is_d && val <= 214748364 then val * 10 + (b - 48) else 2147483648;
-            ok' = is_d && next_v <= 2147483647;
-            val' = next_v;
+            next_v = if is_d && .val <= 214748364 then .val * 10 + (b - 48) else 2147483648;
+            .ok' = is_d && next_v <= 2147483647;
+            .val' = next_v;
         };
         if lp.ok then lp.val else #badRequest
     }
@@ -262,27 +262,27 @@ local http_pct_decode_core(buf: [int], sp: ByteSpan) -> [int] | #badRequest {
             initial pos = sp.off;
             initial .out: [int] = [];
             initial .bad = false;
-            while pos < end && !bad;
+            while pos < end && !.bad;
             b = at_i(buf, pos, -1);
             if b == 37 {
                 if pos + 2 >= end {
-                    bad' = true;
+                    .bad' = true;
                 } else {
                     hi = http_hex_val(at_i(buf, pos + 1, -1));
                     lo = http_hex_val(at_i(buf, pos + 2, -1));
                     if hi < 0 || lo < 0 {
-                        bad' = true;
+                        .bad' = true;
                     } else {
-                        out' = out.push(hi * 16 + lo);
+                        .out' = .out.push(hi * 16 + lo);
                         pos' = pos + 3;
-                    };
-                };
+                    }
+                }
             } else if b < 0 || b > 255 {
-                bad' = true;
+                .bad' = true;
             } else {
-                out' = out.push(b);
+                .out' = .out.push(b);
                 pos' = pos + 1;
-            };
+            }
         };
         if lp.bad then #badRequest else lp.out
     }
@@ -309,16 +309,16 @@ http_parse_query(buf: [int], q: ByteSpan) -> [QueryParam] | #badRequest {
             initial pos = q.off;
             initial .params: [QueryParam] = [];
             initial .bad = false;
-            while pos < end && !bad;
+            while pos < end && !.bad;
             seg_end = loop {
                 initial .p = pos;
-                while p < end && at_i(buf, p, 0) != 38;
-                p' = p + 1;
+                while .p < end && at_i(buf, .p, 0) != 38;
+                .p' = .p + 1;
             }.p;
             eq = loop {
                 initial .p = pos;
-                while p < seg_end && at_i(buf, p, 0) != 61;
-                p' = p + 1;
+                while .p < seg_end && at_i(buf, .p, 0) != 61;
+                .p' = .p + 1;
             }.p;
             k_len = eq - pos;
             v_off = if eq < seg_end then eq + 1 else seg_end;
@@ -326,21 +326,21 @@ http_parse_query(buf: [int], q: ByteSpan) -> [QueryParam] | #badRequest {
             if k_len > 0 || v_len > 0 {
                 match http_percent_decode(buf, pos, k_len, true) {
                     #badRequest -> {
-                        bad' = true;
+                        .bad' = true;
                     },
                     kd -> match http_percent_decode(buf, v_off, v_len, true) {
                         #badRequest -> {
-                            bad' = true;
+                            .bad' = true;
                         },
                         vd -> {
-                            params' = params.push(QueryParam(key: kd, value: vd));
+                            .params' = .params.push(QueryParam(key: kd, value: vd));
                             pos' = seg_end + 1;
                         },
                     },
                 };
             } else {
                 pos' = seg_end + 1;
-            };
+            }
         };
         if lp.bad then #badRequest else lp.params
     }
@@ -378,13 +378,14 @@ local kmp_lps(needle: [int]) -> [int] {
             nb = needle[i];
             j = loop {
                 initial .k = prev;
-                while k > 0 && at_i(needle, k, -2) != nb;
-                k' = at_i(lps, k - 1, 0);
+                while .k > 0 && at_i(needle, .k, -2) != nb;
+                .k' = at_i(.lps, .k - 1, 0);
             }.k;
             nj = if at_i(needle, j, -2) == nb then j + 1 else 0;
-            lps' = if i >= 0 && i < lps.len then (lps.set(i, nj) else #outOfBounds -> @sentinel lps) else lps;
+            .lps' = if i >= 0 && i < .lps.len then (.lps.set(i, nj)
+                else #outOfBounds -> @sentinel .lps) else .lps;
             prev' = nj;
-        };
+        }
     }.lps
 }
 
@@ -399,20 +400,20 @@ http_kmp_find(buf: [int], sp: ByteSpan, needle: [int]) -> int {
             initial i = start;
             initial j = 0;
             initial .found = -1;
-            while i < end && found == -1;
+            while i < end && .found == -1;
             b = at_i(buf, i, -1);
             nj0 = loop {
                 initial .k = j;
-                while k > 0 && at_i(needle, k, -2) != b;
-                k' = at_i(lps, k - 1, 0);
+                while .k > 0 && at_i(needle, .k, -2) != b;
+                .k' = at_i(lps, .k - 1, 0);
             }.k;
             nj = if at_i(needle, nj0, -2) == b then nj0 + 1 else 0;
             if nj == m {
-                found' = i - m + 1;
+                .found' = i - m + 1;
             } else {
                 i' = i + 1;
                 j' = nj;
-            };
+            }
         }.found
     }
 }
@@ -424,9 +425,9 @@ http_crc32_table() -> [int] = loop i {
     c = loop j {
         initial .v = i;
         while j < 8;
-        v' = if bitAnd(v, 1) != 0 then bitXor(3988292384, shr(v, 1)) else shr(v, 1);
+        .v' = if bitAnd(.v, 1) != 0 then bitXor(3988292384, shr(.v, 1)) else shr(.v, 1);
     }.v;
-    tbl' = tbl.push(c);
+    .tbl' = .tbl.push(c);
 }.tbl;
 
 /// Updates running inverted IEEE CRC-32 state [crc] across [data] `[off, off + len)` using [tbl].
@@ -434,8 +435,8 @@ http_crc32_update(tbl: [int], crc: int, data: [int], off: int, len: int) -> int 
     initial .c = crc;
     while i < len;
     b = bitAnd(at_i(data, off + i, 0), 0xFF);
-    idx = bitAnd(bitXor(c, b), 255);
-    c' = bitXor(at_i(tbl, idx, 0), shr(c, 8));
+    idx = bitAnd(bitXor(.c, b), 255);
+    .c' = bitXor(at_i(tbl, idx, 0), shr(.c, 8));
 }.c;
 
 /// Finds next CRLF in [raw] from [pos] up to [max_end]; returns CR offset, `-1` EOF, `-2` bare CR/LF, or `-3`
@@ -445,11 +446,11 @@ http_find_crlf(raw: [int], pos: int, max_end: int) -> int {
     lim = if max_end < n then max_end else n;
     lp = loop i {
         initial .found = -1;
-        while pos + i < lim && found == -1;
+        while pos + i < lim && .found == -1;
         p = pos + i;
         b = at_i(raw, p, -1);
         nxt = if p + 1 < n then at_i(raw, p + 1, -1) else -1;
-        found' = if b == 13 then if nxt == 10 then p else if p + 1 >= n then -1 else -2 else if b
+        .found' = if b == 13 then if nxt == 10 then p else if p + 1 >= n then -1 else -2 else if b
             == 10 then -2 else -1;
     }.found;
     if lp == -1 && lim < n && max_end < n then -3 else lp

@@ -53,14 +53,14 @@ local build_map(n: int, ks: int[1..], hot: int[1..]) -> Map(int, int) {
         initial .m: Map(int, int) = {};
         initial .rng = HM_C[#seed];
         while i < n;
-        s1 = next_rng(rng);
+        s1 = next_rng(.rng);
         s2 = next_rng(s1);
         s3 = next_rng(s2);
         key = if s1 mod HM_C[#pctMod] < HM_C[#hotPct] then s2 mod hot else s2 mod ks;
         delta = s3 mod HM_C[#deltaSpan] + 1;
-        prev = m.get(key) else #notFound -> @sentinel 0;
-        m' = m.set(key, prev + delta);
-        rng' = s3;
+        prev = .m.get(key) else #notFound -> @sentinel 0;
+        .m' = .m.set(key, prev + delta);
+        .rng' = s3;
     };
     res.m
 }
@@ -70,8 +70,8 @@ local overwrite_map(m0: Map(int, int), ks: int[1..]) -> Map(int, int) {
     res = loop k {
         initial .m: Map(int, int) = m0;
         while k < ks;
-        v = m.get(k) else #notFound -> @sentinel 0;
-        m' = if v > 0 { m.set(k, v * HM_C[#owMul] + 1) } else { m };
+        v = .m.get(k) else #notFound -> @sentinel 0;
+        .m' = if v > 0 { .m.set(k, v * HM_C[#owMul] + 1) } else { .m };
     };
     res.m
 }
@@ -85,10 +85,10 @@ local summarize_map(m: Map(int, int), ks: int[1..]) -> (int, int, int) {
         while k < ks;
         v = m.get(k) else #notFound -> @sentinel 0;
         if v > 0 {
-            present' = present + 1;
-            total' = total + v;
-            chk' = fnv1a_step(fnv1a_step(chk, k), v);
-        };
+            .present' = .present + 1;
+            .total' = .total + v;
+            .chk' = fnv1a_step(fnv1a_step(.chk, k), v);
+        }
     };
     (res.present, res.total, res.chk)
 }
@@ -126,5 +126,5 @@ main(m: MainArgs) {
     } else {
         n = parse_n(arg1, HM_C[#defN]);
         m.stdout <- run_hashmap(n);
-    };
+    }
 }

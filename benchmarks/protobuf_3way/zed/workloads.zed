@@ -65,7 +65,7 @@ local make_blob(n: Pos, mul: int[1..=255], add: int[0..=255]) -> ByteBuf {
     loop i {
         initial .out: ByteBuf = [];
         while i < n;
-        out' = out.push(bitAnd(i * mul + add, 255));
+        .out' = .out.push(bitAnd(i * mul + add, 255));
     }.out
 }
 
@@ -78,7 +78,7 @@ make_packed_deltas(n: Pos) -> [U32] {
         v = if r == 0 { i * 3 + 1 } else if r == 1 { i * 97 + 128 } else if r == 2 { i * 4099 + 16384 } else {
             i mod 120 + 1
         };
-        out' = out.push(min(max(v, 0), 4294967295));
+        .out' = .out.push(min(max(v, 0), 4294967295));
     }.out
 }
 
@@ -87,7 +87,7 @@ make_packed_samples(n: Pos) -> [U32] {
     loop i {
         initial .out: [U32] = [];
         while i < n;
-        out' = out.push((i * 131 + 17) mod 65521 + 1);
+        .out' = .out.push((i * 131 + 17) mod 65521 + 1);
     }.out
 }
 
@@ -96,7 +96,7 @@ build_bench_inputs() -> BenchInputs {
     metrics = loop i {
         initial .out: [U32] = [];
         while i < 32;
-        out' = out.push((i + 1) * 37);
+        .out' = .out.push((i + 1) * 37);
     }.out;
     keys = ["k00", "k01", "k02", "k03", "k04", "k05", "k06", "k07", "k08", "k09", "k10", "k11"];
     tags = ["telemetry", "protobuf", "zero-alloc", "embedded", "automotive", "realtime"];
@@ -187,39 +187,51 @@ local dec_tel_lo(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         fnum = shr(tg, 3);
         wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
-            ts' = dec_varint_val(buf, p0, end);
+            .ts' = dec_varint_val(buf, p0, end);
             pos' = dec_varint_next(buf, p0, end);
         } else if fnum >= 2 && fnum <= 6 {
             pk = dec_varint_u42(buf, p0, end);
             v = bitAnd(pk, MASK_U42);
             if fnum == 2 {
-                seq' = v;
+                .seq' = v;
             } else if fnum == 3 {
-                vid' = v;
+                .vid' = v;
             } else if fnum == 4 {
-                lat' = zigzag_decode(v);
+                .lat' = zigzag_decode(v);
             } else if fnum == 5 {
-                lon' = zigzag_decode(v);
+                .lon' = zigzag_decode(v);
             } else {
-                alt' = zigzag_decode(v);
-            };
+                .alt' = zigzag_decode(v);
+            }
             pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 7 || fnum == 8 {
             fv = dec_fixed32(buf, p0);
             if fnum == 7 {
-                flags' = fv;
+                .flags' = fv;
             } else {
-                crc' = fv;
-            };
+                .crc' = fv;
+            }
             pos' = min(p0 + 4, 1048575);
         } else {
             pos' = skip_field(buf, p0, end, wtype);
-        };
+        }
     };
     h1 = chk_mix_u64(0, bitAnd(st.ts, 4611686018427387903));
-    h2 = chk_mix(chk_mix(h1, min(max(st.seq, -4611686018427387903), 4611686018427387903)), min(max(st.vid, -4611686018427387903), 4611686018427387903));
-    h3 = chk_mix(chk_mix(chk_mix(h2, min(max(st.lat, -4611686018427387903), 4611686018427387903)), min(max(st.lon, -4611686018427387903), 4611686018427387903)), min(max(st.alt, -4611686018427387903), 4611686018427387903));
-    chk_mix(chk_mix(h3, min(max(st.flags, -4611686018427387903), 4611686018427387903)), min(max(st.crc, -4611686018427387903), 4611686018427387903))
+    h2 = chk_mix(
+        chk_mix(h1, min(max(st.seq, -4611686018427387903), 4611686018427387903)),
+        min(max(st.vid, -4611686018427387903), 4611686018427387903),
+    );
+    h3 = chk_mix(
+        chk_mix(
+            chk_mix(h2, min(max(st.lat, -4611686018427387903), 4611686018427387903)),
+            min(max(st.lon, -4611686018427387903), 4611686018427387903),
+        ),
+        min(max(st.alt, -4611686018427387903), 4611686018427387903),
+    );
+    chk_mix(
+        chk_mix(h3, min(max(st.flags, -4611686018427387903), 4611686018427387903)),
+        min(max(st.crc, -4611686018427387903), 4611686018427387903),
+    )
 }
 
 /// Decodes `TelemetryFlat` fields `9..=17` and finishes rolling checksum from `h4` (depth-1, unboxed).
@@ -253,48 +265,56 @@ local dec_tel_hi(buf: ByteBuf, start: Pos, end: Pos, h4: M31) -> M31 {
             lo = dec_fixed32(buf, p0);
             hi = dec_fixed32(buf, min(p0 + 4, 1048575));
             if fnum == 9 {
-                mask_lo' = lo;
-                mask_hi' = hi;
+                .mask_lo' = lo;
+                .mask_hi' = hi;
             } else if fnum == 10 {
-                spd_lo' = lo;
-                spd_hi' = hi;
+                .spd_lo' = lo;
+                .spd_hi' = hi;
             } else if fnum == 11 {
-                hdg_lo' = lo;
-                hdg_hi' = hi;
+                .hdg_lo' = lo;
+                .hdg_hi' = hi;
             } else if fnum == 12 {
-                ax_lo' = lo;
-                ax_hi' = hi;
+                .ax_lo' = lo;
+                .ax_hi' = hi;
             } else {
-                ay_lo' = lo;
-                ay_hi' = hi;
-            };
+                .ay_lo' = lo;
+                .ay_hi' = hi;
+            }
             pos' = min(p0 + 8, 1048575);
         } else if fnum == 14 || fnum == 15 {
             pk = dec_varint_u42(buf, p0, end);
             bv: int[0..=1] = if bitAnd(pk, MASK_U42) != 0 { 1 } else { 0 };
             if fnum == 14 {
-                gnss' = bv;
+                .gnss' = bv;
             } else {
-                ebrk' = bv;
-            };
+                .ebrk' = bv;
+            }
             pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 16 || fnum == 17 {
             sp = dec_len_span(buf, p0, end);
             se: Pos = min(max(shr(sp, 20), 0), 1048575);
             sh = chk_hash_slice(buf, bitAnd(sp, 1048575), se);
             if fnum == 16 {
-                frame_h' = sh;
+                .frame_h' = sh;
             } else {
-                fw_h' = sh;
-            };
+                .fw_h' = sh;
+            }
             pos' = se;
         } else {
             pos' = skip_field(buf, p0, end, wtype);
-        };
+        }
     };
     h5 = chk_mix_halves(h4, bitAnd(st.mask_lo, 4294967295), bitAnd(st.mask_hi, 4294967295));
-    h6 = chk_mix_halves(chk_mix_halves(h5, bitAnd(st.spd_lo, 4294967295), bitAnd(st.spd_hi, 4294967295)), bitAnd(st.hdg_lo, 4294967295), bitAnd(st.hdg_hi, 4294967295));
-    h7 = chk_mix_halves(chk_mix_halves(h6, bitAnd(st.ax_lo, 4294967295), bitAnd(st.ax_hi, 4294967295)), bitAnd(st.ay_lo, 4294967295), bitAnd(st.ay_hi, 4294967295));
+    h6 = chk_mix_halves(
+        chk_mix_halves(h5, bitAnd(st.spd_lo, 4294967295), bitAnd(st.spd_hi, 4294967295)),
+        bitAnd(st.hdg_lo, 4294967295),
+        bitAnd(st.hdg_hi, 4294967295),
+    );
+    h7 = chk_mix_halves(
+        chk_mix_halves(h6, bitAnd(st.ax_lo, 4294967295), bitAnd(st.ax_hi, 4294967295)),
+        bitAnd(st.ay_lo, 4294967295),
+        bitAnd(st.ay_hi, 4294967295),
+    );
     h8 = chk_mix(chk_mix(h7, bitAnd(st.gnss, 1)), bitAnd(st.ebrk, 1));
     chk_mix(chk_mix(h8, min(max(st.frame_h, 0), 2147483646)), min(max(st.fw_h, 0), 2147483646))
 }
@@ -329,20 +349,20 @@ local fold_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
         while pos < end && step < 1048575;
         b0 = buf[pos] else #outOfBounds -> @sentinel 0;
         if b0 < VARINT_CONT {
-            sum' = min(max(sum + b0, 0), 4611686018427387903);
+            .sum' = min(max(.sum + b0, 0), 4611686018427387903);
             pos' = min(pos + 1, 1048575);
         } else {
             p1 = pos + 1;
             b1 = buf[p1] else #outOfBounds -> @sentinel 0;
             if b1 < VARINT_CONT {
-                sum' = min(max(sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 0), 4611686018427387903);
+                .sum' = min(max(.sum + bitOr(bitAnd(b0, VARINT_MASK), shl(b1, 7)), 0), 4611686018427387903);
                 pos' = min(pos + 2, 1048575);
             } else {
                 p2 = pos + 2;
                 b2 = buf[p2] else #outOfBounds -> @sentinel 0;
                 if b2 < VARINT_CONT {
                     v2 = bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7));
-                    sum' = min(max(sum + bitOr(v2, shl(b2, 14)), 0), 4611686018427387903);
+                    .sum' = min(max(.sum + bitOr(v2, shl(b2, 14)), 0), 4611686018427387903);
                     pos' = min(pos + 3, 1048575);
                 } else {
                     p3 = pos + 3;
@@ -350,7 +370,7 @@ local fold_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
                     if b3 < VARINT_CONT {
                         v2 = bitOr(bitAnd(b0, VARINT_MASK), shl(bitAnd(b1, VARINT_MASK), 7));
                         v3 = bitOr(v2, shl(bitAnd(b2, VARINT_MASK), 14));
-                        sum' = min(max(sum + bitOr(v3, shl(b3, 21)), 0), 4611686018427387903);
+                        .sum' = min(max(.sum + bitOr(v3, shl(b3, 21)), 0), 4611686018427387903);
                         pos' = min(pos + 4, 1048575);
                     } else {
                         vpk = loop vi {
@@ -361,20 +381,20 @@ local fold_packed_span(buf: ByteBuf, start: Pos, end: Pos) -> U62 {
                             );
                             initial sh: int[14..=63] = 14;
                             initial done = false;
-                            while !done && j < end && sh < 42 && vi < 10;
-                            b = buf[j] else #outOfBounds -> @sentinel 0;
-                            acc' = bitAnd(bitOr(acc, shl(bitAnd(b, VARINT_MASK), sh)), MASK_U42);
-                            j' = min(j + 1, 1048575);
+                            while !done && .j < end && sh < 42 && vi < 10;
+                            b = buf[.j] else #outOfBounds -> @sentinel 0;
+                            .acc' = bitAnd(bitOr(.acc, shl(bitAnd(b, VARINT_MASK), sh)), MASK_U42);
+                            .j' = min(.j + 1, 1048575);
                             sh' = min(sh + 7, 63);
                             done' = b < VARINT_CONT;
                         };
-                        sum' = min(max(sum + bitAnd(vpk.acc, MASK_U42), 0), 4611686018427387903);
+                        .sum' = min(max(.sum + bitAnd(vpk.acc, MASK_U42), 0), 4611686018427387903);
                         pos' = min(max(vpk.j, 0), 1048575);
-                    };
-                };
-            };
-        };
-        cnt' = min(cnt + 1, 1048575);
+                    }
+                }
+            }
+        }
+        .cnt' = min(.cnt + 1, 1048575);
     };
     t = bitAnd(st.sum, CHK_MOD) + shr(st.sum, 31);
     u = bitAnd(t, CHK_MOD) + shr(t, 31);
@@ -405,36 +425,42 @@ dec_packed(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
             s0: Pos = min(max(shr(lpk, 42), 0), 1048575);
             se: Pos = min(s0 + bitAnd(lpk, 1048575), 1048575);
             pk = fold_packed_span(buf, s0, se);
-            dcnt' = min(max(dcnt + shr(pk, 31), 0), 1048575);
-            dsum' = min(max(dsum + bitAnd(pk, CHK_MOD), 0), 4611686018427387903);
+            .dcnt' = min(max(.dcnt + shr(pk, 31), 0), 1048575);
+            .dsum' = min(max(.dsum + bitAnd(pk, CHK_MOD), 0), 4611686018427387903);
             pos' = se;
         } else if fnum == 1 {
             pk = dec_varint_u42(buf, p0, end);
-            dcnt' = min(dcnt + 1, 1048575);
-            dsum' = min(max(dsum + bitAnd(pk, MASK_U42), 0), 4611686018427387903);
+            .dcnt' = min(.dcnt + 1, 1048575);
+            .dsum' = min(max(.dsum + bitAnd(pk, MASK_U42), 0), 4611686018427387903);
             pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 2 && wtype == WIRE_LEN {
             lpk = dec_varint_u42(buf, p0, end);
             s0: Pos = min(max(shr(lpk, 42), 0), 1048575);
             se: Pos = min(s0 + bitAnd(lpk, 1048575), 1048575);
             pk = fold_packed_span(buf, s0, se);
-            scnt' = min(max(scnt + shr(pk, 31), 0), 1048575);
-            ssum' = min(max(ssum + bitAnd(pk, CHK_MOD), 0), 4611686018427387903);
+            .scnt' = min(max(.scnt + shr(pk, 31), 0), 1048575);
+            .ssum' = min(max(.ssum + bitAnd(pk, CHK_MOD), 0), 4611686018427387903);
             pos' = se;
         } else if fnum == 2 {
             pk = dec_varint_u42(buf, p0, end);
-            scnt' = min(scnt + 1, 1048575);
-            ssum' = min(max(ssum + bitAnd(pk, MASK_U42), 0), 4611686018427387903);
+            .scnt' = min(.scnt + 1, 1048575);
+            .ssum' = min(max(.ssum + bitAnd(pk, MASK_U42), 0), 4611686018427387903);
             pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 3 {
             pk = dec_varint_u42(buf, p0, end);
-            bid' = bitAnd(pk, MASK_U42);
+            .bid' = bitAnd(pk, MASK_U42);
             pos' = min(max(shr(pk, 42), 0), 1048575);
         } else {
             pos' = skip_field(buf, p0, end, wtype);
-        };
+        }
     };
     h1 = chk_mix_u64(0, bitAnd(st.bid, 4611686018427387903));
-    h2 = chk_mix(chk_mix(h1, min(max(st.dcnt, -4611686018427387903), 4611686018427387903)), min(max(st.dsum, -4611686018427387903), 4611686018427387903));
-    chk_mix(chk_mix(h2, min(max(st.scnt, -4611686018427387903), 4611686018427387903)), min(max(st.ssum, -4611686018427387903), 4611686018427387903))
+    h2 = chk_mix(
+        chk_mix(h1, min(max(st.dcnt, -4611686018427387903), 4611686018427387903)),
+        min(max(st.dsum, -4611686018427387903), 4611686018427387903),
+    );
+    chk_mix(
+        chk_mix(h2, min(max(st.scnt, -4611686018427387903), 4611686018427387903)),
+        min(max(st.ssum, -4611686018427387903), 4611686018427387903),
+    )
 }

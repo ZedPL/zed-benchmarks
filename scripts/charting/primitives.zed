@@ -84,7 +84,7 @@ max_label_px(labels: [Utf8String], font_size: f64, bold: bool) -> f64 = loop i {
     initial .m = 0.0;
     while i < labels.len;
     s = labels[i];
-    m' = fmax(m, measure_text_px(s, font_size, bold));
+    .m' = fmax(.m, measure_text_px(s, font_size, bold));
 }.m;
 
 /// Renders the editorial `19px` title and `13.5px` subtitle header band via `libzed.charting.components`.
@@ -170,8 +170,8 @@ header_legend(w: f64, top_y: f64, labels: [Utf8String], colors: [Utf8String]) ->
             ry = top_y + int_to_f64(r) * (ph + gap_y);
             lbl = labels[i];
             clr = colors[i] else #outOfBounds -> @sentinel COLORS[#sub];
-            acc' = acc.concat(legend_pill_nodes(cx, ry, pill_w, lbl, clr));
-            ws' = ws.push(pill_w);
+            .acc' = .acc.concat(legend_pill_nodes(cx, ry, pill_w, lbl, clr));
+            .ws' = .ws.push(pill_w);
         };
         total_h = int_to_f64(rows) * ph + int_to_f64(rows - 1) * gap_y;
         uniform = audit_legend_uniformity(built.ws);
@@ -242,7 +242,7 @@ pill_label(
 map_ticks(sc: Scale, ticks: [f64]) -> [f64] = loop i {
     initial .acc: [f64] = [];
     while i < ticks.len;
-    acc' = acc.push(scale_map(sc, ticks[i]));
+    .acc' = .acc.push(scale_map(sc, ticks[i]));
 }.acc;
 
 /// Builds Y-axis tick labels (`12px`) and rotated Y-axis title (`13.5px` bold) with measured safe offset.
@@ -261,7 +261,7 @@ y_axis_nodes(
         tv = ticks[i];
         lbl = labels[i] else #outOfBounds -> @sentinel "";
         ty = scale_map(sc, tv);
-        acc' = acc.push(txt_node(px - 10.0, ty + 4.0, lbl, FONT_TICK, false, COLORS[#sub], #end));
+        .acc' = .acc.push(txt_node(px - 10.0, ty + 4.0, lbl, FONT_TICK, false, COLORS[#sub], #end));
     }.acc;
     if y_title.byte_len > 0 {
         mw = max_label_px(labels, FONT_TICK, false);
@@ -302,7 +302,7 @@ x_axis_nodes(
         idx = plan.indices[k];
         tx = xs[idx] else #outOfBounds -> @sentinel px;
         lbl = labels[idx] else #outOfBounds -> @sentinel "";
-        acc' = acc.push(
+        .acc' = .acc.push(
             #text(
                 x: tx,
                 y: py + ph + 20.0,

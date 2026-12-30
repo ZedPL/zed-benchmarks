@@ -132,7 +132,7 @@ local build_input_block(n: int) -> Bytes {
         initial .out: [Bytes] = [];
         while w < full8;
         base = w * 8;
-        out' = out.push(
+        .out' = .out.push(
             Bytes(
                 payload_byte(base),
                 payload_byte(base + 1),
@@ -148,7 +148,7 @@ local build_input_block(n: int) -> Bytes {
     with_tail = loop k {
         initial .out: [Bytes] = chunks;
         while full8 * 8 + k < n;
-        out' = out.push(Bytes(payload_byte(full8 * 8 + k)));
+        .out' = .out.push(Bytes(payload_byte(full8 * 8 + k)));
     }.out;
     codec_bytes_join(with_tail)
 }
@@ -176,14 +176,14 @@ local emit_ext_len(buf: [Byte], rem: int) -> [Byte] = loop step {
     initial .out: [Byte] = buf;
     initial .r = rem;
     initial .done = false;
-    while !done;
-    if r >= BYTE_MASK {
-        out' = out.push(BYTE_MASK);
-        r' = r - BYTE_MASK;
+    while !.done;
+    if .r >= BYTE_MASK {
+        .out' = .out.push(BYTE_MASK);
+        .r' = .r - BYTE_MASK;
     } else {
-        out' = out.push(bitAnd(r, BYTE_MASK));
-        done' = true;
-    };
+        .out' = .out.push(bitAnd(.r, BYTE_MASK));
+        .done' = true;
+    }
 }.out;
 
 /// Appends [count] literal bytes from [src] starting at [start] into [buf].
@@ -191,7 +191,7 @@ local copy_src_literals(src: Bytes, start: int, count: int, buf: [Byte]) -> [Byt
     initial .out: [Byte] = buf;
     while i < count;
     b: Byte = bitAnd(byte_at_or0(src, start + i), BYTE_MASK);
-    out' = out.push(b);
+    .out' = .out.push(b);
 }.out;
 
 /// Emits the trailing literals-only LZ4 sequence covering `src[anchor ..< n]`.
@@ -207,14 +207,14 @@ local emit_literals_final(src: Bytes, anchor: int, n: int, buf: [Byte]) -> [Byte
 local extend_match(src: Bytes, cand: int, pos: int, match_limit: int) -> int = loop step {
     initial .ml = MIN_MATCH;
     initial .done = false;
-    while !done && pos + ml < match_limit;
-    bc = byte_at_or0(src, cand + ml);
-    bp = byte_at_or0(src, pos + ml);
+    while !.done && pos + .ml < match_limit;
+    bc = byte_at_or0(src, cand + .ml);
+    bp = byte_at_or0(src, pos + .ml);
     if bc == bp {
-        ml' = ml + 1;
+        .ml' = .ml + 1;
     } else {
-        done' = true;
-    };
+        .done' = true;
+    }
 }.ml;
 
 /// Emits one complete LZ4 sequence (token, literals, 16-bit LE offset, extended match length).
@@ -242,20 +242,20 @@ local lz4_compress(src: Bytes) -> [Byte] {
             initial .anchor = 0;
             initial .ht: [int] = fill_ints_raw(HASH_SIZE, -1);
             initial .out: [Byte] = [];
-            while pos <= limit;
-            cur4 = read_u32_le(src, pos);
+            while .pos <= limit;
+            cur4 = read_u32_le(src, .pos);
             h = hash4(cur4);
-            cand = ht[h] else #outOfBounds -> @sentinel -1;
-            ht' = if h >= 0 && h < ht.len { ht.set(h, pos) } else { ht };
-            if cand >= 0 && pos - cand <= MAX_OFFSET && read_u32_le(src, cand) == cur4 {
-                ml = extend_match(src, cand, pos, match_limit);
-                out' = emit_sequence(src, anchor, pos, cand, ml, out);
-                next_pos = pos + ml;
-                pos' = next_pos;
-                anchor' = next_pos;
+            cand = .ht[h] else #outOfBounds -> @sentinel -1;
+            .ht' = if h >= 0 && h < .ht.len { .ht.set(h, .pos) } else { .ht };
+            if cand >= 0 && .pos - cand <= MAX_OFFSET && read_u32_le(src, cand) == cur4 {
+                ml = extend_match(src, cand, .pos, match_limit);
+                .out' = emit_sequence(src, .anchor, .pos, cand, ml, .out);
+                next_pos = .pos + ml;
+                .pos' = next_pos;
+                .anchor' = next_pos;
             } else {
-                pos' = pos + 1;
-            };
+                .pos' = .pos + 1;
+            }
         };
         emit_literals_final(src, st.anchor, n, st.out)
     }
@@ -267,11 +267,11 @@ local decode_ext_len(comp: [Byte], start_ip: int, base_len: int) -> (int, int) {
         initial .ip = start_ip;
         initial .acc = base_len;
         initial .more = true;
-        while more && ip < comp.len;
-        ext = bitAnd(arr_byte_or0(comp, ip), BYTE_MASK);
-        ip' = ip + 1;
-        acc' = acc + ext;
-        more' = ext == BYTE_MASK;
+        while .more && .ip < comp.len;
+        ext = bitAnd(arr_byte_or0(comp, .ip), BYTE_MASK);
+        .ip' = .ip + 1;
+        .acc' = .acc + ext;
+        .more' = ext == BYTE_MASK;
     };
     (st.ip, st.acc)
 }
@@ -279,9 +279,9 @@ local decode_ext_len(comp: [Byte], start_ip: int, base_len: int) -> (int, int) {
 /// Streams [count] literal bytes from [comp] at [start] into [buf] up to [max_out].
 local copy_comp_literals(comp: [Byte], start: int, count: int, max_out: int, buf: [Byte]) -> [Byte] = loop i {
     initial .out: [Byte] = buf;
-    while i < count && start + i < comp.len && out.len < max_out;
+    while i < count && start + i < comp.len && .out.len < max_out;
     b: Byte = bitAnd(arr_byte_or0(comp, start + i), BYTE_MASK);
-    out' = out.push(b);
+    .out' = .out.push(b);
 }.out;
 
 /// Streams [count] match bytes from `buf[buf.len - offset ..]` supporting overlapping RLE copies.
@@ -289,9 +289,9 @@ local copy_match_overlap(buf: [Byte], offset: int, count: int, max_out: int) -> 
     match_pos = max(buf.len - offset, 0);
     loop i {
         initial .out: [Byte] = buf;
-        while i < count && out.len < max_out;
-        b: Byte = bitAnd(arr_byte_or0(out, match_pos + i), BYTE_MASK);
-        out' = out.push(b);
+        while i < count && .out.len < max_out;
+        b: Byte = bitAnd(arr_byte_or0(.out, match_pos + i), BYTE_MASK);
+        .out' = .out.push(b);
     }.out
 }
 
@@ -301,18 +301,18 @@ local lz4_decompress(comp: [Byte], max_out: int) -> [Byte] {
     loop step {
         initial .ip = 0;
         initial .out: [Byte] = [];
-        while ip < comp_len;
-        tok = bitAnd(arr_byte_or0(comp, ip), BYTE_MASK);
-        ip1 = ip + 1;
+        while .ip < comp_len;
+        tok = bitAnd(arr_byte_or0(comp, .ip), BYTE_MASK);
+        ip1 = .ip + 1;
         lit_base = shr(tok, 4);
         (ip2, lit_len) = if lit_base == TOKEN_MAX { decode_ext_len(comp, ip1, lit_base) } else {
             (ip1, lit_base)
         };
-        o1 = copy_comp_literals(comp, ip2, lit_len, max_out, out);
+        o1 = copy_comp_literals(comp, ip2, lit_len, max_out, .out);
         ip3 = ip2 + lit_len;
         if ip3 >= comp_len {
-            out' = o1;
-            ip' = ip3;
+            .out' = o1;
+            .ip' = ip3;
         } else {
             lo = bitAnd(arr_byte_or0(comp, ip3), BYTE_MASK);
             hi = bitAnd(arr_byte_or0(comp, ip3 + 1), BYTE_MASK);
@@ -321,9 +321,9 @@ local lz4_decompress(comp: [Byte], max_out: int) -> [Byte] {
             ml_nib = bitAnd(tok, TOKEN_MAX);
             ml_base = ml_nib + MIN_MATCH;
             (ip5, ml) = if ml_nib == TOKEN_MAX { decode_ext_len(comp, ip4, ml_base) } else { (ip4, ml_base) };
-            out' = copy_match_overlap(o1, offset, ml, max_out);
-            ip' = ip5;
-        };
+            .out' = copy_match_overlap(o1, offset, ml, max_out);
+            .ip' = ip5;
+        }
     }.out
 }
 
@@ -332,7 +332,7 @@ local fnv1a_arr(bs: [Byte]) -> U32 = loop i {
     initial .h: U32 = FNV1A_OFFSET_32;
     while i < bs.len;
     b = bitAnd(bs[i], BYTE_MASK);
-    h' = bitAnd(bitXor(h, b) * FNV1A_PRIME_32, U32_MASK);
+    .h' = bitAnd(bitXor(.h, b) * FNV1A_PRIME_32, U32_MASK);
 }.h;
 
 /// Verifies byte-for-byte equality between original [src] and decompressed [dec] (`1` if equal, `0` else).
@@ -340,12 +340,12 @@ local verify_equal(src: Bytes, dec: [Byte]) -> int {
     if src.len != dec.len { 0 } else {
         st = loop i {
             initial .ok = 1;
-            while i < src.len && ok == 1;
+            while i < src.len && .ok == 1;
             bs = bitAnd(src[i], BYTE_MASK);
             bd = bitAnd(dec[i], BYTE_MASK);
             if bs != bd {
-                ok' = 0;
-            };
+                .ok' = 0;
+            }
         };
         st.ok
     }
@@ -360,16 +360,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=65536]) -> int[0..=65536
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

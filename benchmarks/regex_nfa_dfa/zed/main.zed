@@ -207,16 +207,16 @@ local parse_lines(s: Utf8String, fallback: LineCount) -> LineCount {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * 10 + (b - 48);
-                    acc' = if next <= MAX_LINES then next else MAX_LINES;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * 10 + (b - 48);
+                    .acc' = if next <= MAX_LINES then next else MAX_LINES;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_LINES then MIN_LINES else v
@@ -274,29 +274,30 @@ local feed_chunk(st: DfaState, word: U56, n: ChunkLen) -> DfaState {
         initial .kv: KvState = bitAnd(shr(st, 14), 3);
         initial .cnt: int[0..=63] = bitAnd(shr(st, 16), 63);
         while i < n;
-        b: Byte = bitAnd(w, 255);
-        w' = shr(w, 8);
+        b: Byte = bitAnd(.w, 255);
+        .w' = shr(.w, 8);
         is_dig = b >= 48 && b <= 57;
         is_low = b >= 97 && b <= 122;
-        ts' = if ts >= 19 { 19 } else if ts == 4 { if b == 45 then 5 else if is_dig then 4 else 0 } else if ts
-            == 7 { if b == 45 then 8 else if is_dig then 3 else 0 } else if ts == 10 {
+        .ts' = if .ts >= 19 { 19 } else if .ts == 4 {
+            if b == 45 then 5 else if is_dig then 4 else 0
+        } else if .ts == 7 { if b == 45 then 8 else if is_dig then 3 else 0 } else if .ts == 10 {
             if b == 84 then 11 else if is_dig then 3 else 0
-        } else if ts == 13 { if b == 58 then 14 else if is_dig then 3 else 0 } else if ts == 16 {
+        } else if .ts == 13 { if b == 58 then 14 else if is_dig then 3 else 0 } else if .ts == 16 {
             if b == 58 then 17 else if is_dig then 3 else 0
         } else if is_dig {
-            ts_nxt = ts + 1;
+            ts_nxt = .ts + 1;
             if ts_nxt >= 0 && ts_nxt <= 19 then ts_nxt else 19
         } else { 0 };
-        sev' = if sev == 0 { if b == 91 then 1 else 0 } else if sev == SEV_ACCEPT { SEV_ACCEPT } else {
-            sev_step_mid(sev, b)
+        .sev' = if .sev == 0 { if b == 91 then 1 else 0 } else if .sev == SEV_ACCEPT { SEV_ACCEPT } else {
+            sev_step_mid(.sev, b)
         };
-        hx' = if hx == 0 { if b == 105 then 1 else 0 } else if hx == HEX_ACCEPT { HEX_ACCEPT } else {
-            hex_step_mid(hx, b, is_dig)
+        .hx' = if .hx == 0 { if b == 105 then 1 else 0 } else if .hx == HEX_ACCEPT { HEX_ACCEPT } else {
+            hex_step_mid(.hx, b, is_dig)
         };
-        kv' = if kv == KV_START { if is_low then KV_KEY else KV_START } else if kv == KV_KEY {
+        .kv' = if .kv == KV_START { if is_low then KV_KEY else KV_START } else if .kv == KV_KEY {
             if is_low then KV_KEY else if b == 61 then KV_EQ else KV_START
         } else if is_dig { KV_VAL } else if is_low { KV_KEY } else { KV_START };
-        cnt' = if kv == KV_VAL && !is_dig && cnt < 63 then cnt + 1 else cnt;
+        .cnt' = if .kv == KV_VAL && !is_dig && .cnt < 63 then .cnt + 1 else .cnt;
     };
     res.ts + res.sev * 32 + res.hx * 1024 + res.kv * 16384 + res.cnt * 65536
 }
@@ -430,7 +431,7 @@ local run_matcher(total_lines: LineCount) = loop i {
     initial .kv_hits = 0;
     initial .chk: U56 = 0;
     while i < total_lines;
-    s1: U31 = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+    s1: U31 = bitAnd(.rng * LCG_MULT + LCG_INC, LCG_MASK);
     s2: U31 = bitAnd(s1 * LCG_MULT + LCG_INC, LCG_MASK);
     st = synth_and_scan_line(i, s1, s2);
     ts = if bitAnd(st, 31) == TS_LEN then 1 else 0;
@@ -439,12 +440,12 @@ local run_matcher(total_lines: LineCount) = loop i {
     hx = if hx_s == HEX_ACCEPT || hx_s >= HEX_MIN_OK && hx_s <= HEX_MAX_OK then 1 else 0;
     kv_c = bitAnd(shr(st, 16), 63);
     kv = if bitAnd(shr(st, 14), 3) == KV_VAL then kv_c + 1 else kv_c;
-    rng' = s2;
-    ts_hits' = ts_hits + ts;
-    sev_hits' = sev_hits + sev;
-    hex_hits' = hex_hits + hx;
-    kv_hits' = kv_hits + kv;
-    chk' = bitAnd(chk * CHK_MULT + ts * 8 + sev * 4 + hx * 2 + kv, MASK56);
+    .rng' = s2;
+    .ts_hits' = .ts_hits + ts;
+    .sev_hits' = .sev_hits + sev;
+    .hex_hits' = .hex_hits + hx;
+    .kv_hits' = .kv_hits + kv;
+    .chk' = bitAnd(.chk * CHK_MULT + ts * 8 + sev * 4 + hx * 2 + kv, MASK56);
 };
 
 /// Executes `regex_nfa_dfa` for [total_lines] lines and formats the canonical digest line.

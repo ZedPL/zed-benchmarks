@@ -152,10 +152,10 @@ local s_byte(s: Utf8String, i: int) -> int = s.byte_at(i) else #outOfBounds -> @
 /// Advances `pos` past JSON whitespace (`space`, `\t`, `\r`, `\n`).
 local skip_ws(src: Utf8String, pos: int) -> int = loop {
     initial .i = pos;
-    while i < src.byte_len;
-    b = s_byte(src, i);
+    while .i < src.byte_len;
+    b = s_byte(src, .i);
     if b == BYTE_SPACE || b == BYTE_TAB || b == BYTE_LF || b == BYTE_CR {
-        i' = i + STEP_ONE;
+        .i' = .i + STEP_ONE;
     } else {
         break;
     }
@@ -233,44 +233,44 @@ local parse_str_raw(src: Utf8String, pos: int) -> (int, Utf8String) | #jsonError
         initial .parts = [];
         initial .done = false;
         initial .err = false;
-        while i < n && !done && !err;
-        b = s_byte(src, i);
+        while .i < n && !.done && !.err;
+        b = s_byte(src, .i);
         if b == BYTE_DQUOTE {
-            parts' = if i > seg_start { parts.push(str_byte_slice(src, seg_start, i)) } else { parts };
-            i' = i + STEP_ONE;
-            done' = true;
+            .parts' = if .i > .seg_start { .parts.push(str_byte_slice(src, .seg_start, .i)) } else { .parts };
+            .i' = .i + STEP_ONE;
+            .done' = true;
         } else if b == BYTE_BSLASH {
-            p_pre = if i > seg_start { parts.push(str_byte_slice(src, seg_start, i)) } else { parts };
-            if i + STEP_ONE >= n {
-                err' = true;
+            p_pre = if .i > .seg_start { .parts.push(str_byte_slice(src, .seg_start, .i)) } else { .parts };
+            if .i + STEP_ONE >= n {
+                .err' = true;
             } else {
-                eb = s_byte(src, i + STEP_ONE);
+                eb = s_byte(src, .i + STEP_ONE);
                 if eb == BYTE_U {
-                    match parse_unicode_esc(src, i + 2) {
+                    match parse_unicode_esc(src, .i + 2) {
                         #jsonError -> {
-                            err' = true;
+                            .err' = true;
                         },
                         ures -> {
-                            parts' = p_pre.push(ures[1]);
-                            i' = ures[0];
-                            seg_start' = i';
+                            .parts' = p_pre.push(ures[1]);
+                            .i' = ures[0];
+                            .seg_start' = .i';
                         },
                     }
                 } else {
                     esc_ch = decode_simple_esc(eb);
                     if esc_ch == "" {
-                        err' = true;
+                        .err' = true;
                     } else {
-                        parts' = p_pre.push(esc_ch);
-                        i' = i + 2;
-                        seg_start' = i';
+                        .parts' = p_pre.push(esc_ch);
+                        .i' = .i + 2;
+                        .seg_start' = .i';
                     }
                 }
             }
         } else if b < BYTE_SPACE {
-            err' = true;
+            .err' = true;
         } else {
-            i' = i + STEP_ONE;
+            .i' = .i + STEP_ONE;
         }
     };
     if res.err || !res.done { #jsonError } else { (res.i, str_join(res.parts, "")) }
@@ -287,8 +287,8 @@ local decode_simple_esc(eb: int) -> Utf8String = if eb == BYTE_DQUOTE { "\"" } e
 /// Advances past `[0-9]*` starting at `pos`, returning the new byte index.
 local skip_digits(src: Utf8String, pos: int) -> int = loop {
     initial .i = pos;
-    while i < src.byte_len && is_ascii_digit(s_byte(src, i));
-    i' = i + STEP_ONE;
+    while .i < src.byte_len && is_ascii_digit(s_byte(src, .i));
+    .i' = .i + STEP_ONE;
 }.i;
 
 /// Parses a strict RFC 8259 §6 JSON number token starting at `pos`.
@@ -331,22 +331,22 @@ local parse_array(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonErr
             initial .items = [];
             initial .done = false;
             initial .err = false;
-            while !done && !err;
-            match parse_value(src, cur, depth + STEP_ONE) {
+            while !.done && !.err;
+            match parse_value(src, .cur, depth + STEP_ONE) {
                 #jsonError -> {
-                    err' = true;
+                    .err' = true;
                 },
                 step -> {
-                    items' = items.push(step.val);
+                    .items' = .items.push(step.val);
                     nxt = skip_ws(src, step.pos);
                     b = s_byte(src, nxt);
                     if b == BYTE_COMMA {
-                        cur' = skip_ws(src, nxt + STEP_ONE);
+                        .cur' = skip_ws(src, nxt + STEP_ONE);
                     } else if b == BYTE_RBRACK {
-                        cur' = nxt + STEP_ONE;
-                        done' = true;
+                        .cur' = nxt + STEP_ONE;
+                        .done' = true;
                     } else {
-                        err' = true;
+                        .err' = true;
                     }
                 },
             }
@@ -364,35 +364,35 @@ local parse_object(src: Utf8String, pos: int, depth: int) -> ParseStep | #jsonEr
             initial .fields = [];
             initial .done = false;
             initial .err = false;
-            while !done && !err;
-            if s_byte(src, cur) != BYTE_DQUOTE {
-                err' = true;
+            while !.done && !.err;
+            if s_byte(src, .cur) != BYTE_DQUOTE {
+                .err' = true;
             } else {
-                match parse_str_raw(src, cur) {
+                match parse_str_raw(src, .cur) {
                     #jsonError -> {
-                        err' = true;
+                        .err' = true;
                     },
                     k_res -> {
                         after_k = skip_ws(src, k_res[0]);
                         if s_byte(src, after_k) != BYTE_COLON {
-                            err' = true;
+                            .err' = true;
                         } else {
                             v_start = skip_ws(src, after_k + STEP_ONE);
                             match parse_value(src, v_start, depth + STEP_ONE) {
                                 #jsonError -> {
-                                    err' = true;
+                                    .err' = true;
                                 },
                                 v_step -> {
-                                    fields' = fields.push(JsonField(key: k_res[1], val: v_step.val));
+                                    .fields' = .fields.push(JsonField(key: k_res[1], val: v_step.val));
                                     nxt = skip_ws(src, v_step.pos);
                                     b = s_byte(src, nxt);
                                     if b == BYTE_COMMA {
-                                        cur' = skip_ws(src, nxt + STEP_ONE);
+                                        .cur' = skip_ws(src, nxt + STEP_ONE);
                                     } else if b == BYTE_RBRACE {
-                                        cur' = nxt + STEP_ONE;
-                                        done' = true;
+                                        .cur' = nxt + STEP_ONE;
+                                        .done' = true;
                                     } else {
-                                        err' = true;
+                                        .err' = true;
                                     }
                                 },
                             }
@@ -439,10 +439,10 @@ json_get(v: JsonVal, key: Utf8String) -> JsonVal | #missing = match v.kind {
         r = loop i {
             initial .hit = false;
             initial .val = j_null();
-            while i < v.obj_v.len && !hit;
+            while i < v.obj_v.len && !.hit;
             f = v.obj_v[i];
-            hit' = f.key == key;
-            val' = if hit' { f.val } else { val };
+            .hit' = f.key == key;
+            .val' = if .hit' { f.val } else { .val };
         };
         if r.hit { r.val } else { #missing }
     },

@@ -133,7 +133,7 @@ local build_json_corpus(n: int) -> Bytes {
     entries = loop i {
         initial .out: [Utf8String] = [];
         while i < n;
-        out' = out.push(format_json_entry(i));
+        .out' = .out.push(format_json_entry(i));
     }.out;
     ["[", entries.concat(","), "]"].concat("").bytes()
 }
@@ -144,20 +144,20 @@ local scan_json_string(raw: Bytes, start: int[0..]) -> int[0..] {
         initial .p: int[0..] = start + 1;
         initial .esc = false;
         initial .done = false;
-        while p < raw.len && !done;
-        b = raw[p] else #outOfBounds -> @sentinel 0;
-        if esc {
-            esc' = false;
-            p' = p + 1;
+        while .p < raw.len && !.done;
+        b = raw[.p] else #outOfBounds -> @sentinel 0;
+        if .esc {
+            .esc' = false;
+            .p' = .p + 1;
         } else if b == CH_BSLASH {
-            esc' = true;
-            p' = p + 1;
+            .esc' = true;
+            .p' = .p + 1;
         } else if b == CH_QUOTE {
-            done' = true;
-            p' = p + 1;
+            .done' = true;
+            .p' = .p + 1;
         } else {
-            p' = p + 1;
-        };
+            .p' = .p + 1;
+        }
     };
     res.p
 }
@@ -171,14 +171,14 @@ local scan_json_int(raw: Bytes, start: int[0..]) -> (int[0..], int) {
         initial .p: int[0..] = p0;
         initial .acc = 0;
         initial .done = false;
-        while p < raw.len && !done;
-        b = raw[p] else #outOfBounds -> @sentinel 0;
+        while .p < raw.len && !.done;
+        b = raw[.p] else #outOfBounds -> @sentinel 0;
         if b >= CH_ZERO && b <= CH_NINE {
-            acc' = acc * DEC_BASE + (b - CH_ZERO);
-            p' = p + 1;
+            .acc' = .acc * DEC_BASE + (b - CH_ZERO);
+            .p' = .p + 1;
         } else {
-            done' = true;
-        };
+            .done' = true;
+        }
     };
     val = if neg { 0 - res.acc } else { res.acc };
     (res.p, val)
@@ -197,37 +197,37 @@ local parse_json_bytes(raw: Bytes) -> ParseStats {
         initial .nums = 0;
         initial .bools = 0;
         initial .int_sum = 0;
-        while p < raw.len;
-        b = raw[p] else #outOfBounds -> @sentinel 0;
+        while .p < raw.len;
+        b = raw[.p] else #outOfBounds -> @sentinel 0;
         if is_ws(b) {
-            p' = p + 1;
+            .p' = .p + 1;
         } else if b == CH_LBRACE {
-            objs' = objs + 1;
-            p' = p + 1;
+            .objs' = .objs + 1;
+            .p' = .p + 1;
         } else if b == CH_LBRACK {
-            arrs' = arrs + 1;
-            p' = p + 1;
+            .arrs' = .arrs + 1;
+            .p' = .p + 1;
         } else if b == CH_QUOTE {
-            strs' = strs + 1;
-            p' = scan_json_string(raw, p);
+            .strs' = .strs + 1;
+            .p' = scan_json_string(raw, .p);
         } else if b == CH_MINUS || b >= CH_ZERO && b <= CH_NINE {
-            (np, val) = scan_json_int(raw, p);
-            nums' = nums + 1;
-            int_sum' = int_sum + val;
-            p' = np;
+            (np, val) = scan_json_int(raw, .p);
+            .nums' = .nums + 1;
+            .int_sum' = .int_sum + val;
+            .p' = np;
         } else if b == CH_LOWER_T {
-            bools' = bools + 1;
-            p' = p + LIT_LEN_4;
+            .bools' = .bools + 1;
+            .p' = .p + LIT_LEN_4;
         } else if b == CH_LOWER_F {
-            bools' = bools + 1;
-            p' = p + LIT_LEN_5;
+            .bools' = .bools + 1;
+            .p' = .p + LIT_LEN_5;
         } else if b == CH_LOWER_N {
-            p' = p + LIT_LEN_4;
+            .p' = .p + LIT_LEN_4;
         } else if b == CH_RBRACE || b == CH_RBRACK {
-            p' = p + 1;
+            .p' = .p + 1;
         } else {
-            p' = p + 1;
-        };
+            .p' = .p + 1;
+        }
     };
     ParseStats(
         objs: res.objs,
@@ -248,16 +248,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= CH_ZERO && b <= CH_NINE {
-                    next = acc * DEC_BASE + (b - CH_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - CH_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

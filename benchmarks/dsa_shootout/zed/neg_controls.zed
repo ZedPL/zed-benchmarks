@@ -33,16 +33,16 @@ local parse_uint(s: Utf8String, fallback: int) -> int {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= NC_C[#ascZero] && b <= NC_C[#ascNine] {
-                    next = acc * NC_C[#decBase] + (b - NC_C[#ascZero]);
-                    acc' = if next < 0 then 0 else if next > 2000000 then 2000000 else next;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * NC_C[#decBase] + (b - NC_C[#ascZero]);
+                    .acc' = if next < 0 then 0 else if next > 2000000 then 2000000 else next;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }
@@ -56,9 +56,9 @@ local run_quad(n: int) -> int {
         inner = loop j {
             initial .s = 0;
             while j < n;
-            s' = s + bitXor(i * 31 + j, 17);
+            .s' = .s + bitXor(i * 31 + j, 17);
         };
-        acc' = acc + inner.s;
+        .acc' = .acc + inner.s;
     };
     fin.acc
 }
@@ -71,14 +71,14 @@ local run_alloc(n: int) -> int {
         buf = loop k {
             initial .out: [int] = [];
             while k < n;
-            out' = out.push((step + k) mod 251);
+            .out' = .out.push((step + k) mod 251);
         }.out;
         sum = loop k {
             initial .tot = 0;
             while k < buf.len;
-            tot' = tot + buf[k];
+            .tot' = .tot + buf[k];
         };
-        acc' = acc + sum.tot;
+        .acc' = .acc + sum.tot;
     };
     fin.acc
 }
@@ -88,7 +88,7 @@ local run_sub(n: int) -> int {
     fin = loop i {
         initial .s = bitXor(n, NC_C[#lcgSeedXor]);
         while i < NC_C[#subSteps];
-        s' = bitAnd(s * NC_C[#lcgMul] + bitOr(i, 1), NC_C[#subMask]);
+        .s' = bitAnd(.s * NC_C[#lcgMul] + bitOr(i, 1), NC_C[#subMask]);
     };
     fin.s
 }

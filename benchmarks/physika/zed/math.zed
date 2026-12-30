@@ -118,10 +118,10 @@ fmt_f64_6(x: f64) -> Utf8String {
         initial bit_f = BIT_F_52;
         initial bit_i: int[0..] = BIT_I_52;
         while bit < BIT_LOOP_53;
-        if rem >= bit_f {
-            rem' = rem - bit_f;
-            q' = q + bit_i;
-        };
+        if .rem >= bit_f {
+            .rem' = .rem - bit_f;
+            .q' = .q + bit_i;
+        }
         bit_f' = bit_f * HALF;
         bit_i' = bit_i div 2;
     };
@@ -143,16 +143,16 @@ parse_uint(s: Utf8String, fallback: int, max_v: int) -> int {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next > max_v { max_v } else { next };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next > max_v { max_v } else { next };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

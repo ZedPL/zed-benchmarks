@@ -124,16 +124,16 @@ local parse_batches(s: Utf8String, fallback: BatchCount) -> BatchCount {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_BATCHES then next else MAX_BATCHES;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_BATCHES then next else MAX_BATCHES;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_BATCHES then MIN_BATCHES else v
@@ -144,7 +144,7 @@ local parse_batches(s: Utf8String, fallback: BatchCount) -> BatchCount {
 local make_zeros(len: int[0..=32]) -> [int] = loop i {
     initial .arr: [int] = [];
     while i < len;
-    arr' = arr.push(0);
+    .arr' = .arr.push(0);
 }.arr;
 
 /// Computes the weighted key snapshot across `0..KEYS_PER_SHARD`.
@@ -153,7 +153,7 @@ local compute_snapshot(rw: [int], sw: [int]) -> int = loop k {
     while k < KEYS_PER_SHARD;
     rk = rw[k] else #outOfBounds -> @sentinel 0;
     sk = sw[k] else #outOfBounds -> @sentinel 0;
-    snap' = snap + (k + 1) * (rk * SNAP_WEIGHT + sk);
+    .snap' = .snap + (k + 1) * (rk * SNAP_WEIGHT + sk);
 }.snap;
 
 /// Executes one key-partitioned DBSP bilinear incremental join shard [shard_id] over [batches].
@@ -173,16 +173,16 @@ local run_join_shard(shard_id: int, batches: BatchCount) -> JoinShardDigest {
         s2 = (s1 * LCG_MULT + LCG_INC) mod LCG_MOD;
         ds = s2 div DELTA_DIV mod DELTA_SPAN - DELTA_BIAS;
 
-        old_r = rw[k] else #outOfBounds -> @sentinel 0;
-        old_s = sw[k] else #outOfBounds -> @sentinel 0;
+        old_r = .rw[k] else #outOfBounds -> @sentinel 0;
+        old_s = .sw[k] else #outOfBounds -> @sentinel 0;
         dj = dr * old_s + old_r * ds + dr * ds;
-        nj = join_total + dj;
+        nj = .join_total + dj;
         mag = if nj < 0 { 0 - nj } else { nj };
 
-        rw' = if k >= 0 && k < rw.len { rw.set(k, old_r + dr) } else { rw };
-        sw' = if k >= 0 && k < sw.len { sw.set(k, old_s + ds) } else { sw };
-        join_total' = nj;
-        chk' = bitAnd(chk * CHK_MULT + mag, MASK56);
+        .rw' = if k >= 0 && k < .rw.len { .rw.set(k, old_r + dr) } else { .rw };
+        .sw' = if k >= 0 && k < .sw.len { .sw.set(k, old_s + ds) } else { .sw };
+        .join_total' = nj;
+        .chk' = bitAnd(.chk * CHK_MULT + mag, MASK56);
         seed' = s2;
     };
     snap = compute_snapshot(fin.rw, fin.sw);
@@ -193,7 +193,7 @@ local run_join_shard(shard_id: int, batches: BatchCount) -> JoinShardDigest {
 local make_shard_ids() -> [int] = loop i {
     initial .out: [int] = [];
     while i < NUM_SHARDS;
-    out' = out.push(i);
+    .out' = .out.push(i);
 }.out;
 
 /// Executes all 16 DBSP incremental join shards for [batches] and formats canonical stdout.
@@ -205,9 +205,9 @@ run_bench(batches: BatchCount) -> Utf8String {
         initial .chk: U56 = 0;
         while i < shards.len;
         sd = shards[i];
-        join_sum' = join_sum + sd.join_sum;
-        snap' = snap + sd.snap;
-        chk' = bitAnd(chk + sd.chk, MASK56);
+        .join_sum' = .join_sum + sd.join_sum;
+        .snap' = .snap + sd.snap;
+        .chk' = bitAnd(.chk + sd.chk, MASK56);
     };
     parts: [Utf8String] = [
         "shards=",

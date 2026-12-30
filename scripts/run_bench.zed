@@ -64,8 +64,8 @@ struct SampleRun { times: [f64], ts_s: [Utf8String], last_sha: Utf8String, all_o
 /// Checks whether string `needle` appears in array `hay`.
 local str_in_list(hay: [Utf8String], needle: Utf8String) -> bool = loop i {
     initial .found = false;
-    while i < hay.len && !found;
-    found' = hay[i] == needle;
+    while i < hay.len && !.found;
+    .found' = hay[i] == needle;
 }.found;
 
 /// Resolves template tokens `{root}`, `{build}`, `{bench}`, `{n}` in a manifest command array.
@@ -86,7 +86,7 @@ local format_cmd(
             zedi_bin
         } else { raw };
         t1 = str_replace(str_replace(t0, "{root}", "."), "{build}", "build");
-        out' = out.push(shell_quote(str_replace(str_replace(t1, "{bench}", bench), "{n}", n_s)));
+        .out' = .out.push(shell_quote(str_replace(str_replace(t1, "{bench}", bench), "{n}", n_s)));
     }.out;
     str_join(parts, " ")
 }
@@ -114,11 +114,11 @@ local measure_samples(
         while s < samples;
         r = run_captured(cmd, "r_" ++ bench);
         sha = sha256_captured("r_" ++ bench);
-        times' = times.push(r.wall_ms);
-        ts_s' = ts_s.push(fmt_fixed(r.wall_ms, JSON_DEC_MS));
-        sha_match = if exp_sha != "" { sha == exp_sha } else { last_sha == "" || sha == last_sha };
-        last_sha' = sha;
-        all_ok' = all_ok && r.exit_code == IDX_ZERO && sha_match;
+        .times' = .times.push(r.wall_ms);
+        .ts_s' = .ts_s.push(fmt_fixed(r.wall_ms, JSON_DEC_MS));
+        sha_match = if exp_sha != "" { sha == exp_sha } else { .last_sha == "" || sha == .last_sha };
+        .last_sha' = sha;
+        .all_ok' = .all_ok && r.exit_code == IDX_ZERO && sha_match;
         s' = s + STEP_ONE;
     };
     SampleRun(times: m.times, ts_s: m.ts_s, last_sha: m.last_sha, all_ok: m.all_ok)
@@ -252,8 +252,8 @@ local run_one_bench(
             initial .kvs: [Utf8String] = [];
             while i < base_l.len;
             f = base_l[i];
-            kvs' = if str_in_list(sel_langs, f.key) { kvs } else {
-                kvs.push(json_escape(f.key) ++ ":" ++ json_stringify(f.val))
+            .kvs' = if str_in_list(sel_langs, f.key) { .kvs } else {
+                .kvs.push(json_escape(f.key) ++ ":" ++ json_stringify(f.val))
             };
         }.kvs;
         ran = loop li {
@@ -262,9 +262,9 @@ local run_one_bench(
             initial .log_s = "";
             while li < sel_langs.len;
             one = run_one_lang(cfg, langs_map, bf.key, n_val, exp_sha, sel_langs[li]);
-            kvs' = if one[0] != "" { kvs.push(one[0]) } else { kvs };
-            ok' = ok && one[1];
-            log_s' = log_s ++ one[2];
+            .kvs' = if one[0] != "" { .kvs.push(one[0]) } else { .kvs };
+            .ok' = .ok && one[1];
+            .log_s' = .log_s ++ one[2];
         };
         b_json = str_join(
             [
@@ -374,9 +374,9 @@ local run_bench_suite(a: CliArgs, mode: Utf8String, report_path: Utf8String, cdi
                 initial .all_ok = true;
                 while bi < benches.len;
                 one = run_one_bench(cfg, langs_map, merge_res, sel_b, sel_l, benches[bi]);
-                b_kvs' = if one[0] != "" { b_kvs.push(one[0]) } else { b_kvs };
-                all_ok' = all_ok && one[1];
-                log_s' = log_s ++ one[2];
+                .b_kvs' = if one[0] != "" { .b_kvs.push(one[0]) } else { .b_kvs };
+                .all_ok' = .all_ok && one[1];
+                .log_s' = .log_s ++ one[2];
             };
             if cfg.dry_run { (IDX_ZERO, ran.log_s) } else {
                 cpu_s = shell_line(

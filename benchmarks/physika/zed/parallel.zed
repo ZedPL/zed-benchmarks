@@ -38,7 +38,7 @@ local chunk_checksum(w: WorldState, start: int) -> int {
     fin = loop i {
         initial .acc = 0;
         while i < end - start;
-        acc' = acc + body_hash_term(w, start + i);
+        .acc' = .acc + body_hash_term(w, start + i);
     };
     fin.acc
 }
@@ -50,8 +50,8 @@ local chunk_fallen(w: WorldState, start: int) -> int {
         initial .cnt = 0;
         while i < end - start;
         if abs_f64(fget(w.qy, start + i)) > 0.2 {
-            cnt' = cnt + 1;
-        };
+            .cnt' = .cnt + 1;
+        }
     };
     fin.cnt
 }
@@ -68,8 +68,8 @@ compute_metrics_parallel(w: WorldState) -> WorldMetrics {
         initial .sz = 0.0;
         while i < w.n;
         zi = fget(w.pz, i);
-        mz' = if zi < mz { zi } else { mz };
-        sz' = sz + zi;
+        .mz' = if zi < .mz { zi } else { .mz };
+        .sz' = .sz + zi;
     };
     WorldMetrics(checksum:, fallen:, min_z: stats.mz, sum_z: stats.sz)
 }

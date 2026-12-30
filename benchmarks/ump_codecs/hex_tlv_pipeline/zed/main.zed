@@ -74,20 +74,20 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
             initial .acc = chunks;
-            while acc.len > 1;
+            while .acc.len > 1;
             next = loop {
                 initial idx: int[0..] = 0;
                 initial .out: [Bytes] = [];
-                while idx < acc.len;
-                left = acc[idx];
-                merged = if idx + 1 < acc.len {
-                    right = acc[idx + 1];
+                while idx < .acc.len;
+                left = .acc[idx];
+                merged = if idx + 1 < .acc.len {
+                    right = .acc[idx + 1];
                     left.concat(right)
                 } else { left };
-                out' = out.push(merged);
+                .out' = .out.push(merged);
                 idx' = idx + 2;
             }.out;
-            acc' = next;
+            .acc' = next;
         }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
@@ -102,7 +102,7 @@ local build_raw_hex(n: int) -> Bytes {
         val = bitAnd(i * VAL_MUL + VAL_ADD, U16_MASK);
         hi: int[0..=255] = val div BYTE_SHIFT;
         lo: int[0..=255] = bitAnd(val, BYTE_MASK);
-        out' = out.push(
+        .out' = .out.push(
             Bytes(
                 hex_byte(tag div HEX_BASE),
                 hex_byte(bitAnd(tag, HEX_MASK)),
@@ -141,7 +141,7 @@ local decode_hex(raw: Bytes) -> Bytes {
             hex_nibble_val(byte_or0(raw, base + 6)) * HEX_BASE + hex_nibble_val(byte_or0(raw, base + 7)),
             BYTE_MASK,
         );
-        out' = out.push(Bytes(b0, b1, b2, b3));
+        .out' = .out.push(Bytes(b0, b1, b2, b3));
     }.out;
     concat_bytes_balanced(chunks)
 }
@@ -157,7 +157,7 @@ local parse_tlv_frames(bin: Bytes) -> [Frame] {
         plen = byte_or0(bin, pos + 1);
         hi = byte_or0(bin, pos + 2);
         lo = byte_or0(bin, pos + 3);
-        out' = out.push(Frame(tag:, payload_len: plen, value: hi * BYTE_SHIFT + lo));
+        .out' = .out.push(Frame(tag:, payload_len: plen, value: hi * BYTE_SHIFT + lo));
         pos' = pos + TLV_PAYLOAD_LEN + plen;
     }.out
 }
@@ -198,16 +198,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

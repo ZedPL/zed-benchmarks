@@ -79,8 +79,8 @@ eval_valgrind_gate(
 /// Checks whether string `needle` appears in array `hay`.
 local str_in_list(hay: [Utf8String], needle: Utf8String) -> bool = loop i {
     initial .found = false;
-    while i < hay.len && !found;
-    found' = hay[i] == needle;
+    while i < hay.len && !.found;
+    .found' = hay[i] == needle;
 }.found;
 
 /// Builds the pure-RT static Valgrind link command for object `obj_p` into binary `bin_p`.
@@ -277,7 +277,7 @@ local build_vg_json(ts: Utf8String, cfg: VgCfg, all_ok: bool, entries: [Utf8Stri
 local append_strs(dst: [Utf8String], src: [Utf8String]) -> [Utf8String] = loop j {
     initial .acc = dst;
     while j < src.len;
-    acc' = acc.push(src[j]);
+    .acc' = .acc.push(src[j]);
 }.acc;
 
 /// Executes the manifest-driven Valgrind benchmark suite and writes optional JSON output.
@@ -306,9 +306,9 @@ local run_vg_suite(a: CliArgs) -> (int, Utf8String) {
                     initial .log_s = "";
                     while bi < benches.len;
                     one = run_vg_bench(cfg, sel_b, benches[bi]);
-                    entries' = append_strs(entries, one[0]);
-                    ok' = ok && one[1];
-                    log_s' = log_s ++ one[2];
+                    .entries' = append_strs(.entries, one[0]);
+                    .ok' = .ok && one[1];
+                    .log_s' = .log_s ++ one[2];
                 };
                 ts = if cfg.dry_run { "dry-run" } else {
                     shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "vg_ts", "unknown")

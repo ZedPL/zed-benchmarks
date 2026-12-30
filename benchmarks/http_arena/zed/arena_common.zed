@@ -69,7 +69,7 @@ local fmt_csv_ints(xs: [int]) -> Utf8String = loop i {
     initial .parts: [Utf8String] = [];
     while i < xs.len;
     v = xs[i];
-    parts' = parts.push(fmt_int(v));
+    .parts' = .parts.push(fmt_int(v));
 }.parts.concat(",");
 
 /// Formats stderr monotonic timing quantile line from [to].
@@ -94,12 +94,12 @@ fnv_fold_bytes(acc: FnvAcc, data: [int], add_reqs: int) -> FnvAcc {
         initial .lo: int[0..=4294967295] = acc.lo;
         while i < data.len;
         b: int[0..=255] = bitAnd(data[i], 255);
-        xlo = bitXor(lo, b);
+        xlo = bitXor(.lo, b);
         prod = xlo * 435;
         nlo = bitAnd(prod, 4294967295);
         carry = bitAnd(shr(prod, 32), 1023);
-        hi' = bitAnd(hi * 435 + xlo * 256 + carry, 4294967295);
-        lo' = nlo;
+        .hi' = bitAnd(.hi * 435 + xlo * 256 + carry, 4294967295);
+        .lo' = nlo;
     };
     FnvAcc(hi: lp.hi, lo: lp.lo, bytes: acc.bytes + data.len, reqs: acc.reqs + add_reqs)
 }
@@ -112,15 +112,15 @@ parse_uint_arg(s: Utf8String, fallback: int) -> int {
             initial .saw = false;
             initial .done = false;
             while i < s.byte_len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    acc' = if acc <= 100000000 then acc * 10 + (b - 48) else 1000000000;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    .acc' = if .acc <= 100000000 then .acc * 10 + (b - 48) else 1000000000;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if lp.saw then lp.acc else fallback
     }
@@ -134,26 +134,26 @@ parse_cli(args: [Utf8String], def_workload: Utf8String) -> CliOpts = loop {
     a = args[i];
     nxt = at_s(args, i + 1);
     if a == "--workload" && i + 1 < args.len {
-        opts' = opts with { workload = nxt };
+        .opts' = .opts with { workload = nxt };
         i' = i + 2;
     } else if a == "--iters" && i + 1 < args.len {
-        opts' = opts with { iters = parse_uint_arg(nxt, 100) };
+        .opts' = .opts with { iters = parse_uint_arg(nxt, 100) };
         i' = i + 2;
     } else if a == "--timing" {
-        opts' = opts with { timing = true };
+        .opts' = .opts with { timing = true };
         i' = i + 1;
     } else if a == "--serve" {
-        opts' = opts with { serve = true };
+        .opts' = .opts with { serve = true };
         i' = i + 1;
     } else if a == "--port" && i + 1 < args.len {
-        opts' = opts with { port = parse_uint_arg(nxt, 8080) };
+        .opts' = .opts with { port = parse_uint_arg(nxt, 8080) };
         i' = i + 2;
     } else if a == "--max-conns" && i + 1 < args.len {
-        opts' = opts with { max_conns = parse_uint_arg(nxt, 1) };
+        .opts' = .opts with { max_conns = parse_uint_arg(nxt, 1) };
         i' = i + 2;
     } else {
         i' = i + 1;
-    };
+    }
 }.opts;
 
 /// Computes per-request nanoseconds from elapsed delta [dt], batch [steps], and [rpi].
@@ -174,22 +174,22 @@ summarize_latencies(acc: FnvAcc, elapsed_ns: int, raw: [int]) -> TimedOut {
         initial .out: [int] = [];
         while i < raw.len;
         v = raw[i];
-        out' = if v > 0 then out.push(v) else out;
+        .out' = if v > 0 then .out.push(v) else .out;
     }.out;
     xs: [int] = if nz.len > 0 then nz else [0];
     sl = loop i {
         initial .arr = xs;
-        while i < arr.len;
-        key = arr[i];
+        while i < .arr.len;
+        key = .arr[i];
         ins = loop {
-            initial .a = arr;
+            initial .a = .arr;
             initial .j = i;
-            while j > 0 && at_i(a, j - 1) > key;
-            prev = at_i(a, j - 1);
-            a' = if j >= 0 && j < a.len { a.set(j, prev) } else { a };
-            j' = j - 1;
+            while .j > 0 && at_i(.a, .j - 1) > key;
+            prev = at_i(.a, .j - 1);
+            .a' = if .j >= 0 && .j < .a.len { .a.set(.j, prev) } else { .a };
+            .j' = .j - 1;
         };
-        arr' = if ins.j >= 0 && ins.j < ins.a.len { ins.a.set(ins.j, key) } else { ins.a };
+        .arr' = if ins.j >= 0 && ins.j < ins.a.len { ins.a.set(ins.j, key) } else { ins.a };
     }.arr;
     m = sl.len;
     i50 = max(0, min(m - 1, (m * 50 + 99) div 100 - 1));

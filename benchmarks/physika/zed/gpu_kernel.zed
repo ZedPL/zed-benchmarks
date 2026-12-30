@@ -38,23 +38,23 @@ gpu_integrate_body(
         initial .qy = qy0;
         initial .qz = qz0;
         while s < steps;
-        nvz = (vz + GRAVITY_Z * SUBSTEP_DT) * LIN_DAMP;
-        npz = pz + nvz * SUBSTEP_DT;
+        nvz = (.vz + GRAVITY_Z * SUBSTEP_DT) * LIN_DAMP;
+        npz = .pz + nvz * SUBSTEP_DT;
         hit = npz < hz;
         fpz = if hit { hz } else { npz };
         fvz = if hit && nvz < 0.0 { -nvz * RESTITUTION } else { nvz };
         hdt = HALF * SUBSTEP_DT;
-        dw = -qy * wy0 * hdt;
-        dy = qw * wy0 * hdt;
-        nqw = qw + dw;
-        nqy = qy + dy;
-        inv = 1.0 / sqrt(nqw * nqw + qx * qx + nqy * nqy + qz * qz);
-        pz' = fpz;
-        vz' = fvz;
-        qw' = nqw * inv;
-        qx' = qx * inv;
-        qy' = nqy * inv;
-        qz' = qz * inv;
+        dw = -.qy * wy0 * hdt;
+        dy = .qw * wy0 * hdt;
+        nqw = .qw + dw;
+        nqy = .qy + dy;
+        inv = 1.0 / sqrt(nqw * nqw + .qx * .qx + nqy * nqy + .qz * .qz);
+        .pz' = fpz;
+        .vz' = fvz;
+        .qw' = nqw * inv;
+        .qx' = .qx * inv;
+        .qy' = nqy * inv;
+        .qz' = .qz * inv;
     };
     fin.pz + fin.qw * 0.001 + fin.qy * 0.001
 }

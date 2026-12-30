@@ -101,9 +101,9 @@ make_broadphase(w: WorldState, cell_size: f64) -> BroadphaseArena {
         initial .my = 0.0;
         initial .mz = 0.0;
         while i < n;
-        mx' = fmax(mx, get_f(w_hx, i));
-        my' = fmax(my, get_f(w_hy, i));
-        mz' = fmax(mz, get_f(w_hz, i));
+        .mx' = fmax(.mx, get_f(w_hx, i));
+        .my' = fmax(.my, get_f(w_hy, i));
+        .mz' = fmax(.mz, get_f(w_hz, i));
     };
     max_ext = fmax(ext.mx, fmax(ext.my, ext.mz));
     eff_cell = fmax(cell_size, 2.0 * max_ext + FAT_PAIR_PAD + 0.01);
@@ -207,21 +207,21 @@ local insert_bodies(w: WorldState, bp: BroadphaseArena) -> BroadphaseArena {
             iy = floor_cell(get_f(w_py, i) * inv);
             iz = floor_cell(get_f(w_pz, i) * inv);
             b = bitAnd(bitXor(ix * PRIME_X, bitXor(iy * PRIME_Y, iz * PRIME_Z)), HASH_MASK);
-            prev = get_i(head, b, -1);
-            next' = set_i(next, i, prev);
-            head' = set_i(head, b, i);
-            cx' = set_i(cx, i, ix);
-            cy' = set_i(cy, i, iy);
-            cz' = set_i(cz, i, iz);
-            lo_x' = if ix < lo_x { ix } else { lo_x };
-            hi_x' = if ix > hi_x { ix } else { hi_x };
-            lo_y' = if iy < lo_y { iy } else { lo_y };
-            hi_y' = if iy > hi_y { iy } else { hi_y };
-            lo_z' = if iz < lo_z { iz } else { lo_z };
-            hi_z' = if iz > hi_z { iz } else { hi_z };
-            if !has_slp && get_i(w_slp, i, 0) >= SLEEP_SKIP_TICKS {
-                has_slp' = true;
-            };
+            prev = get_i(.head, b, -1);
+            .next' = set_i(.next, i, prev);
+            .head' = set_i(.head, b, i);
+            .cx' = set_i(.cx, i, ix);
+            .cy' = set_i(.cy, i, iy);
+            .cz' = set_i(.cz, i, iz);
+            .lo_x' = if ix < .lo_x { ix } else { .lo_x };
+            .hi_x' = if ix > .hi_x { ix } else { .hi_x };
+            .lo_y' = if iy < .lo_y { iy } else { .lo_y };
+            .hi_y' = if iy > .hi_y { iy } else { .hi_y };
+            .lo_z' = if iz < .lo_z { iz } else { .lo_z };
+            .hi_z' = if iz > .hi_z { iz } else { .hi_z };
+            if !.has_slp && get_i(w_slp, i, 0) >= SLEEP_SKIP_TICKS {
+                .has_slp' = true;
+            }
         };
         BroadphaseArena(
             cell_size: bp.cell_size,
@@ -302,50 +302,50 @@ local probe_body_aabb(
         initial .zc = cur_c;
         initial .za = pa_in;
         initial .zb = pb_in;
-        while cb.z0 + dz_i <= cb.z1 && zc < max_pairs;
+        while cb.z0 + dz_i <= cb.z1 && .zc < max_pairs;
         y_loop = loop dy_i {
-            initial .yc = zc;
-            initial .ya = za;
-            initial .yb = zb;
-            while cb.y0 + dy_i <= cb.y1 && yc < max_pairs;
+            initial .yc = .zc;
+            initial .ya = .za;
+            initial .yb = .zb;
+            while cb.y0 + dy_i <= cb.y1 && .yc < max_pairs;
             hyz_h = bitXor((cb.y0 + dy_i) * PRIME_Y, (cb.z0 + dz_i) * PRIME_Z);
             x_loop = loop dx_i {
-                initial .xc = yc;
-                initial .xa = ya;
-                initial .xb = yb;
-                while cb.x0 + dx_i <= cb.x1 && xc < max_pairs;
+                initial .xc = .yc;
+                initial .xa = .ya;
+                initial .xb = .yb;
+                while cb.x0 + dx_i <= cb.x1 && .xc < max_pairs;
                 first_j = get_i(bp_head, bitAnd(bitXor((cb.x0 + dx_i) * PRIME_X, hyz_h), HASH_MASK), -1);
                 if first_j > stop_j {
                     walk = loop step {
                         initial .cur = first_j;
-                        initial .wc = xc;
-                        initial .wa = xa;
-                        initial .wb = xb;
-                        while cur > stop_j && step < MAX_BUCKET_CHAIN && wc < max_pairs;
-                        j = cur;
-                        cur' = get_i(bp_next, j, -1);
+                        initial .wc = .xc;
+                        initial .wa = .xa;
+                        initial .wb = .xb;
+                        while .cur > stop_j && step < MAX_BUCKET_CHAIN && .wc < max_pairs;
+                        j = .cur;
+                        .cur' = get_i(bp_next, j, -1);
                         if (j > i || j != i && get_i(w_slp, j, 0) >= SLEEP_SKIP_TICKS)
                             && (cid_i == 0 || cid_i != get_i(w_cid, j, 0))
                             && abs_f64(pxi - get_f(w_px, j)) <= pad_x + get_f(w_hx, j)
                             && abs_f64(pyi - get_f(w_py, j)) <= pad_y + get_f(w_hy, j)
                             && abs_f64(pzi - get_f(w_pz, j)) <= pad_z + get_f(w_hz, j) {
-                            wa' = set_i(wa, wc, i);
-                            wb' = set_i(wb, wc, j);
-                            wc' = wc + 1;
-                        };
+                            .wa' = set_i(.wa, .wc, i);
+                            .wb' = set_i(.wb, .wc, j);
+                            .wc' = .wc + 1;
+                        }
                     };
-                    xc' = walk.wc;
-                    xa' = walk.wa;
-                    xb' = walk.wb;
-                };
+                    .xc' = walk.wc;
+                    .xa' = walk.wa;
+                    .xb' = walk.wb;
+                }
             };
-            yc' = x_loop.xc;
-            ya' = x_loop.xa;
-            yb' = x_loop.xb;
+            .yc' = x_loop.xc;
+            .ya' = x_loop.xa;
+            .yb' = x_loop.xb;
         };
-        zc' = y_loop.yc;
-        za' = y_loop.ya;
-        zb' = y_loop.yb;
+        .zc' = y_loop.yc;
+        .za' = y_loop.ya;
+        .zb' = y_loop.yb;
     };
     { count: z_loop.zc, pa: z_loop.za, pb: z_loop.zb }
 }
@@ -385,7 +385,7 @@ broadphase_step(w: WorldState, bp_in: BroadphaseArena, skip_all: bool) -> Broadp
             initial .count = 0;
             initial .pa = bp.pa;
             initial .pb = bp.pb;
-            while i < n && count < max_pairs;
+            while i < n && .count < max_pairs;
             if !any_slp || get_i(w_slp, i, 0) < SLEEP_SKIP_TICKS {
                 p = probe_body_aabb(
                     w_px,
@@ -400,14 +400,14 @@ broadphase_step(w: WorldState, bp_in: BroadphaseArena, skip_all: bool) -> Broadp
                     bp_next,
                     b,
                     i,
-                    count,
-                    pa,
-                    pb,
+                    .count,
+                    .pa,
+                    .pb,
                 );
-                count' = p.count;
-                pa' = p.pa;
-                pb' = p.pb;
-            };
+                .count' = p.count;
+                .pa' = p.pa;
+                .pb' = p.pb;
+            }
         };
         with_broadphase_pairs(bp, fin.count, fin.pa, fin.pb)
     }

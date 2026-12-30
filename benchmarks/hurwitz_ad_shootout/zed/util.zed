@@ -46,7 +46,9 @@ abs_f64(x: f64) -> f64 = if x < ZERO { -x } else { x };
 /// Quantizes `v` to micro-units (`round(v * 1e6)`), matching the C11 reference `quantize_f64`.
 quantize_f64(v: f64) -> int {
     scaled = v * QUANT_SCALE;
-    if scaled >= ZERO { trunc(scaled + HALF) else #notFinite -> @sentinel 0 } else { trunc(scaled - HALF) else #notFinite -> @sentinel 0 }
+    if scaled >= ZERO { trunc(scaled + HALF) else #notFinite -> @sentinel 0 } else {
+        trunc(scaled - HALF) else #notFinite -> @sentinel 0
+    }
 }
 
 /// Mixes a signed quantized integer into a 56-bit checksum accumulator.
@@ -93,16 +95,16 @@ parse_uint(s: Utf8String, fallback: int[1..=10000000]) -> int[1..=10000000] {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw || v < 1 { fallback } else { v }

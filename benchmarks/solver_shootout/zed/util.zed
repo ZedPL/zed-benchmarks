@@ -36,10 +36,10 @@ local fmt_nonneg(v: int[0..]) -> Utf8String {
         rev = loop {
             initial .cur: int[0..] = v;
             initial .digs: [Utf8String] = [];
-            while cur > 0;
-            d: int[0..=9] = cur mod DEC_BASE;
-            digs' = digs.push(dec_digit(d));
-            cur' = cur div DEC_BASE;
+            while .cur > 0;
+            d: int[0..=9] = .cur mod DEC_BASE;
+            .digs' = .digs.push(dec_digit(d));
+            .cur' = .cur div DEC_BASE;
         }.digs;
         n = rev.len();
         fwd = loop i {
@@ -47,7 +47,7 @@ local fmt_nonneg(v: int[0..]) -> Utf8String {
             while i < n;
             idx = n - 1 - i;
             ch = rev[idx] else #outOfBounds -> @sentinel "0";
-            out' = out.push(ch);
+            .out' = .out.push(ch);
         }.out;
         fwd.concat("")
     }
@@ -79,15 +79,15 @@ parse_uint(s: Utf8String, fallback: int) -> int {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    acc' = acc * DEC_BASE + (b - ASCII_ZERO);
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    .acc' = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw && parsed.acc > 0 { parsed.acc } else { fallback }
     }

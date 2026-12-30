@@ -58,13 +58,13 @@ local merge_runs(src: [f64], lo: int, mid: int, hi: int, acc: [f64]) -> [f64] = 
     initial .i = lo;
     initial .j = mid;
     initial .out = acc;
-    while i < mid || j < hi;
-    if i < mid && (j >= hi || f64_at(src, i) <= f64_at(src, j)) {
-        out' = out.push(f64_at(src, i));
-        i' = i + STEP_ONE;
+    while .i < mid || .j < hi;
+    if .i < mid && (.j >= hi || f64_at(src, .i) <= f64_at(src, .j)) {
+        .out' = .out.push(f64_at(src, .i));
+        .i' = .i + STEP_ONE;
     } else {
-        out' = out.push(f64_at(src, j));
-        j' = j + STEP_ONE;
+        .out' = .out.push(f64_at(src, .j));
+        .j' = .j + STEP_ONE;
     }
 }.out;
 
@@ -78,7 +78,7 @@ local merge_pass(src: [f64], width: int) -> [f64] {
         while lo < n;
         mid = min(lo + width, n);
         hi = min(lo + step, n);
-        out' = merge_runs(src, lo, mid, hi, out);
+        .out' = merge_runs(src, lo, mid, hi, .out);
         lo' = lo + step;
     }.out
 }
@@ -91,7 +91,7 @@ sort_f64(xs: [f64]) -> [f64] {
             initial width = STEP_ONE;
             initial .cur = xs;
             while width < n;
-            cur' = merge_pass(cur, width);
+            .cur' = merge_pass(.cur, width);
             width' = width * DIV_TWO;
         }.cur
     }
@@ -116,7 +116,7 @@ compute_stats(xs: [f64]) -> SampleStats {
         initial .out: [f64] = [];
         while i < xs.len;
         v = xs[i];
-        out' = if is_finite_f64(v) { out.push(v) } else { out };
+        .out' = if is_finite_f64(v) { .out.push(v) } else { .out };
     }.out;
     if fin.len == IDX_ZERO {
         SampleStats(count: IDX_ZERO, min_v: 0.0, max_v: 0.0, mean_v: 0.0, median_v: 0.0, iqr_v: 0.0)
@@ -125,7 +125,7 @@ compute_stats(xs: [f64]) -> SampleStats {
         total = loop i {
             initial .acc = 0.0;
             while i < s.len;
-            acc' = acc + s[i];
+            .acc' = .acc + s[i];
         }.acc;
         q25 = quantile_sorted(s, QUARTER);
         q50 = quantile_sorted(s, HALF);
@@ -146,16 +146,16 @@ ln_f64(x: f64) -> f64 = if !is_finite_f64(x) || x <= 0.0 { 0.0 } else {
     red = loop {
         initial .m = x;
         initial .k = IDX_ZERO;
-        while m >= 2.0;
-        m' = m * HALF;
-        k' = k + STEP_ONE;
+        while .m >= 2.0;
+        .m' = .m * HALF;
+        .k' = .k + STEP_ONE;
     };
     red2 = loop {
         initial .m = red.m;
         initial .k = red.k;
-        while m < 1.0;
-        m' = m * 2.0;
-        k' = k - STEP_ONE;
+        while .m < 1.0;
+        .m' = .m * 2.0;
+        .k' = .k - STEP_ONE;
     };
     y = (red2.m - 1.0) / (red2.m + 1.0);
     y2 = y * y;
@@ -164,8 +164,8 @@ ln_f64(x: f64) -> f64 = if !is_finite_f64(x) || x <= 0.0 { 0.0 } else {
         initial .term = y;
         initial .acc = 0.0;
         while i < SERIES_TERMS;
-        acc' = acc + term / f64(2 * i + STEP_ONE);
-        term' = term * y2;
+        .acc' = .acc + .term / f64(2 * i + STEP_ONE);
+        .term' = .term * y2;
         i' = i + STEP_ONE;
     }.acc;
     2.0 * sum + f64(red2.k) * LN_2
@@ -182,8 +182,8 @@ exp_f64(x: f64) -> f64 = if !is_finite_f64(x) { 0.0 } else {
         initial .term = 1.0;
         initial .acc = 1.0;
         while i <= SERIES_TERMS;
-        term' = term * r / f64(i);
-        acc' = acc + term';
+        .term' = .term * r / f64(i);
+        .acc' = .acc + .term';
         i' = i + STEP_ONE;
     }.acc;
     scale_pow2(poly, k)
@@ -197,7 +197,7 @@ local scale_pow2(v: f64, k: int) -> f64 {
         initial i = IDX_ZERO;
         initial .acc = v;
         while i < n;
-        acc' = acc * fac;
+        .acc' = .acc * fac;
         i' = i + STEP_ONE;
     }.acc
 }
@@ -210,9 +210,9 @@ geomean_f64(xs: [f64]) -> f64 {
         while i < xs.len;
         v = xs[i];
         if is_finite_f64(v) && v > EPS_POS {
-            sum' = sum + ln_f64(v);
-            cnt' = cnt + STEP_ONE;
-        };
+            .sum' = .sum + ln_f64(v);
+            .cnt' = .cnt + STEP_ONE;
+        }
     };
     if res.cnt == IDX_ZERO { 0.0 } else { exp_f64(res.sum / f64(res.cnt)) }
 }

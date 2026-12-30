@@ -62,12 +62,12 @@ active_langs(doc: JsonDoc, bnodes: [int], candidates: [Utf8String]) -> [Utf8Stri
     lk = candidates[li];
     has_any = loop bi {
         initial .found = false;
-        while bi < bnodes.len && !found;
+        while bi < bnodes.len && !.found;
         bn = bnodes[bi];
         ln = json_get(doc, langs_map_node(doc, bn), lk);
-        found' = if ln >= 0 && lang_cold_ms(doc, ln) > 0.0 { true } else { found };
+        .found' = if ln >= 0 && lang_cold_ms(doc, ln) > 0.0 { true } else { .found };
     }.found;
-    out' = if has_any { out.push(lk) } else { out };
+    .out' = if has_any { .out.push(lk) } else { .out };
 }.out;
 
 /// Renders one benchmark's grouped borderless bars inside an overview panel.
@@ -103,7 +103,7 @@ local overview_bench_bars(
         tag: [SceneNode] = if lk == "zed" && rat > 0.0 {
             pill_label(bx + bw * 0.5, yt - 10.0, fmt_ratio(rat), COLORS[#zed], true, #middle, true)
         } else { [] };
-        acc' = acc.concat(bar).concat(tag);
+        .acc' = .acc.concat(bar).concat(tag);
     }.acc
 }
 
@@ -126,7 +126,7 @@ local overview_panel(
     tl = loop k {
         initial .acc: [Utf8String] = [];
         while k < tks.len;
-        acc' = acc.push(fmt_ratio(tks[k]));
+        .acc' = .acc.push(fmt_ratio(tks[k]));
     }.acc;
     ref_y = scale_map(sc_y, 1.0);
     chrome = tufte_panel(px, py, pw, ph, title, [], ys)
@@ -138,7 +138,7 @@ local overview_panel(
         initial .acc: [SceneNode] = [];
         while i < bnodes.len;
         bn = bnodes[i];
-        acc' = acc.concat(
+        .acc' = .acc.concat(
             overview_bench_bars(
                 doc,
                 bn,
@@ -169,8 +169,8 @@ render_overview_vs_c_svg(doc: JsonDoc) -> AuditedSvg {
         initial .cs: [Utf8String] = [];
         while i < all_l.len;
         lk = all_l[i];
-        ls' = ls.push(lang_display(lk));
-        cs' = cs.push(lang_color(lk));
+        .ls' = .ls.push(lang_display(lk));
+        .cs' = .cs.push(lang_color(lk));
     };
     (leg_nodes, leg_y, leg_ok) = header_legend(w, hdr_y + 4.0, lbls.ls, lbls.cs);
     px = 104.0;

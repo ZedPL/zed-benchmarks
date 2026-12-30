@@ -38,8 +38,8 @@ local mp_extract_quoted(buf: [int], start: int, end: int, key_eq: [int]) -> [int
         s = idx + key_eq.len;
         e = loop {
             initial .p = s;
-            while p < end && mp_byte(buf, p, 0) != 34;
-            p' = p + 1;
+            while .p < end && mp_byte(buf, .p, 0) != 34;
+            .p' = .p + 1;
         }.p;
         if e >= end then [] else buf.slice(s, e)
     }
@@ -54,30 +54,30 @@ local mp_parse_part_headers(body: [int], start: int) -> MpPartHdrs {
         initial .ctype: [int] = [];
         initial .hdone = false;
         initial .herr = false;
-        while !hdone && !herr;
-        le = http_find_crlf(body, hp, body.len);
+        while !.hdone && !.herr;
+        le = http_find_crlf(body, .hp, body.len);
         if le < 0 {
-            herr' = true;
-        } else if le == hp {
-            hdone' = true;
-            hp' = le + 2;
+            .herr' = true;
+        } else if le == .hp {
+            .hdone' = true;
+            .hp' = le + 2;
         } else {
             col = loop {
-                initial .p = hp;
-                while p < le && mp_byte(body, p, 0) != 58;
-                p' = p + 1;
+                initial .p = .hp;
+                while .p < le && mp_byte(body, .p, 0) != 58;
+                .p' = .p + 1;
             }.p;
-            nsp = ByteSpan(off: hp, len: col - hp);
+            nsp = ByteSpan(off: .hp, len: col - .hp);
             if http_span_eq_str(body, nsp, "content-disposition", true) {
-                name' = mp_extract_quoted(body, col + 1, le, http_str_bytes("name=\""));
-                fname' = mp_extract_quoted(body, col + 1, le, http_str_bytes("filename=\""));
+                .name' = mp_extract_quoted(body, col + 1, le, http_str_bytes("name=\""));
+                .fname' = mp_extract_quoted(body, col + 1, le, http_str_bytes("filename=\""));
             } else if http_span_eq_str(body, nsp, "content-type", true) {
                 vs = http_trim_left(body, col + 1, le);
                 ve = http_trim_right(body, vs, le);
-                ctype' = body.slice(vs, ve);
-            };
-            hp' = le + 2;
-        };
+                .ctype' = body.slice(vs, ve);
+            }
+            .hp' = le + 2;
+        }
     };
     MpPartHdrs(
         next_pos: lp.hp,
@@ -103,9 +103,13 @@ http1_extract_boundary(raw: [int], ct: ByteSpan) -> [int] | #badRequest {
             s = if quoted then vs + 1 else vs;
             ve = loop {
                 initial .p = s;
-                while p < end
-                    && (if quoted then mp_byte(raw, p, 0) != 34 else !(mp_byte(raw, p, 0) is int[9, 32, 59]));
-                p' = p + 1;
+                while .p < end
+                    && (if quoted then mp_byte(raw, .p, 0) != 34 else !(mp_byte(
+                        raw,
+                        .p,
+                        0,
+                    ) is int[9, 32, 59]));
+                .p' = .p + 1;
             }.p;
             blen = ve - s;
             if quoted && ve >= end || blen < 1 || blen > 70 { #badRequest } else { raw.slice(s, ve) }
@@ -126,19 +130,19 @@ http1_parse_multipart(body: [int], boundary: [int], max_parts: int) -> [Multipar
             initial .parts: [MultipartPart] = [];
             initial .done = false;
             initial .err = 0;
-            while !done && err == 0;
+            while !.done && .err == 0;
             b0 = mp_byte(body, pos, -1);
             b1 = mp_byte(body, pos + 1, -1);
             if b0 == 45 && b1 == 45 {
-                done' = true;
+                .done' = true;
             } else if b0 != 13 || b1 != 10 {
-                err' = 1;
-            } else if parts.len >= max_parts {
-                err' = 2;
+                .err' = 1;
+            } else if .parts.len >= max_parts {
+                .err' = 2;
             } else {
                 hdr = mp_parse_part_headers(body, pos + 2);
                 if !hdr.ok {
-                    err' = 1;
+                    .err' = 1;
                 } else {
                     nxt = http_kmp_find(
                         body,
@@ -146,9 +150,9 @@ http1_parse_multipart(body: [int], boundary: [int], max_parts: int) -> [Multipar
                         crlf_delim,
                     );
                     if nxt < hdr.next_pos {
-                        err' = 1;
+                        .err' = 1;
                     } else {
-                        parts' = parts.push(
+                        .parts' = .parts.push(
                             MultipartPart(
                                 name: hdr.name,
                                 filename: hdr.filename,
@@ -158,9 +162,9 @@ http1_parse_multipart(body: [int], boundary: [int], max_parts: int) -> [Multipar
                             ),
                         );
                         pos' = nxt + crlf_delim.len;
-                    };
-                };
-            };
+                    }
+                }
+            }
         };
         if lp.err == 1 then #badRequest else if lp.err == 2 then #payloadTooLarge else lp.parts
     }
@@ -173,7 +177,7 @@ http1_stream_upload_stats(body: [int], parts: [MultipartPart]) -> HttpUploadStat
         sum = loop i {
             initial .s = 0;
             while i < body.len;
-            s' = s + bitAnd(body[i], 0xFF);
+            .s' = .s + bitAnd(body[i], 0xFF);
         }.s;
         crc = bitXor(http_crc32_update(tbl, 4294967295, body, 0, body.len), 4294967295);
         HttpUploadStats(total_bytes: body.len, byte_sum: sum, crc32: crc, part_count: 1)
@@ -187,11 +191,11 @@ http1_stream_upload_stats(body: [int], parts: [MultipartPart]) -> HttpUploadStat
             p_sum = loop j {
                 initial .s = 0;
                 while j < pt.body_len;
-                s' = s + bitAnd(mp_byte(body, pt.body_off + j, 0), 0xFF);
+                .s' = .s + bitAnd(mp_byte(body, pt.body_off + j, 0), 0xFF);
             }.s;
-            tot' = tot + pt.body_len;
-            sum' = sum + p_sum;
-            crc' = http_crc32_update(tbl, crc, body, pt.body_off, pt.body_len);
+            .tot' = .tot + pt.body_len;
+            .sum' = .sum + p_sum;
+            .crc' = http_crc32_update(tbl, .crc, body, pt.body_off, pt.body_len);
         };
         HttpUploadStats(
             total_bytes: lp.tot,

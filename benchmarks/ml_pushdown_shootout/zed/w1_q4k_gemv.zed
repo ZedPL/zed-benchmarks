@@ -28,24 +28,24 @@ local mk_q4k_matrix(n_rows: int) -> Q4KMatrix {
         initial .out: [f64] = [];
         while r < n_rows;
         h = bitAnd(r * 2654435761 + 101, 255);
-        out' = out.push(0.002 + f64(h) * 0.000015);
+        .out' = .out.push(0.002 + f64(h) * 0.000015);
     }.out;
     dmin = loop r {
         initial .out: [f64] = [];
         while r < n_rows;
         h = bitAnd(r * 2246822519 + 202, 255);
-        out' = out.push(0.001 + f64(h) * 0.00001);
+        .out' = .out.push(0.001 + f64(h) * 0.00001);
     }.out;
     tot_sb = n_rows * SUB_BLOCKS;
     sc = loop i {
         initial .out: [int] = [];
         while i < tot_sb;
-        out' = out.push(1 + bitAnd(i * 37 + 11, 62));
+        .out' = .out.push(1 + bitAnd(i * 37 + 11, 62));
     }.out;
     mn = loop i {
         initial .out: [int] = [];
         while i < tot_sb;
-        out' = out.push(bitAnd(i * 53 + 7, 63));
+        .out' = .out.push(bitAnd(i * 53 + 7, 63));
     }.out;
     tot_b = n_rows * SB_BYTES;
     qs = loop i {
@@ -53,7 +53,7 @@ local mk_q4k_matrix(n_rows: int) -> Q4KMatrix {
         while i < tot_b;
         lo = bitAnd(i * 1103515245 + 12345, 15);
         hi = bitAnd(i * 1664525 + 1013904223, 15);
-        out' = out.push(bitOr(lo, shl(hi, 4)));
+        .out' = .out.push(bitOr(lo, shl(hi, 4)));
     }.out;
     Q4KMatrix(rows: n_rows, d:, dmin:, sc:, mn:, qs:)
 }
@@ -62,7 +62,7 @@ local mk_q4k_matrix(n_rows: int) -> Q4KMatrix {
 local mk_input_x() -> [f64] = loop i {
     initial .out: [f64] = [];
     while i < QK_K;
-    out' = out.push(f64((i * 19 + 7) mod 31 - 15) * 0.04);
+    .out' = .out.push(f64((i * 19 + 7) mod 31 - 15) * 0.04);
 }.out;
 
 /// Precomputes the 8 sub-block sums of [x] (`sum_{k=0..31} x[sb*32 + k]`) once before GEMV.
@@ -73,9 +73,9 @@ local mk_sub_sums(x: [f64]) -> [f64] = loop sb {
     s = loop k {
         initial .acc = 0.0;
         while k < SUB_W;
-        acc' = acc + get_f(x, base + k);
+        .acc' = .acc + get_f(x, base + k);
     }.acc;
-    out' = out.push(s);
+    .out' = .out.push(s);
 }.out;
 
 /// Computes a single Q4_K super-block row dot product `sum_sb (d*sc*dot(q,x) - dmin*mn*sum_x[sb])`.
@@ -97,9 +97,9 @@ local q4k_row_dot(w: Q4KMatrix, r: int, x: [f64], x_sums: [f64]) -> f64 {
             byte = get_i(w.qs, qb + j);
             lo = f64(bitAnd(byte, 15));
             hi = f64(bitAnd(shr(byte, 4), 15));
-            s' = s + lo * get_f(x, xb + 2 * j) + hi * get_f(x, xb + 2 * j + 1);
+            .s' = .s + lo * get_f(x, xb + 2 * j) + hi * get_f(x, xb + 2 * j + 1);
         }.s;
-        acc' = acc + dr * sc_v * dot - dmr * mn_v * get_f(x_sums, sb);
+        .acc' = .acc + dr * sc_v * dot - dmr * mn_v * get_f(x_sums, sb);
     }.acc
 }
 
@@ -116,17 +116,17 @@ run_w1_q4k_gemv(n_rows: int) -> Utf8String {
         while r < n_rows;
         y = q4k_row_dot(w, r, x, x_sums);
         val = f64((r * 13 + 5) mod 29 - 14) * 0.1;
-        chk' = mix_hash(chk, quant_f6(y));
-        if y > m {
-            sc_e = if r == 0 then 0.0 else exp_f(m - y);
-            l' = l * sc_e + 1.0;
-            v_acc' = v_acc * sc_e + val;
-            m' = y;
+        .chk' = mix_hash(.chk, quant_f6(y));
+        if y > .m {
+            sc_e = if r == 0 then 0.0 else exp_f(.m - y);
+            .l' = .l * sc_e + 1.0;
+            .v_acc' = .v_acc * sc_e + val;
+            .m' = y;
         } else {
-            wt = exp_f(y - m);
-            l' = l + wt;
-            v_acc' = v_acc + wt * val;
-        };
+            wt = exp_f(y - .m);
+            .l' = .l + wt;
+            .v_acc' = .v_acc + wt * val;
+        }
     };
     out_val = res.v_acc / res.l;
     [

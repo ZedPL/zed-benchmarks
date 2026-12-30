@@ -77,10 +77,10 @@ local h1_handle_db_update(db: ArenaDb, wire: [int], lim: HttpLimits) -> (ArenaDb
                 while i < cnt;
                 rid = (qid + i - 1) mod n + 1;
                 ridx = rid - 1;
-                old_v = rows[ridx] else #outOfBounds -> @sentinel 0;
+                old_v = .rows[ridx] else #outOfBounds -> @sentinel 0;
                 nv = bitAnd(old_v * 1103515245 + 12345, 2147483647) mod 10000 + 1;
-                rows' = if ridx >= 0 && ridx < rows.len { rows.set(ridx, nv) } else { rows };
-                arr' = http_append_bytes(if i > 0 then arr.push(44) else arr, json_encode_db_row(rid, nv));
+                .rows' = if ridx >= 0 && ridx < .rows.len { .rows.set(ridx, nv) } else { .rows };
+                .arr' = http_append_bytes(if i > 0 then .arr.push(44) else .arr, json_encode_db_row(rid, nv));
             };
             resp = arena_resp(200, req.keep_alive, http_str_bytes("application/json"), upd.arr.push(93));
             (ArenaDb(rows: upd.rows), http1_serialize_response(resp, false) else #badRequest -> @sentinel [])
@@ -99,7 +99,7 @@ local mk_pipeline_wire() -> [int] {
     loop i {
         initial .acc: [int] = [];
         while i < 4;
-        acc' = http_append_bytes(acc, blk);
+        .acc' = http_append_bytes(.acc, blk);
     }.acc
 }
 
@@ -184,13 +184,13 @@ local run_h1_batch(fx: H1Fixture, acc: FnvAcc, steps: int) -> (H1Fixture, FnvAcc
         initial .a = acc;
         while i < steps;
         if fx.wid == 9 {
-            (ndb, resp) = h1_handle_db_update(cur_db, fx.wire, fx.lim);
-            cur_db' = ndb;
-            a' = fnv_fold_bytes(a, resp, 1);
+            (ndb, resp) = h1_handle_db_update(.cur_db, fx.wire, fx.lim);
+            .cur_db' = ndb;
+            .a' = fnv_fold_bytes(.a, resp, 1);
         } else {
-            resp = arena_handle_http1(fx.router, fx.files, cur_db, fx.wire, fx.lim);
-            a' = fnv_fold_bytes(a, resp, fx.rpi);
-        };
+            resp = arena_handle_http1(fx.router, fx.files, .cur_db, fx.wire, fx.lim);
+            .a' = fnv_fold_bytes(.a, resp, fx.rpi);
+        }
     };
     (fx with { db = lp.cur_db }, lp.a)
 }
@@ -250,5 +250,5 @@ main(m: MainArgs) {
             res
         };
         m.stdout <- fmt_parity_line(opts.workload, opts.iters, acc);
-    };
+    }
 }

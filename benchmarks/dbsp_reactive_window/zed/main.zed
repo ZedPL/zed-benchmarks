@@ -51,12 +51,12 @@ local parse_nonneg_int(s: Utf8String, fallback: int[1..=10000000]) -> int[0..=10
         while !done && idx < s.len();
         b = s.byte_at(idx);
         if b is int[48..=57] {
-            next_acc = acc * 10 + (b - 48);
-            acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
-            saw' = true;
+            next_acc = .acc * 10 + (b - 48);
+            .acc' = if next_acc > MAX_N { MAX_N } else { next_acc };
+            .saw' = true;
         } else {
             done' = true;
-        };
+        }
     };
     if res.saw { res.acc } else { fallback }
 }
@@ -66,7 +66,7 @@ local make_zeros(len: int[0..]) -> [int] {
     fin = loop i {
         initial .arr: [int] = [];
         while i < len;
-        arr' = arr.push(0);
+        .arr' = .arr.push(0);
     };
     fin.arr
 }
@@ -76,7 +76,7 @@ local make_key_zeros(len: int[0..]) -> [KeyIdx] {
     fin = loop i {
         initial .arr: [KeyIdx] = [];
         while i < len;
-        arr' = arr.push(0);
+        .arr' = .arr.push(0);
     };
     fin.arr
 }
@@ -88,7 +88,7 @@ local compute_snapshot(grp_sum: [int], grp_cnt: [int]) -> int {
         while k < NUM_KEYS;
         gs = grp_sum[k] else #outOfBounds -> @sentinel 0;
         gc = grp_cnt[k] else #outOfBounds -> @sentinel 0;
-        snap' = snap + (k + 1) * (gs * 17 + gc);
+        .snap' = .snap + (k + 1) * (gs * 17 + gc);
     };
     fin.snap
 }
@@ -106,25 +106,33 @@ local run_stream(n: int[0..]) -> WindowDigest {
         initial .acc_win = 0;
         initial .acc_grp = 0;
         while i < warm_n;
-        nseed = (seed * 1664525 + 1013904223) mod 1073741824;
+        nseed = (.seed * 1664525 + 1013904223) mod 1073741824;
         key_in: KeyIdx = nseed div 65536 mod NUM_KEYS;
         delta_in = nseed div 256 mod 201 - 100;
         slot: int[0..=63] = i mod WINDOW_W;
 
-        cur_gs = grp_sum[key_in] else #outOfBounds -> @sentinel 0;
-        cur_gc = grp_cnt[key_in] else #outOfBounds -> @sentinel 0;
+        cur_gs = .grp_sum[key_in] else #outOfBounds -> @sentinel 0;
+        cur_gc = .grp_cnt[key_in] else #outOfBounds -> @sentinel 0;
         new_gs = cur_gs + delta_in;
         new_gc = cur_gc + 1;
-        nwin_sum = win_sum + delta_in;
+        nwin_sum = .win_sum + delta_in;
 
-        ring_key' = if slot < ring_key.len { ring_key.set(slot, key_in) else #outOfBounds -> @sentinel ring_key } else { ring_key };
-        ring_delta' = if slot < ring_delta.len { ring_delta.set(slot, delta_in) else #outOfBounds -> @sentinel ring_delta } else { ring_delta };
-        grp_sum' = if key_in < grp_sum.len { grp_sum.set(key_in, new_gs) else #outOfBounds -> @sentinel grp_sum } else { grp_sum };
-        grp_cnt' = if key_in < grp_cnt.len { grp_cnt.set(key_in, new_gc) else #outOfBounds -> @sentinel grp_cnt } else { grp_cnt };
-        win_sum' = nwin_sum;
-        acc_win' = acc_win + nwin_sum;
-        acc_grp' = acc_grp + new_gs * new_gc;
-        seed' = nseed;
+        .ring_key' = if slot < .ring_key.len {
+            .ring_key.set(slot, key_in) else #outOfBounds -> @sentinel .ring_key
+        } else { .ring_key };
+        .ring_delta' = if slot < .ring_delta.len {
+            .ring_delta.set(slot, delta_in) else #outOfBounds -> @sentinel .ring_delta
+        } else { .ring_delta };
+        .grp_sum' = if key_in < .grp_sum.len {
+            .grp_sum.set(key_in, new_gs) else #outOfBounds -> @sentinel .grp_sum
+        } else { .grp_sum };
+        .grp_cnt' = if key_in < .grp_cnt.len {
+            .grp_cnt.set(key_in, new_gc) else #outOfBounds -> @sentinel .grp_cnt
+        } else { .grp_cnt };
+        .win_sum' = nwin_sum;
+        .acc_win' = .acc_win + nwin_sum;
+        .acc_grp' = .acc_grp + new_gs * new_gc;
+        .seed' = nseed;
     };
     rem_n: int[0..] = if n > WINDOW_W { n - WINDOW_W } else { 0 };
     fin = loop j {
@@ -148,22 +156,30 @@ local run_stream(n: int[0..]) -> WindowDigest {
         ring_delta' = if slot < ring_delta.len { ring_delta.set(slot, delta_in) } else { ring_delta };
 
         // Evict the expired ring-buffer event before inserting the incoming event.
-        prev_s = grp_sum[old_k] else #outOfBounds -> @sentinel 0;
-        gs1: [int] = if old_k < grp_sum.len { grp_sum.set(old_k, prev_s - old_d) else #outOfBounds -> @sentinel grp_sum } else { grp_sum };
-        prev_c = grp_cnt[old_k] else #outOfBounds -> @sentinel 0;
-        gc1: [int] = if old_k < grp_cnt.len { grp_cnt.set(old_k, prev_c - 1) else #outOfBounds -> @sentinel grp_cnt } else { grp_cnt };
+        prev_s = .grp_sum[old_k] else #outOfBounds -> @sentinel 0;
+        gs1: [int] = if old_k < .grp_sum.len {
+            .grp_sum.set(old_k, prev_s - old_d) else #outOfBounds -> @sentinel .grp_sum
+        } else { .grp_sum };
+        prev_c = .grp_cnt[old_k] else #outOfBounds -> @sentinel 0;
+        gc1: [int] = if old_k < .grp_cnt.len {
+            .grp_cnt.set(old_k, prev_c - 1) else #outOfBounds -> @sentinel .grp_cnt
+        } else { .grp_cnt };
 
         cur_gs = gs1[key_in] else #outOfBounds -> @sentinel 0;
         cur_gc = gc1[key_in] else #outOfBounds -> @sentinel 0;
         new_gs = cur_gs + delta_in;
         new_gc = cur_gc + 1;
-        nwin_sum = win_sum - old_d + delta_in;
+        nwin_sum = .win_sum - old_d + delta_in;
 
-        grp_sum' = if key_in < gs1.len { gs1.set(key_in, new_gs) else #outOfBounds -> @sentinel gs1 } else { gs1 };
-        grp_cnt' = if key_in < gc1.len { gc1.set(key_in, new_gc) else #outOfBounds -> @sentinel gc1 } else { gc1 };
-        win_sum' = nwin_sum;
-        acc_win' = acc_win + nwin_sum;
-        acc_grp' = acc_grp + new_gs * new_gc;
+        .grp_sum' = if key_in < gs1.len { gs1.set(key_in, new_gs) else #outOfBounds -> @sentinel gs1 } else {
+            gs1
+        };
+        .grp_cnt' = if key_in < gc1.len { gc1.set(key_in, new_gc) else #outOfBounds -> @sentinel gc1 } else {
+            gc1
+        };
+        .win_sum' = nwin_sum;
+        .acc_win' = .acc_win + nwin_sum;
+        .acc_grp' = .acc_grp + new_gs * new_gc;
         seed' = nseed;
     };
     snap = compute_snapshot(fin.grp_sum, fin.grp_cnt);

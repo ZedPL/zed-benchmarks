@@ -107,14 +107,14 @@ local scan_stream(n: int) -> (int, int, int) {
         initial .in_word = false;
         initial .chk = FNV1A_OFFSET_32;
         while i < n;
-        r1 = next_rng(rng);
+        r1 = next_rng(.rng);
         b = gen_byte(i, r1);
         ws = is_ws(b);
-        rng' = r1;
-        lines' = if b == ASCII_LF then lines + 1 else lines;
-        words' = if !ws && !in_word then words + 1 else words;
-        in_word' = !ws;
-        chk' = fnv1a_byte(chk, b);
+        .rng' = r1;
+        .lines' = if b == ASCII_LF then .lines + 1 else .lines;
+        .words' = if !ws && !.in_word then .words + 1 else .words;
+        .in_word' = !ws;
+        .chk' = fnv1a_byte(.chk, b);
     };
     (res.lines, res.words, res.chk)
 }
@@ -150,15 +150,15 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=4000000]) -> int[0..=400
             initial .acc: int[0..=4000000] = 0;
             initial .saw = false;
             initial .done = false;
-            while !done && i < len;
+            while !.done && i < len;
             b = s.byte_at(i);
             if b >= ASCII_ZERO && b <= ASCII_NINE {
-                next = acc * DEC_RADIX + (b - ASCII_ZERO);
-                acc' = if next <= MAX_N then next else MAX_N;
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_RADIX + (b - ASCII_ZERO);
+                .acc' = if next <= MAX_N then next else MAX_N;
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }

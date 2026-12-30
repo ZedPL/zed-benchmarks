@@ -60,10 +60,10 @@ local dec_l5(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
         initial .weight: I62 = 0;
         initial .pkind: int[0..=2] = 0;
         initial .pval: U62 = 0;
-        while pos < end && step < 1048575;
-        tb = buf[pos] else #outOfBounds -> @sentinel 0;
-        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
-            dec_varint_u42(buf, pos, end)
+        while .pos < end && step < 1048575;
+        tb = buf[.pos] else #outOfBounds -> @sentinel 0;
+        tpk = if tb < VARINT_CONT { shl(min(.pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, .pos, end)
         };
         tg = bitAnd(tpk, MASK_U42);
         p0: Pos = min(max(shr(tpk, 42), 0), 1048575);
@@ -71,30 +71,35 @@ local dec_l5(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
         wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
             pk = dec_varint_u42(buf, p0, end);
-            id' = bitAnd(pk, MASK_U42);
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .id' = bitAnd(pk, MASK_U42);
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 2 {
             pk = dec_varint_u42(buf, p0, end);
-            weight' = zigzag_decode(bitAnd(pk, MASK_U42));
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .weight' = zigzag_decode(bitAnd(pk, MASK_U42));
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 3 {
             pk = dec_varint_u42(buf, p0, end);
-            pkind' = 1;
-            pval' = bitAnd(pk, MASK_U42);
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .pkind' = 1;
+            .pval' = bitAnd(pk, MASK_U42);
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 4 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
-            pkind' = 2;
-            pval' = chk_hash_slice(buf, s0, se);
-            pos' = se;
+            .pkind' = 2;
+            .pval' = chk_hash_slice(buf, s0, se);
+            .pos' = se;
         } else {
-            pos' = skip_field(buf, p0, end, wtype);
-        };
+            .pos' = skip_field(buf, p0, end, wtype);
+        }
     };
-    h1 = t_chk_mix(t_chk_mix(h, min(max(st.id, -4611686018427387903), 4611686018427387903)), min(max(st.weight, -4611686018427387903), 4611686018427387903));
-    if st.pkind != 0 { t_chk_mix(h1, min(max(st.pval, -4611686018427387903), 4611686018427387903)) } else { h1 }
+    h1 = t_chk_mix(
+        t_chk_mix(h, min(max(st.id, -4611686018427387903), 4611686018427387903)),
+        min(max(st.weight, -4611686018427387903), 4611686018427387903),
+    );
+    if st.pkind != 0 { t_chk_mix(h1, min(max(st.pval, -4611686018427387903), 4611686018427387903)) } else {
+        h1
+    }
 }
 
 /// Acyclic fallback child-folding loop calling `dec_l5` when child count != 2.
@@ -112,11 +117,11 @@ local dec_l4_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
-            acc' = dec_l5(buf, s0, se, acc);
+            .acc' = dec_l5(buf, s0, se, .acc);
             pos' = se;
         } else {
             pos' = skip_field(buf, p0, end, wtype);
-        };
+        }
     }.acc
 }
 
@@ -131,10 +136,10 @@ local dec_l4(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
         initial .ccnt: Pos = 0;
         initial .c0: U62 = 0;
         initial .c1: U62 = 0;
-        while pos < end && step < 1048575;
-        tb = buf[pos] else #outOfBounds -> @sentinel 0;
-        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
-            dec_varint_u42(buf, pos, end)
+        while .pos < end && step < 1048575;
+        tb = buf[.pos] else #outOfBounds -> @sentinel 0;
+        tpk = if tb < VARINT_CONT { shl(min(.pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, .pos, end)
         };
         tg = bitAnd(tpk, MASK_U42);
         p0: Pos = min(max(shr(tpk, 42), 0), 1048575);
@@ -142,34 +147,36 @@ local dec_l4(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
         wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
             pk = dec_varint_u42(buf, p0, end);
-            id' = bitAnd(pk, MASK_U42);
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .id' = bitAnd(pk, MASK_U42);
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 2 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
             sp: U62 = bitAnd(shl(s0, 24) + se, MASK_U62);
-            c0' = if ccnt == 0 { sp } else { c0 };
-            c1' = if ccnt == 1 { sp } else { c1 };
-            ccnt' = min(ccnt + 1, 1048575);
-            pos' = se;
+            .c0' = if .ccnt == 0 { sp } else { .c0 };
+            .c1' = if .ccnt == 1 { sp } else { .c1 };
+            .ccnt' = min(.ccnt + 1, 1048575);
+            .pos' = se;
         } else if fnum == 3 {
             pk = dec_varint_u42(buf, p0, end);
-            mkind' = 1;
-            mlo' = bitAnd(pk, MASK_U42);
-            mhi' = 0;
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .mkind' = 1;
+            .mlo' = bitAnd(pk, MASK_U42);
+            .mhi' = 0;
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 4 {
-            mkind' = 2;
-            mlo' = dec_fixed32(buf, p0);
-            mhi' = dec_fixed32(buf, min(p0 + 4, 1048575));
-            pos' = min(p0 + 8, 1048575);
+            .mkind' = 2;
+            .mlo' = dec_fixed32(buf, p0);
+            .mhi' = dec_fixed32(buf, min(p0 + 4, 1048575));
+            .pos' = min(p0 + 8, 1048575);
         } else {
-            pos' = skip_field(buf, p0, end, wtype);
-        };
+            .pos' = skip_field(buf, p0, end, wtype);
+        }
     };
     h1 = t_chk_mix(h, min(max(st.id, -4611686018427387903), 4611686018427387903));
-    h2 = if st.mkind == 1 { t_chk_mix(h1, min(max(st.mlo, -4611686018427387903), 4611686018427387903)) } else if st.mkind == 2 {
+    h2 = if st.mkind == 1 {
+        t_chk_mix(h1, min(max(st.mlo, -4611686018427387903), 4611686018427387903))
+    } else if st.mkind == 2 {
         t_chk_mix_halves(h1, bitAnd(st.mlo, 4294967295), bitAnd(st.mhi, 4294967295))
     } else { h1 };
     if st.ccnt == 2 {
@@ -177,7 +184,7 @@ local dec_l4(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
             initial .acc: M31 = h2;
             while ci < 2;
             sp = if ci == 0 { st.c0 } else { st.c1 };
-            acc' = dec_l5(buf, min(max(shr(sp, 24), 0), 1048575), bitAnd(sp, 1048575), acc);
+            .acc' = dec_l5(buf, min(max(shr(sp, 24), 0), 1048575), bitAnd(sp, 1048575), .acc);
         }.acc
     } else if st.ccnt == 0 { h2 } else { dec_l4_fallback(buf, start, end, h2) }
 }
@@ -197,11 +204,11 @@ local dec_l3_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
-            acc' = dec_l4(buf, s0, se, acc);
+            .acc' = dec_l4(buf, s0, se, .acc);
             pos' = se;
         } else {
             pos' = skip_field(buf, p0, end, wtype);
-        };
+        }
     }.acc
 }
 
@@ -215,10 +222,10 @@ local dec_l3(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
         initial .ccnt: Pos = 0;
         initial .c0: U62 = 0;
         initial .c1: U62 = 0;
-        while pos < end && step < 1048575;
-        tb = buf[pos] else #outOfBounds -> @sentinel 0;
-        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
-            dec_varint_u42(buf, pos, end)
+        while .pos < end && step < 1048575;
+        tb = buf[.pos] else #outOfBounds -> @sentinel 0;
+        tpk = if tb < VARINT_CONT { shl(min(.pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, .pos, end)
         };
         tg = bitAnd(tpk, MASK_U42);
         p0: Pos = min(max(shr(tpk, 42), 0), 1048575);
@@ -226,39 +233,41 @@ local dec_l3(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
         wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
             pk = dec_varint_u42(buf, p0, end);
-            id' = bitAnd(pk, MASK_U42);
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .id' = bitAnd(pk, MASK_U42);
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 2 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
             sp: U62 = bitAnd(shl(s0, 24) + se, MASK_U62);
-            c0' = if ccnt == 0 { sp } else { c0 };
-            c1' = if ccnt == 1 { sp } else { c1 };
-            ccnt' = min(ccnt + 1, 1048575);
-            pos' = se;
+            .c0' = if .ccnt == 0 { sp } else { .c0 };
+            .c1' = if .ccnt == 1 { sp } else { .c1 };
+            .ccnt' = min(.ccnt + 1, 1048575);
+            .pos' = se;
         } else if fnum == 3 {
             pk = dec_varint_u42(buf, p0, end);
-            kind' = 1;
-            val' = zigzag_decode(bitAnd(pk, MASK_U42));
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .kind' = 1;
+            .val' = zigzag_decode(bitAnd(pk, MASK_U42));
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 4 {
             pk = dec_varint_u42(buf, p0, end);
-            kind' = 2;
-            val' = if bitAnd(pk, MASK_U42) != 0 { 1 } else { 0 };
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .kind' = 2;
+            .val' = if bitAnd(pk, MASK_U42) != 0 { 1 } else { 0 };
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else {
-            pos' = skip_field(buf, p0, end, wtype);
-        };
+            .pos' = skip_field(buf, p0, end, wtype);
+        }
     };
     h1 = t_chk_mix(h, min(max(st.id, -4611686018427387903), 4611686018427387903));
-    h2 = if st.kind != 0 { t_chk_mix(h1, min(max(st.val, -4611686018427387903), 4611686018427387903)) } else { h1 };
+    h2 = if st.kind != 0 { t_chk_mix(h1, min(max(st.val, -4611686018427387903), 4611686018427387903)) } else {
+        h1
+    };
     if st.ccnt == 2 {
         loop ci {
             initial .acc: M31 = h2;
             while ci < 2;
             sp = if ci == 0 { st.c0 } else { st.c1 };
-            acc' = dec_l4(buf, min(max(shr(sp, 24), 0), 1048575), bitAnd(sp, 1048575), acc);
+            .acc' = dec_l4(buf, min(max(shr(sp, 24), 0), 1048575), bitAnd(sp, 1048575), .acc);
         }.acc
     } else if st.ccnt == 0 { h2 } else { dec_l3_fallback(buf, start, end, h2) }
 }
@@ -278,11 +287,11 @@ local dec_l2_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
-            acc' = dec_l3(buf, s0, se, acc);
+            .acc' = dec_l3(buf, s0, se, .acc);
             pos' = se;
         } else {
             pos' = skip_field(buf, p0, end, wtype);
-        };
+        }
     }.acc
 }
 
@@ -296,10 +305,10 @@ local dec_l2(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
         initial .ccnt: Pos = 0;
         initial .c0: U62 = 0;
         initial .c1: U62 = 0;
-        while pos < end && step < 1048575;
-        tb = buf[pos] else #outOfBounds -> @sentinel 0;
-        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
-            dec_varint_u42(buf, pos, end)
+        while .pos < end && step < 1048575;
+        tb = buf[.pos] else #outOfBounds -> @sentinel 0;
+        tpk = if tb < VARINT_CONT { shl(min(.pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, .pos, end)
         };
         tg = bitAnd(tpk, MASK_U42);
         p0: Pos = min(max(shr(tpk, 42), 0), 1048575);
@@ -307,40 +316,42 @@ local dec_l2(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
         wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
             pk = dec_varint_u42(buf, p0, end);
-            id' = bitAnd(pk, MASK_U42);
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .id' = bitAnd(pk, MASK_U42);
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 2 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
             sp: U62 = bitAnd(shl(s0, 24) + se, MASK_U62);
-            c0' = if ccnt == 0 { sp } else { c0 };
-            c1' = if ccnt == 1 { sp } else { c1 };
-            ccnt' = min(ccnt + 1, 1048575);
-            pos' = se;
+            .c0' = if .ccnt == 0 { sp } else { .c0 };
+            .c1' = if .ccnt == 1 { sp } else { .c1 };
+            .ccnt' = min(.ccnt + 1, 1048575);
+            .pos' = se;
         } else if fnum == 3 {
-            kind' = 1;
-            val' = dec_fixed32(buf, p0);
-            pos' = min(p0 + 4, 1048575);
+            .kind' = 1;
+            .val' = dec_fixed32(buf, p0);
+            .pos' = min(p0 + 4, 1048575);
         } else if fnum == 4 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
-            kind' = 2;
-            val' = chk_hash_slice(buf, s0, se);
-            pos' = se;
+            .kind' = 2;
+            .val' = chk_hash_slice(buf, s0, se);
+            .pos' = se;
         } else {
-            pos' = skip_field(buf, p0, end, wtype);
-        };
+            .pos' = skip_field(buf, p0, end, wtype);
+        }
     };
     h1 = t_chk_mix(h, min(max(st.id, -4611686018427387903), 4611686018427387903));
-    h2 = if st.kind != 0 { t_chk_mix(h1, min(max(st.val, -4611686018427387903), 4611686018427387903)) } else { h1 };
+    h2 = if st.kind != 0 { t_chk_mix(h1, min(max(st.val, -4611686018427387903), 4611686018427387903)) } else {
+        h1
+    };
     if st.ccnt == 2 {
         loop ci {
             initial .acc: M31 = h2;
             while ci < 2;
             sp = if ci == 0 { st.c0 } else { st.c1 };
-            acc' = dec_l3(buf, min(max(shr(sp, 24), 0), 1048575), bitAnd(sp, 1048575), acc);
+            .acc' = dec_l3(buf, min(max(shr(sp, 24), 0), 1048575), bitAnd(sp, 1048575), .acc);
         }.acc
     } else if st.ccnt == 0 { h2 } else { dec_l2_fallback(buf, start, end, h2) }
 }
@@ -360,11 +371,11 @@ local dec_root_fallback(buf: ByteBuf, start: Pos, end: Pos, h: M31) -> M31 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
-            acc' = dec_l2(buf, s0, se, acc);
+            .acc' = dec_l2(buf, s0, se, .acc);
             pos' = se;
         } else {
             pos' = skip_field(buf, p0, end, wtype);
-        };
+        }
     }.acc
 }
 
@@ -378,10 +389,10 @@ dec_tree(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         initial .ccnt: Pos = 0;
         initial .c0: U62 = 0;
         initial .c1: U62 = 0;
-        while pos < end && step < 1048575;
-        tb = buf[pos] else #outOfBounds -> @sentinel 0;
-        tpk = if tb < VARINT_CONT { shl(min(pos + 1, 1048575), 42) + tb } else {
-            dec_varint_u42(buf, pos, end)
+        while .pos < end && step < 1048575;
+        tb = buf[.pos] else #outOfBounds -> @sentinel 0;
+        tpk = if tb < VARINT_CONT { shl(min(.pos + 1, 1048575), 42) + tb } else {
+            dec_varint_u42(buf, .pos, end)
         };
         tg = bitAnd(tpk, MASK_U42);
         p0: Pos = min(max(shr(tpk, 42), 0), 1048575);
@@ -389,41 +400,43 @@ dec_tree(buf: ByteBuf, start: Pos, end: Pos) -> M31 {
         wtype: int[0..=7] = bitAnd(tg, 7);
         if fnum == 1 {
             pk = dec_varint_u42(buf, p0, end);
-            id' = bitAnd(pk, MASK_U42);
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .id' = bitAnd(pk, MASK_U42);
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 2 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
             sp: U62 = bitAnd(shl(s0, 24) + se, MASK_U62);
-            c0' = if ccnt == 0 { sp } else { c0 };
-            c1' = if ccnt == 1 { sp } else { c1 };
-            ccnt' = min(ccnt + 1, 1048575);
-            pos' = se;
+            .c0' = if .ccnt == 0 { sp } else { .c0 };
+            .c1' = if .ccnt == 1 { sp } else { .c1 };
+            .ccnt' = min(.ccnt + 1, 1048575);
+            .pos' = se;
         } else if fnum == 3 {
             pk = dec_varint_u42(buf, p0, end);
-            kind' = 1;
-            val' = bitAnd(pk, MASK_U42);
-            pos' = min(max(shr(pk, 42), 0), 1048575);
+            .kind' = 1;
+            .val' = bitAnd(pk, MASK_U42);
+            .pos' = min(max(shr(pk, 42), 0), 1048575);
         } else if fnum == 4 {
             lp = dec_len_span(buf, p0, end);
             s0: Pos = bitAnd(lp, 1048575);
             se: Pos = min(max(shr(lp, 20), 0), 1048575);
-            kind' = 2;
-            val' = chk_hash_slice(buf, s0, se);
-            pos' = se;
+            .kind' = 2;
+            .val' = chk_hash_slice(buf, s0, se);
+            .pos' = se;
         } else {
-            pos' = skip_field(buf, p0, end, wtype);
-        };
+            .pos' = skip_field(buf, p0, end, wtype);
+        }
     };
     h1 = t_chk_mix_u64(0, bitAnd(st.id, MASK_U62));
-    h2 = if st.kind != 0 { t_chk_mix(h1, min(max(st.val, -4611686018427387903), 4611686018427387903)) } else { h1 };
+    h2 = if st.kind != 0 { t_chk_mix(h1, min(max(st.val, -4611686018427387903), 4611686018427387903)) } else {
+        h1
+    };
     if st.ccnt == 2 {
         loop ci {
             initial .acc: M31 = h2;
             while ci < 2;
             sp = if ci == 0 { st.c0 } else { st.c1 };
-            acc' = dec_l2(buf, min(max(shr(sp, 24), 0), 1048575), bitAnd(sp, 1048575), acc);
+            .acc' = dec_l2(buf, min(max(shr(sp, 24), 0), 1048575), bitAnd(sp, 1048575), .acc);
         }.acc
     } else if st.ccnt == 0 { h2 } else { dec_root_fallback(buf, start, end, h2) }
 }

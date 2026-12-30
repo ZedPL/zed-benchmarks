@@ -85,12 +85,12 @@ dfa_log_parse(buf: ByteBuf) -> PackedRes {
                 st' = 9;
             } else {
                 st' = 0;
-            };
+            }
         } else if st == 0 {
             if is_upper(b) {
                 st' = 1;
                 mstart' = i;
-            };
+            }
         } else if st <= 5 {
             if is_upper(b) {
                 st' = bitAnd(st + 1, 31);
@@ -98,7 +98,7 @@ dfa_log_parse(buf: ByteBuf) -> PackedRes {
                 st' = 7;
             } else {
                 st' = 0;
-            };
+            }
         } else if st == 6 {
             st' = if b == 32 { 7 } else { 0 };
         } else if st == 7 {
@@ -118,14 +118,14 @@ dfa_log_parse(buf: ByteBuf) -> PackedRes {
                 st' = 15;
             } else {
                 st' = 0;
-            };
+            }
         } else {
             if b == 115 {
-                matches' = min(matches + 1, 1048575);
-                h' = mix_span(h, mstart, min(i + 1, 1048575), 1);
-            };
+                .matches' = min(.matches + 1, 1048575);
+                .h' = mix_span(.h, mstart, min(i + 1, 1048575), 1);
+            }
             st' = 0;
-        };
+        }
     };
     pack_res(res.matches, res.h)
 }
@@ -168,10 +168,10 @@ dfa_email_url(buf: ByteBuf) -> PackedRes {
             if in_cls(b, URL_LO, URL_HI) {
                 st' = 18;
             } else {
-                matches' = min(matches + 1, 1048575);
-                h' = mix_span(h, mstart, i, 2);
+                .matches' = min(.matches + 1, 1048575);
+                .h' = mix_span(.h, mstart, i, 2);
                 st' = 0;
-            };
+            }
         } else if st == 0 {
             if b == 104 {
                 st' = 10;
@@ -179,7 +179,7 @@ dfa_email_url(buf: ByteBuf) -> PackedRes {
             } else if in_cls(b, LOCAL_LO, LOCAL_HI) {
                 st' = 1;
                 mstart' = i;
-            };
+            }
         } else if st == 3 {
             st' = if in_cls(b, DOM_LO, DOM_HI) { 3 } else if b == 46 { 4 } else { 0 };
         } else if st == 5 {
@@ -188,17 +188,17 @@ dfa_email_url(buf: ByteBuf) -> PackedRes {
             } else if b == 46 {
                 st' = 4;
             } else {
-                matches' = min(matches + 1, 1048575);
-                h' = mix_span(h, mstart, i, 1);
+                .matches' = min(.matches + 1, 1048575);
+                .h' = mix_span(.h, mstart, i, 1);
                 st' = 0;
-            };
+            }
         } else if st == 2 {
             st' = if in_cls(b, DOM_LO, DOM_HI) { 3 } else { 0 };
         } else if st == 4 {
             st' = if in_cls(b, DOM_LO, DOM_HI) { 5 } else { 0 };
         } else {
             st' = step_eu_pfx(st, b);
-        };
+        }
     };
     pack_res(res.matches, res.h)
 }
@@ -218,7 +218,7 @@ dfa_redos_ab(chunks: ChunkBuf, nbytes: Pos) -> PackedRes {
             if st == 0 {
                 st' = 1;
                 mstart' = min(w * 7, 1048575);
-            };
+            }
         } else {
             base: Pos = min(w * 7, 1048575);
             rem: int[0..=7] = min(max(nbytes - base, 0), 7);
@@ -226,30 +226,30 @@ dfa_redos_ab(chunks: ChunkBuf, nbytes: Pos) -> PackedRes {
                 initial cur: U56 = word;
                 initial .s: State = st;
                 initial .ms: Pos = mstart;
-                initial .mc: Pos = matches;
-                initial .hh: U48 = h;
+                initial .mc: Pos = .matches;
+                initial .hh: U48 = .h;
                 while k < rem;
                 b: Byte = bitAnd(cur, 255);
                 pos: Pos = min(base + k, 1048575);
                 if b == 97 {
-                    if s == 0 {
-                        s' = 1;
-                        ms' = pos;
-                    };
-                } else if s == 1 {
+                    if .s == 0 {
+                        .s' = 1;
+                        .ms' = pos;
+                    }
+                } else if .s == 1 {
                     if b == 98 {
-                        mc' = min(mc + 1, 1048575);
-                        hh' = mix_span(hh, ms, min(pos + 1, 1048575), 3);
-                    };
-                    s' = 0;
-                };
+                        .mc' = min(.mc + 1, 1048575);
+                        .hh' = mix_span(.hh, .ms, min(pos + 1, 1048575), 3);
+                    }
+                    .s' = 0;
+                }
                 cur' = shr(cur, 8);
             };
             st' = inner.s;
             mstart' = inner.ms;
-            matches' = inner.mc;
-            h' = inner.hh;
-        };
+            .matches' = inner.mc;
+            .h' = inner.hh;
+        }
     };
     pack_res(res.matches, res.h)
 }

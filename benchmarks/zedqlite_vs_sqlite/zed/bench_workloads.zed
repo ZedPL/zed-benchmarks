@@ -55,40 +55,40 @@ run_join_bench(db: ZedqliteDb) -> int = match zedqlite_prepare(
                 initial .chk = 0;
                 while it < 5;
                 r1 = loop {
-                    initial .s = zedqlite_reset(s1);
-                    initial .c = chk;
+                    initial .s = zedqlite_reset(.s1);
+                    initial .c = .chk;
                     initial .done = false;
-                    while !done;
-                    match zedqlite_step(db, s) {
+                    while !.done;
+                    match zedqlite_step(db, .s) {
                         #stepRow(_, sx) -> {
-                            (s', c') = (sx, c + zedqlite_column_int(sx, 0) + zedqlite_column_int(sx, 1));
+                            (.s', .c') = (sx, .c + zedqlite_column_int(sx, 0) + zedqlite_column_int(sx, 1));
                         },
                         #stepDone(_, sx) -> {
-                            (s', done') = (sx, true);
+                            (.s', .done') = (sx, true);
                         },
                         _ -> {
-                            done' = true;
+                            .done' = true;
                         },
                     };
                 };
                 r2 = loop {
-                    initial .s = zedqlite_reset(s2);
+                    initial .s = zedqlite_reset(.s2);
                     initial .c = r1.c;
                     initial .done = false;
-                    while !done;
-                    match zedqlite_step(db, s) {
+                    while !.done;
+                    match zedqlite_step(db, .s) {
                         #stepRow(_, sx) -> {
-                            (s', c') = (sx, c + zedqlite_column_int(sx, 0));
+                            (.s', .c') = (sx, .c + zedqlite_column_int(sx, 0));
                         },
                         #stepDone(_, sx) -> {
-                            (s', done') = (sx, true);
+                            (.s', .done') = (sx, true);
                         },
                         _ -> {
-                            done' = true;
+                            .done' = true;
                         },
                     };
                 };
-                (s1', s2', chk') = (r1.s, r2.s, r2.c);
+                (.s1', .s2', .chk') = (r1.s, r2.s, r2.c);
             };
             _ = zedqlite_finalize(res.s1);
             _ = zedqlite_finalize(res.s2);
@@ -109,26 +109,26 @@ run_group_bench(db: ZedqliteDb) -> int = match zedqlite_prepare(
             initial .chk = 0;
             while it < 10;
             r = loop {
-                initial .s = zedqlite_reset(st);
-                initial .c = chk;
+                initial .s = zedqlite_reset(.st);
+                initial .c = .chk;
                 initial .done = false;
-                while !done;
-                match zedqlite_step(db, s) {
+                while !.done;
+                match zedqlite_step(db, .s) {
                     #stepRow(_, sx) -> {
                         add = zedqlite_column_int(sx, 0) * 1000
                             + zedqlite_column_int(sx, 1)
                             + safe_round(zedqlite_column_real(sx, 2) * 4.0);
-                        (s', c') = (sx, c + add);
+                        (.s', .c') = (sx, .c + add);
                     },
                     #stepDone(_, sx) -> {
-                        (s', done') = (sx, true);
+                        (.s', .done') = (sx, true);
                     },
                     _ -> {
-                        done' = true;
+                        .done' = true;
                     },
                 };
             };
-            (st', chk') = (r.s, r.c);
+            (.st', .chk') = (r.s, r.c);
         };
         _ = zedqlite_finalize(res.st);
         res.chk
@@ -157,16 +157,16 @@ run_oltp_bench(db0: ZedqliteDb, n: int, n_oltp: int) -> (ZedqliteDb, int) = matc
                     initial .rng = 777888;
                     initial .chk = 0;
                     while i < n_oltp;
-                    r1 = lcg_next(rng);
+                    r1 = lcg_next(.rng);
                     id_u = (r1 mod n else #divByZero -> @sentinel 0) + 1;
-                    (d1, su1, c1) = step_done_must(d, zedqlite_bind_int(zedqlite_reset(su), 1, id_u));
+                    (d1, su1, c1) = step_done_must(.d, zedqlite_bind_int(zedqlite_reset(.su), 1, id_u));
                     r2 = lcg_next(r1);
                     id_d = (r2 mod n else #divByZero -> @sentinel 0) + 1;
-                    (d2, sd1, c2) = step_done_must(d1, zedqlite_bind_int(zedqlite_reset(sd), 1, id_d));
+                    (d2, sd1, c2) = step_done_must(d1, zedqlite_bind_int(zedqlite_reset(.sd), 1, id_d));
                     si_b = zedqlite_bind_real(
                         zedqlite_bind_text(
                             zedqlite_bind_int(
-                                zedqlite_bind_int(zedqlite_reset(si), 1, id_d),
+                                zedqlite_bind_int(zedqlite_reset(.si), 1, id_d),
                                 2,
                                 i mod 20 + 1,
                             ),
@@ -177,7 +177,7 @@ run_oltp_bench(db0: ZedqliteDb, n: int, n_oltp: int) -> (ZedqliteDb, int) = matc
                         250.0,
                     );
                     (d3, si1, c3) = step_done_must(d2, si_b);
-                    (d', su', sd', si', rng', chk') = (d3, su1, sd1, si1, r2, chk + c1 + c2 + c3);
+                    (.d', .su', .sd', .si', .rng', .chk') = (d3, su1, sd1, si1, r2, .chk + c1 + c2 + c3);
                 };
                 db2 = exec_must(res.d, "COMMIT;");
                 _ = zedqlite_finalize(res.su);
@@ -244,12 +244,12 @@ run_linear_txn_bench(db0: ZedqliteDb, n: int, n_tx: int) -> (ZedqliteDb, int) {
         initial .rng = 314159;
         initial .chk = 0;
         while i < n_tx;
-        r1 = lcg_next(rng);
+        r1 = lcg_next(.rng);
         id_a = (r1 mod n else #divByZero -> @sentinel 0) + 1;
         r2 = lcg_next(r1);
         id_b = (r2 mod n else #divByZero -> @sentinel 0) + 1;
-        (d2, add) = run_linear_txn_step(d, id_a, id_b);
-        (d', rng', chk') = (d2, r2, chk + add);
+        (d2, add) = run_linear_txn_step(.d, id_a, id_b);
+        (.d', .rng', .chk') = (d2, r2, .chk + add);
     };
     (res.d, res.chk)
 }
@@ -260,24 +260,24 @@ run_map_store_bench(n_kv: int, n_rm: int) -> int = match zedqlite_store_open(zed
         s1 = loop i {
             initial .cur = s0.begin;
             while i < n_kv;
-            cur' = cur.set("k_" ++ fmt_sql_int(i), fmt_sql_int(i * 7 + 3));
+            .cur' = .cur.set("k_" ++ fmt_sql_int(i), fmt_sql_int(i * 7 + 3));
         }.cur.commit;
         g_chk = loop i {
             initial .rng = 271828;
             initial .chk = 0;
             while i < n_kv;
-            r1 = lcg_next(rng);
+            r1 = lcg_next(.rng);
             idx = r1 mod n_kv else #divByZero -> @sentinel 0;
             add = match s1.get("k_" ++ fmt_sql_int(idx)) {
                 #notFound -> 0,
                 v -> match parse_sql_int_exact(v) { #invalid -> 0, iv -> iv },
             };
-            (rng', chk') = (r1, chk + add);
+            (.rng', .chk') = (r1, .chk + add);
         }.chk;
         s2 = loop i {
             initial .cur = s1.begin;
             while i < n_rm;
-            cur' = cur.remove("k_" ++ fmt_sql_int(i));
+            .cur' = .cur.remove("k_" ++ fmt_sql_int(i));
         }.cur.commit;
         s3 = match zedqlite_store_begin_txn(s2) {
             #err(_) -> s2,

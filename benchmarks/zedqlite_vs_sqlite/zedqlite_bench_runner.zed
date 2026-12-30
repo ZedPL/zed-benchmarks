@@ -221,7 +221,7 @@ local run_valgrind_5cases(opts: BenchCliOpts, stage: Str, c_bin: Str, z_bin: Str
     ];
     loop i {
         initial .v = CheckVerdict(ok: true, detail: "5/5 valgrind suites clean");
-        while i < args.len && v.ok;
+        while i < args.len && .v.ok;
         logp = tool_path_join(stage, "vg_" ++ int_to_dec(i) ++ ".log");
         cmd = "ulimit -c 0; "
             ++ STRICT_ENV
@@ -231,7 +231,7 @@ local run_valgrind_5cases(opts: BenchCliOpts, stage: Str, c_bin: Str, z_bin: Str
             ++ " "
             ++ str_at(args, i);
         (rc, txt) = run_cap(cmd, logp);
-        v' = verify_valgrind_log(rc, 0, txt);
+        .v' = verify_valgrind_log(rc, 0, txt);
     }.v
 }
 
@@ -243,7 +243,7 @@ local run_measured_samples(opts: BenchCliOpts, stage: Str, c_bin: Str, z_bin: St
         while w < opts.warmup;
         _ = os_run(shell_quote(c_bin) ++ n_arg ++ " >/dev/null");
         _ = os_run(STRICT_ENV ++ shell_quote(z_bin) ++ n_arg ++ " >/dev/null");
-        d' = d + 1;
+        .d' = .d + 1;
     };
     st = loop s {
         initial .c_runs: [[WorkloadSample]] = [];
@@ -251,8 +251,8 @@ local run_measured_samples(opts: BenchCliOpts, stage: Str, c_bin: Str, z_bin: St
         while s < opts.samples;
         (_, cb) = run_cap(shell_quote(c_bin) ++ n_arg, tool_path_join(stage, "cb.txt"));
         (_, zb) = run_cap(STRICT_ENV ++ shell_quote(z_bin) ++ n_arg, tool_path_join(stage, "zb.txt"));
-        c_runs' = c_runs.push(parse_workloads(cb));
-        z_runs' = z_runs.push(parse_workloads(zb));
+        .c_runs' = .c_runs.push(parse_workloads(cb));
+        .z_runs' = .z_runs.push(parse_workloads(zb));
     };
     aggregate_bench_samples(st.c_runs, st.z_runs)
 }
@@ -284,7 +284,7 @@ local run_live_pipeline(opts: BenchCliOpts) -> (int, Str) {
         vgv = run_valgrind_5cases(opts, stage, c_bin, z_bin);
         if !vgv.ok {
             return (1, "error: " ++ vgv.detail ++ "\n");
-        };
+        }
     }
     (_, sv) = run_cap("sqlite3 --version", tool_path_join(stage, "sv.txt"));
     (sv_t, c_rows) = (sv.trim(), co.split("\n").len);
@@ -335,7 +335,7 @@ render_report_json(
         loop i {
             initial .out: [Str] = [];
             while i < rows.len;
-            out' = out.push(render_bench_row_json(rows[i]));
+            .out' = .out.push(render_bench_row_json(rows[i]));
         }.out,
         ",",
     );
@@ -422,7 +422,7 @@ render_report_md(
         initial .out: [Str] = [];
         while i < rows.len;
         r = rows[i];
-        out' = out.push(
+        .out' = .out.push(
             join_str(
                 [
                     "| `" ++ r.workload ++ "`",

@@ -79,7 +79,7 @@ local run_bimap_lookups(n: int) -> int {
         back = OP_BM.inv[c] else #notFound -> @sentinel #add;
         c2: OpCode = OP_BM[back] else #notFound -> @sentinel 0;
         w = wts[c2] else #notFound -> @sentinel 0;
-        acc' = acc + (c2 + 1) * w;
+        .acc' = .acc + (c2 + 1) * w;
     }.acc
 }
 
@@ -87,7 +87,7 @@ local run_bimap_lookups(n: int) -> int {
 local make_seq(n: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
-    out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
+    .out' = .out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
 }.out;
 
 /// Builds tagged events from [xs] for `for ... where match` extraction.
@@ -97,7 +97,7 @@ local make_events(xs: [int]) -> [TaggedEvent] = loop i {
     v = xs[i];
     r = v mod 3;
     ev: TaggedEvent = if r == 0 { #ok(v) } else if r == 1 { #err(v mod 200) } else { #skip };
-    out' = out.push(ev);
+    .out' = .out.push(ev);
 }.out;
 
 /// Counts chunks of size `4` whose element sum is even.
@@ -110,10 +110,10 @@ local count_even_chunks(xs: [int]) -> int = loop {
         initial j = i;
         initial .s = 0;
         while j < end;
-        s' = s + (xs[j] else #outOfBounds -> @sentinel 0);
+        .s' = .s + (xs[j] else #outOfBounds -> @sentinel 0);
         j' = j + 1;
     }.s;
-    acc' = if csum mod 2 == 0 { acc + 1 } else { acc };
+    .acc' = if csum mod 2 == 0 { .acc + 1 } else { .acc };
     i' = i + CHUNK_SIZE;
 }.acc;
 
@@ -124,7 +124,7 @@ local count_mono_windows(xs: [int]) -> int = loop i {
     a = xs[i] else #outOfBounds -> @sentinel 0;
     b = xs[i + 1] else #outOfBounds -> @sentinel 0;
     c = xs[i + 2] else #outOfBounds -> @sentinel 0;
-    acc' = if a < b && b < c { acc + 1 } else { acc };
+    .acc' = if a < b && b < c { .acc + 1 } else { .acc };
 }.acc;
 
 /// Runs all bimap and query combinator stages over [n] elements.
@@ -210,5 +210,5 @@ main(m: MainArgs) {
             ++ " checksum="
             ++ int_to_dec(cs)
             ++ "\n";
-    };
+    }
 }

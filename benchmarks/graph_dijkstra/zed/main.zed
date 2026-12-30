@@ -133,7 +133,7 @@ local build_graph(n: int[3..=16000000]) -> [EdgeWord] {
         while u < n;
         v0 = if u + 1 >= n then 0 else min(u + 1, MAX_VIDX);
         alt = if u + 2 >= n then max(u + 2 - n, 0) else min(u + 2, MAX_VIDX);
-        s1 = bitAnd(rng * LCG_MUL + LCG_INC, LCG_MASK);
+        s1 = bitAnd(.rng * LCG_MUL + LCG_INC, LCG_MASK);
         e0 = v0 * WT_SHIFT + (1 + s1 mod WEIGHT_MOD);
         s2a = bitAnd(s1 * LCG_MUL + LCG_INC, LCG_MASK);
         rv1 = s2a mod n;
@@ -150,8 +150,8 @@ local build_graph(n: int[3..=16000000]) -> [EdgeWord] {
         v3 = if rv3 == u then alt else rv3;
         s4b = bitAnd(s4a * LCG_MUL + LCG_INC, LCG_MASK);
         e3 = v3 * WT_SHIFT + (1 + s4b mod WEIGHT_MOD);
-        rng' = s4b;
-        edges' = edges.push(e0).push(e1).push(e2).push(e3);
+        .rng' = s4b;
+        .edges' = .edges.push(e0).push(e1).push(e2).push(e3);
     };
     res.edges
 }
@@ -161,7 +161,7 @@ local init_dist(n: int[3..=16000000]) -> [Dist] {
     res = loop i {
         initial .acc: [Dist] = [0];
         while i < n - 1;
-        acc' = acc.push(INF_DIST);
+        .acc' = .acc.push(INF_DIST);
     };
     res.acc
 }
@@ -171,7 +171,7 @@ local init_heads() -> [LinkIdx] {
     res = loop i {
         initial .acc: [LinkIdx] = [0];
         while i < TOTAL_BUCKETS - 1;
-        acc' = acc.push(-1);
+        .acc' = .acc.push(-1);
     };
     res.acc
 }
@@ -196,19 +196,19 @@ local pull_list(start: LinkIdx, base0: BaseDist, dist: [Dist], heads: [LinkIdx],
         initial .cur: LinkIdx = start;
         initial .h = heads;
         initial .p = pool;
-        while cur >= 0;
-        pw = p[cur] else #outOfBounds -> @sentinel 0;
+        while .cur >= 0;
+        pw = .p[.cur] else #outOfBounds -> @sentinel 0;
         u = pw div LINK_SHIFT;
         nxt: LinkIdx = bitAnd(pw, LINK_MASK) - 1;
         d = dist[u] else #outOfBounds -> @sentinel INF_DIST;
-        cur' = nxt;
+        .cur' = nxt;
         if d >= base0 {
             slot = if d < base0 + BUCKET_BITS_1 then bitAnd(d, BUCKET_MASK) else bucket_slot_slow(d, base0);
-            old_h = h[slot] else #outOfBounds -> @sentinel -1;
+            old_h = .h[slot] else #outOfBounds -> @sentinel -1;
             npw = u * LINK_SHIFT + (old_h + 1);
-            p' = if cur < p.len { p.set(cur, npw) else #outOfBounds -> @sentinel p } else { p };
-            h' = if slot < h.len { h.set(slot, cur) else #outOfBounds -> @sentinel h } else { h };
-        };
+            .p' = if .cur < .p.len { .p.set(.cur, npw) else #outOfBounds -> @sentinel .p } else { .p };
+            .h' = if slot < .h.len { .h.set(slot, .cur) else #outOfBounds -> @sentinel .h } else { .h };
+        }
     };
     (res.h, res.p)
 }
@@ -217,12 +217,12 @@ local pull_list(start: LinkIdx, base0: BaseDist, dist: [Dist], heads: [LinkIdx],
 local scan_nonempty(heads: [LinkIdx], off: int[0..=12288]) -> int[0..=4096] {
     res = loop idx {
         initial .found: int[0..=4096] = BUCKET_BITS_1;
-        while found == BUCKET_BITS_1 && idx < BUCKET_BITS_1;
+        while .found == BUCKET_BITS_1 && idx < BUCKET_BITS_1;
         hi = off + idx;
         h = heads[hi] else #outOfBounds -> @sentinel -1;
         if h >= 0 {
-            found' = idx;
-        };
+            .found' = idx;
+        }
     };
     res.found
 }
@@ -232,15 +232,15 @@ local find_min_in_list(start: LinkIdx, min_allowed: BaseDist, dist: [Dist], pool
     res = loop {
         initial .cur: LinkIdx = start;
         initial .best: BaseDist = INF_DIST;
-        while cur >= 0;
-        pw = pool[cur] else #outOfBounds -> @sentinel 0;
+        while .cur >= 0;
+        pw = pool[.cur] else #outOfBounds -> @sentinel 0;
         u = pw div LINK_SHIFT;
         nxt: LinkIdx = bitAnd(pw, LINK_MASK) - 1;
         d = dist[u] else #outOfBounds -> @sentinel INF_DIST;
-        cur' = nxt;
-        if d >= min_allowed && d < best {
-            best' = min(d, INF_DIST);
-        };
+        .cur' = nxt;
+        if d >= min_allowed && d < .best {
+            .best' = min(d, INF_DIST);
+        }
     };
     res.best
 }
@@ -264,53 +264,59 @@ local dijk_drain_l0(
         initial .off: int[0..] = 0;
         initial .pend: PoolCount = pending;
         initial .plen: PoolCount = pool_len;
-        while pend > 0 && off < BUCKET_BITS_1;
-        slot = bitAnd(base0 + off, BUCKET_MASK);
-        head = h[slot] else #outOfBounds -> @sentinel -1;
+        while .pend > 0 && .off < BUCKET_BITS_1;
+        slot = bitAnd(base0 + .off, BUCKET_MASK);
+        head = .h[slot] else #outOfBounds -> @sentinel -1;
         if head < 0 {
-            off' = off + 1;
+            .off' = .off + 1;
         } else {
-            pw = p[head] else #outOfBounds -> @sentinel 0;
+            pw = .p[head] else #outOfBounds -> @sentinel 0;
             nxt = bitAnd(pw, LINK_MASK) - 1;
-            h0: [LinkIdx] = if slot < h.len { h.set(slot, nxt) else #outOfBounds -> @sentinel h } else { h };
+            h0: [LinkIdx] = if slot < .h.len { .h.set(slot, nxt) else #outOfBounds -> @sentinel .h } else {
+                .h
+            };
             u = pw div LINK_SHIFT;
-            cur_d = base0 + off;
-            du = d[u] else #outOfBounds -> @sentinel INF_DIST;
+            cur_d = base0 + .off;
+            du = .d[u] else #outOfBounds -> @sentinel INF_DIST;
             if cur_d > du {
-                h' = h0;
-                pend' = if pend > 0 then pend - 1 else 0;
+                .h' = h0;
+                .pend' = if .pend > 0 then .pend - 1 else 0;
             } else {
                 base = u * OUT_DEGREE;
                 rel = loop k {
-                    initial .rd = d;
+                    initial .rd = .d;
                     initial .rh = h0;
-                    initial .rp = p;
-                    initial .rq: PoolCount = if pend > 0 then pend - 1 else 0;
-                    initial .rl: PoolCount = plen;
+                    initial .rp = .p;
+                    initial .rq: PoolCount = if .pend > 0 then .pend - 1 else 0;
+                    initial .rl: PoolCount = .plen;
                     while k < OUT_DEGREE;
                     ei = base + k;
                     pk = edges[ei] else #outOfBounds -> @sentinel 0;
                     v = pk div WT_SHIFT;
                     nd = cur_d + bitAnd(pk, WT_MASK);
-                    dv = rd[v] else #outOfBounds -> @sentinel INF_DIST;
+                    dv = .rd[v] else #outOfBounds -> @sentinel INF_DIST;
                     if nd < dv {
                         nd_c: Dist = min(max(nd, 0), INF_DIST);
-                        rd' = if v < rd.len { rd.set(v, nd_c) else #outOfBounds -> @sentinel rd } else { rd };
+                        .rd' = if v < .rd.len { .rd.set(v, nd_c) else #outOfBounds -> @sentinel .rd } else {
+                            .rd
+                        };
                         bs = if nd_c < lim0 then bitAnd(nd_c, BUCKET_MASK) else bucket_slot_slow(nd_c, base0);
-                        oh = rh[bs] else #outOfBounds -> @sentinel -1;
-                        rp' = rp.push(v * LINK_SHIFT + (oh + 1));
-                        rh' = if bs < rh.len { rh.set(bs, rl) else #outOfBounds -> @sentinel rh } else { rh };
-                        rq' = min(rq + 1, MAX_LINK);
-                        rl' = min(rl + 1, MAX_LINK);
-                    };
+                        oh = .rh[bs] else #outOfBounds -> @sentinel -1;
+                        .rp' = .rp.push(v * LINK_SHIFT + (oh + 1));
+                        .rh' = if bs < .rh.len { .rh.set(bs, .rl) else #outOfBounds -> @sentinel .rh } else {
+                            .rh
+                        };
+                        .rq' = min(.rq + 1, MAX_LINK);
+                        .rl' = min(.rl + 1, MAX_LINK);
+                    }
                 };
-                d' = rel.rd;
-                h' = rel.rh;
-                p' = rel.rp;
-                pend' = rel.rq;
-                plen' = rel.rl;
-            };
-        };
+                .d' = rel.rd;
+                .h' = rel.rh;
+                .p' = rel.rp;
+                .pend' = rel.rq;
+                .plen' = rel.rl;
+            }
+        }
     };
     (out.d, out.h, out.p, out.pend, out.plen)
 }
@@ -337,43 +343,43 @@ local dijk_outer(edges: [EdgeWord], dist0: [Dist], heads0: [LinkIdx]) -> [Dist] 
         initial .pend: PoolCount = 1;
         initial .plen: PoolCount = 1;
         initial .going = true;
-        while going && pend > 0;
-        (d1, h1, p1, pend1, plen1) = dijk_drain_l0(edges, d, h, p, base0, pend, plen);
+        while .going && .pend > 0;
+        (d1, h1, p1, pend1, plen1) = dijk_drain_l0(edges, .d, .h, .p, .base0, .pend, .plen);
         if pend1 == 0 {
-            d' = d1;
-            h' = h1;
-            p' = p1;
-            pend' = 0;
-            plen' = plen1;
-            going' = false;
+            .d' = d1;
+            .h' = h1;
+            .p' = p1;
+            .pend' = 0;
+            .plen' = plen1;
+            .going' = false;
         } else {
             bk = find_next_bucket(h1);
             if bk < 0 {
-                d' = d1;
-                h' = h1;
-                p' = p1;
-                pend' = pend1;
-                plen' = plen1;
-                going' = false;
+                .d' = d1;
+                .h' = h1;
+                .p' = p1;
+                .pend' = pend1;
+                .plen' = plen1;
+                .going' = false;
             } else {
-                min_d = min(base0 + BUCKET_BITS_1, INF_DIST);
+                min_d = min(.base0 + BUCKET_BITS_1, INF_DIST);
                 lst = h1[bk] else #outOfBounds -> @sentinel -1;
                 hc: [LinkIdx] = if bk < h1.len { h1.set(bk, -1) } else { h1 };
                 new_base = find_min_in_list(lst, min_d, d1, p1);
-                d' = d1;
-                pend' = pend1;
-                plen' = plen1;
+                .d' = d1;
+                .pend' = pend1;
+                .plen' = plen1;
                 if new_base < INF_DIST {
                     (h2, p2) = pull_list(lst, new_base, d1, hc, p1);
-                    h' = h2;
-                    p' = p2;
-                    base0' = new_base;
+                    .h' = h2;
+                    .p' = p2;
+                    .base0' = new_base;
                 } else {
-                    h' = hc;
-                    p' = p1;
-                };
-            };
-        };
+                    .h' = hc;
+                    .p' = p1;
+                }
+            }
+        }
     };
     out.d
 }
@@ -387,13 +393,13 @@ local summarize_dist(dist: [Dist]) -> (VIdx, Dist, DistSum, U56) {
         initial .chk: U56 = 0;
         while idx < dist.len;
         dv = dist[idx];
-        chk' = bitAnd(chk * CHK_MUL + dv, MASK56);
+        .chk' = bitAnd(.chk * CHK_MUL + dv, MASK56);
         if dv < INF_DIST {
-            max_dist' = if dv > max_dist then dv else max_dist;
-            reachable' = min(reachable + 1, MAX_VIDX);
-            cand_sum = sum_dist + dv;
-            sum_dist' = if cand_sum <= MAX_DIST_SUM then cand_sum else sum_dist;
-        };
+            .max_dist' = if dv > .max_dist then dv else .max_dist;
+            .reachable' = min(.reachable + 1, MAX_VIDX);
+            cand_sum = .sum_dist + dv;
+            .sum_dist' = if cand_sum <= MAX_DIST_SUM then cand_sum else .sum_dist;
+        }
     };
     (res.reachable, res.max_dist, res.sum_dist, res.chk)
 }

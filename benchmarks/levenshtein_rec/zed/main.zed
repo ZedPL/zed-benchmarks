@@ -45,16 +45,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=100000]) -> int[0..=1000
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * 10 + (b - 48);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * 10 + (b - 48);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }
@@ -65,9 +65,9 @@ local gen_seq(len: int[0..=100000], seed: U31) = loop i {
     initial .syms: [Sym] = [];
     initial .state: U31 = seed;
     while i < len;
-    s = bitAnd(state * 1103515245 + 12345, 2147483647);
-    state' = s;
-    syms' = syms.push(bitAnd(shr(s, 16), 3));
+    s = bitAnd(.state * 1103515245 + 12345, 2147483647);
+    .state' = s;
+    .syms' = .syms.push(bitAnd(shr(s, 16), 3));
 };
 
 /// Naive textbook recursive 2D Levenshtein edit distance `D(i, j)` over prefixes `a[0..i]`, `b[0..j]`.
@@ -100,13 +100,13 @@ local eval_rec_table(a: [int], b: [int], m: int[0..=100000], n: int[0..=100000])
         initial .chk: U56 = 0;
         while j <= n;
         v = lev_rec(a, b, m, j);
-        chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
+        .chk' = bitAnd(.chk * 31 + min(max(v, 0), MAX_N), MASK56);
     }.chk;
     col_chk = loop i {
         initial .chk: U56 = 0;
         while i <= m;
         v = lev_rec(a, b, i, n);
-        chk' = bitAnd(chk * 31 + min(max(v, 0), MAX_N), MASK56);
+        .chk' = bitAnd(.chk * 31 + min(max(v, 0), MAX_N), MASK56);
     }.chk;
     dist = lev_rec(a, b, m, n);
     (min(max(dist, 0), MAX_N), row_chk, col_chk)

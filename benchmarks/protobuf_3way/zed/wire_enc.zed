@@ -26,9 +26,9 @@ var_step(pos: Pos, field_num: int[1..=2047], v: U62) -> Pos {
         loop step {
             initial cur: U62 = shr(v, 14);
             initial .cnt: int[2..=8] = 2;
-            while cur >= VARINT_CONT && cnt < 8;
+            while cur >= VARINT_CONT && .cnt < 8;
             cur' = bitAnd(shr(cur, 7), 4611686018427387903);
-            cnt' = min(cnt + 1, 8);
+            .cnt' = min(.cnt + 1, 8);
         }.cnt + 1
     };
     n: int[1..=9] = min(max(n_raw, 1), 9);
@@ -53,9 +53,9 @@ rev_put_varint_at(
         loop step {
             initial cur: U62 = shr(v, 28);
             initial .cnt: int[4..=8] = 4;
-            while cur >= VARINT_CONT && cnt < 8;
+            while cur >= VARINT_CONT && .cnt < 8;
             cur' = bitAnd(shr(cur, 7), 4611686018427387903);
-            cnt' = min(cnt + 1, 8);
+            .cnt' = min(.cnt + 1, 8);
         }.cnt + 1
     };
     n: int[1..=9] = min(max(n_raw, 1), 9);
@@ -70,13 +70,13 @@ rev_put_varint_at(
             tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
                 shr(tg, 7)
             };
-            b' = buf_set(b, tp + i, min(max(tb, 0), 1048575));
+            .b' = buf_set(.b, tp + i, min(max(tb, 0), 1048575));
         } else {
             low = bitAnd(cur, VARINT_MASK);
             byte = if i + 1 < n + tlen { bitOr(low, VARINT_CONT) } else { low };
-            b' = buf_set(b, tp + i, min(max(byte, 0), 1048575));
+            .b' = buf_set(.b, tp + i, min(max(byte, 0), 1048575));
             cur' = bitAnd(shr(cur, 7), 4611686018427387903);
-        };
+        }
     }.b
 }
 
@@ -93,11 +93,11 @@ rev_put_fixed32_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], v: U32) -> 
             tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
                 shr(tg, 7)
             };
-            b' = buf_set(b, tp + i, min(max(tb, 0), 1048575));
+            .b' = buf_set(.b, tp + i, min(max(tb, 0), 1048575));
         } else {
-            b' = buf_set(b, tp + i, bitAnd(cur, MASK_U8));
+            .b' = buf_set(.b, tp + i, bitAnd(cur, MASK_U8));
             cur' = bitAnd(shr(cur, 8), 4294967295);
-        };
+        }
     }.b
 }
 
@@ -114,12 +114,12 @@ rev_put_fixed64_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], lo: U32, hi
             tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
                 shr(tg, 7)
             };
-            b' = buf_set(b, tp + i, min(max(tb, 0), 1048575));
+            .b' = buf_set(.b, tp + i, min(max(tb, 0), 1048575));
         } else {
             cur = if i == tlen + 4 { hi } else { word };
-            b' = buf_set(b, tp + i, bitAnd(cur, MASK_U8));
+            .b' = buf_set(.b, tp + i, bitAnd(cur, MASK_U8));
             word' = bitAnd(shr(cur, 8), 4294967295);
-        };
+        }
     }.b
 }
 
@@ -135,7 +135,7 @@ rev_put_str_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], s: Utf8String) 
         initial .b: ByteBuf = buf;
         while i < n && i < s.byte_len;
         ch = s.byte_at(i);
-        b' = buf_set(b, base + i, ch);
+        .b' = buf_set(.b, base + i, ch);
     }.b;
     loop j {
         initial .b: ByteBuf = filled;
@@ -145,13 +145,13 @@ rev_put_str_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], s: Utf8String) 
             tb = if tlen == 1 { tg } else if j == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
                 shr(tg, 7)
             };
-            b' = buf_set(b, tp + j, min(max(tb, 0), 1048575));
+            .b' = buf_set(.b, tp + j, min(max(tb, 0), 1048575));
         } else {
             low = bitAnd(lcur, VARINT_MASK);
             lb = if j + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-            b' = buf_set(b, tp + j, min(max(lb, 0), 1048575));
+            .b' = buf_set(.b, tp + j, min(max(lb, 0), 1048575));
             lcur' = min(max(shr(lcur, 7), 0), 1048575);
-        };
+        }
     }.b
 }
 
@@ -167,7 +167,7 @@ rev_put_bytes_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], raw: ByteBuf)
         initial .b: ByteBuf = buf;
         while i < n && i < raw.len;
         ch = raw[i];
-        b' = buf_set(b, base + i, min(max(ch, 0), 1048575));
+        .b' = buf_set(.b, base + i, min(max(ch, 0), 1048575));
     }.b;
     loop j {
         initial .b: ByteBuf = filled;
@@ -177,13 +177,13 @@ rev_put_bytes_at(buf: ByteBuf, pos: Pos, field_num: int[1..=2047], raw: ByteBuf)
             tb = if tlen == 1 { tg } else if j == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
                 shr(tg, 7)
             };
-            b' = buf_set(b, tp + j, min(max(tb, 0), 1048575));
+            .b' = buf_set(.b, tp + j, min(max(tb, 0), 1048575));
         } else {
             low = bitAnd(lcur, VARINT_MASK);
             lb = if j + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-            b' = buf_set(b, tp + j, min(max(lb, 0), 1048575));
+            .b' = buf_set(.b, tp + j, min(max(lb, 0), 1048575));
             lcur' = min(max(shr(lcur, 7), 0), 1048575);
-        };
+        }
     }.b
 }
 
@@ -202,13 +202,13 @@ rev_wrap_len_at(buf: ByteBuf, pos: Pos, end_pos: Pos, field_num: int[1..=2047]) 
             tb = if tlen == 1 { tg } else if i == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
                 shr(tg, 7)
             };
-            b' = buf_set(b, tp + i, min(max(tb, 0), 1048575));
+            .b' = buf_set(.b, tp + i, min(max(tb, 0), 1048575));
         } else {
             low = bitAnd(lcur, VARINT_MASK);
             lb = if i + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-            b' = buf_set(b, tp + i, min(max(lb, 0), 1048575));
+            .b' = buf_set(.b, tp + i, min(max(lb, 0), 1048575));
             lcur' = min(max(shr(lcur, 7), 0), 1048575);
-        };
+        }
     }.b
 }
 
@@ -224,38 +224,38 @@ rev_put_packed_varints(buf: ByteBuf, field_num: int[1..=2047], vals: [U32]) -> B
             vi = max(vlen - 1 - i, 0);
             v = vals[vi] else #outOfBounds -> @sentinel 0;
             next_p: Pos = if v < VARINT_CONT {
-                max(pos - 1, 0)
+                max(.pos - 1, 0)
             } else if v < 16384 {
-                max(pos - 2, 0)
+                max(.pos - 2, 0)
             } else if v < 2097152 {
-                max(pos - 3, 0)
+                max(.pos - 3, 0)
             } else {
                 n45: int[4..=5] = if v < 268435456 { 4 } else { 5 };
-                max(pos - n45, 0)
+                max(.pos - n45, 0)
             };
             step_b: ByteBuf = if v < VARINT_CONT {
-                buf_set(cur, next_p, min(max(v, 0), 1048575))
+                buf_set(.cur, next_p, min(max(v, 0), 1048575))
             } else if v < 16384 {
-                b1: ByteBuf = buf_set(cur, next_p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
+                b1: ByteBuf = buf_set(.cur, next_p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
                 buf_set(b1, next_p + 1, min(max(shr(v, 7), 0), 1048575))
             } else if v < 2097152 {
-                b1: ByteBuf = buf_set(cur, next_p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
+                b1: ByteBuf = buf_set(.cur, next_p, bitOr(bitAnd(v, VARINT_MASK), VARINT_CONT));
                 b2: ByteBuf = buf_set(b1, next_p + 1, bitOr(bitAnd(shr(v, 7), VARINT_MASK), VARINT_CONT));
                 buf_set(b2, next_p + 2, min(max(shr(v, 14), 0), 1048575))
             } else {
                 n45: int[4..=5] = if v < 268435456 { 4 } else { 5 };
                 loop j {
                     initial bv: U32 = v;
-                    initial .bb: ByteBuf = cur;
+                    initial .bb: ByteBuf = .cur;
                     while j < n45;
                     low = bitAnd(bv, VARINT_MASK);
                     bt = if j + 1 < n45 { bitOr(low, VARINT_CONT) } else { low };
-                    bb' = buf_set(bb, next_p + j, min(max(bt, 0), 1048575));
+                    .bb' = buf_set(.bb, next_p + j, min(max(bt, 0), 1048575));
                     bv' = bitAnd(shr(bv, 7), 4294967295);
                 }.bb
             };
-            pos' = next_p;
-            cur' = if i + 1 == vlen { buf_set(step_b, 0, next_p) } else { step_b };
+            .pos' = next_p;
+            .cur' = if i + 1 == vlen { buf_set(step_b, 0, next_p) } else { step_b };
         };
         b_body = res_body.cur;
         p0: Pos = min(max(if b_body.len > 0 { b_body[0] } else { end_pos }, 0), 1048575);
@@ -272,13 +272,13 @@ rev_put_packed_varints(buf: ByteBuf, field_num: int[1..=2047], vals: [U32]) -> B
                 tb = if tlen == 1 { tg } else if k == 0 { bitOr(bitAnd(tg, VARINT_MASK), VARINT_CONT) } else {
                     shr(tg, 7)
                 };
-                b' = buf_set(b, tp + k, min(max(tb, 0), 1048575));
+                .b' = buf_set(.b, tp + k, min(max(tb, 0), 1048575));
             } else {
                 low = bitAnd(lcur, VARINT_MASK);
                 lb = if k + 1 < tlen + ln { bitOr(low, VARINT_CONT) } else { low };
-                b' = buf_set(b, tp + k, min(max(lb, 0), 1048575));
+                .b' = buf_set(.b, tp + k, min(max(lb, 0), 1048575));
                 lcur' = min(max(shr(lcur, 7), 0), 1048575);
-            };
+            }
         }.b;
         buf_set(b_hdr, 0, tp)
     }

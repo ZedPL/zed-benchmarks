@@ -23,14 +23,14 @@ The benchmark measures three complementary dimensions:
 
 ## Scoreboard & Binary Size Baseline
 
-| Compiler / Target | Operations | At Minimum | 88-Kind Symmetry | `rules_only` `.text` (bytes) | `rules_only` Stripped (bytes) | `main` Stripped (bytes) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Specialization alone (`specialize-only.txt`) | 2,817 | 9 / 256 | 29 / 88 | — | — | — |
-| Apple clang 21 `-O3` (`clang.txt`) | 1,769 | 43 / 256 | 18 / 88 | — | — | — |
-| GCC `-O3 -march=native` (`c/rules_only.c`, `c/main.c`) | — | — | — | 43,036 | 63,080 (`.so`) | 63,648 |
-| Zed `s1_v25` (baseline, pre-circuit-cleanup) | — | — | — | 469,368 (`.o`) | 1,135,024 (static) | 1,327,864 (static) |
-| **Zed `v28` (upcoming)** | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
-| *Proven floor* | *594* | *256 / 256* | *88 / 88* | — | — | — |
+| Compiler / Target | Operations | At Minimum | 88-Kind Symmetry | 256 Rules `.text` (bytes) | `rules_only` `.text` (bytes) | `rules_only` Stripped (bytes) | `main` Stripped (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Specialization alone (`specialize-only.txt`) | 2,817 | 9 / 256 | 29 / 88 | — | — | — | — |
+| Apple clang 21 `-O3` (`clang.txt`) | 1,769 | 43 / 256 | 18 / 88 | — | — | — | — |
+| GCC `-O3 -march=native` (`c/rules_only.c`, `c/main.c`) | — | — | — | 36,761 | 44,316 | 63,536 (`.so`) | 72,296 |
+| Zed `s1_v25` (baseline, pre-circuit-cleanup) | — | — | — | — | 469,368 (`.o`) | 1,135,024 (static) | 1,327,864 (static) |
+| **Zed `v28` (`u64` + `mix` + `bool_dag_synth`, `submissions/zed_v28.txt`)** | **594** | **256 / 256** | **88 / 88** | **4,046** | **78,690** (`99,880` `.o`) | **973,816** (static) | **1,384,872** (static) |
+| *Proven floor* | *594* | *256 / 256* | *88 / 88* | — | — | — | — |
 
 ## Usage
 

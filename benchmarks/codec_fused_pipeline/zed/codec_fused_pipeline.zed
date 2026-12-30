@@ -43,12 +43,12 @@ local push_varint(out: [int], v: int) -> [int] = loop {
     low = bitAnd(rem, 127);
     next = shr(rem, 7);
     if next > 0 {
-        cur' = cur.push(bitOr(low, 128));
+        .cur' = .cur.push(bitOr(low, 128));
         rem' = next;
     } else {
-        cur' = cur.push(low);
+        .cur' = .cur.push(low);
         done' = true;
-    };
+    }
 }.cur;
 
 /// Builds the deterministic framed byte stream for [n] telemetry packets.
@@ -60,10 +60,10 @@ local build_framed_stream(n: int) -> [int] = loop p {
     flags = (p * 5 + 3) mod 16;
     base_chk = expected_checksum(tag, val, flags);
     chk = if tag == 3 { (base_chk + 1) mod 256 } else { base_chk };
-    b1 = buf.push(tag);
+    b1 = .buf.push(tag);
     b2 = push_varint(b1, val);
     b3 = b2.push(flags);
-    buf' = b3.push(chk);
+    .buf' = b3.push(chk);
 }.buf;
 
 /// Decodes one LEB128 varint starting at [pos] in [raw], returning `(value, next_pos)`.
@@ -73,15 +73,15 @@ local decode_varint(raw: [int], pos: int[0..]) -> (int, int[0..]) {
         initial .val = 0;
         initial .shift: int[0..] = 0;
         initial .done = false;
-        while !done && p < raw.len;
-        b = raw[p];
-        val' = val + shl(bitAnd(b, 127), shift);
-        p' = p + 1;
+        while !.done && .p < raw.len;
+        b = raw[.p];
+        .val' = .val + shl(bitAnd(b, 127), .shift);
+        .p' = .p + 1;
         if bitAnd(b, 128) == 0 {
-            done' = true;
+            .done' = true;
         } else {
-            shift' = shift + 7;
-        };
+            .shift' = .shift + 7;
+        }
     };
     (res.val, res.p)
 }
@@ -108,30 +108,30 @@ local run_bench(n: int) -> (int, int, int, int, int, int) {
         initial .min_v = 0;
         initial .max_v = 0;
         initial .hash = 17;
-        while pos < raw.len && count < n;
-        tag = raw[pos] else #outOfBounds -> @sentinel 0;
-        (val, p1) = decode_varint(raw, pos + 1);
+        while .pos < raw.len && .count < n;
+        tag = raw[.pos] else #outOfBounds -> @sentinel 0;
+        (val, p1) = decode_varint(raw, .pos + 1);
         flags = raw[p1] else #outOfBounds -> @sentinel 0;
         p2 = p1 + 1;
         chk = raw[p2] else #outOfBounds -> @sentinel 0;
-        pos' = p1 + 2;
-        count' = count + 1;
+        .pos' = p1 + 2;
+        .count' = .count + 1;
         if is_valid_packet(tag, val, flags, chk) {
-            valid' = valid + 1;
+            .valid' = .valid + 1;
             if keep_packet(flags, val) {
                 norm = normalize_metric(tag, val, flags);
-                sum' = sum + norm;
-                if kept == 0 {
-                    min_v' = norm;
-                    max_v' = norm;
+                .sum' = .sum + norm;
+                if .kept == 0 {
+                    .min_v' = norm;
+                    .max_v' = norm;
                 } else {
-                    min_v' = if norm < min_v { norm } else { min_v };
-                    max_v' = if norm > max_v { norm } else { max_v };
-                };
-                kept' = kept + 1;
-                hash' = (hash * 31 + norm mod 100003) mod HASH_MOD;
-            };
-        };
+                    .min_v' = if norm < .min_v { norm } else { .min_v };
+                    .max_v' = if norm > .max_v { norm } else { .max_v };
+                }
+                .kept' = .kept + 1;
+                .hash' = (.hash * 31 + norm mod 100003) mod HASH_MOD;
+            }
+        }
     };
     (fin.valid, fin.kept, fin.sum, fin.min_v, fin.max_v, fin.hash)
 }
@@ -156,16 +156,16 @@ local parse_n(s: Utf8String) -> int {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next > MAX_N { MAX_N } else { next };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next > MAX_N { MAX_N } else { next };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if !parsed.saw { DEFAULT_N } else if parsed.acc < MIN_N { MIN_N } else { parsed.acc }
     }
@@ -204,5 +204,5 @@ main(m: MainArgs) {
             ++ " hash="
             ++ fmt_int(hash_v)
             ++ "\n";
-    };
+    }
 }

@@ -35,16 +35,16 @@ local parse_pos_int(s: Utf8String, fallback: int[1..=10000]) -> int[1..=10000] {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * 10 + (b - 48);
-                    acc' = if next <= DIM then next else DIM;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * 10 + (b - 48);
+                    .acc' = if next <= DIM then next else DIM;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if parsed.saw && v >= 1 then v else fallback
@@ -60,9 +60,9 @@ local run_loops(u: int[1..=10000]) -> int {
         s = loop j {
             initial .acc = 0;
             while j < DIM;
-            acc' = acc + j mod u;
+            .acc' = .acc + j mod u;
         }.acc;
-        arr' = arr.push(s + r);
+        .arr' = .arr.push(s + r);
     }.arr;
     a[r] else #outOfBounds -> @sentinel 0
 }

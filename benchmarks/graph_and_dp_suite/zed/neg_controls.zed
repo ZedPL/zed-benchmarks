@@ -82,15 +82,15 @@ local parse_n(s: Utf8String) -> int {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    acc' = acc * DEC_BASE + (b - ASCII_ZERO);
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    .acc' = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if !parsed.saw || parsed.acc < 8 { 128 } else { parsed.acc }
     }

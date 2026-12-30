@@ -42,13 +42,13 @@ local mk_h3_packets(qt: QpackTable, dcid: [int]) -> [[int]] {
 local run_h3_batch(fx: H3Fixture, acc: FnvAcc, steps: int) -> FnvAcc = loop i {
     initial .a = acc;
     while i < steps;
-    a' = loop j {
-        initial .aj = a;
+    .a' = loop j {
+        initial .aj = .a;
         while j < fx.pkts.len;
         pkt: [int] = fx.pkts[j];
         rep = arena_handle_http3(fx.router, fx.db, fx.qt, fx.dcid, 10 + j, pkt)
             else (#incomplete | #quicProtocolError | #h3FrameError | #qpackError) -> @sentinel [];
-        aj' = fnv_fold_bytes(aj, rep, 1);
+        .aj' = fnv_fold_bytes(.aj, rep, 1);
     }.aj;
 }.a;
 

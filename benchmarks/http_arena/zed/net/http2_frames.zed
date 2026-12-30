@@ -21,14 +21,14 @@ p_set(pairs: [(int, int)]) -> [int] = loop i {
     initial .out: [int] = [];
     while i < pairs.len;
     (id, val) = pairs[i];
-    out' = h2_push_u32be(out.push(bitAnd(shr(id, 8), 255)).push(bitAnd(id, 255)), val);
+    .out' = h2_push_u32be(.out.push(bitAnd(shr(id, 8), 255)).push(bitAnd(id, 255)), val);
 }.out;
 
 /// Normalizes an 8-byte opaque payload for an HTTP/2 `PING` frame.
 p_ping(opaque8: [int]) -> [int] = loop i {
     initial .p: [int] = [];
     while i < 8;
-    p' = p.push(bitAnd(h2_at_i(opaque8, i), 255));
+    .p' = .p.push(bitAnd(h2_at_i(opaque8, i), 255));
 }.p;
 
 /// Encodes the 4-byte payload of an HTTP/2 `WINDOW_UPDATE` frame.
@@ -92,27 +92,27 @@ p_set_w(
         initial .mfs = max_fs;
         initial .mw = max_active_win;
         initial .err = 0;
-        while i * 6 < payload.len && err == 0;
+        while i * 6 < payload.len && .err == 0;
         off = i * 6;
         id = shl(bitAnd(h2_at_i(payload, off), 255), 8) + bitAnd(h2_at_i(payload, off + 1), 255);
         val = h2_u32be(payload, off + 2);
         if id == 1 {
-            enc' = hpack_set_max_size(enc, val);
+            .enc' = hpack_set_max_size(.enc, val);
         } else if id == 4 && val > 2147483647 {
-            err' = 2;
+            .err' = 2;
         } else if id == 4 {
-            delta = val - iws;
-            if has_active && mw + delta > 2147483647 {
-                err' = 2;
+            delta = val - .iws;
+            if has_active && .mw + delta > 2147483647 {
+                .err' = 2;
             } else {
-                mw' = mw + delta;
-                iws' = val;
-            };
+                .mw' = .mw + delta;
+                .iws' = val;
+            }
         } else if id == 5 && (val < 16384 || val > 16777215) {
-            err' = 1;
+            .err' = 1;
         } else if id == 5 {
-            mfs' = val;
-        };
+            .mfs' = val;
+        }
     };
     if lp.err == 1 { #h2ProtocolError } else if lp.err == 2 { #h2FlowControlError } else {
         (lp.enc, lp.iws, lp.mfs, lp.iws - init_win)
@@ -164,7 +164,7 @@ p_resp(
     all_h = loop i {
         initial .acc = [HttpHeader(name: http_str_bytes(":status"), value: http_append_uint([], status))];
         while i < headers.len;
-        acc' = acc.push(headers[i]);
+        .acc' = .acc.push(headers[i]);
     }.acc;
     enc_h = hpack_encode(hpack_enc, all_h, true);
     w0 = h2_append_hblock([], stream_id, enc_h.wire, body.len == 0 && trailers.len == 0, mfs);

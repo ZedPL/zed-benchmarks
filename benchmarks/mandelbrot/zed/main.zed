@@ -29,8 +29,8 @@ local nonneg_int_to_f64(n: int[0..]) -> f64 = loop _k {
     initial .acc = 0.0;
     while rem > 0;
     if rem mod 2 != 0 {
-        acc' = acc + weight;
-    };
+        .acc' = .acc + weight;
+    }
     rem' = rem div 2;
     weight' = weight * 2.0;
 }.acc;
@@ -59,11 +59,11 @@ local parse_grid_arg(s: Utf8String, default_val: int[1..=100000]) -> int[1..=100
             while i < len;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                next = acc * 10 + (b - 48);
-                acc' = if next > 100000 then 100000 else next;
+                next = .acc * 10 + (b - 48);
+                .acc' = if next > 100000 then 100000 else next;
             } else {
-                ok' = false;
-            };
+                .ok' = false;
+            }
         };
         val = parsed.acc;
         if parsed.ok && val >= 1 then val else default_val
@@ -164,18 +164,18 @@ local mandel_grid(
         initial .total_bytes: int[0..=2000000000] = 0;
         initial .inside: int[0..=10000000000] = 0;
         while y < n;
-        ci = inv_n * yf - 1.0;
+        ci = inv_n * .yf - 1.0;
         ci2 = ci * ci;
         row_main = loop {
             initial .x: int[0..=100000] = 0;
             initial .xf = 0.0;
-            initial .hi: int[0..=4294967295] = fnv_hi;
-            initial .lo: int[0..=4294967295] = fnv_lo;
-            initial .tb: int[0..=2000000000] = total_bytes;
-            initial .ins: int[0..=10000000000] = inside;
-            while x < n8;
-            c0 = inv_n * xf - 1.5;
-            c1 = inv_n * (xf + 1.0) - 1.5;
+            initial .hi: int[0..=4294967295] = .fnv_hi;
+            initial .lo: int[0..=4294967295] = .fnv_lo;
+            initial .tb: int[0..=2000000000] = .total_bytes;
+            initial .ins: int[0..=10000000000] = .inside;
+            while .x < n8;
+            c0 = inv_n * .xf - 1.5;
+            c1 = inv_n * (.xf + 1.0) - 1.5;
             t0 = c0 * c0;
             t1 = c1 * c1;
             e0 = t0 + ci2 > 4.0;
@@ -185,8 +185,8 @@ local mandel_grid(
             } else if e1 { mandel_single(1, c0, ci, c0, ci, t0, ci2, 2) } else {
                 mandel_pair(1, c0, c1, ci, c0, ci, t0, ci2, c1, ci, t1, ci2)
             };
-            c2 = inv_n * (xf + 2.0) - 1.5;
-            c3 = inv_n * (xf + 3.0) - 1.5;
+            c2 = inv_n * (.xf + 2.0) - 1.5;
+            c3 = inv_n * (.xf + 3.0) - 1.5;
             t2 = c2 * c2;
             t3 = c3 * c3;
             e2 = t2 + ci2 > 4.0;
@@ -196,8 +196,8 @@ local mandel_grid(
             } else if e3 { mandel_single(1, c2, ci, c2, ci, t2, ci2, 2) } else {
                 mandel_pair(1, c2, c3, ci, c2, ci, t2, ci2, c3, ci, t3, ci2)
             };
-            c4 = inv_n * (xf + 4.0) - 1.5;
-            c5 = inv_n * (xf + 5.0) - 1.5;
+            c4 = inv_n * (.xf + 4.0) - 1.5;
+            c5 = inv_n * (.xf + 5.0) - 1.5;
             t4 = c4 * c4;
             t5 = c5 * c5;
             e4 = t4 + ci2 > 4.0;
@@ -207,8 +207,8 @@ local mandel_grid(
             } else if e5 { mandel_single(1, c4, ci, c4, ci, t4, ci2, 2) } else {
                 mandel_pair(1, c4, c5, ci, c4, ci, t4, ci2, c5, ci, t5, ci2)
             };
-            c6 = inv_n * (xf + 6.0) - 1.5;
-            c7 = inv_n * (xf + 7.0) - 1.5;
+            c6 = inv_n * (.xf + 6.0) - 1.5;
+            c7 = inv_n * (.xf + 7.0) - 1.5;
             t6 = c6 * c6;
             t7 = c7 * c7;
             e6 = t6 + ci2 > 4.0;
@@ -224,17 +224,17 @@ local mandel_grid(
                 + (p1 div 2 + bitAnd(p1, 1))
                 + (p2 div 2 + bitAnd(p2, 1))
                 + (p3 div 2 + bitAnd(p3, 1));
-            xlo = bitAnd(lo + out_byte - 2 * bitAnd(lo, out_byte), 4294967295);
+            xlo = bitAnd(.lo + out_byte - 2 * bitAnd(.lo, out_byte), 4294967295);
             prod = xlo * 435;
             nlo = bitAnd(prod, 4294967295);
             carry = bitAnd(prod div 4294967296, 1023);
-            nhi = bitAnd(hi * 435 + xlo * 256 + carry, 4294967295);
-            x' = min(x + 8, 100000);
-            xf' = xf + 8.0;
-            hi' = nhi;
-            lo' = nlo;
-            tb' = min(tb + 1, 2000000000);
-            ins' = min(ins + add_in, 10000000000);
+            nhi = bitAnd(.hi * 435 + xlo * 256 + carry, 4294967295);
+            .x' = min(.x + 8, 100000);
+            .xf' = .xf + 8.0;
+            .hi' = nhi;
+            .lo' = nlo;
+            .tb' = min(.tb + 1, 2000000000);
+            .ins' = min(.ins + add_in, 10000000000);
         };
         if row_main.x < n {
             tail = loop {
@@ -242,17 +242,17 @@ local mandel_grid(
                 initial .txf = row_main.xf;
                 initial .bacc: int[0..=255] = 0;
                 initial .tins: int[0..=10000000000] = row_main.ins;
-                while tx < n;
-                cr = inv_n * txf - 1.5;
+                while .tx < n;
+                cr = inv_n * .txf - 1.5;
                 tr1 = cr * cr;
                 b: int[0..=1] = if tr1 + ci2 > 4.0 then 0 else bitAnd(
                     mandel_single(1, cr, ci, cr, ci, tr1, ci2, 1),
                     1,
                 );
-                bacc' = bitAnd(bacc * 2 + b, 255);
-                tins' = min(tins + b, 10000000000);
-                tx' = min(tx + 1, 100000);
-                txf' = txf + 1.0;
+                .bacc' = bitAnd(.bacc * 2 + b, 255);
+                .tins' = min(.tins + b, 10000000000);
+                .tx' = min(.tx + 1, 100000);
+                .txf' = .txf + 1.0;
             };
             out_byte = bitAnd(tail.bacc * tail_mul, 255);
             xlo = bitAnd(row_main.lo + out_byte - 2 * bitAnd(row_main.lo, out_byte), 4294967295);
@@ -260,17 +260,17 @@ local mandel_grid(
             nlo = bitAnd(prod, 4294967295);
             carry = bitAnd(prod div 4294967296, 1023);
             nhi = bitAnd(row_main.hi * 435 + xlo * 256 + carry, 4294967295);
-            fnv_hi' = nhi;
-            fnv_lo' = nlo;
-            total_bytes' = min(row_main.tb + 1, 2000000000);
-            inside' = tail.tins;
+            .fnv_hi' = nhi;
+            .fnv_lo' = nlo;
+            .total_bytes' = min(row_main.tb + 1, 2000000000);
+            .inside' = tail.tins;
         } else {
-            fnv_hi' = row_main.hi;
-            fnv_lo' = row_main.lo;
-            total_bytes' = row_main.tb;
-            inside' = row_main.ins;
-        };
-        yf' = yf + 1.0;
+            .fnv_hi' = row_main.hi;
+            .fnv_lo' = row_main.lo;
+            .total_bytes' = row_main.tb;
+            .inside' = row_main.ins;
+        }
+        .yf' = .yf + 1.0;
     };
     MandelSummary(fnv_hi: fin.fnv_hi, fnv_lo: fin.fnv_lo, total_bytes: fin.total_bytes, inside: fin.inside)
 }
@@ -280,7 +280,8 @@ run_bench(n: int[1..=100000]) -> Utf8String {
     inv_n = 2.0 / nonneg_int_to_f64(n);
     n8: int[0..=100000] = bitAnd(n, 131064);
     r8 = n mod 8;
-    tail_mul: int[2..=256] = if r8 == 0 { 256 } else if r8 == 1 { 128 } else if r8 == 2 { 64 } else if r8 == 3 { 32 } else if r8 == 4 { 16 } else if r8 == 5 { 8 } else if r8 == 6 { 4 } else { 2 };
+    tail_mul: int[2..=256] = if r8 == 0 { 256 } else if r8 == 1 { 128 } else if r8 == 2 { 64 } else if r8
+        == 3 { 32 } else if r8 == 4 { 16 } else if r8 == 5 { 8 } else if r8 == 6 { 4 } else { 2 };
     fin = mandel_grid(n, n8, inv_n, tail_mul);
     n_str = int_to_dec(n);
     "P4 "

@@ -46,7 +46,7 @@ local build_n_rows_json(n: int, is_after: bool) -> Utf8String {
             ++ "},\"heap_bytes\":"
             ++ fmt_f64(hp, 0)
             ++ ",\"stripped_binary_bytes\":240000,\"pmu\":{\"scaling_ratio_8x\":8.10}}}}";
-        acc' = acc.push(entry);
+        .acc' = .acc.push(entry);
     }.acc;
     "{\"results\":{" ++ str_join(entries, ",") ++ "}}"
 }
@@ -77,7 +77,7 @@ local build_n_rows(n: int) -> [UmpBenchRow] = loop i {
         stripped_elf_bytes: int_to_f64(UMP_PMU_K[#elfBytes]),
         elf_under_1mb: true,
     );
-    acc' = acc.push(row);
+    .acc' = .acc.push(row);
 }.acc;
 
 /// Scales JSON parse + BEFORE/AFTER comparison + Markdown table rendering linearly (`O(n)`).
@@ -114,7 +114,7 @@ bench_alloc_ump_audited_svgs(n: int) -> int {
             },
             s -> s.byte_len,
         };
-        acc' = acc + l1 + l2;
+        .acc' = .acc + l1 + l2;
     }.acc
 }
 

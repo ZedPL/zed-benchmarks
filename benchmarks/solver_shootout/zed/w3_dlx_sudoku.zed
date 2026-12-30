@@ -51,22 +51,22 @@ local dlx_init() -> Dlx {
         if i <= NCOLS {
             lv = if i == 0 { NCOLS } else { i - 1 };
             rv = if i == NCOLS { 0 } else { i + 1 };
-            l' = l.push(lv);
-            r' = r.push(rv);
-            u' = u.push(i);
-            d' = d.push(i);
-            col' = col.push(i);
-            row_id' = row_id.push(-1);
-            sz' = sz.push(0);
+            .l' = .l.push(lv);
+            .r' = .r.push(rv);
+            .u' = .u.push(i);
+            .d' = .d.push(i);
+            .col' = .col.push(i);
+            .row_id' = .row_id.push(-1);
+            .sz' = .sz.push(0);
         } else {
-            l' = l.push(0);
-            r' = r.push(0);
-            u' = u.push(0);
-            d' = d.push(0);
-            col' = col.push(0);
-            row_id' = row_id.push(0);
-            sz' = sz.push(0);
-        };
+            .l' = .l.push(0);
+            .r' = .r.push(0);
+            .u' = .u.push(0);
+            .d' = .d.push(0);
+            .col' = .col.push(0);
+            .row_id' = .row_id.push(0);
+            .sz' = .sz.push(0);
+        }
     };
     {
         l: st.l,
@@ -108,17 +108,17 @@ local add_row(m: Dlx, rid: int, c0: int, c1: int, c2: int, c3: int) -> Dlx {
         c = cs[k];
         prev_n = ns[(k + 3) mod 4];
         next_n = ns[(k + 1) mod 4];
-        up_c = get_or(u, c, c);
-        l' = set_in(l, nd, prev_n);
-        r' = set_in(r, nd, next_n);
-        u1: [int] = set_in(u, nd, up_c);
-        u' = set_in(u1, c, nd);
-        d1: [int] = set_in(d, up_c, nd);
-        d' = set_in(d1, nd, c);
-        col' = set_in(col, nd, c);
-        row_id' = set_in(row_id, nd, rid);
-        s_old = get_or(sz, c, 0);
-        sz' = set_in(sz, c, s_old + 1);
+        up_c = get_or(.u, c, c);
+        .l' = set_in(.l, nd, prev_n);
+        .r' = set_in(.r, nd, next_n);
+        u1: [int] = set_in(.u, nd, up_c);
+        .u' = set_in(u1, c, nd);
+        d1: [int] = set_in(.d, up_c, nd);
+        .d' = set_in(d1, nd, c);
+        .col' = set_in(.col, nd, c);
+        .row_id' = set_in(.row_id, nd, rid);
+        s_old = get_or(.sz, c, 0);
+        .sz' = set_in(.sz, c, s_old + 1);
     };
     {
         l: st.l,
@@ -144,26 +144,26 @@ local cover(m: Dlx, c: int) -> Dlx {
         initial .d = m.d;
         initial .sz = m.sz;
         initial .i = get_or(m.d, c, c);
-        while i != c;
+        while .i != c;
         inner = loop {
-            initial .u2 = u;
-            initial .d2 = d;
-            initial .sz2 = sz;
-            initial .j = get_or(r1, i, i);
-            while j != i;
-            uj = get_or(u2, j, 0);
-            dj = get_or(d2, j, 0);
-            cj = get_or(m.col, j, 0);
-            d2' = set_in(d2, uj, dj);
-            u2' = set_in(u2, dj, uj);
-            s_old = get_or(sz2, cj, 0);
-            sz2' = set_in(sz2, cj, s_old - 1);
-            j' = get_or(r1, j, i);
+            initial .u2 = .u;
+            initial .d2 = .d;
+            initial .sz2 = .sz;
+            initial .j = get_or(r1, .i, .i);
+            while .j != .i;
+            uj = get_or(.u2, .j, 0);
+            dj = get_or(.d2, .j, 0);
+            cj = get_or(m.col, .j, 0);
+            .d2' = set_in(.d2, uj, dj);
+            .u2' = set_in(.u2, dj, uj);
+            s_old = get_or(.sz2, cj, 0);
+            .sz2' = set_in(.sz2, cj, s_old - 1);
+            .j' = get_or(r1, .j, .i);
         };
-        u' = inner.u2;
-        d' = inner.d2;
-        sz' = inner.sz2;
-        i' = get_or(d', i, c);
+        .u' = inner.u2;
+        .d' = inner.d2;
+        .sz' = inner.sz2;
+        .i' = get_or(.d', .i, c);
     };
     {
         l: l1,
@@ -185,26 +185,26 @@ local uncover(m: Dlx, c: int) -> Dlx {
         initial .d = m.d;
         initial .sz = m.sz;
         initial .i = get_or(m.u, c, c);
-        while i != c;
+        while .i != c;
         inner = loop {
-            initial .u2 = u;
-            initial .d2 = d;
-            initial .sz2 = sz;
-            initial .j = get_or(m.l, i, i);
-            while j != i;
-            uj = get_or(u2, j, 0);
-            dj = get_or(d2, j, 0);
-            cj = get_or(m.col, j, 0);
-            s_old = get_or(sz2, cj, 0);
-            sz2' = set_in(sz2, cj, s_old + 1);
-            d2' = set_in(d2, uj, j);
-            u2' = set_in(u2, dj, j);
-            j' = get_or(m.l, j, i);
+            initial .u2 = .u;
+            initial .d2 = .d;
+            initial .sz2 = .sz;
+            initial .j = get_or(m.l, .i, .i);
+            while .j != .i;
+            uj = get_or(.u2, .j, 0);
+            dj = get_or(.d2, .j, 0);
+            cj = get_or(m.col, .j, 0);
+            s_old = get_or(.sz2, cj, 0);
+            .sz2' = set_in(.sz2, cj, s_old + 1);
+            .d2' = set_in(.d2, uj, .j);
+            .u2' = set_in(.u2, dj, .j);
+            .j' = get_or(m.l, .j, .i);
         };
-        u' = inner.u2;
-        d' = inner.d2;
-        sz' = inner.sz2;
-        i' = get_or(u', i, c);
+        .u' = inner.u2;
+        .d' = inner.d2;
+        .sz' = inner.sz2;
+        .i' = get_or(.u', .i, c);
     };
     lc = get_or(m.l, c, 0);
     rc = get_or(m.r, c, 0);
@@ -228,13 +228,13 @@ local choose_col(m: Dlx) -> int = loop {
     initial .c = get_or(m.r, 0, 0);
     initial .best_c = get_or(m.r, 0, 0);
     initial .best_s = 1000000;
-    while c != 0;
-    sc = get_or(m.sz, c, 1000000);
-    if sc < best_s {
-        best_s' = sc;
-        best_c' = c;
-    };
-    c' = get_or(m.r, c, 0);
+    while .c != 0;
+    sc = get_or(m.sz, .c, 1000000);
+    if sc < .best_s {
+        .best_s' = sc;
+        .best_c' = .c;
+    }
+    .c' = get_or(m.r, .c, 0);
 }.best_c;
 
 /// Builds the exact-cover matrix for a 9x9 Sudoku string [puz].
@@ -248,17 +248,17 @@ local build_sudoku_dlx(puz: Utf8String) -> Dlx = loop cell {
     clue = ch - 48;
     d_start = if clue >= 1 && clue <= 9 { clue - 1 } else { 0 };
     d_end = if clue >= 1 && clue <= 9 { clue } else { 9 };
-    m' = loop {
-        initial .dm = m;
+    .m' = loop {
+        initial .dm = .m;
         initial .dg = d_start;
-        while dg < d_end;
-        rid = cell * 9 + dg;
+        while .dg < d_end;
+        rid = cell * 9 + .dg;
         c0 = 1 + cell;
-        c1 = 82 + rr * 9 + dg;
-        c2 = 163 + cc * 9 + dg;
-        c3 = 244 + box * 9 + dg;
-        dm' = add_row(dm, rid, c0, c1, c2, c3);
-        dg' = dg + 1;
+        c1 = 82 + rr * 9 + .dg;
+        c2 = 163 + cc * 9 + .dg;
+        c3 = 244 + box * 9 + .dg;
+        .dm' = add_row(.dm, rid, c0, c1, c2, c3);
+        .dg' = .dg + 1;
     }.dm;
 }.m;
 
@@ -276,33 +276,33 @@ local dlx_search(m0: Dlx, sol0: [int]) -> SearchOut {
                 initial .sol = sol0;
                 initial .found = false;
                 initial .r = get_or(m1.d, c, c);
-                while r != c && !found;
+                while .r != c && !.found;
                 // Cover all other columns in row r.
                 m_cov = loop {
-                    initial .mc = m;
-                    initial .j = get_or(m.r, r, r);
-                    while j != r;
-                    mc' = cover(mc, get_or(mc.col, j, 0));
-                    j' = get_or(mc'.r, j, r);
+                    initial .mc = .m;
+                    initial .j = get_or(.m.r, .r, .r);
+                    while .j != .r;
+                    .mc' = cover(.mc, get_or(.mc.col, .j, 0));
+                    .j' = get_or(.mc'.r, .j, .r);
                 }.mc;
-                rid = get_or(m_cov.row_id, r, 0);
-                sub = dlx_search(m_cov, sol.push(rid));
+                rid = get_or(m_cov.row_id, .r, 0);
+                sub = dlx_search(m_cov, .sol.push(rid));
                 if sub.found {
-                    m' = sub.m;
-                    sol' = sub.sol;
-                    found' = true;
+                    .m' = sub.m;
+                    .sol' = sub.sol;
+                    .found' = true;
                 } else {
                     // Uncover columns in reverse order.
                     m_unc = loop {
                         initial .mu = sub.m;
-                        initial .j = get_or(sub.m.l, r, r);
-                        while j != r;
-                        mu' = uncover(mu, get_or(mu.col, j, 0));
-                        j' = get_or(mu'.l, j, r);
+                        initial .j = get_or(sub.m.l, .r, .r);
+                        while .j != .r;
+                        .mu' = uncover(.mu, get_or(.mu.col, .j, 0));
+                        .j' = get_or(.mu'.l, .j, .r);
                     }.mu;
-                    m' = m_unc;
-                    r' = get_or(m_unc.d, r, c);
-                };
+                    .m' = m_unc;
+                    .r' = get_or(m_unc.d, .r, c);
+                }
             };
             if st.found { { m: st.m, sol: st.sol, found: true } } else {
                 { m: uncover(st.m, c), sol: st.sol, found: false }
@@ -316,7 +316,7 @@ local hash_solution(sol: [int]) -> int {
     grid = loop i {
         initial .g: [int] = [];
         while i < 81;
-        g' = g.push(0);
+        .g' = .g.push(0);
     }.g;
     filled = loop i {
         initial .g = grid;
@@ -324,12 +324,12 @@ local hash_solution(sol: [int]) -> int {
         rid = sol[i];
         cell = rid div 9;
         dig = rid mod 9 + 1;
-        g' = set_in(g, cell, dig);
+        .g' = set_in(.g, cell, dig);
     }.g;
     loop i {
         initial .h = 0;
         while i < 81;
-        h' = mix_hash(h, get_or(filled, i, 0));
+        .h' = mix_hash(.h, get_or(filled, i, 0));
     }.h
 }
 
@@ -344,9 +344,9 @@ run_w3_dlx_sudoku(n: int) -> Utf8String {
         out = dlx_search(m0, []);
         ok = if out.found && out.sol.len() == 81 { 1 } else { 0 };
         sh = if ok == 1 { hash_solution(out.sol) } else { 0 };
-        solved' = solved + ok;
-        steps' = steps + out.m.steps;
-        h' = mix_hash(mix_hash(h, sh), out.m.steps);
+        .solved' = .solved + ok;
+        .steps' = .steps + out.m.steps;
+        .h' = mix_hash(mix_hash(.h, sh), out.m.steps);
     };
     fmt_row("w3_dlx_sudoku", n, agg.solved, agg.steps, bitAnd(agg.h, HASH_MASK))
 }

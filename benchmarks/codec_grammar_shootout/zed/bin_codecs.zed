@@ -5,10 +5,34 @@
 //! central-directory header (`struct ZipCdHdr grammar`)
 
 /// Workload 3: RFC 9113 9-byte HTTP/2 frame header (`SmallBytes` register-packed fast path).
-struct Http2FrameHdr grammar { len_hi: u8 len_lo: u16 with endian(#big) frame_type: u8 flags: u8 stream_id: u32 with endian(#big) }
+struct Http2FrameHdr grammar {
+    len_hi: u8
+    len_lo: u16 with endian(#big)
+    frame_type: u8
+    flags: u8
+    stream_id: u32 with endian(#big)
+}
 
 /// Workload 4: PKWARE 46-byte ZIP Central Directory File Header (little-endian).
-struct ZipCdHdr grammar { sig: u32 with endian(#little) ver_made: u16 with endian(#little) ver_need: u16 with endian(#little) flags: u16 with endian(#little) method: u16 with endian(#little) mod_time: u16 with endian(#little) mod_date: u16 with endian(#little) crc32: u32 with endian(#little) comp_size: u32 with endian(#little) uncomp_size: u32 with endian(#little) name_len: u16 with endian(#little) extra_len: u16 with endian(#little) comment_len: u16 with endian(#little) disk_start: u16 with endian(#little) int_attr: u16 with endian(#little) ext_attr: u32 with endian(#little) local_hdr_off: u32 with endian(#little) }
+struct ZipCdHdr grammar {
+    sig: u32 with endian(#little)
+    ver_made: u16 with endian(#little)
+    ver_need: u16 with endian(#little)
+    flags: u16 with endian(#little)
+    method: u16 with endian(#little)
+    mod_time: u16 with endian(#little)
+    mod_date: u16 with endian(#little)
+    crc32: u32 with endian(#little)
+    comp_size: u32 with endian(#little)
+    uncomp_size: u32 with endian(#little)
+    name_len: u16 with endian(#little)
+    extra_len: u16 with endian(#little)
+    comment_len: u16 with endian(#little)
+    disk_start: u16 with endian(#little)
+    int_attr: u16 with endian(#little)
+    ext_attr: u32 with endian(#little)
+    local_hdr_off: u32 with endian(#little)
+}
 
 /// Bounded iteration count (`0..=2_000_000`).
 local type Cnt = int[0..=2000000];
@@ -75,16 +99,16 @@ local parse_uint(s: Utf8String, fallback: Cnt) -> Cnt {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next > MAX_N { MAX_N } else { next };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next > MAX_N { MAX_N } else { next };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }
@@ -109,13 +133,13 @@ local run_w3_h2(n: Cnt) -> Utf8String {
         initial .total_len = 0;
         initial .hash: HashVal = 0;
         while i < n;
-        ns: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
+        ns: U31 = bitAnd(.state * LCG_MUL + LCG_INC, U31_MASK);
         l_hi = bitAnd(ns div 262144, 3);
         l_lo = bitAnd(ns div 16, 16383);
         ftype = ns mod 10;
         fl = bitAnd(ns div 256, 61);
         base_sid = bitAnd(i * 2 + 1, U31_MASK);
-        sid = if fctr == 30 { base_sid + R_BIT } else { base_sid };
+        sid = if .fctr == 30 { base_sid + R_BIT } else { base_sid };
         wire = Http2FrameHdr(
             len_hi: l_hi,
             len_lo: l_lo,
@@ -132,12 +156,12 @@ local run_w3_h2(n: Cnt) -> Utf8String {
                 stream_id: R_BIT,
             );
         dec_len = hdr.len_hi * 65536 + hdr.len_lo;
-        valid' = if hdr.stream_id < R_BIT { valid + 1 } else { valid };
-        total_len' = total_len + dec_len;
+        .valid' = if hdr.stream_id < R_BIT { .valid + 1 } else { .valid };
+        .total_len' = .total_len + dec_len;
         mix = dec_len + hdr.frame_type * 13 + hdr.flags + hdr.stream_id mod 10007;
-        hash' = (hash * HASH_MUL + mix) mod HASH_MOD;
-        state' = ns;
-        fctr' = if fctr < 30 { fctr + 1 } else { 0 };
+        .hash' = (.hash * HASH_MUL + mix) mod HASH_MOD;
+        .state' = ns;
+        .fctr' = if .fctr < 30 { .fctr + 1 } else { 0 };
     };
     "w3_h2 n="
         ++ fmt_nonneg(n)
@@ -186,8 +210,8 @@ local run_w4_zip(n: Cnt) -> Utf8String {
         initial .sum_uncomp = 0;
         initial .hash: HashVal = 0;
         while i < n;
-        ns: U31 = bitAnd(state * LCG_MUL + LCG_INC, U31_MASK);
-        sig_v = if fctr == 28 { BAD_ZIP_SIG } else { ZIP_CD_SIG };
+        ns: U31 = bitAnd(.state * LCG_MUL + LCG_INC, U31_MASK);
+        sig_v = if .fctr == 28 { BAD_ZIP_SIG } else { ZIP_CD_SIG };
         meth = if bitAnd(ns, 3) == 0 { 0 } else { 8 };
         uncomp = bitAnd(ns div 4, 65535) + 64;
         comp = if meth == 0 { uncomp } else { uncomp * 5 div 8 };
@@ -214,13 +238,13 @@ local run_w4_zip(n: Cnt) -> Utf8String {
             local_hdr_off: off,
         ).serializeBytes;
         h = ZipCdHdr.parseBytes(wire) else #syntaxError(_) -> @sentinel empty_zip_hdr(0);
-        valid' = if h.sig == ZIP_CD_SIG { valid + 1 } else { valid };
-        sum_comp' = sum_comp + h.comp_size;
-        sum_uncomp' = sum_uncomp + h.uncomp_size;
+        .valid' = if h.sig == ZIP_CD_SIG { .valid + 1 } else { .valid };
+        .sum_comp' = .sum_comp + h.comp_size;
+        .sum_uncomp' = .sum_uncomp + h.uncomp_size;
         mix = h.crc32 mod 10007 + h.comp_size + h.name_len + h.method;
-        hash' = (hash * HASH_MUL + mix) mod HASH_MOD;
-        state' = ns;
-        fctr' = if fctr < 28 { fctr + 1 } else { 0 };
+        .hash' = (.hash * HASH_MUL + mix) mod HASH_MOD;
+        .state' = ns;
+        .fctr' = if .fctr < 28 { .fctr + 1 } else { 0 };
     };
     "w4_zip n="
         ++ fmt_nonneg(n)

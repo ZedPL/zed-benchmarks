@@ -21,7 +21,7 @@ lev_antidiag(a_in: [int], b_in: [int]) -> int {
             while d <= tot_d;
             j_lo = if d > m then d - m else 0;
             j_hi = if d < n then d else n;
-            c_lo: [int] = if j_lo == 0 && diag0.len > 0 { diag0.set(0, d) } else { diag0 };
+            c_lo: [int] = if j_lo == 0 && .diag0.len > 0 { .diag0.set(0, d) } else { .diag0 };
             c_hi: [int] = if d <= n && d >= 0 && d < c_lo.len { c_lo.set(d, d) } else { c_lo };
             in_lo = if j_lo == 0 then 1 else j_lo;
             in_hi = if d <= n then d - 1 else j_hi;
@@ -32,20 +32,20 @@ lev_antidiag(a_in: [int], b_in: [int]) -> int {
                 jm1 = j - 1;
                 i = d - j;
                 im1 = i - 1;
-                up = diag1[j] else #outOfBounds -> @sentinel 0;
-                left = diag1[jm1] else #outOfBounds -> @sentinel 0;
-                diag = diag2[jm1] else #outOfBounds -> @sentinel 0;
+                up = .diag1[j] else #outOfBounds -> @sentinel 0;
+                left = .diag1[jm1] else #outOfBounds -> @sentinel 0;
+                diag = .diag2[jm1] else #outOfBounds -> @sentinel 0;
                 ai = a[im1] else #outOfBounds -> @sentinel 0;
                 bj = b[jm1] else #outOfBounds -> @sentinel 0;
                 sub = diag + (if ai == bj then 0 else 1);
                 ins_del = (if up < left then up else left) + 1;
                 best = if sub < ins_del then sub else ins_del;
-                cur' = if j >= 0 && j < cur.len { cur.set(j, best) } else { cur };
+                .cur' = if j >= 0 && j < .cur.len { .cur.set(j, best) } else { .cur };
             }.cur;
             // Rotate the three ring buffers in place (RC == 1 reuse, zero per-diagonal allocation).
-            diag2' = diag1;
-            diag1' = next_d;
-            diag0' = diag2;
+            .diag2' = .diag1;
+            .diag1' = next_d;
+            .diag0' = .diag2;
         };
         res.diag1[n] else #outOfBounds -> @sentinel 0
     }

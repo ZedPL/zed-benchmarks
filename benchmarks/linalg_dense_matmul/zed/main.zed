@@ -138,10 +138,10 @@ local fmt_f64_6(x: f64) -> Utf8String {
         initial bit_f = BIT_F_52;
         initial bit_i: int[0..] = BIT_I_52;
         while bit < BIT_LOOP_53;
-        if rem >= bit_f {
-            rem' = rem - bit_f;
-            q' = q + bit_i;
-        };
+        if .rem >= bit_f {
+            .rem' = .rem - bit_f;
+            .q' = .q + bit_i;
+        }
         bit_f' = bit_f * HALF;
         bit_i' = bit_i div 2;
     };
@@ -171,9 +171,9 @@ local fill_a_rows(rows: int[0..], inner: int[1..]) -> [[f64]] {
             initial .arr: [f64] = [];
             while k < inner;
             v = (row_base + k * A_COL_MUL) mod A_MOD - A_CENTER;
-            arr' = arr.push(f64(v) * ENTRY_SCALE);
+            .arr' = .arr.push(f64(v) * ENTRY_SCALE);
         };
-        mat' = mat.push(r.arr);
+        .mat' = .mat.push(r.arr);
     };
     fin.mat
 }
@@ -196,7 +196,7 @@ local fill_b_panels8(inner: int[1..], col_octs: int[0..]) -> [[f64]] {
             v5 = (kb + (j0 + 5) * B_COL_MUL) mod B_MOD - B_CENTER;
             v6 = (kb + (j0 + 6) * B_COL_MUL) mod B_MOD - B_CENTER;
             v7 = (kb + (j0 + 7) * B_COL_MUL) mod B_MOD - B_CENTER;
-            arr' = arr
+            .arr' = .arr
                 .push(f64(v0) * ENTRY_SCALE)
                 .push(f64(v1) * ENTRY_SCALE)
                 .push(f64(v2) * ENTRY_SCALE)
@@ -206,7 +206,7 @@ local fill_b_panels8(inner: int[1..], col_octs: int[0..]) -> [[f64]] {
                 .push(f64(v6) * ENTRY_SCALE)
                 .push(f64(v7) * ENTRY_SCALE);
         };
-        panels' = panels.push(p.arr);
+        .panels' = .panels.push(p.arr);
     };
     fin.panels
 }
@@ -218,7 +218,7 @@ local fill_b_col(inner: int[1..], j: int[0..]) -> [f64] {
         initial .arr: [f64] = [];
         while k < inner;
         v = (k * B_ROW_MUL + cb) mod B_MOD - B_CENTER;
-        arr' = arr.push(f64(v) * ENTRY_SCALE);
+        .arr' = .arr.push(f64(v) * ENTRY_SCALE);
     };
     r.arr
 }
@@ -229,7 +229,7 @@ local fill_b_tail_cols(inner: int[1..], cols8: int[0..], cols: int[1..]) -> [[f6
     fin = loop t {
         initial .mat: [[f64]] = [];
         while t < rem;
-        mat' = mat.push(fill_b_col(inner, cols8 + t));
+        .mat' = .mat.push(fill_b_col(inner, cols8 + t));
     };
     fin.mat
 }
@@ -240,7 +240,7 @@ local dot1(a0: [f64], b0: [f64], inner: int[1..]) -> f64 {
         fin = loop k {
             initial .acc = 0.0;
             while k < inner && k < a0.len && k < b0.len;
-            acc' = acc + a0[k] * b0[k];
+            .acc' = .acc + a0[k] * b0[k];
         };
         fin.acc
     } else { 0.0 }
@@ -272,28 +272,28 @@ local dot2x8_panel(a0: [f64], a1: [f64], bp: [f64], inner: int[1..]) -> Tile2x8 
             va1 = a1[k];
             vb0 = bp[k8] else #outOfBounds -> @sentinel 0.0;
             vb1 = bp[k8 + 1] else #outOfBounds -> @sentinel 0.0;
-            c00' = c00 + va0 * vb0;
-            c01' = c01 + va0 * vb1;
-            c10' = c10 + va1 * vb0;
-            c11' = c11 + va1 * vb1;
+            .c00' = .c00 + va0 * vb0;
+            .c01' = .c01 + va0 * vb1;
+            .c10' = .c10 + va1 * vb0;
+            .c11' = .c11 + va1 * vb1;
             vb2 = bp[k8 + 2] else #outOfBounds -> @sentinel 0.0;
             vb3 = bp[k8 + 3] else #outOfBounds -> @sentinel 0.0;
-            c02' = c02 + va0 * vb2;
-            c03' = c03 + va0 * vb3;
-            c12' = c12 + va1 * vb2;
-            c13' = c13 + va1 * vb3;
+            .c02' = .c02 + va0 * vb2;
+            .c03' = .c03 + va0 * vb3;
+            .c12' = .c12 + va1 * vb2;
+            .c13' = .c13 + va1 * vb3;
             vb4 = bp[k8 + 4] else #outOfBounds -> @sentinel 0.0;
             vb5 = bp[k8 + 5] else #outOfBounds -> @sentinel 0.0;
-            c04' = c04 + va0 * vb4;
-            c05' = c05 + va0 * vb5;
-            c14' = c14 + va1 * vb4;
-            c15' = c15 + va1 * vb5;
+            .c04' = .c04 + va0 * vb4;
+            .c05' = .c05 + va0 * vb5;
+            .c14' = .c14 + va1 * vb4;
+            .c15' = .c15 + va1 * vb5;
             vb6 = bp[k8 + 6] else #outOfBounds -> @sentinel 0.0;
             vb7 = bp[k8 + 7] else #outOfBounds -> @sentinel 0.0;
-            c06' = c06 + va0 * vb6;
-            c07' = c07 + va0 * vb7;
-            c16' = c16 + va1 * vb6;
-            c17' = c17 + va1 * vb7;
+            .c06' = .c06 + va0 * vb6;
+            .c07' = .c07 + va0 * vb7;
+            .c16' = .c16 + va1 * vb6;
+            .c17' = .c17 + va1 * vb7;
         };
         Tile2x8(
             c00: d.c00,
@@ -353,8 +353,8 @@ local score_row_pair(
         s0b = score_row4(i0, j0 + HALF_PANEL, d.c04, d.c05, d.c06, d.c07);
         s1a = score_row4(i1, j0, d.c10, d.c11, d.c12, d.c13);
         s1b = score_row4(i1, j0 + HALF_PANEL, d.c14, d.c15, d.c16, d.c17);
-        rt' = rt + s0a.trace + s0b.trace + s1a.trace + s1b.trace;
-        rc' = rc + s0a.checksum + s0b.checksum + s1a.checksum + s1b.checksum;
+        .rt' = .rt + s0a.trace + s0b.trace + s1a.trace + s1b.trace;
+        .rc' = .rc + s0a.checksum + s0b.checksum + s1a.checksum + s1b.checksum;
     };
     r_tail = loop t {
         initial .rt = r_blk.rt;
@@ -366,8 +366,8 @@ local score_row_pair(
         v1 = dot1(a1, bj, inner);
         w0 = f64(1 + (i0 + j) mod WEIGHT_MOD);
         w1 = f64(1 + (i1 + j) mod WEIGHT_MOD);
-        rc' = rc + v0 * w0 + v1 * w1;
-        rt' = rt + if i0 == j { v0 } else { 0.0 } + if i1 == j { v1 } else { 0.0 };
+        .rc' = .rc + v0 * w0 + v1 * w1;
+        .rt' = .rt + if i0 == j { v0 } else { 0.0 } + if i1 == j { v1 } else { 0.0 };
     };
     MatDigest(trace: r_tail.rt, checksum: r_tail.rc)
 }
@@ -380,8 +380,8 @@ local score_single_row(i: int[0..], ai: [f64], inner: int[1..], cols: int[1..]) 
         while j < cols;
         bj = fill_b_col(inner, j);
         val = dot1(ai, bj, inner);
-        rc' = rc + val * f64(1 + (i + j) mod WEIGHT_MOD);
-        rt' = if i == j { rt + val } else { rt };
+        .rc' = .rc + val * f64(1 + (i + j) mod WEIGHT_MOD);
+        .rt' = if i == j { .rt + val } else { .rt };
     };
     MatDigest(trace: r_row.rt, checksum: r_row.rc)
 }
@@ -410,8 +410,8 @@ local matmul_digest(rows: int[0..], inner: int[1..], cols: int[1..]) -> MatDiges
             col_octs,
             cols8,
         );
-        trace' = trace + pair.trace;
-        checksum' = checksum + pair.checksum;
+        .trace' = .trace + pair.trace;
+        .checksum' = .checksum + pair.checksum;
     };
     if rows > rows2 {
         tail = score_single_row(rows2, get_row(a, rows2), inner, cols);

@@ -88,12 +88,12 @@ local rosen_step(x: [f64], n: int[2..=1000000]) -> [f64] {
         initial .prev_db = ZERO;
         while i < last;
         ip1 = i + 1;
-        xn = xs[ip1] else #outOfBounds -> @sentinel ZERO;
+        xn = .xs[ip1] else #outOfBounds -> @sentinel ZERO;
         // Reverse-mode AD yields exact partials (da, db) for pair (x[i], x[i+1]).
-        (da, db) = grad(rosen_term, xi, xn);
-        xs' = if i < xs.len { xs.set(i, xi - STEP_SIZE * (prev_db + da)) } else { xs };
-        xi' = xn;
-        prev_db' = db;
+        (da, db) = grad(rosen_term, .xi, xn);
+        .xs' = if i < .xs.len { .xs.set(i, .xi - STEP_SIZE * (.prev_db + da)) } else { .xs };
+        .xi' = xn;
+        .prev_db' = db;
     };
     if last < res.xs.len { res.xs.set(last, res.xi - STEP_SIZE * res.prev_db) } else { res.xs }
 }
@@ -101,7 +101,8 @@ local rosen_step(x: [f64], n: int[2..=1000000]) -> [f64] {
 /// Quantizes `v` to micro-units (`round(v * 1e6)`), matching the C reference `quantize_f64`.
 local quantize_f64(v: f64) -> int {
     scaled = v * QUANT_SCALE;
-    if scaled >= ZERO then (trunc(scaled + HALF) else #notFinite -> @sentinel 0) else (trunc(scaled - HALF) else #notFinite -> @sentinel 0)
+    if scaled >= ZERO then (trunc(scaled + HALF) else #notFinite -> @sentinel 0) else (trunc(scaled - HALF)
+        else #notFinite -> @sentinel 0)
 }
 
 /// Maps a bounded decimal digit `0..=9` to its ASCII character.
@@ -134,16 +135,16 @@ local parse_n(s: Utf8String, fallback: int[2..=1000000]) -> int[2..=1000000] {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_N then MIN_N else v
@@ -164,15 +165,15 @@ local rosen_eval_summary(x: [f64], n: int[2..=1000000]) -> (f64, f64, int[0..=72
         ip1 = i + 1;
         xn = x[ip1] else #outOfBounds -> @sentinel ZERO;
         // Fused value-and-VJP pass accumulates objective, gradient norm^2, and checksum.
-        (val, gpair) = vjp(rosen_term, xi, xn, ONE);
+        (val, gpair) = vjp(rosen_term, .xi, xn, ONE);
         (da, db) = gpair;
-        gi = prev_db + da;
-        qx = quantize_f64(xi) + QUANT_BIAS;
-        xi' = xn;
-        prev_db' = db;
-        loss' = loss + val;
-        gsq' = gsq + gi * gi;
-        chk' = bitAnd(chk * CHK_MUL + bitAnd(qx, MASK56), MASK56);
+        gi = .prev_db + da;
+        qx = quantize_f64(.xi) + QUANT_BIAS;
+        .xi' = xn;
+        .prev_db' = db;
+        .loss' = .loss + val;
+        .gsq' = .gsq + gi * gi;
+        .chk' = bitAnd(.chk * CHK_MUL + bitAnd(qx, MASK56), MASK56);
     };
     g_last = acc.prev_db;
     qx_last = quantize_f64(acc.xi) + QUANT_BIAS;
@@ -186,12 +187,12 @@ run_bench(n: int[2..=1000000]) -> Utf8String {
     x0 = loop i {
         initial .arr: [f64] = [];
         while i < n;
-        arr' = arr.push(INIT_BASE + INIT_STEP * f64(bitAnd(i, INIT_MASK)));
+        .arr' = .arr.push(INIT_BASE + INIT_STEP * f64(bitAnd(i, INIT_MASK)));
     }.arr;
     trained = loop step {
         initial .x = x0;
         while step < STEPS;
-        x' = rosen_step(x, n);
+        .x' = rosen_step(.x, n);
     }.x;
     (loss, gsq, chk0) = rosen_eval_summary(trained, n);
     q_loss = quantize_f64(loss);

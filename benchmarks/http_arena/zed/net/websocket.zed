@@ -97,8 +97,11 @@ local ws_sha1_compress(st: [int], padded: [int], base: int) -> [int] {
         initial .acc = w16;
         while t < 64;
         i = t + 16;
-        x = bitXor(bitXor(at_i(acc, i - 3), at_i(acc, i - 8)), bitXor(at_i(acc, i - 14), at_i(acc, i - 16)));
-        acc' = acc.push(ws_u32_rotl(x, 1));
+        x = bitXor(
+            bitXor(at_i(.acc, i - 3), at_i(.acc, i - 8)),
+            bitXor(at_i(.acc, i - 14), at_i(.acc, i - 16)),
+        );
+        .acc' = .acc.push(ws_u32_rotl(x, 1));
     }.acc;
     h0 = at_i(st, 0);
     h1 = at_i(st, 1);
@@ -112,17 +115,18 @@ local ws_sha1_compress(st: [int], padded: [int], base: int) -> [int] {
         initial .d = h3;
         initial .e = h4;
         while t < 80;
-        (f, k) = if t < 20 { (bitOr(bitAnd(b, c), bitAnd(bitXor(b, 4294967295), d)), 0x5A827999) } else if t
-            < 40 { (bitXor(bitXor(b, c), d), 0x6ED9EBA1) } else if t < 60 {
-            (bitOr(bitOr(bitAnd(b, c), bitAnd(b, d)), bitAnd(c, d)), 0x8F1BBCDC)
-        } else { (bitXor(bitXor(b, c), d), 0xCA62C1D6) };
+        (f, k) = if t < 20 {
+            (bitOr(bitAnd(.b, .c), bitAnd(bitXor(.b, 4294967295), .d)), 0x5A827999)
+        } else if t < 40 { (bitXor(bitXor(.b, .c), .d), 0x6ED9EBA1) } else if t < 60 {
+            (bitOr(bitOr(bitAnd(.b, .c), bitAnd(.b, .d)), bitAnd(.c, .d)), 0x8F1BBCDC)
+        } else { (bitXor(bitXor(.b, .c), .d), 0xCA62C1D6) };
         wt = at_i(w, t);
-        tmp = ws_u32_add(ws_u32_add(ws_u32_rotl(a, 5), f), ws_u32_add(ws_u32_add(e, k), wt));
-        e' = d;
-        d' = c;
-        c' = ws_u32_rotl(b, 30);
-        b' = a;
-        a' = tmp;
+        tmp = ws_u32_add(ws_u32_add(ws_u32_rotl(.a, 5), f), ws_u32_add(ws_u32_add(.e, k), wt));
+        .e' = .d;
+        .d' = .c;
+        .c' = ws_u32_rotl(.b, 30);
+        .b' = .a;
+        .a' = tmp;
     };
     [
         ws_u32_add(h0, lp.a),
@@ -140,7 +144,7 @@ ws_sha1(msg: [int]) -> [int] {
     fin = loop b {
         initial .st = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
         while b < blocks;
-        st' = ws_sha1_compress(st, padded, b * 64);
+        .st' = ws_sha1_compress(.st, padded, b * 64);
     }.st;
     for i in 0..<20 {
         word = at_i(fin, i div 4);
@@ -175,7 +179,7 @@ ws_base64_encode(data: [int]) -> [int] {
         c1 = ws_b64_char(v1);
         c2 = if has1 then ws_b64_char(v2) else 61;
         c3 = if has2 then ws_b64_char(v3) else 61;
-        out' = out.push(c0).push(c1).push(c2).push(c3);
+        .out' = .out.push(c0).push(c1).push(c2).push(c3);
         pos' = pos + 3;
     }.out
 }
@@ -191,24 +195,24 @@ local ws_has_header_token(raw: [int], sp: ByteSpan, tok: Utf8String) -> bool {
     loop {
         initial .p = sp.off;
         initial .found = false;
-        while p < end && !found;
+        while .p < end && !.found;
         comma = loop {
-            initial .q = p;
-            while q < end && at_i(raw, q) != 44;
-            q' = q + 1;
+            initial .q = .p;
+            while .q < end && at_i(raw, .q) != 44;
+            .q' = .q + 1;
         }.q;
         s = loop {
-            initial .q = p;
-            while q < comma && at_i(raw, q) is int[9, 32];
-            q' = q + 1;
+            initial .q = .p;
+            while .q < comma && at_i(raw, .q) is int[9, 32];
+            .q' = .q + 1;
         }.q;
         e = loop {
             initial .q = comma;
-            while q > s && at_i(raw, q - 1) is int[9, 32];
-            q' = q - 1;
+            while .q > s && at_i(raw, .q - 1) is int[9, 32];
+            .q' = .q - 1;
         }.q;
-        found' = http_span_eq_str(raw, ByteSpan(off: s, len: e - s), tok, true);
-        p' = comma + 1;
+        .found' = http_span_eq_str(raw, ByteSpan(off: s, len: e - s), tok, true);
+        .p' = comma + 1;
     }.found
 }
 
@@ -221,9 +225,9 @@ local ws_valid_key(raw: [int], sp: ByteSpan) -> bool {
         if !(c21 is int[65, 81, 103, 119]) || c22 != 61 || c23 != 61 { false } else {
             loop i {
                 initial .ok = true;
-                while i < 22 && ok;
+                while i < 22 && .ok;
                 b = at_i(raw, sp.off + i);
-                ok' = b is int[43, 47, 48..=57, 65..=90, 97..=122];
+                .ok' = b is int[43, 47, 48..=57, 65..=90, 97..=122];
             }.ok
         }
     }
@@ -272,7 +276,7 @@ ws_encode_frame(fin: bool, opcode: int, masked: bool, mask_key: [int], payload: 
                 while i < 8;
                 sh_raw = (7 - i) * 8;
                 sh: int[0..=56] = if sh_raw is int[0..=56] then sh_raw else 0;
-                h' = h.push(bitAnd(shr(plen, sh), 255));
+                .h' = .h.push(bitAnd(shr(plen, sh), 255));
             }.h
         };
         if masked {
@@ -286,7 +290,7 @@ ws_encode_frame(fin: bool, opcode: int, masked: bool, mask_key: [int], payload: 
                 while i < plen;
                 pb = bitAnd(payload[i], 255);
                 kb = match bitAnd(i, 3) { 0 -> mk0, 1 -> mk1, 2 -> mk2, _ -> mk3 };
-                out' = out.push(bitXor(pb, kb));
+                .out' = .out.push(bitXor(pb, kb));
             }.out
         } else { http_append_bytes(hdr0, payload) }
     }
@@ -320,7 +324,7 @@ ws_decode_frame(buf: [int], off: int, require_mask: bool, max_payload: int) -> W
                 v64 = loop i {
                     initial .v = 0;
                     while i < 8;
-                    v' = shl(v, 8) + bitAnd(at_i(buf, off + 2 + i), 255);
+                    .v' = shl(.v, 8) + bitAnd(at_i(buf, off + 2 + i), 255);
                 }.v;
                 (v64, off + 10, if v64 <= 65535 then 2 else 0)
             };
@@ -373,15 +377,15 @@ ws_room_join(room: WsRoom, client_id: int) -> WsRoom {
         initial .inserted = false;
         while i < room.member_ids.len;
         cid = room.member_ids[i];
-        if !inserted && client_id < cid {
-            out' = out.push(client_id).push(cid);
-            inserted' = true;
+        if !.inserted && client_id < cid {
+            .out' = .out.push(client_id).push(cid);
+            .inserted' = true;
         } else if cid == client_id {
-            out' = out.push(cid);
-            inserted' = true;
+            .out' = .out.push(cid);
+            .inserted' = true;
         } else {
-            out' = out.push(cid);
-        };
+            .out' = .out.push(cid);
+        }
     };
     fin = if lp.inserted then lp.out else lp.out.push(client_id);
     room with { member_ids = fin }
@@ -393,7 +397,7 @@ ws_room_leave(room: WsRoom, client_id: int) -> WsRoom {
         initial .out: [int] = [];
         while i < room.member_ids.len;
         cid = room.member_ids[i];
-        out' = if cid == client_id then out else out.push(cid);
+        .out' = if cid == client_id then .out else .out.push(cid);
     }.out;
     room with { member_ids = fin }
 }
@@ -411,9 +415,9 @@ ws_room_broadcast(
         initial .out: [WsDelivery] = [];
         while i < room.member_ids.len;
         cid = room.member_ids[i];
-        out' = if include_sender || cid != sender_id then out.push(
+        .out' = if include_sender || cid != sender_id then .out.push(
             WsDelivery(client_id: cid, frame: wire),
-        ) else out;
+        ) else .out;
     }.out;
     WsBroadcastOut(room: room with { seq = room.seq + 1 }, deliveries: delivs)
 }

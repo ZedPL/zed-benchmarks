@@ -90,7 +90,7 @@ extract_http_rows(doc: JsonDoc) -> [HttpRow] {
             c_insns: json_f64(doc, json_get(doc, json_get(doc, cn, "pmu"), "instructions"), 0.0),
             rust_insns: json_f64(doc, json_get(doc, json_get(doc, rn, "pmu"), "instructions"), 0.0),
         );
-        acc' = if lbl.byte_len > 0 { acc.push(row) } else { acc };
+        .acc' = if lbl.byte_len > 0 { .acc.push(row) } else { .acc };
     }.acc
 }
 
@@ -114,7 +114,7 @@ local throughput_bars(rows: [HttpRow], px: f64, py: f64, ph: f64, sc: Scale) -> 
                 ++ " vs C)"
         } else { fmt_rps(r.zed_rps) };
         p = pill_label(px + zw + 8.0, y0 + bh + 3.0, rt, COLORS[#zed], true, #start, true);
-        acc' = acc
+        .acc' = .acc
             .push(txt_node(px - 10.0, y0 + row_h * 0.52, r.label, FONT_TICK, true, COLORS[#ink], #end))
             .push(rect_node(px, y0 + 4.0, zw, bh, BAR_RX, bar_style("zed")))
             .push(rect_node(px, y0 + 5.0 + bh, cw, bh, BAR_RX, bar_style("c")))
@@ -145,9 +145,9 @@ render_http_throughput_svg(doc: JsonDoc) -> AuditedSvg {
         initial .m = 1000.0;
         while i < rows.len;
         r = rows[i];
-        m1 = if r.zed_rps > m { r.zed_rps } else { m };
+        m1 = if r.zed_rps > .m { r.zed_rps } else { .m };
         m2 = if r.c_rps > m1 { r.c_rps } else { m1 };
-        m' = if r.rust_rps > m2 { r.rust_rps } else { m2 };
+        .m' = if r.rust_rps > m2 { r.rust_rps } else { m2 };
     }.m;
     sc = scale_new(#log(base: 10.0), 1000.0, hi_rps * 2.4, px, px + pw - 168.0);
     tks = log10_ticks(1000.0, hi_rps * 2.4);
@@ -155,7 +155,7 @@ render_http_throughput_svg(doc: JsonDoc) -> AuditedSvg {
     tl = loop j {
         initial .acc: [Utf8String] = [];
         while j < tks.len;
-        acc' = acc.push(fmt_rps(tks[j]));
+        .acc' = .acc.push(fmt_rps(tks[j]));
     }.acc;
     s0 = new_canvas(w, h, title, sub);
     s1 = push_layer(s0, "header", hdr_nodes);
@@ -234,7 +234,7 @@ local http_ratio_panel(
         initial .acc: [SceneNode] = [];
         while i < rows.len;
         r = rows[i];
-        acc' = acc.concat(http_ratio_row(r, px, py + 6.0 + int_to_f64(i) * row_h, row_h, sc, use_pmu));
+        .acc' = .acc.concat(http_ratio_row(r, px, py + 6.0 + int_to_f64(i) * row_h, row_h, sc, use_pmu));
     }.acc;
     chrome.concat(bars)
 }

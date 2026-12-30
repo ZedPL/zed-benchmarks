@@ -158,16 +158,16 @@ local parse_events(s: Utf8String, fallback: EventCount) -> EventCount {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_EVENTS then next else MAX_EVENTS;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_EVENTS then next else MAX_EVENTS;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_EVENTS then MIN_EVENTS else v
@@ -178,7 +178,7 @@ local parse_events(s: Utf8String, fallback: EventCount) -> EventCount {
 local zero_buf(cap: int[1..=64]) -> [int] = loop i {
     initial .out: [int] = [];
     while i < cap;
-    out' = out.push(0);
+    .out' = .out.push(0);
 }.out;
 
 /// Creates an empty fixed-capacity ring queue of capacity `Q_CAP`.
@@ -249,25 +249,25 @@ local step_ingress(
     initial .rng: U31 = rng0;
     initial .ing = ing0;
     initial .drop = drop0;
-    while !paused && k < INGRESS_BURST && ing < total;
-    s = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+    while !paused && k < INGRESS_BURST && .ing < total;
+    s = bitAnd(.rng * LCG_MULT + LCG_INC, LCG_MASK);
     prio = shr(s, PRIO_SHIFT) mod NUM_PRIOS;
     payload = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
     if prio == PRIO_HI {
-        (nhi, ok) = rq_push(q_hi, payload);
-        q_hi' = nhi;
-        drop' = if ok then drop else drop + 1;
+        (nhi, ok) = rq_push(.q_hi, payload);
+        .q_hi' = nhi;
+        .drop' = if ok then .drop else .drop + 1;
     } else if prio == PRIO_MID {
-        (nmid, ok) = rq_push(q_mid, payload);
-        q_mid' = nmid;
-        drop' = if ok then drop else drop + 1;
+        (nmid, ok) = rq_push(.q_mid, payload);
+        .q_mid' = nmid;
+        .drop' = if ok then .drop else .drop + 1;
     } else {
-        (nlo, ok) = rq_push(q_lo, payload);
-        q_lo' = nlo;
-        drop' = if ok then drop else drop + 1;
-    };
-    rng' = bitAnd(s, 2147483647);
-    ing' = ing + 1;
+        (nlo, ok) = rq_push(.q_lo, payload);
+        .q_lo' = nlo;
+        .drop' = if ok then .drop else .drop + 1;
+    }
+    .rng' = bitAnd(s, 2147483647);
+    .ing' = .ing + 1;
 };
 
 /// Runs Stage 1 priority drain from `(hi, mid, lo)` into bounded channel [ch0].
@@ -277,25 +277,25 @@ local step_stage1(hi: RingQueue, mid: RingQueue, lo: RingQueue, ch0: BoundedChan
     initial .q_lo: RingQueue = lo;
     initial .ch: BoundedChan = ch0;
     initial .active = true;
-    while active && k < STAGE1_BATCH && ch.len < CHAN_CAP;
-    if q_hi.len > 0 {
-        (nhi, payload, _ok) = rq_pop(q_hi);
+    while .active && k < STAGE1_BATCH && .ch.len < CHAN_CAP;
+    if .q_hi.len > 0 {
+        (nhi, payload, _ok) = rq_pop(.q_hi);
         val = bitAnd(payload * (PRIO_HI + PRIO_MULT_BASE) + tick, VAL_MASK);
-        q_hi' = nhi;
-        ch' = chan_push(ch, val, PRIO_HI);
-    } else if q_mid.len > 0 {
-        (nmid, payload, _ok) = rq_pop(q_mid);
+        .q_hi' = nhi;
+        .ch' = chan_push(.ch, val, PRIO_HI);
+    } else if .q_mid.len > 0 {
+        (nmid, payload, _ok) = rq_pop(.q_mid);
         val = bitAnd(payload * (PRIO_MID + PRIO_MULT_BASE) + tick, VAL_MASK);
-        q_mid' = nmid;
-        ch' = chan_push(ch, val, PRIO_MID);
-    } else if q_lo.len > 0 {
-        (nlo, payload, _ok) = rq_pop(q_lo);
+        .q_mid' = nmid;
+        .ch' = chan_push(.ch, val, PRIO_MID);
+    } else if .q_lo.len > 0 {
+        (nlo, payload, _ok) = rq_pop(.q_lo);
         val = bitAnd(payload * (PRIO_LO + PRIO_MULT_BASE) + tick, VAL_MASK);
-        q_lo' = nlo;
-        ch' = chan_push(ch, val, PRIO_LO);
+        .q_lo' = nlo;
+        .ch' = chan_push(.ch, val, PRIO_LO);
     } else {
-        active' = false;
-    };
+        .active' = false;
+    }
 };
 
 /// Runs Stage 2 consumer drain from bounded channel [ch0] up to [limit] messages.
@@ -304,15 +304,15 @@ local step_stage2(ch0: BoundedChan, proc0: int, chk0: U56, limit: int) = loop k 
     initial .proc = proc0;
     initial .chk: U56 = chk0;
     initial .active = true;
-    while active && k < limit;
-    (nch, val, prio, ok) = chan_pop(ch);
+    while .active && k < limit;
+    (nch, val, prio, ok) = chan_pop(.ch);
     if ok {
-        ch' = nch;
-        proc' = proc + 1;
-        chk' = bitAnd(chk * CHK_MULT + val + prio * PRIO_CHK_WEIGHT, MASK56);
+        .ch' = nch;
+        .proc' = .proc + 1;
+        .chk' = bitAnd(.chk * CHK_MULT + val + prio * PRIO_CHK_WEIGHT, MASK56);
     } else {
-        active' = false;
-    };
+        .active' = false;
+    }
 };
 
 /// Executes one independent priority event-loop shard [shard_id] over [total_events] events.
@@ -331,27 +331,27 @@ local run_shard(shard_id: int, total_events: EventCount) -> ShardDigest {
         initial .resumes = 0;
         initial .paused = false;
         initial .chk: U56 = 0;
-        while ing < total_events || q_hi.len > 0 || q_mid.len > 0 || q_lo.len > 0 || ch.len > 0;
-        r_in = step_ingress(q_hi, q_mid, q_lo, rng, ing, drop, total_events, paused);
-        r_s1 = step_stage1(r_in.q_hi, r_in.q_mid, r_in.q_lo, ch, tick);
-        trig_pause = !paused && r_s1.ch.len >= CHAN_HI_WM;
-        mid_paused = paused || trig_pause;
-        mid_pauses = if trig_pause then pauses + 1 else pauses;
+        while .ing < total_events || .q_hi.len > 0 || .q_mid.len > 0 || .q_lo.len > 0 || .ch.len > 0;
+        r_in = step_ingress(.q_hi, .q_mid, .q_lo, .rng, .ing, .drop, total_events, .paused);
+        r_s1 = step_stage1(r_in.q_hi, r_in.q_mid, r_in.q_lo, .ch, tick);
+        trig_pause = !.paused && r_s1.ch.len >= CHAN_HI_WM;
+        mid_paused = .paused || trig_pause;
+        mid_pauses = if trig_pause then .pauses + 1 else .pauses;
         drain_limit = if mid_paused then STAGE2_PAUSED else STAGE2_NORMAL;
-        r_s2 = step_stage2(r_s1.ch, proc, chk, drain_limit);
+        r_s2 = step_stage2(r_s1.ch, .proc, .chk, drain_limit);
         trig_resume = mid_paused && r_s2.ch.len <= CHAN_LO_WM;
-        q_hi' = r_s1.q_hi;
-        q_mid' = r_s1.q_mid;
-        q_lo' = r_s1.q_lo;
-        ch' = r_s2.ch;
-        rng' = bitAnd(r_in.rng, 2147483647);
-        ing' = r_in.ing;
-        proc' = r_s2.proc;
-        drop' = r_in.drop;
-        pauses' = mid_pauses;
-        resumes' = if trig_resume then resumes + 1 else resumes;
-        paused' = if trig_resume then false else mid_paused;
-        chk' = bitAnd(r_s2.chk, MASK56);
+        .q_hi' = r_s1.q_hi;
+        .q_mid' = r_s1.q_mid;
+        .q_lo' = r_s1.q_lo;
+        .ch' = r_s2.ch;
+        .rng' = bitAnd(r_in.rng, 2147483647);
+        .ing' = r_in.ing;
+        .proc' = r_s2.proc;
+        .drop' = r_in.drop;
+        .pauses' = mid_pauses;
+        .resumes' = if trig_resume then .resumes + 1 else .resumes;
+        .paused' = if trig_resume then false else mid_paused;
+        .chk' = bitAnd(r_s2.chk, MASK56);
     };
     ShardDigest(proc: st.proc, drop: st.drop, pauses: st.pauses, resumes: st.resumes, chk: st.chk)
 }
@@ -360,7 +360,7 @@ local run_shard(shard_id: int, total_events: EventCount) -> ShardDigest {
 local make_shard_ids() -> [int] = loop i {
     initial .out: [int] = [];
     while i < NUM_SHARDS;
-    out' = out.push(i);
+    .out' = .out.push(i);
 }.out;
 
 /// Executes all 16 event-loop shards for [events_per_shard] and formats canonical stdout.
@@ -374,11 +374,11 @@ run_bench(events_per_shard: EventCount) -> Utf8String {
         initial .chk: U56 = 0;
         while i < shards.len;
         sd = shards[i];
-        proc' = proc + sd.proc;
-        drop' = drop + sd.drop;
-        pauses' = pauses + sd.pauses;
-        resumes' = resumes + sd.resumes;
-        chk' = bitAnd(chk + sd.chk, MASK56);
+        .proc' = .proc + sd.proc;
+        .drop' = .drop + sd.drop;
+        .pauses' = .pauses + sd.pauses;
+        .resumes' = .resumes + sd.resumes;
+        .chk' = bitAnd(.chk + sd.chk, MASK56);
     };
     parts: [Utf8String] = [
         "shards=",

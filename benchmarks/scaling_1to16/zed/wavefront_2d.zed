@@ -70,16 +70,16 @@ local parse_dim(s: Utf8String, fallback: Dim) -> Dim {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_DIM then next else MAX_DIM;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_DIM then next else MAX_DIM;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_DIM then MIN_DIM else v
@@ -91,9 +91,9 @@ local gen_seq(len: Dim, seed: U31) = loop i {
     initial .syms: [Sym] = [];
     initial .state: U31 = seed;
     while i < len;
-    s = bitAnd(state * LCG_MULT + LCG_INC, LCG_MASK);
-    state' = s;
-    syms' = syms.push(bitAnd(shr(s, SYM_SHIFT), SYM_MASK));
+    s = bitAnd(.state * LCG_MULT + LCG_INC, LCG_MASK);
+    .state' = s;
+    .syms' = .syms.push(bitAnd(shr(s, SYM_SHIFT), SYM_MASK));
 };
 
 /// Recursive 2D Levenshtein edit distance `D(i, j)` lowered to tiled 2D wavefront DP by `rec_dp`.

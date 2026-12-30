@@ -260,7 +260,7 @@ local index_by_key(doc: JsonDoc, children: [int]) -> Map(Utf8String, int) = loop
     while i < children.len;
     nid = children[i];
     k = entry_key(doc, nid);
-    m' = if k.byte_len > IDX_ZERO { m.set(k, nid) } else { m };
+    .m' = if k.byte_len > IDX_ZERO { .m.set(k, nid) } else { .m };
 }.m;
 
 /// Collects matched `(key, bnode, anode)` triples in canonical UMP order first, then any extra shared keys.
@@ -279,9 +279,9 @@ local match_bench_pairs(bdoc: JsonDoc, b_kids: [int], adoc: JsonDoc, a_kids: [in
         bn = bmap.get(k) else #notFound -> @sentinel NO_NODE;
         an = amap.get(k) else #notFound -> @sentinel NO_NODE;
         if bn >= IDX_ZERO && an >= IDX_ZERO {
-            out' = out.push((k, bn, an));
-            seen' = seen.set(k, true);
-        };
+            .out' = .out.push((k, bn, an));
+            .seen' = .seen.set(k, true);
+        }
     };
     loop j {
         initial .out = canon.out;
@@ -290,7 +290,7 @@ local match_bench_pairs(bdoc: JsonDoc, b_kids: [int], adoc: JsonDoc, a_kids: [in
         k = entry_key(bdoc, bn);
         already = canon.seen.contains(k);
         an = amap.get(k) else #notFound -> @sentinel NO_NODE;
-        out' = if !already && an >= IDX_ZERO { out.push((k, bn, an)) } else { out };
+        .out' = if !already && an >= IDX_ZERO { .out.push((k, bn, an)) } else { .out };
     }.out
 }
 
@@ -307,14 +307,14 @@ summarize_rows(rows: [UmpBenchRow]) -> UmpCompareReport {
         initial .ep = IDX_ZERO;
         while i < rows.len;
         r = rows[i];
-        spds' = spds.push(r.speedup_x);
-        bcs' = bcs.push(r.before_vs_c);
-        acs' = acs.push(r.after_vs_c);
-        tb' = tb + r.before_heap_bytes;
-        ta' = ta + r.after_heap_bytes;
-        zh' = zh + if r.elided_zero_heap { STEP_ONE } else { IDX_ZERO };
-        pp' = pp + if r.pmu_linear_ok { STEP_ONE } else { IDX_ZERO };
-        ep' = ep + if r.elf_under_1mb { STEP_ONE } else { IDX_ZERO };
+        .spds' = .spds.push(r.speedup_x);
+        .bcs' = .bcs.push(r.before_vs_c);
+        .acs' = .acs.push(r.after_vs_c);
+        .tb' = .tb + r.before_heap_bytes;
+        .ta' = .ta + r.after_heap_bytes;
+        .zh' = .zh + if r.elided_zero_heap { STEP_ONE } else { IDX_ZERO };
+        .pp' = .pp + if r.pmu_linear_ok { STEP_ONE } else { IDX_ZERO };
+        .ep' = .ep + if r.elf_under_1mb { STEP_ONE } else { IDX_ZERO };
     };
     UmpCompareReport(
         rows:,
@@ -365,14 +365,14 @@ compare_ump_docs(bdoc: JsonDoc, adoc: JsonDoc) -> CompareResult {
             st = loop i {
                 initial .rows: [UmpBenchRow] = [];
                 initial .err = "";
-                while i < pairs.len && err.byte_len == IDX_ZERO;
+                while i < pairs.len && .err.byte_len == IDX_ZERO;
                 (k, bn, an) = pairs[i];
                 match build_row(k, bdoc, bn, adoc, an) {
                     #compareError(msg:) -> {
-                        err' = msg;
+                        .err' = msg;
                     },
                     row -> {
-                        rows' = rows.push(row);
+                        .rows' = .rows.push(row);
                     },
                 };
             };
@@ -457,7 +457,7 @@ render_compare_markdown(rep: UmpCompareReport) -> Utf8String {
         initial .acc = hdr;
         while i < rep.rows.len;
         r = rep.rows[i];
-        acc' = acc.push(render_md_row(r));
+        .acc' = .acc.push(render_md_row(r));
     }.acc;
     zh_s = fmt_f64(int_to_f64(rep.zero_heap_count), IDX_ZERO) ++ "/" ++ n_str ++ " elided to 0 B";
     pmu_s = fmt_f64(int_to_f64(rep.pmu_pass_count), IDX_ZERO) ++ "/" ++ n_str ++ " PASS";

@@ -21,7 +21,7 @@ build_linear_bars_scene(n: int) -> Scene2D {
         y = 40.0 + int_to_f64(i) * row_h;
         bw = scale_map(sc, v) - 80.0;
         clr = series_color(i);
-        acc' = acc
+        .acc' = .acc
             .push(#rect(x: 80.0, y:, width: bw, height: 12.0, rx: BAR_RX, style: style_fill(clr, 1.0)))
             .push(
                 #text(
@@ -61,7 +61,7 @@ bench_alloc_audit_uniformity(n: int) -> int {
     ws = loop i {
         initial .acc: [f64] = [];
         while i < n;
-        acc' = acc.push(128.0);
+        .acc' = .acc.push(128.0);
     }.acc;
     if audit_legend_uniformity(ws) { ws.len } else { -1 }
 }
@@ -73,9 +73,9 @@ quadratic_negative_control(n: int) -> int = loop i {
     inner = loop j {
         initial .s = 0;
         while j < n;
-        s' = s + (i * 31 + j * 17) mod 97;
+        .s' = .s + (i * 31 + j * 17) mod 97;
     }.s;
-    acc' = acc + inner;
+    .acc' = .acc + inner;
 }.acc;
 
 /// Evaluates whether a `1x -> 8x` hardware-PMU ratio stays within the `10.5x` hard cap.

@@ -106,16 +106,16 @@ local parse_n(s: Utf8String, fallback: ElemCount) -> ElemCount {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_N then MIN_N else v
@@ -131,15 +131,15 @@ local resolve_workers() -> int {
             initial .acc = 0;
             initial .saw = false;
             initial .done = false;
-            while i < s.byte_len && !done;
+            while i < s.byte_len && !.done;
             b = s.byte_at(i);
             if b >= ASCII_ZERO && b <= ASCII_NINE {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
             st.acc
@@ -162,28 +162,28 @@ local merge_run_raw(src: int, dst: int, lo: int, mid: int, hi: int) -> int = loo
     initial i = lo;
     initial j = mid;
     initial .k = lo;
-    while k < hi;
+    while .k < hi;
     take_left = if i >= mid { false } else if j >= hi { true } else {
         rt_ld64(src + shl(i, 3)) <= rt_ld64(src + shl(j, 3))
     };
     if take_left {
-        _s = rt_st64(dst + shl(k, 3), rt_ld64(src + shl(i, 3)));
+        _s = rt_st64(dst + shl(.k, 3), rt_ld64(src + shl(i, 3)));
         i' = i + 1;
     } else {
-        _s = rt_st64(dst + shl(k, 3), rt_ld64(src + shl(j, 3)));
+        _s = rt_st64(dst + shl(.k, 3), rt_ld64(src + shl(j, 3)));
         j' = j + 1;
     }
-    k' = k + 1;
+    .k' = .k + 1;
 }.k;
 
 /// Executes one bottom-up merge pass of run width [width] across `[0..clen)` on raw buffers.
 local merge_pass_raw(src: int, dst: int, clen: int, width: int) -> int = loop {
     initial .lo = 0;
-    while lo < clen;
-    mid = min(lo + width, clen);
-    hi = min(lo + width * 2, clen);
-    _m = merge_run_raw(src, dst, lo, mid, hi);
-    lo' = lo + width * 2;
+    while .lo < clen;
+    mid = min(.lo + width, clen);
+    hi = min(.lo + width * 2, clen);
+    _m = merge_run_raw(src, dst, .lo, mid, hi);
+    .lo' = .lo + width * 2;
 }.lo;
 
 /// Sorts chunk [cid] of length [clen] inside its disjoint work slice and writes its summary record.
@@ -194,18 +194,18 @@ local sort_chunk_raw(cid: int, clen: int, work_base: int, work_stride: int, out_
     _gen = loop i {
         initial .seed = seed0;
         while i < clen;
-        ns = bitAnd(seed * LCG_MULT + LCG_INC, LCG_MASK);
+        ns = bitAnd(.seed * LCG_MULT + LCG_INC, LCG_MASK);
         _w = rt_st64(s0 + shl(i, 3), ns mod KEY_MOD);
-        seed' = ns;
+        .seed' = ns;
     }.seed;
     sorted = loop {
         initial .src = s0;
         initial dst = d0;
         initial width = 1;
         while width < clen;
-        _p = merge_pass_raw(src, dst, clen, width);
-        src' = dst;
-        dst' = src;
+        _p = merge_pass_raw(.src, dst, clen, width);
+        .src' = dst;
+        dst' = .src;
         width' = width * 2;
     }.src;
     chk = loop i {
@@ -215,10 +215,10 @@ local sort_chunk_raw(cid: int, clen: int, work_base: int, work_stride: int, out_
         while i < clen;
         cur = rt_ld64(sorted + shl(i, 3));
         if i > 0 && prev > cur {
-            ok' = 0;
+            .ok' = 0;
         }
         prev' = cur;
-        dig' = (dig + (i + 1) * cur) mod HASH_MOD;
+        .dig' = (.dig + (i + 1) * cur) mod HASH_MOD;
     };
     slot = out_base + shl(cid * OUT_STRIDE_WORDS, 3);
     _o0 = rt_st64(slot, rt_ld64(sorted));
@@ -256,15 +256,15 @@ run_mergesort(n: ElemCount) -> Utf8String {
         cmin = rt_ld64(slot);
         cmax = rt_ld64(slot + 8);
         cok = rt_ld64(slot + 24);
-        if cmin < gmin {
-            gmin' = cmin;
+        if cmin < .gmin {
+            .gmin' = cmin;
         }
-        if cmax > gmax {
-            gmax' = cmax;
+        if cmax > .gmax {
+            .gmax' = cmax;
         }
         if cok == 0 {
-            all_ok' = 0;
-        };
+            .all_ok' = 0;
+        }
     };
     _d0 = rt_rc_drop(digs);
     _f0 = rt_buf_free(work_base, work_sz);

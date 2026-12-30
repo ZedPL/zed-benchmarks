@@ -42,7 +42,7 @@ local ints_to_bytes(bs: [int]) -> Bytes = loop i {
     initial .out = Bytes();
     while i < bs.len;
     b = bitAnd(bs[i], 255);
-    out' = out.concat(Bytes(b));
+    .out' = .out.concat(Bytes(b));
 }.out;
 
 /// Converts a raw `Bytes` socket payload [raw] into an integer byte vector `[int]`.
@@ -53,7 +53,7 @@ local cli_flag_str(args: [Utf8String], flag: Utf8String, fallback: Utf8String) -
     initial .val = fallback;
     while i + 1 < args.len;
     a = args[i];
-    val' = if a == flag then args[i + 1] else val;
+    .val' = if a == flag then args[i + 1] else .val;
 }.val;
 
 /// Extracts header [name] value bytes from [wire]/[req], returning empty if absent.
@@ -67,7 +67,7 @@ local serve_upload(body: [int], keep_alive: bool) -> HttpResponse {
     bsum = loop i {
         initial .s = 0;
         while i < body.len;
-        s' = s + bitAnd(body[i], 0xFF);
+        .s' = .s + bitAnd(body[i], 0xFF);
     }.s;
     j0 = json_append_kv_int([123], "bytes", body.len, true);
     j1 = json_append_kv_int(j0, "sum", bsum, false);
@@ -82,8 +82,8 @@ local serve_user_post(path: [int], keep_alive: bool) -> HttpResponse {
     rest = path.slice(7, path.len);
     s1 = loop i {
         initial .pos = -1;
-        while i < rest.len && pos < 0;
-        pos' = if rest[i] == 47 then i else -1;
+        while i < rest.len && .pos < 0;
+        .pos' = if rest[i] == 47 then i else -1;
     }.pos;
     if s1 <= 0 || s1 + 7 >= rest.len {
         arena_resp(404, keep_alive, ct_txt, http_str_bytes("not found"))
@@ -182,8 +182,8 @@ local handle_live_buf(files: [StaticEntry], db: ArenaDb, wire: [int], lim: HttpL
             initial .ka = true;
             while i < reqs.len;
             req = reqs[i];
-            out' = http_append_bytes(out, serve_dispatch_req(files, db, wire, req));
-            ka' = req.keep_alive;
+            .out' = http_append_bytes(.out, serve_dispatch_req(files, db, wire, req));
+            .ka' = req.keep_alive;
         };
         (lp.out, lp.ka)
     }
@@ -249,5 +249,5 @@ main(m: MainArgs) {
             max_conns,
         );
         _cl = match rt_close(lis) { _ -> #ok };
-    };
+    }
 }

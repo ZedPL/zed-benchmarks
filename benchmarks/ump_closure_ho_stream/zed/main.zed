@@ -56,7 +56,7 @@ local ASCII_ZERO = 48;
 local make_stream(n: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
-    out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
+    .out' = .out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
 }.out;
 
 /// Higher-order stream reducer applying non-escaping closures [f] and [g] to every element of [xs].
@@ -67,8 +67,8 @@ local apply_stream(xs: [int], f: int -> int, g: int -> int) -> (int, int) {
         while i < xs.len;
         x = xs[i];
         y = g(f(x));
-        sum_v' = sum_v + y;
-        xor_v' = bitXor(xor_v, y + i);
+        .sum_v' = .sum_v + y;
+        .xor_v' = bitXor(.xor_v, y + i);
     };
     (res.sum_v, res.xor_v)
 }
@@ -108,16 +108,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

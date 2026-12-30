@@ -12,9 +12,9 @@ local run_quad(n: int) -> int = loop i {
     inner = loop j {
         initial .s = 0;
         while j < n;
-        s' = s + bitXor(i * 31 + j, 17);
+        .s' = .s + bitXor(i * 31 + j, 17);
     };
-    acc' = acc + inner.s;
+    .acc' = .acc + inner.s;
 }.acc;
 
 /// Negative control (`alloc`): deliberate per-step `O(N)` heap allocation inside an `O(N)` loop.
@@ -30,9 +30,9 @@ local run_alloc(n: int) -> int = loop step {
     sum = loop k {
         initial .tot = 0;
         while k < buf.len;
-        tot' = tot + buf[k];
+        .tot' = .tot + buf[k];
     };
-    acc' = acc + sum.tot;
+    .acc' = .acc + sum.tot;
 }.acc;
 
 /// CLI entry point dispatching `quad` or `alloc` negative control for size `N` (`m.args[2]`).

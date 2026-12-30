@@ -39,7 +39,7 @@ local emit_svg(m: MainArgs, path: Utf8String, res: AuditedSvg) -> bool = match r
             m.stdout <- "wrote " ++ path ++ "\n";
         } else {
             m.stdout <- "ERROR writing " ++ path ++ "\n";
-        };
+        }
         ok
     },
 };
@@ -55,7 +55,7 @@ local emit_core_svgs(m: MainArgs, root: Utf8String, doc: JsonDoc) -> int {
         while i < CORE_BENCH_KEYS.len;
         k = CORE_BENCH_KEYS[i];
         ok = emit_svg(m, root ++ "/charts/" ++ k ++ ".svg", render_bench_detail_svg(doc, k));
-        cnt' = if ok { cnt + 1 } else { cnt };
+        .cnt' = if ok { .cnt + 1 } else { .cnt };
     }.cnt
 }
 

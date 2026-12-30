@@ -187,21 +187,21 @@ local fold_group(
 local init_meta() -> [MetaWord] = loop i {
     initial .out: [MetaWord] = [];
     while i < TABLE_SIZE;
-    out' = out.push(0);
+    .out' = .out.push(0);
 }.out;
 
 /// Allocates a zero-filled `TABLE_SIZE`-element `[EventCnt]` array.
 local init_counts() -> [EventCnt] = loop i {
     initial .out: [EventCnt] = [];
     while i < TABLE_SIZE;
-    out' = out.push(0);
+    .out' = .out.push(0);
 }.out;
 
 /// Allocates a zero-filled `TABLE_SIZE`-element `[AggSum]` array.
 local init_sums() -> [AggSum] = loop i {
     initial .out: [AggSum] = [];
     while i < TABLE_SIZE;
-    out' = out.push(0);
+    .out' = .out.push(0);
 }.out;
 
 /// Runs [n_events] streaming `ADD`/`ADJUST` events with packed `RC == 1` arrays for in-place updates.
@@ -213,27 +213,27 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
         initial .counts = init_counts();
         initial .sums = init_sums();
         while idx < n_events;
-        s1 = next_lcg(lcg);
+        s1 = next_lcg(.lcg);
         s2 = next_lcg(s1);
-        lcg' = s2;
+        .lcg' = s2;
         (key, val, is_adjust) = decode_event(s1, s2);
         slot0: SlotIdx = bitAnd(key * HASH_MUL, TABLE_MASK);
-        w0 = meta[slot0] else #outOfBounds -> @sentinel 0;
+        w0 = .meta[slot0] else #outOfBounds -> @sentinel 0;
         k0 = bitAnd(w0, KEY_MASK);
         (slot, cur_w) = if k0 == 0 || k0 == key { (slot0, w0) } else {
             probed = loop p {
                 initial .pslot: SlotIdx = bitAnd(slot0 + 1, TABLE_MASK);
                 initial .pw: MetaWord = 0;
                 initial .found = false;
-                while !found && p < TABLE_SIZE;
-                w = meta[pslot] else #outOfBounds -> @sentinel 0;
+                while !.found && p < TABLE_SIZE;
+                w = .meta[.pslot] else #outOfBounds -> @sentinel 0;
                 k = bitAnd(w, KEY_MASK);
                 if k == 0 || k == key {
-                    pw' = bitAnd(w, 144115188075855871);
-                    found' = true;
+                    .pw' = bitAnd(w, 144115188075855871);
+                    .found' = true;
                 } else {
-                    pslot' = bitAnd(pslot + 1, TABLE_MASK);
-                };
+                    .pslot' = bitAnd(.pslot + 1, TABLE_MASK);
+                }
             };
             (probed.pslot, probed.pw)
         };
@@ -241,29 +241,39 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
         val_q8: EwmaVal = val * EWMA_SCALE;
         if cur_w == 0 {
             delta = val - VAL_OFFSET;
-            meta' = if slot < meta.len { meta.set(slot, pack_meta(key, val, val, val_q8)) else #outOfBounds -> @sentinel meta } else { meta };
-            counts' = if slot < counts.len { counts.set(slot, 1) else #outOfBounds -> @sentinel counts } else { counts };
-            sums' = if slot < sums.len { sums.set(slot, delta) else #outOfBounds -> @sentinel sums } else { sums };
+            .meta' = if slot < .meta.len {
+                .meta.set(slot, pack_meta(key, val, val, val_q8)) else #outOfBounds -> @sentinel .meta
+            } else { .meta };
+            .counts' = if slot < .counts.len {
+                .counts.set(slot, 1) else #outOfBounds -> @sentinel .counts
+            } else { .counts };
+            .sums' = if slot < .sums.len {
+                .sums.set(slot, delta) else #outOfBounds -> @sentinel .sums
+            } else { .sums };
             if is_snap {
-                checksum' = fold_group(checksum, key, 1, delta, val, val, val_q8);
-            };
+                .checksum' = fold_group(.checksum, key, 1, delta, val, val, val_q8);
+            }
         } else if is_adjust {
-            cur_sum = sums[slot] else #outOfBounds -> @sentinel 0;
+            cur_sum = .sums[slot] else #outOfBounds -> @sentinel 0;
             s_v = clamp_sum(min(max(cur_sum + shr(val, 2) - ADJ_OFFSET, -409600000000), 409600000000));
             oew: EwmaVal = bitAnd(shr(cur_w, 37), 1048575);
             ew_v: EwmaVal = shr(oew * EWMA_ADJ_KEEP + val_q8, 4);
             nm = bitAnd(cur_w, LOW37_MASK) + ew_v * EWMA_MUL;
-            meta' = if slot < meta.len { meta.set(slot, nm) else #outOfBounds -> @sentinel meta } else { meta };
-            sums' = if slot < sums.len { sums.set(slot, s_v) else #outOfBounds -> @sentinel sums } else { sums };
+            .meta' = if slot < .meta.len { .meta.set(slot, nm) else #outOfBounds -> @sentinel .meta } else {
+                .meta
+            };
+            .sums' = if slot < .sums.len { .sums.set(slot, s_v) else #outOfBounds -> @sentinel .sums } else {
+                .sums
+            };
             if is_snap {
-                oc: EventCnt = min(max(counts[slot] else #outOfBounds -> @sentinel 0, 0), MAX_EVENTS);
+                oc: EventCnt = min(max(.counts[slot] else #outOfBounds -> @sentinel 0, 0), MAX_EVENTS);
                 omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
                 omx: MetricVal = bitAnd(shr(cur_w, 25), VAL_MASK);
-                checksum' = fold_group(checksum, key, oc, s_v, omn, omx, ew_v);
-            };
+                .checksum' = fold_group(.checksum, key, oc, s_v, omn, omx, ew_v);
+            }
         } else {
-            cur_c = counts[slot] else #outOfBounds -> @sentinel 0;
-            cur_s = sums[slot] else #outOfBounds -> @sentinel 0;
+            cur_c = .counts[slot] else #outOfBounds -> @sentinel 0;
+            cur_s = .sums[slot] else #outOfBounds -> @sentinel 0;
             c_v: EventCnt = min(max(cur_c + 1, 0), MAX_EVENTS);
             s_v = clamp_sum(min(max(cur_s + val - VAL_OFFSET, -409600000000), 409600000000));
             omn: MetricVal = bitAnd(shr(cur_w, 13), VAL_MASK);
@@ -272,13 +282,19 @@ local run_stream(n_events: EventCnt) -> (AggTable, U31) {
             mn_v = if val < omn { val } else { omn };
             mx_v = if val > omx { val } else { omx };
             ew_v: EwmaVal = shr(oew * EWMA_ADD_KEEP + val_q8, 3);
-            meta' = if slot < meta.len { meta.set(slot, pack_meta(key, mn_v, mx_v, ew_v)) else #outOfBounds -> @sentinel meta } else { meta };
-            counts' = if slot < counts.len { counts.set(slot, c_v) else #outOfBounds -> @sentinel counts } else { counts };
-            sums' = if slot < sums.len { sums.set(slot, s_v) else #outOfBounds -> @sentinel sums } else { sums };
-            if is_snap {
-                checksum' = fold_group(checksum, key, c_v, s_v, mn_v, mx_v, ew_v);
+            .meta' = if slot < .meta.len {
+                .meta.set(slot, pack_meta(key, mn_v, mx_v, ew_v)) else #outOfBounds -> @sentinel .meta
+            } else { .meta };
+            .counts' = if slot < .counts.len {
+                .counts.set(slot, c_v) else #outOfBounds -> @sentinel .counts
+            } else { .counts };
+            .sums' = if slot < .sums.len { .sums.set(slot, s_v) else #outOfBounds -> @sentinel .sums } else {
+                .sums
             };
-        };
+            if is_snap {
+                .checksum' = fold_group(.checksum, key, c_v, s_v, mn_v, mx_v, ew_v);
+            }
+        }
     };
     tbl: AggTable = {
         .meta = fin.meta;
@@ -305,11 +321,11 @@ local reduce_table(tbl: AggTable, snap_ck: U31) -> BenchSummary {
             mn: MetricVal = bitAnd(shr(w, 13), VAL_MASK);
             mx: MetricVal = bitAnd(shr(w, 25), VAL_MASK);
             ew: EwmaVal = bitAnd(shr(w, 37), 1048575);
-            groups' = min(groups + 1, TABLE_SIZE);
-            total_count' = min(total_count + c, MAX_EVENTS);
-            total_sum' = clamp_sum(total_sum + sm);
-            checksum' = fold_group(checksum, k, c, sm, mn, mx, ew);
-        };
+            .groups' = min(.groups + 1, TABLE_SIZE);
+            .total_count' = min(.total_count + c, MAX_EVENTS);
+            .total_sum' = clamp_sum(.total_sum + sm);
+            .checksum' = fold_group(.checksum, k, c, sm, mn, mx, ew);
+        }
     };
     res: BenchSummary = {
         .groups = fin.groups;
@@ -344,16 +360,16 @@ local parse_event_cnt(s: Utf8String, fallback: EventCnt) -> EventCnt {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DECIMAL_BASE + (b - ASCII_ZERO);
-                    acc' = min(next, MAX_EVENTS);
-                    saw' = true;
+                    next = .acc * DECIMAL_BASE + (b - ASCII_ZERO);
+                    .acc' = min(next, MAX_EVENTS);
+                    .saw' = true;
                 } else {
-                    done' = true;
-                };
-            };
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

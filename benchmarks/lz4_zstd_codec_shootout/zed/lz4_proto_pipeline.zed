@@ -49,18 +49,18 @@ decode_varint(buf: [int], pos: int) -> VarintRes {
         initial .val = 0;
         initial .done = false;
         initial .ok = true;
-        while !done && ok;
-        if p >= n || shift < 0 || shift > 56 {
-            ok' = false;
+        while !.done && .ok;
+        if .p >= n || .shift < 0 || .shift > 56 {
+            .ok' = false;
         } else {
-            b = g_u8(buf, p);
-            val' = val + shl(bitAnd(b, K.varint_mask), shift);
-            p' = p + 1;
-            shift' = shift + 7;
+            b = g_u8(buf, .p);
+            .val' = .val + shl(bitAnd(b, K.varint_mask), .shift);
+            .p' = .p + 1;
+            .shift' = .shift + 7;
             if b < K.varint_cont {
-                done' = true;
-            };
-        };
+                .done' = true;
+            }
+        }
     };
     VarintRes(val: st.val, next_pos: st.p, ok: st.ok && st.done)
 }
@@ -74,9 +74,9 @@ encode_proto_records(n: int) -> [int] = loop i {
     rec_id = 1000 + lane * 17 + i / 8 mod 4;
     metric = 64 + lane * 45 + i mod 3 * 19;
     flags = if lane mod 2 == 0 then 1 else 2;
-    o1 = push_varint(out.push(K.field1_tag), rec_id);
+    o1 = push_varint(.out.push(K.field1_tag), rec_id);
     o2 = push_varint(o1.push(K.field2_tag), metric);
-    out' = push_varint(o2.push(K.field3_tag), flags);
+    .out' = push_varint(o2.push(K.field3_tag), flags);
 }.out;
 
 /// Appends LZ4 extended length bytes for [extra] (`>= 0`) onto [out].
@@ -84,14 +84,14 @@ local push_lz4_ext(out: [int], extra: int) -> [int] = loop {
     initial rem = extra;
     initial .acc = out;
     initial .done = false;
-    while !done;
+    while !.done;
     if rem >= 255 {
-        acc' = acc.push(255);
+        .acc' = .acc.push(255);
         rem' = rem - 255;
     } else {
-        acc' = acc.push(rem);
-        done' = true;
-    };
+        .acc' = .acc.push(rem);
+        .done' = true;
+    }
 }.acc;
 
 /// Encodes [raw] bytes into a framed LZ4 block stream (`"LZ41"` + 4B LE raw len + LZ4 tokens).
@@ -109,7 +109,7 @@ lz4_encode_frame(raw: [int]) -> [int] {
         loop j {
             initial .acc = o2;
             while j < raw.len;
-            acc' = acc.push(raw[j]);
+            .acc' = .acc.push(raw[j]);
         }.acc
     }
 }
@@ -127,7 +127,7 @@ lz4_decode_frame(frame: [int]) -> [int] {
             initial pos = 8;
             initial .out: [int] = [];
             initial .ok = true;
-            while pos < flen && ok && out.len < raw_len;
+            while pos < flen && .ok && .out.len < raw_len;
             tok = g_u8(frame, pos);
             p0 = pos + 1;
             lit_base = shr(tok, 4);
@@ -136,13 +136,13 @@ lz4_decode_frame(frame: [int]) -> [int] {
                     initial .p = p0;
                     initial .len_acc = 15;
                     initial .done = false;
-                    while !done && p < flen;
-                    eb = g_u8(frame, p);
-                    len_acc' = len_acc + eb;
-                    p' = p + 1;
+                    while !.done && .p < flen;
+                    eb = g_u8(frame, .p);
+                    .len_acc' = .len_acc + eb;
+                    .p' = .p + 1;
                     if eb < 255 {
-                        done' = true;
-                    };
+                        .done' = true;
+                    }
                 }
             } else {
                 {
@@ -154,19 +154,19 @@ lz4_decode_frame(frame: [int]) -> [int] {
             p1 = lit_st.p;
             lit_len = lit_st.len_acc;
             if p1 + lit_len > flen {
-                ok' = false;
+                .ok' = false;
             } else {
                 o1 = loop j {
-                    initial .acc = out;
+                    initial .acc = .out;
                     while j < lit_len;
-                    acc' = acc.push(g_u8(frame, p1 + j));
+                    .acc' = .acc.push(g_u8(frame, p1 + j));
                 }.acc;
                 p2 = p1 + lit_len;
                 if p2 >= flen || o1.len >= raw_len {
-                    out' = o1;
+                    .out' = o1;
                     pos' = p2;
                 } else if p2 + 2 > flen {
-                    ok' = false;
+                    .ok' = false;
                 } else {
                     off = g_u8(frame, p2) + shl(g_u8(frame, p2 + 1), 8);
                     p3 = p2 + 2;
@@ -176,13 +176,13 @@ lz4_decode_frame(frame: [int]) -> [int] {
                             initial .p = p3;
                             initial .len_acc = 15;
                             initial .done = false;
-                            while !done && p < flen;
-                            eb = g_u8(frame, p);
-                            len_acc' = len_acc + eb;
-                            p' = p + 1;
+                            while !.done && .p < flen;
+                            eb = g_u8(frame, .p);
+                            .len_acc' = .len_acc + eb;
+                            .p' = .p + 1;
                             if eb < 255 {
-                                done' = true;
-                            };
+                                .done' = true;
+                            }
                         }
                     } else {
                         {
@@ -193,17 +193,17 @@ lz4_decode_frame(frame: [int]) -> [int] {
                     };
                     match_len = ml_st.len_acc + K.min_match;
                     if off <= 0 || off > o1.len {
-                        ok' = false;
+                        .ok' = false;
                     } else {
-                        out' = loop j {
+                        .out' = loop j {
                             initial .acc = o1;
-                            while j < match_len && acc.len < raw_len;
-                            acc' = acc.push(g_u8(acc, acc.len - off));
+                            while j < match_len && .acc.len < raw_len;
+                            .acc' = .acc.push(g_u8(.acc, .acc.len - off));
                         }.acc;
                         pos' = ml_st.p;
-                    };
-                };
-            };
+                    }
+                }
+            }
         };
         if st.ok && st.out.len == raw_len then st.out else []
     }
@@ -226,7 +226,7 @@ run_staged_pipeline(frame: [int]) -> AggStats {
         r1 = decode_varint(raw, pos + 1);
         r2 = decode_varint(raw, r1.next_pos + 1);
         r3 = decode_varint(raw, r2.next_pos + 1);
-        recs' = recs.push(ProtoRecord(id: r1.val, metric: r2.val, flags: r3.val));
+        .recs' = .recs.push(ProtoRecord(id: r1.val, metric: r2.val, flags: r3.val));
         pos' = r3.next_pos;
     }.recs;
     // Stage 3: filter into intermediate `[ProtoRecord]` array.
@@ -235,8 +235,8 @@ run_staged_pipeline(frame: [int]) -> AggStats {
         while i < decoded.len;
         r = decoded[i];
         if bitAnd(r.flags, 3) == 1 && r.metric >= K.filter_min_metric {
-            out' = out.push(r);
-        };
+            .out' = .out.push(r);
+        }
     }.out;
     // Stage 4: statistical aggregation.
     st = loop i {
@@ -246,10 +246,10 @@ run_staged_pipeline(frame: [int]) -> AggStats {
         initial .mx = -2147483647;
         while i < kept.len;
         r = kept[i];
-        cnt' = cnt + 1;
-        sum' = sum + r.metric + r.id;
-        mn' = if r.metric < mn then r.metric else mn;
-        mx' = if r.metric > mx then r.metric else mx;
+        .cnt' = .cnt + 1;
+        .sum' = .sum + r.metric + r.id;
+        .mn' = if r.metric < .mn then r.metric else .mn;
+        .mx' = if r.metric > .mx then r.metric else .mx;
     };
     AggStats(count: st.cnt, sum: st.sum, min_v: st.mn, max_v: st.mx)
 }
@@ -269,11 +269,11 @@ run_fused_pipeline(frame: [int]) -> AggStats {
         r2 = decode_varint(raw, r1.next_pos + 1);
         r3 = decode_varint(raw, r2.next_pos + 1);
         if bitAnd(r3.val, 3) == 1 && r2.val >= K.filter_min_metric {
-            cnt' = cnt + 1;
-            sum' = sum + r2.val + r1.val;
-            mn' = if r2.val < mn then r2.val else mn;
-            mx' = if r2.val > mx then r2.val else mx;
-        };
+            .cnt' = .cnt + 1;
+            .sum' = .sum + r2.val + r1.val;
+            .mn' = if r2.val < .mn then r2.val else .mn;
+            .mx' = if r2.val > .mx then r2.val else .mx;
+        }
         pos' = r3.next_pos;
     };
     AggStats(count: st.cnt, sum: st.sum, min_v: st.mn, max_v: st.mx)
@@ -299,7 +299,7 @@ bench_o1_varint_len_probe(n: int) -> int {
         initial .bytes = 1;
         while cur >= 128;
         cur' = shr(cur, 7);
-        bytes' = bytes + 1;
+        .bytes' = .bytes + 1;
     }.bytes
 }
 

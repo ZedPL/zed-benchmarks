@@ -116,15 +116,15 @@ local parse_uint(s: Utf8String, fallback: N) -> N {
             initial .acc: N = 0;
             initial .saw = false;
             initial .done = false;
-            while !done && i < len;
+            while !.done && i < len;
             b = s.byte_at(i);
             if b >= ASCII_ZERO && b <= ASCII_NINE {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next > MAX_N { MAX_N } else { next };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next > MAX_N { MAX_N } else { next };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }
@@ -139,15 +139,15 @@ local resolve_workers() -> int {
             initial .acc = 0;
             initial .saw = false;
             initial .done = false;
-            while i < s.byte_len && !done;
+            while i < s.byte_len && !.done;
             b = s.byte_at(i);
             if b >= ASCII_ZERO && b <= ASCII_NINE {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
             st.acc
@@ -161,10 +161,10 @@ local heavy_scan(n: N) -> bool {
         initial .acc: Hash = 0;
         initial .r: int[0..=96] = 3;
         while i < n;
-        nxt = acc + r;
-        acc' = if nxt >= HASH_MOD { nxt - HASH_MOD } else { nxt };
-        rn = r + 17;
-        r' = if rn >= 97 { rn - 97 } else { rn };
+        nxt = .acc + .r;
+        .acc' = if nxt >= HASH_MOD { nxt - HASH_MOD } else { nxt };
+        rn = .r + 17;
+        .r' = if rn >= 97 { rn - 97 } else { rn };
     }.acc;
     tot >= 0
 }
@@ -185,29 +185,29 @@ local scan_chunk_raw(cid: int, n: int, out_base: int) -> int {
             while k < len;
             vn = v + GEN_MUL;
             v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
-            if has_early == 0 && v == TARGET_EARLY {
-                has_early' = 1;
+            if .has_early == 0 && v == TARGET_EARLY {
+                .has_early' = 1;
             }
-            if wit == 0 && v > FIND_THRESH {
-                wit' = v;
+            if .wit == 0 && v > FIND_THRESH {
+                .wit' = v;
             }
             is_kept = v mod WHERE_MOD == 0;
             is_map = v mod 7 == 0;
             hit = is_kept &&& v mod 3 == 0 ||| v > 400 &&& v mod 11 == 0;
             a1 = if is_kept {
-                ak = acc + v * 31;
+                ak = .acc + v * 31;
                 if ak >= HASH_MOD { ak - HASH_MOD } else { ak }
-            } else { acc };
+            } else { .acc };
             a2 = if is_map {
                 am = a1 + (v * 3 + 1);
                 if am >= HASH_MOD { am - HASH_MOD } else { am }
             } else { a1 };
-            acc' = if hit {
+            .acc' = if hit {
                 ah = a2 + 1;
                 if ah >= HASH_MOD { ah - HASH_MOD } else { ah }
             } else { a2 };
-            c1 = if is_kept { cnt + 1 } else { cnt };
-            cnt' = if is_map { c1 + 1 } else { c1 };
+            c1 = if is_kept { .cnt + 1 } else { .cnt };
+            .cnt' = if is_map { c1 + 1 } else { c1 };
         };
         slot = out_base + shl(cid * OUT_STRIDE_WORDS, 3);
         _o0 = rt_st64(slot, st.has_early) + rt_st64(slot + 8, st.wit);
@@ -230,14 +230,14 @@ local run_scan(n: N) -> (int[0..=15], int[0..=1009], Count, Hash) {
         while cid < NUM_CHUNKS;
         slot = out_base + shl(cid * OUT_STRIDE_WORDS, 3);
         if rt_ld64(slot) != 0 {
-            has_early' = true;
+            .has_early' = true;
         }
         cw = rt_ld64(slot + 8);
-        if wit == 0 && cw > 0 && cw <= GEN_MOD {
-            wit' = cw;
+        if .wit == 0 && cw > 0 && cw <= GEN_MOD {
+            .wit' = cw;
         }
-        nc = cnt + rt_ld64(slot + 16);
-        cnt' = if nc > MAX_COUNT { MAX_COUNT } else if nc < 0 { 0 } else { nc };
+        nc = .cnt + rt_ld64(slot + 16);
+        .cnt' = if nc > MAX_COUNT { MAX_COUNT } else if nc < 0 { 0 } else { nc };
     };
     _d0 = rt_rc_drop(accs);
     _f0 = rt_buf_free(out_base, out_sz);
@@ -255,14 +255,14 @@ local run_early(n: N) -> (int[0..=15], int[0..=1009], Count, Hash) {
         initial .has_early = false;
         initial .wit: int[0..=1009] = 0;
         while i < PREFIX_LEN;
-        vn = v + GEN_MUL;
-        v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
-        if !has_early && v == TARGET_EARLY {
-            has_early' = true;
+        vn = .v + GEN_MUL;
+        .v' = if vn > GEN_MOD { vn - GEN_MOD } else { vn };
+        if !.has_early && .v == TARGET_EARLY {
+            .has_early' = true;
         }
-        if wit == 0 && v > FIND_THRESH {
-            wit' = v;
-        };
+        if .wit == 0 && .v > FIND_THRESH {
+            .wit' = .v;
+        }
     };
     flags: int[0..=15] = if c1 { 1 } else { 0 } + if c2 { 2 } else { 0 } + if st.has_early { 4 } else { 0 };
     hash: Hash = (flags * 1009 + st.wit * 31 + PREFIX_LEN) mod HASH_MOD;

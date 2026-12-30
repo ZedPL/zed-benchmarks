@@ -22,14 +22,14 @@ local gelu_bias_scalar(z: f64, b: f64) -> f64 {
 local mk_weights() -> [f64] = loop idx {
     initial .out: [f64] = [];
     while idx < D * D;
-    out' = out.push(f64((idx * 23 + 7) mod 31 - 15) * 0.015);
+    .out' = .out.push(f64((idx * 23 + 7) mod 31 - 15) * 0.015);
 }.out;
 
 /// Builds deterministic parameter vector of length `D` with offset [seed].
 local mk_vec(seed: int, base: f64, scale: f64) -> [f64] = loop i {
     initial .out: [f64] = [];
     while i < D;
-    out' = out.push(base + f64((i * 17 + seed) mod 23 - 11) * scale);
+    .out' = .out.push(base + f64((i * 17 + seed) mod 23 - 11) * scale);
 }.out;
 
 /// Computes fused `matmul + bias + gelu` for token [t] and returns `(z, h, mean, inv_std)`.
@@ -45,14 +45,14 @@ local fwd_token(t: int, w: [f64], bias: [f64]) -> ([f64], [f64], f64, f64) {
             initial .s = 0.0;
             while i < D;
             xi = f64((t * 13 + i * 7 + 3) mod 29 - 14) * 0.05;
-            s' = s + xi * get_f(w, row + i);
+            .s' = .s + xi * get_f(w, row + i);
         }.s;
         bj = get_f(bias, j);
         hj = gelu_bias_scalar(acc, bj);
-        z' = z.push(acc);
-        h' = h.push(hj);
-        s1' = s1 + hj;
-        s2' = s2 + hj * hj;
+        .z' = .z.push(acc);
+        .h' = .h.push(hj);
+        .s1' = .s1 + hj;
+        .s2' = .s2 + hj * hj;
     };
     mean = lp.s1 / f64(D);
     var = lp.s2 / f64(D) - mean * mean;
@@ -84,36 +84,36 @@ run_w2_fused_mlp_vjp(n_tokens: int) -> Utf8String {
             tgt = f64((t + j * 5) mod 19 - 9) * 0.05;
             diff = yj - tgt;
             dg = diff * get_f(gamma, j);
-            dy_g' = dy_g.push(dg);
-            xh' = xh.push(xhj);
-            s_dy' = s_dy + dg;
-            s_dy_xh' = s_dy_xh + dg * xhj;
-            tl' = tl + 0.5 * diff * diff;
+            .dy_g' = .dy_g.push(dg);
+            .xh' = .xh.push(xhj);
+            .s_dy' = .s_dy + dg;
+            .s_dy_xh' = .s_dy_xh + dg * xhj;
+            .tl' = .tl + 0.5 * diff * diff;
         };
         inv_d = 1.0 / f64(D);
         bwd = loop j {
-            initial .db_cur = db;
-            initial .dw_cur = dw_diag;
+            initial .db_cur = .db;
+            initial .dw_cur = .dw_diag;
             while j < D;
             dhj = inv_std
                 * (get_f(ln_s.dy_g, j) - ln_s.s_dy * inv_d - get_f(ln_s.xh, j) * ln_s.s_dy_xh * inv_d);
             (_, cot) = vjp(gelu_bias_scalar, get_f(z, j), get_f(bias, j), dhj);
             (dzj, dbj) = cot;
             xj = f64((t * 13 + j * 7 + 3) mod 29 - 14) * 0.05;
-            db_cur' = set_f(db_cur, j, get_f(db_cur, j) + dbj);
-            dw_cur' = set_f(dw_cur, j, get_f(dw_cur, j) + dzj * xj);
+            .db_cur' = set_f(.db_cur, j, get_f(.db_cur, j) + dbj);
+            .dw_cur' = set_f(.dw_cur, j, get_f(.dw_cur, j) + dzj * xj);
         };
-        loss' = loss + ln_s.tl;
-        db' = bwd.db_cur;
-        dw_diag' = bwd.dw_cur;
+        .loss' = .loss + ln_s.tl;
+        .db' = bwd.db_cur;
+        .dw_diag' = bwd.dw_cur;
     };
     stats = loop j {
         initial .gsum = 0.0;
         initial .chk = FNV_OFFSET;
         while j < D;
         v = get_f(res.db, j) + get_f(res.dw_diag, j);
-        gsum' = gsum + v;
-        chk' = mix_hash(chk, quant_f6(v));
+        .gsum' = .gsum + v;
+        .chk' = mix_hash(.chk, quant_f6(v));
     };
     [
         "w2_fused_mlp_vjp n=",

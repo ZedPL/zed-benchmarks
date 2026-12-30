@@ -40,7 +40,7 @@ render_arena_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
             initial .out: [JsonField] = [];
             while i < w_arr.len;
             el = w_arr[i];
-            out' = out.push(JsonField(key: json_str_or(el, "id", ""), val: el));
+            .out' = .out.push(JsonField(key: json_str_or(el, "id", ""), val: el));
         }.out
     };
     bins = json_obj_or(root, "binaries").obj_v;
@@ -67,7 +67,7 @@ render_arena_report(root: JsonVal, charts_dir: Utf8String) -> Utf8String {
 local append_lines(a: [Utf8String], b: [Utf8String]) -> [Utf8String] = loop i {
     initial .out = a;
     while i < b.len;
-    out' = out.push(b[i]);
+    .out' = .out.push(b[i]);
 }.out;
 
 /// Renders the per-workload Zed vs C vs Rust comparison table.
@@ -110,7 +110,7 @@ local render_workload_table(workloads: [JsonField]) -> [Utf8String] {
             ++ "` | **"
             ++ if parity_ok { "PASS" } else { "FAIL" }
             ++ "** |";
-        out' = out.push(row);
+        .out' = .out.push(row);
     }.out;
     rows.push("")
 }
@@ -141,7 +141,7 @@ local render_elf_audit_table(bins: [JsonField]) -> [Utf8String] = if bins.len ==
             ++ " | **"
             ++ if ok { "PASS" } else { "FAIL" }
             ++ "** |";
-        out' = out.push(row);
+        .out' = .out.push(row);
     }.out;
     rows.push("")
 };

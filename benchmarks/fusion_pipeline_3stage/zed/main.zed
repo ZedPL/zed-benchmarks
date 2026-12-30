@@ -46,16 +46,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }
@@ -65,7 +65,7 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20
 make_xs(n: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
-    out' = out.push(i mod INPUT_MOD + 1);
+    .out' = .out.push(i mod INPUT_MOD + 1);
 }.out;
 
 /// Stage 1: scales every element `x -> x * 3 + 1`.
@@ -78,7 +78,7 @@ keep_even(ys: [int]) -> [int] = for y in ys where y mod EVEN_MOD == 0 { y };
 sum_all(zs: [int]) -> int = loop i {
     initial .acc = 0;
     while i < zs.len;
-    acc' = acc + zs[i];
+    .acc' = .acc + zs[i];
 }.acc;
 
 /// Composes the 3 modular stages without manual loop fusion.

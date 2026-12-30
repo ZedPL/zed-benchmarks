@@ -59,21 +59,21 @@ local concat_bytes_balanced(chunks: [Bytes]) -> Bytes {
     if chunks.len == 0 { Bytes() } else {
         cur = loop step {
             initial .acc = chunks;
-            while acc.len > 1;
-            n = acc.len;
+            while .acc.len > 1;
+            n = .acc.len;
             next = loop {
                 initial .idx: int[0..] = 0;
                 initial .out: [Bytes] = [];
-                while idx < n;
-                left = acc[idx];
-                merged = if idx + 1 < n {
-                    right = acc[idx + 1];
+                while .idx < n;
+                left = .acc[.idx];
+                merged = if .idx + 1 < n {
+                    right = .acc[.idx + 1];
                     left.concat(right)
                 } else { left };
-                out' = out.push(merged);
-                idx' = idx + 2;
+                .out' = .out.push(merged);
+                .idx' = .idx + 2;
             }.out;
-            acc' = next;
+            .acc' = next;
         }.acc;
         if cur.len > 0 { cur[0] } else { Bytes() }
     }
@@ -99,7 +99,7 @@ local build_raw_protobuf(n: int) -> Bytes {
         kind = i mod KIND_COUNT + 1;
         tag: int[0..=255] = kind * TAG_SHIFT;
         val: int[0..=16383] = (i * VAL_MUL + VAL_ADD) mod VAL_MOD;
-        out' = out.push(encode_record_bytes(tag, val));
+        .out' = .out.push(encode_record_bytes(tag, val));
     }.out;
     concat_bytes_balanced(chunks)
 }
@@ -112,12 +112,12 @@ local decode_one_varint(raw: Bytes, pos: int[0..]) -> (int, int[0..]) {
         initial .mult = 1;
         initial .cur: int[0..] = pos;
         initial .done = false;
-        while k < VARINT_MAX_BYTES && cur < n && !done;
-        b = raw[cur];
-        acc' = acc + bitAnd(b, VARINT_MASK) * mult;
-        mult' = mult * VARINT_BASE;
-        cur' = cur + 1;
-        done' = b < VARINT_CONT;
+        while k < VARINT_MAX_BYTES && .cur < n && !.done;
+        b = raw[.cur];
+        .acc' = .acc + bitAnd(b, VARINT_MASK) * .mult;
+        .mult' = .mult * VARINT_BASE;
+        .cur' = .cur + 1;
+        .done' = b < VARINT_CONT;
     };
     (st.acc, st.cur)
 }
@@ -130,7 +130,7 @@ local decode_varints(raw: Bytes) -> [int] {
         initial .out: [int] = [];
         while pos < n;
         (val, next_pos) = decode_one_varint(raw, pos);
-        out' = out.push(val);
+        .out' = .out.push(val);
         pos' = next_pos;
     }.out
 }
@@ -141,13 +141,13 @@ local parse_pb_records(vals: [int]) -> [Metric] {
     loop {
         initial .k: int[0..] = 0;
         initial .out: [Metric] = [];
-        while k + 1 < n;
-        tag = vals[k];
-        value = vals[k + 1];
+        while .k + 1 < n;
+        tag = vals[.k];
+        value = vals[.k + 1];
         kind = tag div TAG_SHIFT;
         wire_type = tag mod TAG_SHIFT;
-        out' = out.push(Metric(kind:, wire_type:, value:));
-        k' = k + 2;
+        .out' = .out.push(Metric(kind:, wire_type:, value:));
+        .k' = .k + 2;
     }.out
 }
 
@@ -187,16 +187,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=262144]) -> int[0..=2621
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

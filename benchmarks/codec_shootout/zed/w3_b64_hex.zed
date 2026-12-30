@@ -36,7 +36,7 @@ local hex_dec_byte(c: int) -> int = if c >= 48 && c <= 57 { c - 48 } else if c >
 local build_b64_src(n: int) -> [int] = loop i {
     initial .buf: [int] = [];
     while i < n;
-    buf' = buf.push(bitAnd(i * 131 + shr(i, 3) * 17 + 7, BYTE_MASK));
+    .buf' = .buf.push(bitAnd(i * 131 + shr(i, 3) * 17 + 7, BYTE_MASK));
 }.buf;
 
 /// Encodes [src] into RFC 4648 Base64 bytes with `=` padding.
@@ -44,17 +44,17 @@ local encode_b64(src: [int], n: int) -> [int] {
     full = loop {
         initial .i = 0;
         initial .out: [int] = [];
-        while i + 3 <= n;
-        b0 = at_i(src, i, 0);
-        b1 = at_i(src, i + 1, 0);
-        b2 = at_i(src, i + 2, 0);
+        while .i + 3 <= n;
+        b0 = at_i(src, .i, 0);
+        b1 = at_i(src, .i + 1, 0);
+        b2 = at_i(src, .i + 2, 0);
         v = bitOr(bitOr(shl(b0, 16), shl(b1, 8)), b2);
-        out' = out
+        .out' = .out
             .push(b64_enc_byte(bitAnd(shr(v, 18), SEXTET_MASK)))
             .push(b64_enc_byte(bitAnd(shr(v, 12), SEXTET_MASK)))
             .push(b64_enc_byte(bitAnd(shr(v, 6), SEXTET_MASK)))
             .push(b64_enc_byte(bitAnd(v, SEXTET_MASK)));
-        i' = i + 3;
+        .i' = .i + 3;
     };
     if full.i >= n { full.out } else {
         rem = n - full.i;
@@ -74,20 +74,20 @@ local encode_b64(src: [int], n: int) -> [int] {
 local decode_b64(b64: [int], bo: int) -> [int] = loop {
     initial .p = 0;
     initial .out: [int] = [];
-    while p + 4 <= bo;
-    r0 = at_i(b64, p, 0);
-    r1 = at_i(b64, p + 1, 0);
-    r2 = at_i(b64, p + 2, ASCII_EQ);
-    r3 = at_i(b64, p + 3, ASCII_EQ);
+    while .p + 4 <= bo;
+    r0 = at_i(b64, .p, 0);
+    r1 = at_i(b64, .p + 1, 0);
+    r2 = at_i(b64, .p + 2, ASCII_EQ);
+    r3 = at_i(b64, .p + 3, ASCII_EQ);
     c0 = b64_dec_byte(r0);
     c1 = b64_dec_byte(r1);
     c2 = if r2 == ASCII_EQ { 0 } else { b64_dec_byte(r2) };
     c3 = if r3 == ASCII_EQ { 0 } else { b64_dec_byte(r3) };
     v = bitOr(bitOr(shl(c0, 18), shl(c1, 12)), bitOr(shl(c2, 6), c3));
-    o1 = out.push(bitAnd(shr(v, 16), BYTE_MASK));
+    o1 = .out.push(bitAnd(shr(v, 16), BYTE_MASK));
     o2 = if r2 != ASCII_EQ { o1.push(bitAnd(shr(v, 8), BYTE_MASK)) } else { o1 };
-    out' = if r3 != ASCII_EQ { o2.push(bitAnd(v, BYTE_MASK)) } else { o2 };
-    p' = p + 4;
+    .out' = if r3 != ASCII_EQ { o2.push(bitAnd(v, BYTE_MASK)) } else { o2 };
+    .p' = .p + 4;
 }.out;
 
 /// Encodes [src] into lowercase ASCII hex bytes (`2 * n` bytes).
@@ -95,18 +95,18 @@ local encode_hex(src: [int], n: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
     b = at_i(src, i, 0);
-    out' = out.push(hex_enc_byte(shr(b, 4))).push(hex_enc_byte(bitAnd(b, NIBBLE_MASK)));
+    .out' = .out.push(hex_enc_byte(shr(b, 4))).push(hex_enc_byte(bitAnd(b, NIBBLE_MASK)));
 }.out;
 
 /// Decodes lowercase ASCII hex bytes [hex] back to raw binary bytes.
 local decode_hex(hex: [int], ho: int) -> [int] = loop {
     initial .k = 0;
     initial .out: [int] = [];
-    while k + 2 <= ho;
-    hi = hex_dec_byte(at_i(hex, k, 48));
-    lo = hex_dec_byte(at_i(hex, k + 1, 48));
-    out' = out.push(bitOr(shl(hi, 4), lo));
-    k' = k + 2;
+    while .k + 2 <= ho;
+    hi = hex_dec_byte(at_i(hex, .k, 48));
+    lo = hex_dec_byte(at_i(hex, .k + 1, 48));
+    .out' = .out.push(bitOr(shl(hi, 4), lo));
+    .k' = .k + 2;
 }.out;
 
 /// Runs Workload 3 on an [n]-byte binary buffer and returns the formatted result row.
@@ -122,22 +122,22 @@ run_w3_b64_hex(n: int) -> Utf8String {
         initial .m = 0;
         while k < n;
         s = at_i(src, k, -1);
-        m1 = if at_i(b64_dec, k, -2) == s { m + 1 } else { m };
-        m' = if at_i(hex_dec, k, -2) == s { m1 + 1 } else { m1 };
+        m1 = if at_i(b64_dec, k, -2) == s { .m + 1 } else { .m };
+        .m' = if at_i(hex_dec, k, -2) == s { m1 + 1 } else { m1 };
     }.m;
     h1 = loop {
         initial .k = 0;
         initial .h = 23;
-        while k < bo;
-        h' = mix_hash(h, at_i(b64, k, 0));
-        k' = k + 7;
+        while .k < bo;
+        .h' = mix_hash(.h, at_i(b64, .k, 0));
+        .k' = .k + 7;
     }.h;
     h2 = loop {
         initial .k = 0;
         initial .h = h1;
-        while k < ho;
-        h' = mix_hash(h, at_i(hex, k, 0));
-        k' = k + 7;
+        while .k < ho;
+        .h' = mix_hash(.h, at_i(hex, .k, 0));
+        .k' = .k + 7;
     }.h;
     if matched == 2 * n && b64_dec.len() == n && hex_dec.len() == n {
         fmt_row("w3", n, bo + ho, matched, h2)

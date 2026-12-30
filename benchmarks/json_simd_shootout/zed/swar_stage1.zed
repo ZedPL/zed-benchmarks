@@ -121,12 +121,12 @@ scan_string_swar(bs: Bytes, start: int, n: int) -> int {
         initial .i = start;
         initial .res = -ERR_UNCLOSED_STR;
         initial .done = false;
-        while !done && i < n;
-        if i + 4 <= n {
-            b0 = byte_or0(bs, i);
-            b1 = byte_or0(bs, i + 1);
-            b2 = byte_or0(bs, i + 2);
-            b3 = byte_or0(bs, i + 3);
+        while !.done && .i < n;
+        if .i + 4 <= n {
+            b0 = byte_or0(bs, .i);
+            b1 = byte_or0(bs, .i + 1);
+            b2 = byte_or0(bs, .i + 2);
+            b3 = byte_or0(bs, .i + 3);
             w = bitOr(bitOr(b0, shl(b1, 8)), bitOr(shl(b2, 16), shl(b3, 24)));
             xq = bitXor(w, SWAR_QUOTE);
             xb = bitXor(w, SWAR_BSLASH);
@@ -134,44 +134,44 @@ scan_string_swar(bs: Bytes, start: int, n: int) -> int {
             mb = bitAnd(bitAnd(xb - SWAR_LO, bitXor(xb, U32_MASK)), SWAR_HI);
             mc = bitAnd(bitAnd(w - SWAR_CTRL_SUB, bitXor(w, U32_MASK)), SWAR_HI);
             if bitOr(bitOr(mq, mb), mc) == 0 {
-                i' = i + 4;
+                .i' = .i + 4;
             } else if b0 == 34 {
-                res' = i;
-                done' = true;
+                .res' = .i;
+                .done' = true;
             } else if b0 == 92 {
-                nxt = check_escape(bs, i, n);
+                nxt = check_escape(bs, .i, n);
                 if nxt < 0 {
-                    res' = -ERR_BAD_ESCAPE;
-                    done' = true;
+                    .res' = -ERR_BAD_ESCAPE;
+                    .done' = true;
                 } else {
-                    i' = nxt;
-                };
+                    .i' = nxt;
+                }
             } else if b0 < 32 {
-                res' = -ERR_CTRL_IN_STR;
-                done' = true;
+                .res' = -ERR_CTRL_IN_STR;
+                .done' = true;
             } else {
-                i' = i + 1;
-            };
+                .i' = .i + 1;
+            }
         } else {
-            b = byte_or0(bs, i);
+            b = byte_or0(bs, .i);
             if b == 34 {
-                res' = i;
-                done' = true;
+                .res' = .i;
+                .done' = true;
             } else if b == 92 {
-                nxt = check_escape(bs, i, n);
+                nxt = check_escape(bs, .i, n);
                 if nxt < 0 {
-                    res' = -ERR_BAD_ESCAPE;
-                    done' = true;
+                    .res' = -ERR_BAD_ESCAPE;
+                    .done' = true;
                 } else {
-                    i' = nxt;
-                };
+                    .i' = nxt;
+                }
             } else if b < 32 {
-                res' = -ERR_CTRL_IN_STR;
-                done' = true;
+                .res' = -ERR_CTRL_IN_STR;
+                .done' = true;
             } else {
-                i' = i + 1;
-            };
-        };
+                .i' = .i + 1;
+            }
+        }
     };
     r.res
 }
@@ -184,29 +184,33 @@ scan_stage1_swar(bs: Bytes, tape_in: [int]) -> ([int], int, int) {
         initial .tlen = 0;
         initial .err = ERR_OK;
         initial .tape = tape_in;
-        while i < n && err == ERR_OK;
-        b = byte_or0(bs, i);
+        while .i < n && .err == ERR_OK;
+        b = byte_or0(bs, .i);
         if b == 34 {
-            end_res = scan_string_swar(bs, i + 1, n);
+            end_res = scan_string_swar(bs, .i + 1, n);
             if end_res < 0 {
-                err' = -end_res;
+                .err' = -end_res;
             } else {
-                e1 = bitOr(shl(i, 8), TOK_STR_START);
+                e1 = bitOr(shl(.i, 8), TOK_STR_START);
                 e2 = bitOr(shl(end_res, 8), TOK_STR_END);
-                t1: [int] = if tlen >= 0 && tlen < tape.len { tape.set(tlen, e1) } else { tape.push(e1) };
-                tape' = if tlen + 1 < t1.len { t1.set(tlen + 1, e2) } else { t1.push(e2) };
-                tlen' = tlen + 2;
-                i' = end_res + 1;
-            };
+                t1: [int] = if .tlen >= 0 && .tlen < .tape.len { .tape.set(.tlen, e1) } else {
+                    .tape.push(e1)
+                };
+                .tape' = if .tlen + 1 < t1.len { t1.set(.tlen + 1, e2) } else { t1.push(e2) };
+                .tlen' = .tlen + 2;
+                .i' = end_res + 1;
+            }
         } else {
             k = struct_kind(b);
             if k != 0 {
-                entry = bitOr(shl(i, 8), k);
-                tape' = if tlen >= 0 && tlen < tape.len { tape.set(tlen, entry) } else { tape.push(entry) };
-                tlen' = tlen + 1;
-            };
-            i' = i + 1;
-        };
+                entry = bitOr(shl(.i, 8), k);
+                .tape' = if .tlen >= 0 && .tlen < .tape.len { .tape.set(.tlen, entry) } else {
+                    .tape.push(entry)
+                };
+                .tlen' = .tlen + 1;
+            }
+            .i' = .i + 1;
+        }
     };
     (r.tape, r.tlen, r.err)
 }
@@ -216,8 +220,8 @@ skip_ws(bs: Bytes, lo: int, hi: int) -> int {
     if lo >= hi { lo } else {
         r = loop {
             initial .i = lo;
-            while i < hi && is_ws(byte_or0(bs, i));
-            i' = i + 1;
+            while .i < hi && is_ws(byte_or0(bs, .i));
+            .i' = .i + 1;
         };
         r.i
     }
@@ -228,8 +232,8 @@ trim_ws_end(bs: Bytes, lo: int, hi: int) -> int {
     if hi <= lo { lo } else {
         r = loop {
             initial .i = hi;
-            while i > lo && is_ws(byte_or0(bs, i - 1));
-            i' = i - 1;
+            while .i > lo && is_ws(byte_or0(bs, .i - 1));
+            .i' = .i - 1;
         };
         r.i
     }

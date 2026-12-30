@@ -66,7 +66,7 @@ local build_injective_map(n: int) -> Map(int, int) = loop i {
     while i < n;
     k = KEY_STRIDE * i + KEY_OFFSET;
     v = (i * VAL_MUL + VAL_ADD) mod VAL_MOD + 1;
-    m' = m.set(k, v);
+    .m' = .m.set(k, v);
 }.m;
 
 /// Law M1 consumer: computes order-independent `(sum, xor)` checksum over [m].
@@ -78,8 +78,8 @@ local fold_injective_map(m: Map(int, int)) -> (int, int) {
         while i < ks.len;
         k = ks[i];
         v = m.get(k) else #notFound -> @sentinel 0;
-        sum_kv' = sum_kv + k * CHK_KEY_MUL + v * CHK_VAL_MUL;
-        xor_kv' = bitXor(xor_kv, k * XOR_KEY_MUL + v);
+        .sum_kv' = .sum_kv + k * CHK_KEY_MUL + v * CHK_VAL_MUL;
+        .xor_kv' = bitXor(.xor_kv, k * XOR_KEY_MUL + v);
     };
     (res.sum_kv, res.xor_kv)
 }
@@ -89,8 +89,8 @@ local build_hist_map(n: int) -> Map(int, int) = loop i {
     initial .h: Map(int, int) = {};
     while i < n;
     bucket = (i * HIST_MUL + KEY_OFFSET) mod HIST_BUCKETS;
-    prev = h.get(bucket) else #notFound -> @sentinel 0;
-    h' = h.set(bucket, prev + 1);
+    prev = .h.get(bucket) else #notFound -> @sentinel 0;
+    .h' = .h.set(bucket, prev + 1);
 }.h;
 
 /// Law M2a consumer: folds `(total_count, weighted_sum)` over histogram [h].
@@ -102,8 +102,8 @@ local fold_hist_map(h: Map(int, int)) -> (int, int) {
         while i < ks.len;
         k = ks[i];
         c = h.get(k) else #notFound -> @sentinel 0;
-        tot' = tot + c;
-        wsum' = wsum + c * (k + 1);
+        .tot' = .tot + c;
+        .wsum' = .wsum + c * (k + 1);
     };
     (res.tot, res.wsum)
 }
@@ -150,16 +150,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

@@ -233,15 +233,15 @@ local parse_steps(s: Utf8String, fallback: Steps) -> Steps {
             initial .acc: int[0..=100000000] = 0;
             initial .saw = false;
             initial .done = false;
-            while !done && i < len;
+            while !.done && i < len;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next <= MAX_STEPS then next else MAX_STEPS;
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next <= MAX_STEPS then next else MAX_STEPS;
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_STEPS then MIN_STEPS else v
@@ -262,23 +262,23 @@ local run_dispatch(steps: Steps) = loop i {
     initial .acc: U31 = 1;
     initial .chk: U56 = 0;
     while i < steps;
-    s = bitAnd(state * LCG_MULT + LCG_INC, LCG_MASK);
+    s = bitAnd(.state * LCG_MULT + LCG_INC, LCG_MASK);
     opcode: Nibble = bitAnd(shr(s, OPCODE_SHIFT), OPCODE_MASK);
     payload: Byte = bitAnd(shr(s, PAYLOAD_SHIFT), PAYLOAD_MASK);
     mult = OP_MULT[opcode];
     bias = OP_BIAS[opcode];
     shift = OP_SHIFT[opcode];
-    next_mode = bitAnd(bitXor(mode, OP_NEXT_MODE[opcode]), MODE_MASK);
+    next_mode = bitAnd(bitXor(.mode, OP_NEXT_MODE[opcode]), MODE_MASK);
     hi: Nibble = bitAnd(shr(payload, NIBBLE_SHIFT), NIBBLE_MASK);
     lo: Nibble = bitAnd(payload, NIBBLE_MASK);
-    crc1 = crc_nibble_step(crc, hi);
+    crc1 = crc_nibble_step(.crc, hi);
     crc2 = crc_nibble_step(crc1, lo);
-    next_acc = bitAnd(acc * mult + shl(payload, shift) + bias + next_mode + crc2, LCG_MASK);
-    state' = s;
-    mode' = next_mode;
-    crc' = crc2;
-    acc' = next_acc;
-    chk' = bitAnd(chk * CHK_MULT + next_acc + crc2 * CRC_CHK_WEIGHT + next_mode, MASK56);
+    next_acc = bitAnd(.acc * mult + shl(payload, shift) + bias + next_mode + crc2, LCG_MASK);
+    .state' = s;
+    .mode' = next_mode;
+    .crc' = crc2;
+    .acc' = next_acc;
+    .chk' = bitAnd(.chk * CHK_MULT + next_acc + crc2 * CRC_CHK_WEIGHT + next_mode, MASK56);
 };
 
 /// Executes `s0_pe_lut_dispatch` for [steps] frames and formats the canonical digest line.

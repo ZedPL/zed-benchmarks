@@ -19,32 +19,32 @@ local MAX_N = 10000000;
 /// Expected total number of verified ECA rules.
 local TOTAL_RULES = 256;
 
-/// 56-bit unsigned word bitmask (`2^56 - 1`) keeping all bitwise ops in small-int range.
-local MASK56 = 72057594037927935;
+/// 56-bit unsigned word bitmask (`2^56 - 1`).
+local MASK56: u64 = 72057594037927935;
 
 /// Pre-shift mask for `shl(x, 13)` keeping intermediate values within 56 bits (`2^43 - 1`).
-local MASK43 = 8796093022207;
+local MASK43: u64 = 8796093022207;
 
 /// Pre-shift mask for `shl(x, 17)` keeping intermediate values within 56 bits (`2^39 - 1`).
-local MASK39 = 549755813887;
+local MASK39: u64 = 549755813887;
 
 /// Initial xorshift state for left-neighbor word `l`.
-local INIT_L = 0x0037_79B9_7F4A_7C15;
+local INIT_L: u64 = 0x0037_79B9_7F4A_7C15;
 
 /// Initial xorshift state for center-cell word `c`.
-local INIT_C = 0x0058_476D_1CE4_E5B9;
+local INIT_C: u64 = 0x0058_476D_1CE4_E5B9;
 
 /// Initial xorshift state for right-neighbor word `r`.
-local INIT_R = 0x00D0_49BB_1331_11EB;
+local INIT_R: u64 = 0x00D0_49BB_1331_11EB;
 
 /// Xorshift first left-shift amount.
-local XS_SHL1 = 13;
+local XS_SHL1: u64 = 13;
 
 /// Xorshift middle right-shift amount.
-local XS_SHR = 7;
+local XS_SHR: u64 = 7;
 
 /// Xorshift final left-shift amount.
-local XS_SHL2 = 17;
+local XS_SHL2: u64 = 17;
 
 /// Decimal radix for CLI integer parsing and formatting.
 local DEC_BASE = 10;
@@ -67,15 +67,15 @@ local ASCII_HEX_A_OFF = 87;
 /// CLI argument index for the iteration count override.
 local ARGV_N = 1;
 
-/// Advances a 56-bit unsigned xorshift state [x] by one step without BigInt promotion.
-local xorshift56(x: int) -> int {
+/// Advances a 56-bit unsigned xorshift state [x] by one step.
+local xorshift56(x: u64) -> u64 {
     x1 = bitAnd(bitXor(x, shl(bitAnd(x, MASK43), XS_SHL1)), MASK56);
     x2 = bitAnd(bitXor(x1, shr(x1, XS_SHR)), MASK56);
     bitAnd(bitXor(x2, shl(bitAnd(x2, MASK39), XS_SHL2)), MASK56)
 }
 
 /// Shifts [acc] left by 1 bit and XOR-folds [val], masked to 56 unsigned bits.
-local mix_acc(acc: int, val: int) -> int = bitAnd(bitXor(shl(acc, 1), val), MASK56);
+local mix_acc(acc: u64, val: u64) -> u64 = bitAnd(bitXor(shl(acc, 1), val), MASK56);
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
 local hex_nibble(n: int) -> Utf8String = from_codepoint(
@@ -110,22 +110,24 @@ local parse_n(s: Utf8String, fallback: int) -> int {
 }
 
 /// Runs [n] deterministic iterations across all 256 specialized rules and returns the digest.
-local run_loop(n: int) -> int = loop i {
-    initial .l = INIT_L;
-    initial .c = INIT_C;
-    initial .r = INIT_R;
-    initial .chk = 0;
-    while i < n;
-    nl = xorshift56(.l);
-    nc = xorshift56(.c);
-    nr = xorshift56(.r);
-    lo = eval_all_lo(nl, nc, nr);
-    hi = eval_all_hi(nl, nc, nr);
-    .l' = nl;
-    .c' = nc;
-    .r' = nr;
-    .chk' = mix_acc(mix_acc(.chk, lo), hi);
-}.chk;
+local run_loop(n: int) -> int = int(
+    loop i {
+        initial .l: u64 = INIT_L;
+        initial .c: u64 = INIT_C;
+        initial .r: u64 = INIT_R;
+        initial .chk: u64 = 0;
+        while i < n;
+        nl = xorshift56(.l);
+        nc = xorshift56(.c);
+        nr = xorshift56(.r);
+        lo = eval_all_lo(nl, nc, nr);
+        hi = eval_all_hi(nl, nc, nr);
+        .l' = nl;
+        .c' = nc;
+        .r' = nr;
+        .chk' = mix_acc(mix_acc(.chk, lo), hi);
+    }.chk,
+);
 
 /// CLI entry point verifying all 256 rules, running `N` iterations, and writing the canonical line.
 main(m: MainArgs) -> int {

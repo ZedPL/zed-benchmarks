@@ -34,11 +34,12 @@ set_f(xs: [f64], i: int, v: f64) -> [f64] = if i >= 0 && i < xs.len { xs.set(i, 
 fill_f(n: int, v: f64) -> [f64] = loop i {
     initial .out: [f64] = [];
     while i < n;
-    out' = out.push(v);
+    .out' = .out.push(v);
 }.out;
 
 /// Rounds finite [x] to the nearest integer (ties away from zero).
-round_i(x: f64) -> int = if x >= 0.0 then (trunc(x + 0.5) else #notFinite -> @sentinel 0) else (trunc(x - 0.5) else #notFinite -> @sentinel 0);
+round_i(x: f64) -> int = if x >= 0.0 then (trunc(x + 0.5) else #notFinite -> @sentinel 0) else (trunc(x - 0.5)
+    else #notFinite -> @sentinel 0);
 
 /// Quantizes [x] to micro-units (`round(x * 1e6)`).
 quant_f6(x: f64) -> int = round_i(x * FMT_SCALE_F);
@@ -52,7 +53,7 @@ local pow2_f(exp: int) -> f64 {
         initial base = if neg then 0.5 else 2.0;
         initial rem = ae;
         while rem > 0;
-        acc' = if bitAnd(rem, 1) == 1 then acc * base else acc;
+        .acc' = if bitAnd(rem, 1) == 1 then .acc * base else .acc;
         base' = base * base;
         rem' = shr(rem, 1);
     }.acc
@@ -113,8 +114,8 @@ fmt_f6(x: f64) -> Utf8String {
         initial .rem = fp;
         initial .s = "";
         while k < 6;
-        s' = dec_digit(rem mod 10) ++ s;
-        rem' = rem div 10;
+        .s' = dec_digit(.rem mod 10) ++ .s;
+        .rem' = .rem div 10;
     }.s;
     (if neg && q > 0 then "-" else "") ++ fmt_int(ip) ++ "." ++ pad
 }
@@ -123,7 +124,7 @@ fmt_f6(x: f64) -> Utf8String {
 fmt_hex14(h: int) -> Utf8String = loop i {
     initial .s = "";
     while i < 14;
-    s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ s;
+    .s' = hex_digit(bitAnd(shr(h, i * 4), 15)) ++ .s;
 }.s;
 
 /// Parses a positive base-10 integer from [s], returning [fallback] on empty or invalid input.
@@ -132,13 +133,13 @@ parse_uint(s: Utf8String, fallback: int) -> int {
         lp = loop i {
             initial .acc = 0;
             initial .ok = true;
-            while i < s.byte_len && ok;
+            while i < s.byte_len && .ok;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                acc' = acc * 10 + (b - 48);
+                .acc' = .acc * 10 + (b - 48);
             } else {
-                ok' = false;
-            };
+                .ok' = false;
+            }
         };
         if lp.ok && lp.acc > 0 then lp.acc else fallback
     }

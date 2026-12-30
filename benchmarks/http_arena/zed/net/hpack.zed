@@ -135,10 +135,10 @@ local hp_evict(ctx: HpackContext, target: int) -> HpackContext {
     lp = loop {
         initial .head = ctx.dyn_head;
         initial .sz = ctx.cur_size;
-        while sz > target && head < ctx.dyn.len;
-        e = ctx.dyn[head] else #outOfBounds -> @sentinel HttpHeader();
-        sz' = sz - hp_entry_size(e);
-        head' = head + 1;
+        while .sz > target && .head < ctx.dyn.len;
+        e = ctx.dyn[.head] else #outOfBounds -> @sentinel HttpHeader();
+        .sz' = .sz - hp_entry_size(e);
+        .head' = .head + 1;
     };
     if lp.head >= 64 && lp.head * 2 >= ctx.dyn.len {
         ctx with { cur_size = lp.sz, dyn_head = 0, dyn = ctx.dyn.slice(lp.head, ctx.dyn.len) }
@@ -184,30 +184,30 @@ local hp_find_header(ctx: HpackContext, h: HttpHeader) -> HpackFindOut {
     st = loop i {
         initial .ex = 0;
         initial .nm = 0;
-        while i < 61 && ex == 0;
+        while i < 61 && .ex == 0;
         idx = i + 1;
         if http_bytes_eq_str(h.name, hpack_static_name(idx), false) {
-            nm' = if nm == 0 then idx else nm;
+            .nm' = if .nm == 0 then idx else .nm;
             if http_bytes_eq_str(h.value, hpack_static_value(idx), false) {
-                ex' = idx;
-            };
-        };
+                .ex' = idx;
+            }
+        }
     };
     if st.ex > 0 { HpackFindOut(exact_idx: st.ex, name_idx: st.nm) } else {
         live = ctx.dyn.len - ctx.dyn_head;
         dy = loop k {
             initial .ex = 0;
             initial .nm = st.nm;
-            while k < live && ex == 0;
+            while k < live && .ex == 0;
             didx = ctx.dyn.len - 1 - k;
             e = ctx.dyn[didx] else #outOfBounds -> @sentinel HttpHeader();
             if http_bytes_eq(h.name, e.name, false) {
                 idx = 62 + k;
-                nm' = if nm == 0 then idx else nm;
+                .nm' = if .nm == 0 then idx else .nm;
                 if http_bytes_eq(h.value, e.value, false) {
-                    ex' = idx;
-                };
-            };
+                    .ex' = idx;
+                }
+            }
         };
         HpackFindOut(exact_idx: dy.ex, name_idx: dy.nm)
     }
@@ -256,19 +256,19 @@ hpack_encode(ctx: HpackContext, headers: [HttpHeader], use_huffman: bool) -> Hpa
         initial .out: [int] = init_out;
         while i < headers.len;
         h = headers[i];
-        hit = hp_find_header(c, h);
+        hit = hp_find_header(.c, h);
         if hit.exact_idx > 0 {
-            out' = hpack_encode_int(out, 7, 128, hit.exact_idx);
+            .out' = hpack_encode_int(.out, 7, 128, hit.exact_idx);
         } else if hit.name_idx > 0 {
-            p0 = hpack_encode_int(out, 6, 64, hit.name_idx);
-            out' = hp_encode_str(p0, c.huff, h.value, use_huffman);
-            c' = hpack_dyn_insert(c, h);
+            p0 = hpack_encode_int(.out, 6, 64, hit.name_idx);
+            .out' = hp_encode_str(p0, .c.huff, h.value, use_huffman);
+            .c' = hpack_dyn_insert(.c, h);
         } else {
-            p0 = out.push(64);
-            p1 = hp_encode_str(p0, c.huff, h.name, use_huffman);
-            out' = hp_encode_str(p1, c.huff, h.value, use_huffman);
-            c' = hpack_dyn_insert(c, h);
-        };
+            p0 = .out.push(64);
+            p1 = hp_encode_str(p0, .c.huff, h.name, use_huffman);
+            .out' = hp_encode_str(p1, .c.huff, h.value, use_huffman);
+            .c' = hpack_dyn_insert(.c, h);
+        }
     };
     HpackEncodeOut(ctx: lp.c, wire: lp.out)
 }
@@ -363,14 +363,14 @@ hpack_decode(ctx: HpackContext, block: [int], max_headers: int) -> HpackDecodeOu
         initial .headers: [HttpHeader] = [];
         initial seen_hdr = false;
         initial .bad = false;
-        while pos < block.len && !bad;
-        match hp_decode_step(c, block, pos, headers, seen_hdr, max_headers) {
+        while pos < block.len && !.bad;
+        match hp_decode_step(.c, block, pos, .headers, seen_hdr, max_headers) {
             #hpackError -> {
-                bad' = true;
+                .bad' = true;
             },
             (nc, nh, np, ns) -> {
-                c' = nc;
-                headers' = nh;
+                .c' = nc;
+                .headers' = nh;
                 pos' = np;
                 seen_hdr' = ns;
             },

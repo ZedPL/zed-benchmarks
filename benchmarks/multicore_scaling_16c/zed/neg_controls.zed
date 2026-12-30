@@ -48,16 +48,16 @@ local parse_clamped(s: Utf8String, fallback: int[1..=100000]) -> int[1..=100000]
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next > MAX_N { MAX_N } else { next };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next > MAX_N { MAX_N } else { next };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw { fallback } else if v < 1 { 1 } else { v }
@@ -71,16 +71,16 @@ local run_quad(n: int[1..=100000]) -> int = loop i {
     inner = loop j {
         initial .sub = 0;
         while j < n;
-        sub' = (sub + (i * MIX_A + j + MIX_B) mod MIX_MOD) mod HASH_MOD;
+        .sub' = (.sub + (i * MIX_A + j + MIX_B) mod MIX_MOD) mod HASH_MOD;
     }.sub;
-    acc' = (acc + inner) mod HASH_MOD;
+    .acc' = (.acc + inner) mod HASH_MOD;
 }.acc;
 
 /// Deliberate `O(n)` control failing an `O(1)` `<= 1.5x` gate on `1x -> 8x`.
 local run_non_o1(n: int[1..=100000]) -> int = loop i {
     initial .acc = 0;
     while i < n;
-    acc' = (acc + (i * MIX_A + MIX_B) mod MIX_MOD) mod HASH_MOD;
+    .acc' = (.acc + (i * MIX_A + MIX_B) mod MIX_MOD) mod HASH_MOD;
 }.acc;
 
 /// Executes negative control [kind] (`#quad` or `#nonO1`) for size [n].

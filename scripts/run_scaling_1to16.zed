@@ -76,7 +76,7 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
         initial k = STEP_ONE;
         initial .out: [int] = [];
         while k <= MAX_CORES;
-        out' = out.push(k);
+        .out' = .out.push(k);
         k' = k + STEP_ONE;
     }.out
 } else {
@@ -86,7 +86,7 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
             initial .out: [int] = [];
             while i < raw.len;
             v = parse_int(raw[i]) else #invalidInt -> @sentinel IDX_ZERO;
-            out' = if v > IDX_ZERO { out.push(v) } else { out };
+            .out' = if v > IDX_ZERO { .out.push(v) } else { .out };
         }.out
     }
 };
@@ -94,8 +94,8 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
 /// Checks whether `needle` is in `hay`.
 local has_str(hay: [Utf8String], needle: Utf8String) -> bool = loop i {
     initial .ok = false;
-    while i < hay.len && !ok;
-    ok' = hay[i] == needle;
+    while i < hay.len && !.ok;
+    .ok' = hay[i] == needle;
 }.ok;
 
 /// Measures one `(bench, k)` scaling point and returns `(json_kv, ok, med_ms, sha)`.
@@ -128,10 +128,10 @@ local measure_point(
         while s < cfg.samples;
         r = run_captured(cmd, "sr_" ++ bench);
         h = sha256_captured("sr_" ++ bench);
-        det_ok = sha == "" || h == sha;
-        ts' = ts.push(r.wall_ms);
-        sha' = h;
-        ok' = ok && r.exit_code == IDX_ZERO && det_ok;
+        det_ok = .sha == "" || h == .sha;
+        .ts' = .ts.push(r.wall_ms);
+        .sha' = h;
+        .ok' = .ok && r.exit_code == IDX_ZERO && det_ok;
         s' = s + STEP_ONE;
     };
     st = compute_stats(m.ts);
@@ -191,13 +191,13 @@ local sweep_one_bench(cfg: ScaleCfg, cores: [int], sel: [Utf8String], bf: JsonFi
                 while ci < cores.len;
                 ck = cores[ci];
                 // Anchor speedup and stdout SHA-256 parity against the first swept core count.
-                cur_bk = if ci == IDX_ZERO { ck } else { bk };
-                pt = measure_point(cfg, bf.key, bin, n_val, ck, cur_bk, bms, bsha);
-                pkvs' = pkvs.push(pt[0]);
-                bok' = bok && pt[1];
-                bk' = cur_bk;
-                bms' = if ci == IDX_ZERO { pt[2] } else { bms };
-                bsha' = if ci == IDX_ZERO { pt[3] } else { bsha };
+                cur_bk = if ci == IDX_ZERO { ck } else { .bk };
+                pt = measure_point(cfg, bf.key, bin, n_val, ck, cur_bk, .bms, .bsha);
+                .pkvs' = .pkvs.push(pt[0]);
+                .bok' = .bok && pt[1];
+                .bk' = cur_bk;
+                .bms' = if ci == IDX_ZERO { pt[2] } else { .bms };
+                .bsha' = if ci == IDX_ZERO { pt[3] } else { .bsha };
             };
             kv = json_escape(bf.key)
                 ++ ":{\"n\":${n_val},\"by_cores\":{"
@@ -243,16 +243,16 @@ local run_scaling_suite(a: CliArgs, report_path: Utf8String) -> (int, Utf8String
                     initial .ok = true;
                     while bi < benches.len;
                     one = sweep_one_bench(cfg, cores, sel, benches[bi]);
-                    kvs' = if one[0] != "" { kvs.push(one[0]) } else { kvs };
-                    ok' = ok && one[1];
-                    log' = log ++ one[2];
+                    .kvs' = if one[0] != "" { .kvs.push(one[0]) } else { .kvs };
+                    .ok' = .ok && one[1];
+                    .log' = .log ++ one[2];
                 };
                 out_path = cli_str(a, "out", "results/scaling_1to16.json");
                 c_strs = loop i {
                     initial .out: [Utf8String] = [];
                     while i < cores.len;
                     ci_v = cores[i];
-                    out' = out.push("${ci_v}");
+                    .out' = .out.push("${ci_v}");
                 }.out;
                 ts = shell_line("date -u +%Y-%m-%dT%H:%M:%SZ", "sc_ts", "unknown");
                 body = "{\"schema_version\":1,\"kind\":\"scaling_1to16\",\"timestamp_utc\":"

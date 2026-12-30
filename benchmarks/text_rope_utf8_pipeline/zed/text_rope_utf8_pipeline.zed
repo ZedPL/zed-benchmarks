@@ -69,17 +69,17 @@ local build_token_table() -> ([int[0..=255]], [int[0..=64]], [int[0..=16]]) {
         while k < 8;
         bs = pick_token(k).bytes();
         blen = bs.len;
-        dlen = data.len;
+        dlen = .data.len;
         off_v: int[0..=64] = min(max(dlen, 0), 64);
         len_v: int[0..=16] = min(max(blen + 1, 0), 16);
-        offs' = offs.push(off_v);
-        lens' = lens.push(len_v);
+        .offs' = .offs.push(off_v);
+        .lens' = .lens.push(len_v);
         d1 = loop j {
-            initial .d = data;
+            initial .d = .data;
             while j < blen;
-            d' = d.push(bs[j]);
+            .d' = .d.push(bs[j]);
         }.d;
-        data' = d1.push(ASCII_SPACE);
+        .data' = d1.push(ASCII_SPACE);
     };
     (res.data, res.offs, res.lens)
 }
@@ -88,7 +88,7 @@ local build_token_table() -> ([int[0..=255]], [int[0..=64]], [int[0..=16]]) {
 local alloc_buf(cap: int[0..=64]) -> [int[0..=255]] = loop i {
     initial .b: [int[0..=255]] = [];
     while i < cap;
-    b' = b.push(ASCII_SPACE);
+    .b' = .b.push(ASCII_SPACE);
 }.b;
 
 /// Clamps [v] to `0..=64`.
@@ -108,13 +108,13 @@ local sub64(a: int[0..=64], b: int[0..=64]) -> int[0..=64] {
 local trim_start(raw: [int[0..=255]], rlim: int[0..=64]) -> int[0..=64] = loop s {
     initial .done = false;
     initial .pos: int[0..=64] = 0;
-    while !done && s < rlim && s < raw.len;
+    while !.done && s < rlim && s < raw.len;
     c = raw[s];
     if is_ascii_space(c) {
-        pos' = min(max(s + 1, 0), 64);
+        .pos' = min(max(s + 1, 0), 64);
     } else {
-        done' = true;
-    };
+        .done' = true;
+    }
 }.pos;
 
 /// Returns the exclusive end offset after stripping trailing ASCII whitespace in `raw[tstart..rlim]`.
@@ -123,14 +123,14 @@ local trim_end(raw: [int[0..=255]], tstart: int[0..=64], rlim: int[0..=64]) -> i
     loop d {
         initial .done = false;
         initial .end_p: int[0..=64] = rlim;
-        while !done && d < rem;
+        while !.done && d < rem;
         idx = rlim - 1 - d;
         c = raw[idx] else #outOfBounds -> @sentinel 0;
         if is_ascii_space(c) {
-            end_p' = min(max(idx, 0), 64);
+            .end_p' = min(max(idx, 0), 64);
         } else {
-            done' = true;
-        };
+            .done' = true;
+        }
     }.end_p
 }
 
@@ -148,7 +148,7 @@ local hash_slice(
         while k < pref;
         src = start + k;
         v = raw[src] else #outOfBounds -> @sentinel 0;
-        acc' = (acc * HASH_MUL + v + 1) mod HASH_MOD;
+        .acc' = (.acc * HASH_MUL + v + 1) mod HASH_MOD;
     }.acc
 }
 
@@ -162,21 +162,21 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
         initial .hash: int[0..=1000000006] = 0;
         while i < n;
         fill = loop seg {
-            initial .buf = raw;
+            initial .buf = .raw;
             initial .pos: int[0..=64] = 2;
             while seg < 4;
             k = bitAnd(i * (seg * 2 + 1) + seg, 7);
             off: int[0..=64] = toffs[k] else #outOfBounds -> @sentinel 0;
             len: int[0..=16] = tlens[k] else #outOfBounds -> @sentinel 0;
-            buf' = loop j {
-                initial .b = buf;
+            .buf' = loop j {
+                initial .b = .buf;
                 while j < len;
                 src = off + j;
-                dst = pos + j;
+                dst = .pos + j;
                 v = tdata[src] else #outOfBounds -> @sentinel 0;
-                b' = if dst < b.len { b.set(dst, v) else #outOfBounds -> @sentinel b } else { b };
+                .b' = if dst < .b.len { .b.set(dst, v) else #outOfBounds -> @sentinel .b } else { .b };
             }.b;
-            pos' = cap64(pos + len);
+            .pos' = cap64(.pos + len);
         };
         p4 = fill.pos;
         raw1 = if p4 < fill.buf.len {
@@ -189,44 +189,44 @@ local run_pipeline(n: int[0..=500000]) -> (int[0..], int[0..], int[0..=100000000
             initial .p: int[0..=64] = tstart;
             initial .kept: int[0..=64] = 0;
             initial .jlen: int[0..=64] = 0;
-            initial .h: int[0..=1000000006] = hash;
-            while iter < 64 && p < tend;
-            rem = sub64(tend, p);
+            initial .h: int[0..=1000000006] = .hash;
+            while iter < 64 && .p < tend;
+            rem = sub64(tend, .p);
             scan = loop d {
                 initial .cp: int[0..=64] = 0;
-                initial .slice_end: int[0..=64] = p;
-                initial .tok_end: int[0..=64] = p;
+                initial .slice_end: int[0..=64] = .p;
+                initial .tok_end: int[0..=64] = .p;
                 initial .done = false;
-                while !done && d < rem;
-                q = p + d;
+                while !.done && d < rem;
+                q = .p + d;
                 b = raw1[q] else #outOfBounds -> @sentinel ASCII_SPACE;
                 if b == ASCII_SPACE {
-                    done' = true;
+                    .done' = true;
                 } else {
                     is_lead = !utf8_is_cont(b);
-                    slice_end' = if is_lead && cp == SLICE_CP && q <= 64 { min(max(q, 0), 64) } else {
-                        slice_end
+                    .slice_end' = if is_lead && .cp == SLICE_CP && q <= 64 { min(max(q, 0), 64) } else {
+                        .slice_end
                     };
-                    cp' = if is_lead && cp < 64 { cp + 1 } else { cp };
-                    tok_end' = min(max(q + 1, 0), 64);
-                };
+                    .cp' = if is_lead && .cp < 64 { .cp + 1 } else { .cp };
+                    .tok_end' = min(max(q + 1, 0), 64);
+                }
             };
             tok_end = scan.tok_end;
             if scan.cp >= MIN_WORD_CP {
-                pref = sub64(if scan.cp <= SLICE_CP { tok_end } else { scan.slice_end }, p);
-                j0: int[0..=64] = if kept > 0 && jlen < 64 { jlen + 1 } else { jlen };
-                h' = hash_slice(raw1, p, pref, h, kept > 0);
-                jlen' = cap64(j0 + pref);
-                kept' = if kept < 64 { kept + 1 } else { 64 };
-            };
-            p' = min(max(if tok_end < tend && tok_end < 64 { tok_end + 1 } else { tend }, 0), 64);
+                pref = sub64(if scan.cp <= SLICE_CP { tok_end } else { scan.slice_end }, .p);
+                j0: int[0..=64] = if .kept > 0 && .jlen < 64 { .jlen + 1 } else { .jlen };
+                .h' = hash_slice(raw1, .p, pref, .h, .kept > 0);
+                .jlen' = cap64(j0 + pref);
+                .kept' = if .kept < 64 { .kept + 1 } else { 64 };
+            }
+            .p' = min(max(if tok_end < tend && tok_end < 64 { tok_end + 1 } else { tend }, 0), 64);
         };
-        raw' = raw1;
-        nw = words + st.kept;
-        nb = bytes + st.jlen;
-        words' = min(max(nw, 0), 2000000);
-        bytes' = min(max(nb, 0), 32000000);
-        hash' = st.h;
+        .raw' = raw1;
+        nw = .words + st.kept;
+        nb = .bytes + st.jlen;
+        .words' = min(max(nw, 0), 2000000);
+        .bytes' = min(max(nb, 0), 32000000);
+        .hash' = st.h;
     };
     (res.words, res.bytes, res.hash)
 }

@@ -34,7 +34,7 @@ proto_encode_varint(val: int) -> [int] | #protoVarintOverflow {
             while step < 10 && cur > 0;
             low = bitAnd(cur, 0x7F);
             nxt = shr(cur, 7);
-            out' = out.push(if nxt > 0 { bitOr(low, 0x80) } else { low });
+            .out' = .out.push(if nxt > 0 { bitOr(low, 0x80) } else { low });
             cur' = nxt;
         };
         lp.out
@@ -51,17 +51,17 @@ proto_decode_varint(buf: [int], off: int) -> ProtoVarint | #protoTruncated | #pr
             initial .done = false;
             initial .err = 0;
             initial .end_off = off;
-            while !done && err == 0 && step < 10;
+            while !.done && .err == 0 && step < 10;
 
             p = off + step;
             is_eof = p >= n;
             b = bitAnd(buf[p] else #outOfBounds -> @sentinel 0, 0xFF);
             cont = bitAnd(b, 0x80) != 0;
             ovf = !is_eof && step == 9 && (cont || b > 1);
-            err' = if is_eof { 1 } else if ovf { 2 } else { 0 };
-            val' = if !is_eof && !ovf { val + shl(bitAnd(b, 0x7F), step * 7) } else { val };
-            done' = !is_eof && !ovf && !cont;
-            end_off' = if !is_eof && !ovf && !cont { p + 1 } else { end_off };
+            .err' = if is_eof { 1 } else if ovf { 2 } else { 0 };
+            .val' = if !is_eof && !ovf { .val + shl(bitAnd(b, 0x7F), step * 7) } else { .val };
+            .done' = !is_eof && !ovf && !cont;
+            .end_off' = if !is_eof && !ovf && !cont { p + 1 } else { .end_off };
         };
         if lp.err == 1 { #protoTruncated } else if lp.err == 2 || !lp.done { #protoVarintOverflow } else {
             ProtoVarint(value: lp.val, next_off: lp.end_off)
@@ -95,7 +95,7 @@ proto_decode_fixed64(buf: [int], off: int) -> int | #protoTruncated {
             initial .acc = 0;
             while i < 8;
             b = bitAnd(buf[off + i] else #outOfBounds -> @sentinel 0, 0xFF);
-            acc' = bitOr(acc, shl(b, i * 8));
+            .acc' = bitOr(.acc, shl(b, i * 8));
         };
         lp.acc
     }
@@ -106,7 +106,7 @@ proto_append(a: [int], b: [int]) -> [int] {
     lp = loop i {
         initial .out = a;
         while i < b.len;
-        out' = out.push(bitAnd(b[i], 0xFF));
+        .out' = .out.push(bitAnd(b[i], 0xFF));
     };
     lp.out
 }
@@ -145,74 +145,74 @@ local proto_skip_group(buf: [int], start_pos: int, open_fnum: int, n: int) -> Pr
         initial stk: [int] = [open_fnum];
         initial .sp = 1;
         initial .err = 0;
-        while sp > 0 && err == 0 && step <= n + 2;
-        if p >= n {
-            err' = 1;
+        while .sp > 0 && .err == 0 && step <= n + 2;
+        if .p >= n {
+            .err' = 1;
         } else {
-            tv = proto_decode_varint_tagged(buf, p);
+            tv = proto_decode_varint_tagged(buf, .p);
             if tv.next_off == -1 {
-                err' = 1;
+                .err' = 1;
             } else if tv.next_off == -2 {
-                err' = 4;
+                .err' = 4;
             } else {
                 wt = bitAnd(tv.value, 7);
                 fn = shr(tv.value, 3);
                 if fn <= 0 || fn > 536870911 || fn is int[19000..=19999] {
-                    err' = 2;
+                    .err' = 2;
                 } else {
                     match wt {
-                        3 -> if sp >= 64 {
-                            err' = 5;
+                        3 -> if .sp >= 64 {
+                            .err' = 5;
                         } else {
-                            nst = if sp >= 0 && sp < stk.len { stk.set(sp, fn) } else { stk.push(fn) };
-                            p' = tv.next_off;
+                            nst = if .sp >= 0 && .sp < stk.len { stk.set(.sp, fn) } else { stk.push(fn) };
+                            .p' = tv.next_off;
                             stk' = nst;
-                            sp' = sp + 1;
+                            .sp' = .sp + 1;
                         },
                         4 -> {
-                            top_v = stk[sp - 1] else #outOfBounds -> @sentinel -1;
+                            top_v = stk[.sp - 1] else #outOfBounds -> @sentinel -1;
                             if top_v != fn {
-                                err' = 2;
+                                .err' = 2;
                             } else {
-                                p' = tv.next_off;
-                                sp' = sp - 1;
+                                .p' = tv.next_off;
+                                .sp' = .sp - 1;
                             }
                         },
                         0 -> {
                             vv = proto_decode_varint_tagged(buf, tv.next_off);
                             if vv.next_off < 0 {
-                                err' = if vv.next_off == -1 { 1 } else { 4 };
+                                .err' = if vv.next_off == -1 { 1 } else { 4 };
                             } else {
-                                p' = vv.next_off;
+                                .p' = vv.next_off;
                             }
                         },
                         1 -> if tv.next_off + 8 > n {
-                            err' = 1;
+                            .err' = 1;
                         } else {
-                            p' = tv.next_off + 8;
+                            .p' = tv.next_off + 8;
                         },
                         5 -> if tv.next_off + 4 > n {
-                            err' = 1;
+                            .err' = 1;
                         } else {
-                            p' = tv.next_off + 4;
+                            .p' = tv.next_off + 4;
                         },
                         2 -> {
                             lv = proto_decode_varint_tagged(buf, tv.next_off);
                             if lv.next_off < 0 {
-                                err' = if lv.next_off == -1 { 1 } else { 4 };
+                                .err' = if lv.next_off == -1 { 1 } else { 4 };
                             } else if lv.value < 0 || lv.value > n - lv.next_off {
-                                err' = 1;
+                                .err' = 1;
                             } else {
-                                p' = lv.next_off + lv.value;
+                                .p' = lv.next_off + lv.value;
                             }
                         },
                         _ -> {
-                            err' = 3;
+                            .err' = 3;
                         },
                     };
-                };
-            };
-        };
+                }
+            }
+        }
     };
     if lp.err != 0 { ProtoScanStep(next: lp.p, e: lp.err) } else if lp.sp > 0 {
         ProtoScanStep(next: lp.p, e: 1)
@@ -232,7 +232,7 @@ proto_scan_fields(buf: [int]) -> int
         initial pos = 0;
         initial .fields = 0;
         initial .err = 0;
-        while err == 0 && pos < n && step <= n;
+        while .err == 0 && pos < n && step <= n;
 
         tv = proto_decode_varint_tagged(buf, pos);
         wt = bitAnd(tv.value, 7);
@@ -267,9 +267,9 @@ proto_scan_fields(buf: [int]) -> int
                 _ -> ProtoScanStep(next: pos, e: 3),
             }
         };
-        err' = after.e;
+        .err' = after.e;
         pos' = after.next;
-        fields' = if after.e == 0 { fields + 1 } else { fields };
+        .fields' = if after.e == 0 { .fields + 1 } else { .fields };
     };
     match lp.err {
         1 -> #protoTruncated,
@@ -289,7 +289,7 @@ proto_bench_scan_linear(n: int) -> int {
     pbuf = loop i {
         initial .buf: [int] = [];
         while i < count;
-        buf' = buf.push(8).push(i mod 127);
+        .buf' = .buf.push(8).push(i mod 127);
     };
     proto_scan_fields(pbuf.buf)
         else (#protoTruncated

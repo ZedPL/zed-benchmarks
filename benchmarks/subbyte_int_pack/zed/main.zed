@@ -216,16 +216,16 @@ local parse_frames(s: Utf8String, fallback: FrameCount) -> FrameCount {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_FRAMES then next else MAX_FRAMES;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_FRAMES then next else MAX_FRAMES;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_FRAMES then MIN_FRAMES else v
@@ -238,9 +238,9 @@ local compute_crc6(payload26: int[0..=67108863]) -> Crc6 = loop step {
     while step < PAYLOAD_NIBBLES;
     shift = max((PAYLOAD_NIBBLES - 1 - step) * NIBBLE_BITS, 0);
     nib = bitAnd(shr(payload26, shift), NIBBLE_MASK);
-    idx: Opcode = bitAnd(bitXor(shr(crc, CRC6_SHIFT2), nib), NIBBLE_MASK);
-    crc' = bitAnd(
-        bitXor(bitAnd(shl(crc, NIBBLE_BITS), CRC6_MASK), CRC6_NIBBLE_LUT[idx] else #notFound -> @sentinel 0),
+    idx: Opcode = bitAnd(bitXor(shr(.crc, CRC6_SHIFT2), nib), NIBBLE_MASK);
+    .crc' = bitAnd(
+        bitXor(bitAnd(shl(.crc, NIBBLE_BITS), CRC6_MASK), CRC6_NIBBLE_LUT[idx] else #notFound -> @sentinel 0),
         CRC6_MASK,
     );
 }.crc;
@@ -283,7 +283,7 @@ local run_pack_loop(total_frames: FrameCount) = loop i {
     initial .net_delta = 0;
     initial .chk: U56 = 0;
     while i < total_frames;
-    s1 = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+    s1 = bitAnd(.rng * LCG_MULT + LCG_INC, LCG_MASK);
     s2 = bitAnd(s1 * LCG_MULT + LCG_INC, LCG_MASK);
     opcode: Opcode = bitAnd(shr(s1, GEN_OP_SHIFT), OPCODE_MASK);
     dev_id: DevId = bitAnd(shr(s1, GEN_DEV_SHIFT), DEV_MASK);
@@ -293,18 +293,18 @@ local run_pack_loop(total_frames: FrameCount) = loop i {
     f = unpack_frame(word);
     payload26: int[0..=67108863] = shr(word, DELTA_SHIFT);
     calc_crc = compute_crc6(payload26);
-    rng' = s2;
+    .rng' = s2;
     if f.crc6 == calc_crc {
         adj = f.delta * (OPCODE_SCALE[f.opcode] else #notFound -> @sentinel 0)
             + (OPCODE_BIAS[f.opcode] else #notFound -> @sentinel 0);
-        valid' = valid + 1;
-        net_delta' = net_delta + adj;
-        parity_ones' = parity_ones + word_parity(word);
-        chk' = bitAnd(chk * CHK_MULT + f.opcode + f.dev_id + (f.delta + DELTA_SIGN_BIT) + f.crc6, MASK56);
+        .valid' = .valid + 1;
+        .net_delta' = .net_delta + adj;
+        .parity_ones' = .parity_ones + word_parity(word);
+        .chk' = bitAnd(.chk * CHK_MULT + f.opcode + f.dev_id + (f.delta + DELTA_SIGN_BIT) + f.crc6, MASK56);
     } else {
-        corrupt' = corrupt + 1;
-        chk' = bitAnd(chk * CHK_MULT + f.crc6 + calc_crc, MASK56);
-    };
+        .corrupt' = .corrupt + 1;
+        .chk' = bitAnd(.chk * CHK_MULT + f.crc6 + calc_crc, MASK56);
+    }
 };
 
 /// Executes `subbyte_int_pack` for [total_frames] frames and formats the canonical digest line.

@@ -151,16 +151,16 @@ local parse_items(s: Utf8String, fallback: ItemCount) -> ItemCount {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_ITEMS then next else MAX_ITEMS;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_ITEMS then next else MAX_ITEMS;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_ITEMS then MIN_ITEMS else v
@@ -176,15 +176,15 @@ local resolve_workers() -> int {
             initial .acc = 0;
             initial .saw = false;
             initial .done = false;
-            while i < s.byte_len && !done;
+            while i < s.byte_len && !.done;
             b = s.byte_at(i);
             if b >= ASCII_ZERO && b <= ASCII_NINE {
-                next = acc * DEC_BASE + (b - ASCII_ZERO);
-                acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
-                saw' = true;
-            } else if saw {
-                done' = true;
-            };
+                next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                .acc' = if next > PAR_MAX_WORKERS { PAR_MAX_WORKERS } else { next };
+                .saw' = true;
+            } else if .saw {
+                .done' = true;
+            }
         };
         if !st.saw { rt_par_default_workers() } else if st.acc < PAR_MIN_WORKERS { PAR_MIN_WORKERS } else {
             st.acc
@@ -200,13 +200,13 @@ local run_shard_raw(sid: int, items: int, work_base: int, out_base: int) -> int 
     _fill = loop i {
         initial .rng = seed0;
         while i < items;
-        nr = bitAnd(rng * LCG_MULT + LCG_INC, LCG_MASK);
+        nr = bitAnd(.rng * LCG_MULT + LCG_INC, LCG_MASK);
         b = bitAnd(shr(nr, KEY_SHIFT), BUCKET_MASK);
         val = shr(nr, VAL_SHIFT) mod VAL_MOD + 1;
         boff = shl(b, 3);
         _s0 = rt_st64(bsum_p + boff, rt_ld64(bsum_p + boff) + val);
         _s1 = rt_st64(bcnt_p + boff, rt_ld64(bcnt_p + boff) + 1);
-        rng' = nr;
+        .rng' = nr;
     }.rng;
     agg = loop b {
         initial .tcnt = 0;
@@ -217,10 +217,10 @@ local run_shard_raw(sid: int, items: int, work_base: int, out_base: int) -> int 
         boff = shl(b, 3);
         bs = rt_ld64(bsum_p + boff);
         bc = rt_ld64(bcnt_p + boff);
-        tcnt' = tcnt + bc;
-        tsum' = tsum + bs;
-        mb' = if bs > mb { bs } else { mb };
-        chk' = bitAnd(chk * CHK_MULT + bs + bc * CNT_WEIGHT, MASK56);
+        .tcnt' = .tcnt + bc;
+        .tsum' = .tsum + bs;
+        .mb' = if bs > .mb { bs } else { .mb };
+        .chk' = bitAnd(.chk * CHK_MULT + bs + bc * CNT_WEIGHT, MASK56);
     };
     slot = out_base + shl(sid * OUT_STRIDE_WORDS, 3);
     _o0 = rt_st64(slot, agg.tcnt) + rt_st64(slot + 8, agg.tsum);
@@ -249,10 +249,10 @@ run_mapreduce(items: ItemCount) -> Utf8String {
         initial .chk: U56 = 0;
         while sid < NUM_SHARDS;
         slot = out_base + shl(sid * OUT_STRIDE_WORDS, 3);
-        tcnt' = tcnt + rt_ld64(slot);
+        .tcnt' = .tcnt + rt_ld64(slot);
         smb = rt_ld64(slot + 16);
-        mb' = if smb > mb { smb } else { mb };
-        chk' = bitAnd(chk + rt_ld64(slot + 24), MASK56);
+        .mb' = if smb > .mb { smb } else { .mb };
+        .chk' = bitAnd(.chk + rt_ld64(slot + 24), MASK56);
     };
     _d0 = rt_rc_drop(sums);
     _f0 = rt_buf_free(work_base, work_sz);

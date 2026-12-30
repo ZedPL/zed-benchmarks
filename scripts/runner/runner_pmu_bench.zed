@@ -17,7 +17,7 @@ local make_rev_f64(n: int) -> [f64] = loop {
     initial i = IDX_ZERO;
     initial .out: [f64] = [];
     while i < n;
-    out' = out.push(f64(n - i) * 1.375);
+    .out' = .out.push(f64(n - i) * 1.375);
     i' = i + STEP_ONE;
 }.out;
 
@@ -36,7 +36,7 @@ local make_elf64_n_sections(n_sec: int) -> [int] {
         } else if i == 58 { ELF64_SHENT_MIN } else if i == 60 { bitAnd(n_sec, 255) } else if i == 61 {
             bitAnd(shr(n_sec, 8), 255)
         } else { IDX_ZERO };
-        out' = out.push(b);
+        .out' = .out.push(b);
         i' = i + STEP_ONE;
     }.out
 }
@@ -115,10 +115,10 @@ local pmu_neg_quad_cpu(n: int) -> int {
                 initial j = IDX_ZERO;
                 initial .s = IDX_ZERO;
                 while j < n;
-                s' = s + bitXor(i, j);
+                .s' = .s + bitXor(i, j);
                 j' = j + STEP_ONE;
             }.s;
-            tot' = tot + sub;
+            .tot' = .tot + sub;
             i' = i + STEP_ONE;
         }.tot;
         cnt = stop_pmu(fd);
@@ -138,10 +138,10 @@ local pmu_neg_quad_alloc(n: int) -> int {
             while i < n;
             rebuilt = loop j {
                 initial .tmp: [int] = [];
-                while j < cur.len;
-                tmp' = tmp.push(cur[j]);
+                while j < .cur.len;
+                .tmp' = .tmp.push(.cur[j]);
             }.tmp;
-            cur' = rebuilt.push(i);
+            .cur' = rebuilt.push(i);
             i' = i + STEP_ONE;
         }.cur;
         cnt = stop_pmu(fd);

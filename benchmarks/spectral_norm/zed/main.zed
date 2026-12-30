@@ -37,10 +37,10 @@ local fmt_f64_9(x: f64) -> Utf8String {
         initial bit_f = 4503599627370496.0;
         initial bit_i: int[0..] = 4503599627370496;
         while bit < 53;
-        if rem >= bit_f {
-            rem' = rem - bit_f;
-            q' = q + bit_i;
-        };
+        if .rem >= bit_f {
+            .rem' = .rem - bit_f;
+            .q' = .q + bit_i;
+        }
         bit_f' = bit_f * 0.5;
         bit_i' = bit_i div 2;
     };
@@ -62,11 +62,11 @@ local parse_size_arg(s: Utf8String, default_val: int[1..=1000000]) -> int[1..=10
             while i < len;
             b = s.byte_at(i);
             if b is int[48..=57] {
-                next = acc * 10 + (b - 48);
-                acc' = if next > 1000000 then 1000000 else next;
+                next = .acc * 10 + (b - 48);
+                .acc' = if next > 1000000 then 1000000 else next;
             } else {
-                ok' = false;
-            };
+                .ok' = false;
+            }
         };
         val = parsed.acc;
         if parsed.ok && val >= 1 then val else default_val

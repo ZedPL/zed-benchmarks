@@ -55,7 +55,7 @@ local ASCII_ZERO = 48;
 local make_seq(n: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
-    out' = out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
+    .out' = .out.push((i * GEN_MUL + GEN_ADD) mod GEN_MOD + 1);
 }.out;
 
 /// Counts strictly ascending 3-element windows (`w[0] < w[1] && w[1] < w[2]`).
@@ -65,7 +65,7 @@ local count_mono_windows(xs: [int]) -> int = loop i {
     a = xs[i];
     b = xs[i + 1];
     c = xs[i + 2];
-    acc' = if a < b && b < c { acc + 1 } else { acc };
+    .acc' = if a < b && b < c { .acc + 1 } else { .acc };
 }.acc;
 
 /// Runs all 7 quantifier/witness/partition/window operations over [n] elements.
@@ -104,16 +104,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=1000000]) -> int[0..=100
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }

@@ -12,7 +12,7 @@ local make_adversarial(n: Pos) -> ByteBuf {
         initial .b: ByteBuf = [];
         while i < n;
         ch: Byte = if i + 1 == n { 33 } else { 97 };
-        b' = b.push(ch);
+        .b' = .b.push(ch);
     }.b
 }
 
@@ -25,17 +25,17 @@ local bad_quad_scan(buf: ByteBuf) -> int {
         found = loop j {
             initial .pos: Pos = i;
             initial .ok = false;
-            while pos < n && pos < buf.len && !ok && j < 1048575;
-            b: Byte = buf[pos] else #outOfBounds -> @sentinel 0;
+            while .pos < n && .pos < buf.len && !.ok && j < 1048575;
+            b: Byte = buf[.pos] else #outOfBounds -> @sentinel 0;
             if b == 97 {
-                pos' = min(pos + 1, 1048575);
-            } else if b == 98 && pos > i {
-                ok' = true;
+                .pos' = min(.pos + 1, 1048575);
+            } else if b == 98 && .pos > i {
+                .ok' = true;
             } else {
-                pos' = n;
-            };
+                .pos' = n;
+            }
         }.ok;
-        hits' = if found { hits + 1 } else { hits };
+        .hits' = if found { .hits + 1 } else { .hits };
     }.hits
 }
 

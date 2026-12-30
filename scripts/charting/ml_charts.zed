@@ -86,7 +86,7 @@ extract_ml_benches(doc: JsonDoc) -> [MlBench] {
             ratio: rat,
             node_idx: bn,
         );
-        acc' = if id.byte_len > 0 { acc.push(row) } else { acc };
+        .acc' = if id.byte_len > 0 { .acc.push(row) } else { .acc };
     }.acc
 }
 
@@ -137,8 +137,8 @@ local ml_scaling_series(
         sp = json_f64(doc, json_get(doc, sn, "speedup"), 0.0);
         cx = scale_map(sc_x, th);
         cy = scale_map(sc_y, sp);
-        pts' = if th > 0.0 && sp > 0.0 { pts.push(Point2D(x: cx, y: cy)) } else { pts };
-        dots' = if th > 0.0 && sp > 0.0 { dots.push(marker_node(cx, cy, 4.2, clr)) } else { dots };
+        .pts' = if th > 0.0 && sp > 0.0 { .pts.push(Point2D(x: cx, y: cy)) } else { .pts };
+        .dots' = if th > 0.0 && sp > 0.0 { .dots.push(marker_node(cx, cy, 4.2, clr)) } else { .dots };
     };
     seg: [SceneNode] = if built.pts.len >= 2 {
         [#polyline(points: built.pts, style: style_stroke(clr, 2.2, 1.0, ""))]
@@ -255,7 +255,7 @@ render_ml_vs_c_bar_svg(doc: JsonDoc) -> AuditedSvg {
             #middle,
             true,
         );
-        acc' = acc
+        .acc' = .acc
             .push(rect_node(xc - bw * 0.5, yt, bw, base_y - yt, BAR_RX, bar_style("zed")))
             .push(txt_node(xc, base_y + 24.0, b.label, FONT_TICK, true, COLORS[#ink], #middle))
             .concat(p);
@@ -277,8 +277,8 @@ render_ml_scaling_svg(doc: JsonDoc) -> AuditedSvg {
         initial .clrs: [Utf8String] = [];
         while i < benches.len;
         b = benches[i];
-        lbls' = lbls.push(b.label);
-        clrs' = clrs.push(series_color(i));
+        .lbls' = .lbls.push(b.label);
+        .clrs' = .clrs.push(series_color(i));
     };
     (leg_nodes, leg_y, leg_ok) = header_legend(w, hdr_y + 4.0, meta.lbls, meta.clrs);
     gx = 100.0;
@@ -316,7 +316,7 @@ render_ml_scaling_svg(doc: JsonDoc) -> AuditedSvg {
         initial .acc: [SceneNode] = [];
         while i < benches.len;
         b = benches[i];
-        acc' = acc.concat(ml_scaling_series(doc, b.node_idx, series_color(i), sc_x, sc_y));
+        .acc' = .acc.concat(ml_scaling_series(doc, b.node_idx, series_color(i), sc_x, sc_y));
     }.acc;
     s0 = new_canvas(w, h, title, sub);
     s1 = push_layer(s0, "header", hdr_nodes);

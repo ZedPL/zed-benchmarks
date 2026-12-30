@@ -75,7 +75,7 @@ arena_db_new(count: int) -> ArenaDb {
         initial .out: [int] = [];
         while i < n;
         ns = bitAnd(seed * 1103515245 + 12345, 2147483647);
-        out' = out.push(ns mod 10000 + 1);
+        .out' = .out.push(ns mod 10000 + 1);
         seed' = ns;
     }.out;
     ArenaDb(rows:)
@@ -134,10 +134,10 @@ arena_parse_id_cnt(params: [QueryParam], p_id: int) -> (int, int) {
         while i < params.len;
         p = params[i];
         if http_bytes_eq_str(p.key, "id", false) {
-            id' = http_parse_int_bytes(p.value) else #badRequest -> @sentinel id;
+            .id' = http_parse_int_bytes(p.value) else #badRequest -> @sentinel .id;
         } else if http_bytes_eq_str(p.key, "queries", false) {
-            cnt' = http_parse_int_bytes(p.value) else #badRequest -> @sentinel 1;
-        };
+            .cnt' = http_parse_int_bytes(p.value) else #badRequest -> @sentinel 1;
+        }
     };
     (q.id, q.cnt)
 }
@@ -161,8 +161,8 @@ local arena_handle_baseline(query_raw: [int], body: [int], keep_alive: bool) -> 
                         #badRequest -> (0, 0),
                         v -> (v, 1),
                     };
-                    sum' = sum + add_s;
-                    cnt' = cnt + add_c;
+                    .sum' = .sum + add_s;
+                    .cnt' = .cnt + add_c;
                 };
                 out_body = if qs.cnt > 0 && body.len > 0 {
                     http_append_bytes(http_append_int(BODY_SUM_PREF, qs.sum).push(58), body)
@@ -197,8 +197,8 @@ local arena_handle_db(db: ArenaDb, rm: RouteMatch, query_raw: [int], keep_alive:
             initial .out: [int] = [91];
             while i < cnt;
             rid = (qid + i - 1) mod n + 1;
-            p0 = if i > 0 then out.push(44) else out;
-            out' = http_append_bytes(p0, json_encode_db_row(rid, arena_db_get(db, rid)));
+            p0 = if i > 0 then .out.push(44) else .out;
+            .out' = http_append_bytes(p0, json_encode_db_row(rid, arena_db_get(db, rid)));
         }.out.push(93);
         arena_resp(200, keep_alive, ct_json, arr)
     }

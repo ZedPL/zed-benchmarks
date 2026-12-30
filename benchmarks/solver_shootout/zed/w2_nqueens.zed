@@ -20,12 +20,12 @@ local nq_dfs(cols: int, d1: int, d2: int) -> int {
         loop {
             initial .avail = avail0;
             initial .acc = 65536;
-            while avail != 0;
-            lsb = bitAnd(avail, 0 - avail);
+            while .avail != 0;
+            lsb = bitAnd(.avail, 0 - .avail);
             nd1 = bitAnd(FULL_MASK, shl(bitOr(d1, lsb), 1));
             nd2 = shr(bitOr(d2, lsb), 1);
-            acc' = acc + nq_dfs(bitOr(cols, lsb), nd1, nd2);
-            avail' = bitXor(avail, lsb);
+            .acc' = .acc + nq_dfs(bitOr(cols, lsb), nd1, nd2);
+            .avail' = bitXor(.avail, lsb);
         }.acc
     }
 }
@@ -40,9 +40,9 @@ run_w2_nqueens(reps: int) -> Utf8String {
         packed = nq_dfs(0, 0, 0);
         s = bitAnd(packed, 65535);
         nd = packed div 65536;
-        sols' = sols + s;
-        nodes' = nodes + nd;
-        h' = mix_hash(mix_hash(h, s + BOARD_N), nd);
+        .sols' = .sols + s;
+        .nodes' = .nodes + nd;
+        .h' = mix_hash(mix_hash(.h, s + BOARD_N), nd);
     };
     fmt_row("w2_nqueens", reps, agg.sols, agg.nodes, bitAnd(agg.h, HASH_MASK))
 }

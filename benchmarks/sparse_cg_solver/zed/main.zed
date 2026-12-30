@@ -116,29 +116,29 @@ local build_poisson_csr(m: int[2..=128]) -> ([int[0..=100000]], [int[0..=16384]]
         initial .col_idx: [int[0..=16384]] = [0, 1, m];
         initial .values: [f64] = [4.0, -1.0, -1.0];
         initial .pos: int[0..=100000] = 3;
-        while idx < n;
-        r = idx div m;
-        c = idx mod m;
-        c1 = if r > 0 then col_idx.push(min(max(idx - m, 0), MAX_N)) else col_idx;
-        v1 = if r > 0 then values.push(-1.0) else values;
-        p1 = if r > 0 then min(pos + 1, MAX_NNZ) else pos;
-        c2 = if c > 0 then c1.push(min(max(idx - 1, 0), MAX_N)) else c1;
+        while .idx < n;
+        r = .idx div m;
+        c = .idx mod m;
+        c1 = if r > 0 then .col_idx.push(min(max(.idx - m, 0), MAX_N)) else .col_idx;
+        v1 = if r > 0 then .values.push(-1.0) else .values;
+        p1 = if r > 0 then min(.pos + 1, MAX_NNZ) else .pos;
+        c2 = if c > 0 then c1.push(min(max(.idx - 1, 0), MAX_N)) else c1;
         v2 = if c > 0 then v1.push(-1.0) else v1;
         p2 = if c > 0 then min(p1 + 1, MAX_NNZ) else p1;
-        c3 = c2.push(idx);
+        c3 = c2.push(.idx);
         v3 = v2.push(4.0);
         p3 = min(p2 + 1, MAX_NNZ);
-        c4 = if c + 1 < m then c3.push(min(idx + 1, MAX_N)) else c3;
+        c4 = if c + 1 < m then c3.push(min(.idx + 1, MAX_N)) else c3;
         v4 = if c + 1 < m then v3.push(-1.0) else v3;
         p4 = if c + 1 < m then min(p3 + 1, MAX_NNZ) else p3;
-        c5 = if r + 1 < m then c4.push(min(idx + m, MAX_N)) else c4;
+        c5 = if r + 1 < m then c4.push(min(.idx + m, MAX_N)) else c4;
         v5 = if r + 1 < m then v4.push(-1.0) else v4;
         p5 = if r + 1 < m then min(p4 + 1, MAX_NNZ) else p4;
-        idx' = min(idx + 1, MAX_N);
-        col_idx' = c5;
-        values' = v5;
-        pos' = p5;
-        row_ptr' = row_ptr.push(p5);
+        .idx' = min(.idx + 1, MAX_N);
+        .col_idx' = c5;
+        .values' = v5;
+        .pos' = p5;
+        .row_ptr' = .row_ptr.push(p5);
     };
     (res.row_ptr, res.col_idx, res.values, res.pos)
 }
@@ -300,17 +300,17 @@ local build_cg_state(n: int[1..=16384]) -> ([f64], [f64], [f64], [f64], [f64], f
         initial .ap: [f64] = [0.0];
         initial .rng = s0;
         initial .bn2 = b0 * b0;
-        while i < n;
-        s1 = next_rng(rng);
+        while .i < n;
+        s1 = next_rng(.rng);
         bi = f64(s1 mod RHS_SPAN - RHS_BIAS) * RHS_SCALE;
-        b' = b.push(bi);
-        x' = x.push(0.0);
-        r' = r.push(bi);
-        p' = p.push(bi);
-        ap' = ap.push(0.0);
-        rng' = s1;
-        bn2' = bn2 + bi * bi;
-        i' = min(i + 1, MAX_N);
+        .b' = .b.push(bi);
+        .x' = .x.push(0.0);
+        .r' = .r.push(bi);
+        .p' = .p.push(bi);
+        .ap' = .ap.push(0.0);
+        .rng' = s1;
+        .bn2' = .bn2 + bi * bi;
+        .i' = min(.i + 1, MAX_N);
     };
     (res.b, res.x, res.r, res.p, res.ap, res.bn2)
 }
@@ -325,12 +325,12 @@ local trunc_to_int(x: f64) -> int {
         initial .bf = BIT_F_52;
         initial .bi = BIT_I_52;
         while bit < BIT_LOOP_53;
-        if rem >= bf {
-            rem' = rem - bf;
-            q' = q + bi;
+        if .rem >= .bf {
+            .rem' = .rem - .bf;
+            .q' = .q + .bi;
         }
-        bf' = bf * 0.5;
-        bi' = bi div 2;
+        .bf' = .bf * 0.5;
+        .bi' = .bi div 2;
     };
     if neg then 0 - ext.q else ext.q
 }
@@ -352,31 +352,31 @@ local run_cg_solver(m: int[2..=128]) -> (int, int, int, int, int, f64, int) {
         initial .ap = ap0;
         initial .rs_old = b_norm_sq;
         initial .iters: int[0..=2000] = 0;
-        while iters < MAX_ITERS && rs_old > tol_sq;
+        while .iters < MAX_ITERS && .rs_old > tol_sq;
         end0 = get_ptr(row_ptr, 1);
-        (ap1, p_ap) = csr_spmv_dot_tco(0, n, 0, end0, row_ptr, col_idx, values, p, ap, 0.0, 0.0);
-        alpha = rs_old / p_ap;
-        (x1, r1, rs_new) = cg_update_xr_tco(0, n, x, r, p, ap1, alpha, 0.0);
-        x' = x1;
-        r' = r1;
-        ap' = ap1;
-        iters' = min(iters + 1, MAX_ITERS);
-        rs_old' = rs_new;
-        p' = if rs_new > tol_sq then xpay_tco(0, n, p, r1, rs_new / rs_old) else p;
+        (ap1, p_ap) = csr_spmv_dot_tco(0, n, 0, end0, row_ptr, col_idx, values, .p, .ap, 0.0, 0.0);
+        alpha = .rs_old / p_ap;
+        (x1, r1, rs_new) = cg_update_xr_tco(0, n, .x, .r, .p, ap1, alpha, 0.0);
+        .x' = x1;
+        .r' = r1;
+        .ap' = ap1;
+        .iters' = min(.iters + 1, MAX_ITERS);
+        .rs_old' = rs_new;
+        .p' = if rs_new > tol_sq then xpay_tco(0, n, .p, r1, rs_new / .rs_old) else .p;
     };
     ax = csr_spmv_tco(0, n, 0, row_ptr, col_idx, values, solved.x, solved.ap);
     norms = loop {
         initial .i: int[0..=16384] = 0;
         initial .res2 = 0.0;
         initial .xn2 = 0.0;
-        while i < n;
-        bi = get_f(b, i);
-        axi = get_f(ax, i);
+        while .i < n;
+        bi = get_f(b, .i);
+        axi = get_f(ax, .i);
         d = bi - axi;
-        xi = get_f(solved.x, i);
-        res2' = res2 + d * d;
-        xn2' = xn2 + xi * xi;
-        i' = min(i + 1, MAX_N);
+        xi = get_f(solved.x, .i);
+        .res2' = .res2 + d * d;
+        .xn2' = .xn2 + xi * xi;
+        .i' = min(.i + 1, MAX_N);
     };
     true_rel_res = sqrt(norms.res2 / b_norm_sq);
     x_norm = sqrt(norms.xn2);
@@ -385,7 +385,7 @@ local run_cg_solver(m: int[2..=128]) -> (int, int, int, int, int, f64, int) {
         initial .h = FNV1A_OFFSET_32;
         while s < 16;
         xs = get_f(solved.x, s * step);
-        h' = fnv1a_step(h, round_half_away(xs * 1000.0));
+        .h' = fnv1a_step(.h, round_half_away(xs * 1000.0));
     }.h;
     res_ok = if true_rel_res <= REL_TOL * 10.0 then 1 else 0;
     res_e12 = trunc_to_int(true_rel_res * 1.0e12);
@@ -412,16 +412,16 @@ local parse_grid_m(s: Utf8String, fallback: int[2..=128]) -> int[2..=128] {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_M then next else MAX_M;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_RADIX + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_M then next else MAX_M;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_M then MIN_M else v

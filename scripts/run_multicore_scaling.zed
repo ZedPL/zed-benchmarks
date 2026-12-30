@@ -50,7 +50,7 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
         initial k = STEP_ONE;
         initial .out: [int] = [];
         while k <= MAX_CORES;
-        out' = out.push(k);
+        .out' = .out.push(k);
         k' = k + STEP_ONE;
     }.out
 } else {
@@ -60,7 +60,7 @@ local parse_core_list(a: CliArgs) -> [int] = if cli_bool(a, "all-cores") {
             initial .out: [int] = [];
             while i < raw.len;
             v = parse_int(raw[i]) else #invalidInt -> @sentinel IDX_ZERO;
-            out' = if v > IDX_ZERO { out.push(v) } else { out };
+            .out' = if v > IDX_ZERO { .out.push(v) } else { .out };
         }.out
     }
 };
@@ -74,8 +74,8 @@ local cpu_mask_for(k: int, max_cpu: int) -> Utf8String {
 /// Checks whether `needle` is in `hay`.
 local has_str(hay: [Utf8String], needle: Utf8String) -> bool = loop i {
     initial .ok = false;
-    while i < hay.len && !ok;
-    ok' = hay[i] == needle;
+    while i < hay.len && !.ok;
+    .ok' = hay[i] == needle;
 }.ok;
 
 /// Runs one `(bench, k)` scaling point and returns `(json_kv, csv_row, med_ms, sha, ok)`.
@@ -110,10 +110,10 @@ local measure_point(
         while s < samples;
         r = run_captured(cmd, "mr_" ++ bench);
         h = sha256_captured("mr_" ++ bench);
-        det_ok = sha == "" || h == sha;
-        ts' = ts.push(r.wall_ms);
-        sha' = h;
-        ok' = ok && r.exit_code == IDX_ZERO && det_ok;
+        det_ok = .sha == "" || h == .sha;
+        .ts' = .ts.push(r.wall_ms);
+        .sha' = h;
+        .ok' = .ok && r.exit_code == IDX_ZERO && det_ok;
         s' = s + STEP_ONE;
     };
     st = compute_stats(m.ts);
@@ -182,7 +182,7 @@ local sweep_one_bench(
                 while i < cores.len;
                 k = cores[i];
                 // Anchor speedup and stdout SHA-256 parity against the first swept core count.
-                bk = if i == IDX_ZERO { k } else { base_k };
+                bk = if i == IDX_ZERO { k } else { .base_k };
                 pt = measure_point(
                     bf.key,
                     bin,
@@ -192,16 +192,16 @@ local sweep_one_bench(
                     warmup,
                     samples,
                     bk,
-                    base_ms,
-                    base_sha,
+                    .base_ms,
+                    .base_sha,
                     require_pmu,
                 );
-                kvs' = kvs.push(pt[0]);
-                csv_s' = csv_s ++ pt[1] ++ "\n";
-                base_k' = bk;
-                base_ms' = if i == IDX_ZERO { pt[2] } else { base_ms };
-                base_sha' = if i == IDX_ZERO { pt[3] } else { base_sha };
-                ok' = ok && pt[4];
+                .kvs' = .kvs.push(pt[0]);
+                .csv_s' = .csv_s ++ pt[1] ++ "\n";
+                .base_k' = bk;
+                .base_ms' = if i == IDX_ZERO { pt[2] } else { .base_ms };
+                .base_sha' = if i == IDX_ZERO { pt[3] } else { .base_sha };
+                .ok' = .ok && pt[4];
             };
             b_kv = json_escape(bf.key)
                 ++ ":{\"n\":${n_val},\"points\":{"
@@ -260,10 +260,10 @@ main(m: MainArgs) -> int {
                     one = if keep {
                         sweep_one_bench(bf, mode, cores, max_cpu, warmup, samples, zbin, req_pmu)
                     } else { ("", true, "", "") };
-                    kvs' = if one[0] != "" { kvs.push(one[0]) } else { kvs };
-                    ok' = ok && one[1];
-                    csv_all' = csv_all ++ one[2];
-                    log' = log ++ one[3];
+                    .kvs' = if one[0] != "" { .kvs.push(one[0]) } else { .kvs };
+                    .ok' = .ok && one[1];
+                    .csv_all' = .csv_all ++ one[2];
+                    .log' = .log ++ one[3];
                 };
                 out_json = cli_str(a, "out-json", "results/multicore_scaling.json");
                 out_csv = cli_str(a, "out-csv", "results/multicore_scaling.csv");

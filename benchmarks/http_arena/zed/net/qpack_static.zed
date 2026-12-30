@@ -165,29 +165,29 @@ qpack_static_find(name: [int], value: [int]) -> (int, int) {
     lp = loop i {
         initial .ex = -1;
         initial .nm = -1;
-        while i < 99 && ex == -1;
+        while i < 99 && .ex == -1;
         sn = qpack_static_name(i);
         n_ok = name.len == sn.byte_len
             && loop j {
                 initial .eq = true;
-                while j < name.len && eq;
+                while j < name.len && .eq;
                 sb = sn.byte_at(j) else #outOfBounds -> @sentinel -1;
-                eq' = name[j] == sb;
+                .eq' = name[j] == sb;
             }.eq;
         if n_ok {
-            nm' = if nm == -1 then i else nm;
+            .nm' = if .nm == -1 then i else .nm;
             sv = qpack_static_value(i);
             v_ok = value.len == sv.byte_len
                 && loop j {
                     initial .eq = true;
-                    while j < value.len && eq;
+                    while j < value.len && .eq;
                     vb = sv.byte_at(j) else #outOfBounds -> @sentinel -1;
-                    eq' = value[j] == vb;
+                    .eq' = value[j] == vb;
                 }.eq;
             if v_ok {
-                ex' = i;
-            };
-        };
+                .ex' = i;
+            }
+        }
     };
     (lp.ex, lp.nm)
 }

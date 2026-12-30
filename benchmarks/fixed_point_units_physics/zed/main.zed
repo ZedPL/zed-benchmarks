@@ -97,8 +97,8 @@ local fmt_nonneg(n: int[0..]) -> Utf8String {
         loop step {
             initial .rem = n;
             initial .acc = "";
-            while rem > ZERO_INT;
-            d = rem mod DEC_BASE;
+            while .rem > ZERO_INT;
+            d = .rem mod DEC_BASE;
             ch = match d {
                 0 -> "0",
                 1 -> "1",
@@ -111,8 +111,8 @@ local fmt_nonneg(n: int[0..]) -> Utf8String {
                 8 -> "8",
                 _ -> "9",
             };
-            rem' = rem / DEC_BASE;
-            acc' = ch ++ acc;
+            .rem' = .rem / DEC_BASE;
+            .acc' = ch ++ .acc;
         }.acc
     }
 }
@@ -129,16 +129,16 @@ local parse_steps(s: Utf8String, fallback: StepCount) -> StepCount {
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_STEPS then next else MAX_STEPS;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_STEPS then next else MAX_STEPS;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         v = parsed.acc;
         if !parsed.saw then fallback else if v < MIN_STEPS then fallback else v
@@ -290,10 +290,10 @@ run_simulation(n_steps: StepCount) -> Utf8String {
         initial .last_e = init_e;
         while i < n_steps;
 
-        ux1 = x1 with units("m");
-        ux2 = x2 with units("m");
-        uv1 = v1 with units("m/s");
-        uv2 = v2 with units("m/s");
+        ux1 = .x1 with units("m");
+        ux2 = .x2 with units("m");
+        uv1 = .v1 with units("m/s");
+        uv2 = .v2 with units("m/s");
         imp = impulse_for_step(i);
         nv1 = next_v1(ux1, ux2, uv1, dt, imp);
         nv2 = next_v2(ux1, ux2, uv2, dt, imp);
@@ -305,14 +305,14 @@ run_simulation(n_steps: StepCount) -> Utf8String {
         e_j = compute_energy(nx1, nx2, nv1, nv2);
         qe = quantize_micro(e_j without units("J"));
 
-        x1' = nx1 without units("m");
-        x2' = nx2 without units("m");
-        v1' = nv1 without units("m/s");
-        v2' = nv2 without units("m/s");
-        chk' = fold_checksum(chk, qx1, qx2, qe);
-        peak_e' = if qe > peak_e then qe else peak_e;
-        min_e' = if qe < min_e then qe else min_e;
-        last_e' = qe;
+        .x1' = nx1 without units("m");
+        .x2' = nx2 without units("m");
+        .v1' = nv1 without units("m/s");
+        .v2' = nv2 without units("m/s");
+        .chk' = fold_checksum(.chk, qx1, qx2, qe);
+        .peak_e' = if qe > .peak_e then qe else .peak_e;
+        .min_e' = if qe < .min_e then qe else .min_e;
+        .last_e' = qe;
     };
 
     format_summary(

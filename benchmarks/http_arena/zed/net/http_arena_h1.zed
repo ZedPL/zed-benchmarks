@@ -39,13 +39,13 @@ local extract_dispatch_hdrs(wire: [int], req: HttpRequestView) -> (ByteSpan, Byt
         while i < req.headers.len;
         h = req.headers[i];
         nl = h.name.len;
-        if nl == 12 && ct.len == 0 && http_span_eq_str(wire, h.name, "content-type", true) {
-            ct' = h.value;
-        } else if nl == 13 && inm.len == 0 && http_span_eq_str(wire, h.name, "if-none-match", true) {
-            inm' = h.value;
-        } else if nl == 15 && ae.len == 0 && http_span_eq_str(wire, h.name, "accept-encoding", true) {
-            ae' = h.value;
-        };
+        if nl == 12 && .ct.len == 0 && http_span_eq_str(wire, h.name, "content-type", true) {
+            .ct' = h.value;
+        } else if nl == 13 && .inm.len == 0 && http_span_eq_str(wire, h.name, "if-none-match", true) {
+            .inm' = h.value;
+        } else if nl == 15 && .ae.len == 0 && http_span_eq_str(wire, h.name, "accept-encoding", true) {
+            .ae' = h.value;
+        }
     };
     (lp.ct, lp.inm, lp.ae)
 }
@@ -110,7 +110,7 @@ arena_handle_http1(router: Router, files: [StaticEntry], db: ArenaDb, wire: [int
             initial .out: [int] = [];
             while i < reqs.len;
             req = reqs[i];
-            out' = http_append_bytes(out, arena_exec_h1_req(router, files, db, wire, req));
+            .out' = http_append_bytes(.out, arena_exec_h1_req(router, files, db, wire, req));
         }.out
     }
 }

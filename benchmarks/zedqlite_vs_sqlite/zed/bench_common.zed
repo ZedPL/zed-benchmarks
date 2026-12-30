@@ -43,7 +43,7 @@ read_disk_bytes(path: Utf8String) -> [int] | #err(Utf8String) {
             initial .o: [int] = [];
             while i < bs.len;
             v = bs.get(i) else #outOfBounds -> @sentinel 0;
-            o' = o.push(bitAnd(v, 255));
+            .o' = .o.push(bitAnd(v, 255));
         }.o
     }
 }
@@ -53,7 +53,7 @@ write_disk_bytes(path: Utf8String, raw: [int]) -> bool {
         initial .o: [int[0..=255]] = [];
         while i < raw.len;
         v = raw.get(i) else #outOfBounds -> @sentinel 0;
-        o' = o.push(bitAnd(v, 255));
+        .o' = .o.push(bitAnd(v, 255));
     }.o;
     rc = c_write_bytes(path, bs) else #lost -> @sentinel -1;
     rc == 0
@@ -63,8 +63,8 @@ lcg_next(s: int) -> int = bitAnd(s * 1103515245 + 12345, 0x7FFFFFFF);
 
 pad_int(v: int, width: int) -> Utf8String = loop {
     initial .s = fmt_sql_int(v);
-    while s.byte_len < width;
-    s' = "0" ++ s;
+    while .s.byte_len < width;
+    .s' = "0" ++ .s;
 }.s;
 
 fmt_fixed(x: f64, decimals: int) -> Utf8String {
@@ -109,10 +109,10 @@ print_rows(tag: Utf8String, rows: [[SqlValue]]) -> int {
             parts = loop c {
                 initial .ps: [Utf8String] = [tag ++ ":" ++ fmt_sql_int(r)];
                 while c < row.len;
-                ps' = ps.push("|" ++ val_display(get_val(row, c)));
+                .ps' = .ps.push("|" ++ val_display(get_val(row, c)));
             }.ps;
             _ = writeStdout(parts.concat("") ++ "\n");
-            dummy' = dummy + 1;
+            .dummy' = .dummy + 1;
         }.dummy
     }
 }

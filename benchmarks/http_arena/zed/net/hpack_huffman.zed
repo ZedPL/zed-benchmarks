@@ -25,12 +25,12 @@ hpack_encode_int(dst: [int], prefix_bits: int[1..=8], first_mask: int, value: in
             initial done = false;
             while !done;
             if rem < 128 {
-                out' = out.push(rem);
+                .out' = .out.push(rem);
                 done' = true;
             } else {
-                out' = out.push(bitOr(bitAnd(rem, 127), 128));
+                .out' = .out.push(bitOr(bitAnd(rem, 127), 128));
                 rem' = shr(rem, 7);
-            };
+            }
         }.out
     }
 }
@@ -46,21 +46,21 @@ hpack_decode_int(buf: [int], off: int, prefix_bits: int[1..=8]) -> HpackIntOut |
                 initial .val = first;
                 initial .done = false;
                 initial .bad = false;
-                while !done && !bad && step < 6;
-                if pos >= buf.len {
-                    bad' = true;
+                while !.done && !.bad && step < 6;
+                if .pos >= buf.len {
+                    .bad' = true;
                 } else {
-                    b = bitAnd(buf[pos], 255);
+                    b = bitAnd(buf[.pos], 255);
                     add = shl(bitAnd(b, 127), step * 7);
-                    nv = val + add;
+                    nv = .val + add;
                     if nv > 268435455 {
-                        bad' = true;
+                        .bad' = true;
                     } else {
-                        val' = nv;
-                        pos' = pos + 1;
-                        done' = bitAnd(b, 128) == 0;
-                    };
-                };
+                        .val' = nv;
+                        .pos' = .pos + 1;
+                        .done' = bitAnd(b, 128) == 0;
+                    }
+                }
             };
             if lp.bad || !lp.done then #hpackError else HpackIntOut(value: lp.val, next_off: lp.pos)
         }
@@ -100,7 +100,7 @@ hpack_huff_table() -> HpackHuffTable {
         initial .c = for _i in 0..<31 { 0 };
         while s < 256;
         l = hh_get(lens, s);
-        c' = hh_set(c, l, hh_get(c, l) + 1);
+        .c' = hh_set(.c, l, hh_get(.c, l) + 1);
     }.c;
     meta = loop l {
         initial code = 0;
@@ -109,8 +109,8 @@ hpack_huff_table() -> HpackHuffTable {
         initial .offs = for _i in 0..<31 { 0 };
         while l < 31;
         cnt = hh_get(counts, l);
-        fc' = hh_set(fc, l, code);
-        offs' = hh_set(offs, l, off);
+        .fc' = hh_set(.fc, l, code);
+        .offs' = hh_set(.offs, l, off);
         code' = (code + cnt) * 2;
         off' = off + cnt;
     };
@@ -123,8 +123,8 @@ hpack_huff_table() -> HpackHuffTable {
         l = hh_get(lens, s);
         cc = hh_get(cur_c, l);
         co = hh_get(cur_o, l);
-        codes' = hh_set(codes, s, cc);
-        syms' = hh_set(syms, co, s);
+        .codes' = hh_set(.codes, s, cc);
+        .syms' = hh_set(.syms, co, s);
         cur_c' = hh_set(cur_c, l, cc + 1);
         cur_o' = hh_set(cur_o, l, co + 1);
     };
@@ -149,21 +149,21 @@ hpack_huff_encode_with(tbl: HpackHuffTable, data: [int]) -> [int] {
         clen_raw = hh_get(tbl.lens, b);
         clen: int[0..=30] = if clen_raw is int[0..=30] then clen_raw else 0;
         code = hh_get(tbl.codes, b);
-        packed = bitOr(shl(acc, clen), code);
-        tot = nbits + clen;
+        packed = bitOr(shl(.acc, clen), code);
+        tot = .nbits + clen;
         flush = loop {
-            initial .o = out;
+            initial .o = .out;
             initial .v = packed;
             initial .k = tot;
-            while k >= 8;
-            nk: int[0..] = if k >= 8 then k - 8 else 0;
-            o' = o.push(bitAnd(shr(v, nk), 255));
-            v' = bitAnd(v, shl(1, nk) - 1);
-            k' = nk;
+            while .k >= 8;
+            nk: int[0..] = if .k >= 8 then .k - 8 else 0;
+            .o' = .o.push(bitAnd(shr(.v, nk), 255));
+            .v' = bitAnd(.v, shl(1, nk) - 1);
+            .k' = nk;
         };
-        out' = flush.o;
-        acc' = flush.v;
-        nbits' = flush.k;
+        .out' = flush.o;
+        .acc' = flush.v;
+        .nbits' = flush.k;
     };
     if lp.nbits <= 0 || lp.nbits >= 8 { lp.out } else {
         pad_raw = 8 - lp.nbits;
@@ -180,27 +180,27 @@ hpack_huff_decode_with(tbl: HpackHuffTable, data: [int]) -> [int] | #hpackError 
         initial .code = 0;
         initial .clen = 0;
         initial .bad = false;
-        while bit_idx < total_bits && !bad;
+        while bit_idx < total_bits && !.bad;
         byte_v = bitAnd(hh_get(data, shr(bit_idx, 3)), 255);
         bit_v = bitAnd(shr(byte_v, 7 - bitAnd(bit_idx, 7)), 1);
-        nc = shl(code, 1) + bit_v;
-        nl = clen + 1;
+        nc = shl(.code, 1) + bit_v;
+        nl = .clen + 1;
         if nl > 30 {
-            bad' = true;
+            .bad' = true;
         } else {
             fc = hh_get(tbl.first_code, nl);
             cnt = hh_get(tbl.counts, nl);
             if cnt > 0 && nc >= fc && nc < fc + cnt {
                 off = hh_get(tbl.offsets, nl);
                 sym = hh_get(tbl.syms, off + (nc - fc));
-                out' = out.push(sym);
-                code' = 0;
-                clen' = 0;
+                .out' = .out.push(sym);
+                .code' = 0;
+                .clen' = 0;
             } else {
-                code' = nc;
-                clen' = nl;
-            };
-        };
+                .code' = nc;
+                .clen' = nl;
+            }
+        }
     };
     if lp.bad || lp.clen > 7 { #hpackError } else if lp.clen > 0 {
         rem_raw = lp.clen;

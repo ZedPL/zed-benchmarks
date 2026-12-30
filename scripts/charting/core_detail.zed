@@ -58,8 +58,8 @@ local detail_bar_panel(
         initial .hi = 0.0;
         while i < vals.len;
         v = vals[i];
-        lo' = if v > 0.0 && v < lo { v } else { lo };
-        hi' = if v > hi { v } else { hi };
+        .lo' = if v > 0.0 && v < .lo { v } else { .lo };
+        .hi' = if v > .hi { v } else { .hi };
     };
     lo = if mm.hi > 0.0 { mm.lo * 0.65 } else { 1.0 };
     hi = if mm.hi > 0.0 { mm.hi * 2.2 } else { 100.0 };
@@ -72,7 +72,7 @@ local detail_bar_panel(
         while j < tks.len;
         tv = tks[j];
         s = match kind { #ms -> fmt_ms(tv), #rss -> fmt_rss(tv), #insns -> fmt_insns(tv) };
-        acc' = acc.push(s);
+        .acc' = .acc.push(s);
     }.acc;
     base = tufte_panel(px, py, pw, ph, title, xs, []).concat(x_axis_nodes(px, py, pw, ph, sc, tks, tl, ""));
     row_h = (ph - 16.0) / int_to_f64(if langs.len > 0 { langs.len } else { 1 });
@@ -93,7 +93,7 @@ local detail_bar_panel(
             #rss -> fmt_rss(v),
             #insns -> fmt_insns(v),
         };
-        acc' = acc
+        .acc' = .acc
             .push(txt_node(px - 10.0, yc + 4.0, lang_short(lk), FONT_TICK, is_z, clr, #end))
             .push(rect_node(px, yc - bh * 0.5, bw, bh, BAR_RX, bar_style(lk)))
             .concat(pill_label(px + bw + 8.0, yc + 4.0, lbl, clr, is_z, #start, is_z));
@@ -116,11 +116,13 @@ render_bench_detail_svg(doc: JsonDoc, bench_key: Utf8String) -> AuditedSvg {
         lk = LANG_ORDER[i];
         ln = json_get(doc, lmap, lk);
         vm = if ln >= 0 { lang_cold_ms(doc, ln) } else { 0.0 };
-        ls' = if vm > 0.0 { ls.push(lk) } else { ls };
-        ms' = if vm > 0.0 { ms.push(vm) } else { ms };
-        rss' = if vm > 0.0 { rss.push(json_f64(doc, json_get(doc, ln, "peak_rss_kib"), 0.0)) } else { rss };
-        ins' = if vm > 0.0 { ins.push(lang_pmu_insns(doc, ln)) } else { ins };
-        c_ms' = if lk == "c" && vm > 0.0 { vm } else { c_ms };
+        .ls' = if vm > 0.0 { .ls.push(lk) } else { .ls };
+        .ms' = if vm > 0.0 { .ms.push(vm) } else { .ms };
+        .rss' = if vm > 0.0 { .rss.push(json_f64(doc, json_get(doc, ln, "peak_rss_kib"), 0.0)) } else {
+            .rss
+        };
+        .ins' = if vm > 0.0 { .ins.push(lang_pmu_insns(doc, ln)) } else { .ins };
+        .c_ms' = if lk == "c" && vm > 0.0 { vm } else { .c_ms };
     };
     w = 1480.0;
     title = bench_title(bench_key) ++ " — Cross-Language Breakdown";
@@ -177,8 +179,8 @@ local scaling_series_nodes(
         sp = json_f64(doc, json_get(doc, pn, "speedup"), 0.0);
         cx = scale_map(sc_x, cores);
         cy = scale_map(sc_y, sp);
-        pts' = if cores > 0.0 && sp > 0.0 { pts.push(Point2D(x: cx, y: cy)) } else { pts };
-        dots' = if cores > 0.0 && sp > 0.0 { dots.push(marker_node(cx, cy, 4.2, color)) } else { dots };
+        .pts' = if cores > 0.0 && sp > 0.0 { .pts.push(Point2D(x: cx, y: cy)) } else { .pts };
+        .dots' = if cores > 0.0 && sp > 0.0 { .dots.push(marker_node(cx, cy, 4.2, color)) } else { .dots };
     };
     seg: [SceneNode] = if built.pts.len >= 2 {
         [#polyline(points: built.pts, style: style_stroke(color, 2.2, 1.0, ""))]
@@ -199,8 +201,8 @@ render_scaling_1to16_svg(doc: JsonDoc) -> AuditedSvg {
         while i < SCALING_KEYS.len;
         k = SCALING_KEYS[i];
         bn = json_get(doc, res_node, k);
-        lbls' = if bn >= 0 { lbls.push(bench_title(k)) } else { lbls };
-        clrs' = if bn >= 0 { clrs.push(series_color(i)) } else { clrs };
+        .lbls' = if bn >= 0 { .lbls.push(bench_title(k)) } else { .lbls };
+        .clrs' = if bn >= 0 { .clrs.push(series_color(i)) } else { .clrs };
     };
     (leg_nodes, leg_y, leg_ok) = header_legend(w, hdr_y + 4.0, meta.lbls, meta.clrs);
     px = 96.0;
@@ -242,7 +244,7 @@ render_scaling_1to16_svg(doc: JsonDoc) -> AuditedSvg {
         nodes: [SceneNode] = if bn >= 0 { scaling_series_nodes(doc, bn, series_color(i), sc_x, sc_y) } else {
             []
         };
-        acc' = acc.concat(nodes);
+        .acc' = .acc.concat(nodes);
     }.acc;
     s0 = new_canvas(w, h, title, sub);
     s1 = push_layer(s0, "header", hdr_nodes);

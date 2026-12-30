@@ -60,7 +60,7 @@ local build_ump_bars_scene(n: int) -> Scene2D {
         y = 42.0 + int_to_f64(i) * row_h;
         bw = scale_map(sc, v) - 88.0;
         clr = series_color(i);
-        acc' = acc
+        .acc' = .acc
             .push(#rect(x: 88.0, y:, width: bw, height: 12.0, rx: BAR_RX, style: style_fill(clr, 1.0)))
             .push(
                 #text(
@@ -92,7 +92,7 @@ bench_ump_score_ratios_zero_alloc(n: int) -> int = loop i {
     z_ms = int_to_f64((i * 17 + 5) mod 95 + 5);
     c_ms = int_to_f64((i * 13 + 7) mod 40 + 5);
     rat = fmax(0.1, fmin(50.0, z_ms / c_ms));
-    wins' = if rat <= 1.0 { wins + 1 } else { wins };
+    .wins' = if rat <= 1.0 { .wins + 1 } else { .wins };
 }.wins;
 
 /// Negative control 1: deliberate `O(n^2)` CPU loop that must fail the `10.5x` hard cap.
@@ -102,9 +102,9 @@ local neg_quadratic_cpu(n: int) -> int = loop i {
     inner = loop j {
         initial .s = IDX_ZERO;
         while j < n;
-        s' = s + (i * 29 + j * 11) mod 97;
+        .s' = .s + (i * 29 + j * 11) mod 97;
     }.s;
-    acc' = acc + inner;
+    .acc' = .acc + inner;
 }.acc;
 
 /// Negative control 2: unexpected heap allocation that must fail `BytesExpectation::ExpectZero`.
@@ -112,7 +112,7 @@ local neg_unexpected_alloc(n: int) -> int {
     xs = loop i {
         initial .acc: [int] = [];
         while i < n;
-        acc' = acc.push(i * 3 + 1);
+        .acc' = .acc.push(i * 3 + 1);
     }.acc;
     xs.len
 }

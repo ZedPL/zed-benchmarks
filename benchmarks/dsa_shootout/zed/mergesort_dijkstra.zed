@@ -47,9 +47,9 @@ local gen_sort_input(n: int) -> [int] {
         initial .rng = MD_C[#seed];
         initial .out: [int] = [];
         while i < n;
-        s1 = next_rng(rng);
-        rng' = s1;
-        out' = out.push(s1 mod MD_C[#sortMod]);
+        s1 = next_rng(.rng);
+        .rng' = s1;
+        .out' = .out.push(s1 mod MD_C[#sortMod]);
     };
     res.out
 }
@@ -60,26 +60,26 @@ local merge_run(src: [int], dst0: [int], lo: int, mid: int, hi: int) -> [int] {
         initial .i = lo;
         initial .j = mid;
         initial .dst: [int] = dst0;
-        while i < mid || j < hi;
-        if i < mid && j < hi {
-            vi = src[i] else #outOfBounds -> @sentinel 0;
-            vj = src[j] else #outOfBounds -> @sentinel 0;
+        while .i < mid || .j < hi;
+        if .i < mid && .j < hi {
+            vi = src[.i] else #outOfBounds -> @sentinel 0;
+            vj = src[.j] else #outOfBounds -> @sentinel 0;
             if vi <= vj {
-                dst' = dst.push(vi);
-                i' = i + 1;
+                .dst' = .dst.push(vi);
+                .i' = .i + 1;
             } else {
-                dst' = dst.push(vj);
-                j' = j + 1;
-            };
-        } else if i < mid {
-            vi = src[i] else #outOfBounds -> @sentinel 0;
-            dst' = dst.push(vi);
-            i' = i + 1;
+                .dst' = .dst.push(vj);
+                .j' = .j + 1;
+            }
+        } else if .i < mid {
+            vi = src[.i] else #outOfBounds -> @sentinel 0;
+            .dst' = .dst.push(vi);
+            .i' = .i + 1;
         } else {
-            vj = src[j] else #outOfBounds -> @sentinel 0;
-            dst' = dst.push(vj);
-            j' = j + 1;
-        };
+            vj = src[.j] else #outOfBounds -> @sentinel 0;
+            .dst' = .dst.push(vj);
+            .j' = .j + 1;
+        }
     };
     res.dst
 }
@@ -90,11 +90,11 @@ local merge_pass(src: [int], n: int, width: int) -> [int] {
     res = loop {
         initial .lo = 0;
         initial .dst: [int] = [];
-        while lo < n;
-        mid = if lo + width < n then lo + width else n;
-        hi = if lo + step < n then lo + step else n;
-        dst' = merge_run(src, dst, lo, mid, hi);
-        lo' = lo + step;
+        while .lo < n;
+        mid = if .lo + width < n then .lo + width else n;
+        hi = if .lo + step < n then .lo + step else n;
+        .dst' = merge_run(src, .dst, .lo, mid, hi);
+        .lo' = .lo + step;
     };
     res.dst
 }
@@ -104,9 +104,9 @@ local mergesort(xs0: [int], n: int) -> [int] {
     res = loop {
         initial .width = 1;
         initial .cur: [int] = xs0;
-        while width < n;
-        cur' = merge_pass(cur, n, width);
-        width' = width * 2;
+        while .width < n;
+        .cur' = merge_pass(.cur, n, .width);
+        .width' = .width * 2;
     };
     res.cur
 }
@@ -119,9 +119,9 @@ local verify_sorted(xs: [int], n: int) -> (int, int) {
         initial .chk = MD_C[#fnvOff];
         while i < n && i < xs.len;
         v = xs[i];
-        ok' = if i > 0 && prev > v then 0 else ok;
-        prev' = v;
-        chk' = fnv1a_step(chk, v);
+        .ok' = if i > 0 && .prev > v then 0 else .ok;
+        .prev' = v;
+        .chk' = fnv1a_step(.chk, v);
     };
     (res.ok, res.chk)
 }
@@ -134,7 +134,7 @@ local build_graph(n: int[1..]) -> [int] {
         while u < n;
         v0 = (u + 1) mod n;
         alt = (u + 2) mod n;
-        s1 = next_rng(rng);
+        s1 = next_rng(.rng);
         e0 = v0 * MD_C[#wtShift] + (1 + s1 mod MD_C[#wtMod]);
         s2a = next_rng(s1);
         rv1 = s2a mod n;
@@ -151,8 +151,8 @@ local build_graph(n: int[1..]) -> [int] {
         v3 = if rv3 == u then alt else rv3;
         s4b = next_rng(s4a);
         e3 = v3 * MD_C[#wtShift] + (1 + s4b mod MD_C[#wtMod]);
-        rng' = s4b;
-        edges' = edges.push(e0).push(e1).push(e2).push(e3);
+        .rng' = s4b;
+        .edges' = .edges.push(e0).push(e1).push(e2).push(e3);
     };
     res.edges
 }
@@ -179,13 +179,13 @@ local relax_edges(edges: [int], dist0: [int], hkeys0: [int], hvals0: [int], u: i
         pk = edges[ei] else #outOfBounds -> @sentinel 0;
         v = pk div MD_C[#wtShift];
         nd = du + bitAnd(pk, MD_C[#wtMask]);
-        dv = dist[v] else #outOfBounds -> @sentinel MD_C[#infDist];
+        dv = .dist[v] else #outOfBounds -> @sentinel MD_C[#infDist];
         if nd < dv {
-            dist' = if v >= 0 && v < dist.len { dist.set(v, nd) } else { dist };
-            (nk, nv) = pair_heap_push_raw(hkeys, hvals, nd, v);
-            hkeys' = nk;
-            hvals' = nv;
-        };
+            .dist' = if v >= 0 && v < .dist.len { .dist.set(v, nd) } else { .dist };
+            (nk, nv) = pair_heap_push_raw(.hkeys, .hvals, nd, v);
+            .hkeys' = nk;
+            .hvals' = nv;
+        }
     };
     (res.dist, res.hkeys, res.hvals)
 }
@@ -196,23 +196,23 @@ local run_dijkstra_core(edges: [int], n: int) -> [int] {
         initial .dist: [int] = init_dist(n);
         initial .hkeys: [int] = [0];
         initial .hvals: [int] = [0];
-        while hkeys.len > 0;
-        match pair_heap_pop_raw(hkeys, hvals) {
+        while .hkeys.len > 0;
+        match pair_heap_pop_raw(.hkeys, .hvals) {
             #empty -> {
-                hkeys' = [];
-                hvals' = [];
+                .hkeys' = [];
+                .hvals' = [];
             },
             (hk1, hv1, d, u) -> {
-                du = dist[u] else #outOfBounds -> @sentinel MD_C[#infDist];
+                du = .dist[u] else #outOfBounds -> @sentinel MD_C[#infDist];
                 if d > du {
-                    hkeys' = hk1;
-                    hvals' = hv1;
+                    .hkeys' = hk1;
+                    .hvals' = hv1;
                 } else {
-                    (d2, hk2, hv2) = relax_edges(edges, dist, hk1, hv1, u, d);
-                    dist' = d2;
-                    hkeys' = hk2;
-                    hvals' = hv2;
-                };
+                    (d2, hk2, hv2) = relax_edges(edges, .dist, hk1, hv1, u, d);
+                    .dist' = d2;
+                    .hkeys' = hk2;
+                    .hvals' = hv2;
+                }
             },
         };
     };
@@ -228,12 +228,12 @@ local summarize_dist(dist: [int], n: int) -> (int, int, int, int) {
         initial .chk = 0;
         while v < n && v < dist.len;
         dv = dist[v];
-        chk' = bitAnd(chk * MD_C[#chkMul] + dv, MD_C[#mask56]);
+        .chk' = bitAnd(.chk * MD_C[#chkMul] + dv, MD_C[#mask56]);
         if dv < MD_C[#infDist] {
-            reach' = reach + 1;
-            max_d' = if dv > max_d then dv else max_d;
-            sum_d' = sum_d + dv;
-        };
+            .reach' = .reach + 1;
+            .max_d' = if dv > .max_d then dv else .max_d;
+            .sum_d' = .sum_d + dv;
+        }
     };
     (res.reach, res.max_d, res.sum_d, res.chk)
 }
@@ -304,5 +304,5 @@ main(m: MainArgs) {
         m.stdout <- run_dijkstra(parse_n(arg_n, MD_C[#defDijkN]));
     } else {
         m.stdout <- run_mergesort(MD_C[#defSortN]) ++ run_dijkstra(MD_C[#defDijkN]);
-    };
+    }
 }

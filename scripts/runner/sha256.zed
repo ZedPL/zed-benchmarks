@@ -161,21 +161,21 @@ local expand_schedule(padded: [int], off: int) -> [int] {
         b2 = bitAnd(at_u(padded, base + 2), MASK_U8);
         b3 = bitAnd(at_u(padded, base + 3), MASK_U8);
         word = bitOr(bitOr(shl(b0, SHIFT_24), shl(b1, SHIFT_16)), bitOr(shl(b2, BITS_PER_BYTE), b3));
-        w' = w.push(word);
+        .w' = .w.push(word);
         j' = j + ONE;
     }.w;
     loop {
         initial j = SHA256_BLOCK_WORDS;
         initial .w = w16;
         while j < SHA256_ROUNDS;
-        w15 = at_u(w, j - 15);
-        w2 = at_u(w, j - 2);
-        w16_v = at_u(w, j - SHA256_BLOCK_WORDS);
-        w7 = at_u(w, j - 7);
+        w15 = at_u(.w, j - 15);
+        w2 = at_u(.w, j - 2);
+        w16_v = at_u(.w, j - SHA256_BLOCK_WORDS);
+        w7 = at_u(.w, j - 7);
         s0 = bitXor(bitXor(rotr32(w15, 7), rotr32(w15, 18)), shr(w15, 3));
         s1 = bitXor(bitXor(rotr32(w2, 17), rotr32(w2, 19)), shr(w2, 10));
         next = add32(add32(w16_v, s0), add32(w7, s1));
-        w' = w.push(next);
+        .w' = .w.push(next);
         j' = j + ONE;
     }.w
 }
@@ -201,23 +201,23 @@ local compress_block(h: [int], w: [int], k: [int]) -> [int] {
         initial .g = h6;
         initial .hh = h7;
         while i < SHA256_ROUNDS;
-        s1 = bitXor(bitXor(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25));
-        not_e = bitXor(e, MASK_U32);
-        ch = bitXor(bitAnd(e, f), bitAnd(not_e, g));
+        s1 = bitXor(bitXor(rotr32(.e, 6), rotr32(.e, 11)), rotr32(.e, 25));
+        not_e = bitXor(.e, MASK_U32);
+        ch = bitXor(bitAnd(.e, .f), bitAnd(not_e, .g));
         ki = at_u(k, i);
         wi = at_u(w, i);
-        t1 = add32(add32(add32(hh, s1), add32(ch, ki)), wi);
-        s0 = bitXor(bitXor(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22));
-        maj = bitXor(bitXor(bitAnd(a, b), bitAnd(a, c)), bitAnd(b, c));
+        t1 = add32(add32(add32(.hh, s1), add32(ch, ki)), wi);
+        s0 = bitXor(bitXor(rotr32(.a, 2), rotr32(.a, 13)), rotr32(.a, 22));
+        maj = bitXor(bitXor(bitAnd(.a, .b), bitAnd(.a, .c)), bitAnd(.b, .c));
         t2 = add32(s0, maj);
-        hh' = g;
-        g' = f;
-        f' = e;
-        e' = add32(d, t1);
-        d' = c;
-        c' = b;
-        b' = a;
-        a' = add32(t1, t2);
+        .hh' = .g;
+        .g' = .f;
+        .f' = .e;
+        .e' = add32(.d, t1);
+        .d' = .c;
+        .c' = .b;
+        .b' = .a;
+        .a' = add32(t1, t2);
         i' = i + ONE;
     };
     [
@@ -244,7 +244,7 @@ local pad_sha256_bytes(msg: [int]) -> [int] {
         initial i = ZERO;
         initial .acc = p1;
         while i < pad_zeros;
-        acc' = acc.push(ZERO);
+        .acc' = .acc.push(ZERO);
         i' = i + ONE;
     }.acc;
     loop {
@@ -252,7 +252,7 @@ local pad_sha256_bytes(msg: [int]) -> [int] {
         initial .acc = p2;
         while i < BITS_PER_BYTE;
         shift = max((7 - i) * BITS_PER_BYTE, ZERO);
-        acc' = acc.push(bitAnd(shr(bit_len, shift), MASK_U8));
+        .acc' = .acc.push(bitAnd(shr(bit_len, shift), MASK_U8));
         i' = i + ONE;
     }.acc
 }
@@ -266,14 +266,14 @@ sha256_u8_hex(msg: [int]) -> Utf8String {
         initial .st = sha256_iv();
         while off < padded.len;
         w = expand_schedule(padded, off);
-        st' = compress_block(st, w, k);
+        .st' = compress_block(.st, w, k);
         off' = off + SHA256_BLOCK_BYTES;
     }.st;
     loop {
         initial i = ZERO;
         initial .out = "";
         while i < BITS_PER_BYTE;
-        out' = out ++ word_be_hex(at_u(h, i));
+        .out' = .out ++ word_be_hex(at_u(h, i));
         i' = i + ONE;
     }.out
 }
@@ -283,7 +283,7 @@ sha256_str_hex(s: Utf8String) -> Utf8String {
     arr = loop i {
         initial .out: [int] = [];
         while i < s.byte_len;
-        out' = out.push(s.byte_at(i));
+        .out' = .out.push(s.byte_at(i));
     }.out;
     sha256_u8_hex(arr)
 }
@@ -292,5 +292,5 @@ sha256_str_hex(s: Utf8String) -> Utf8String {
 fnv1a64_str(s: Utf8String) -> int = loop i {
     initial .h = FNV64_OFFSET_BASIS;
     while i < s.byte_len;
-    h' = bitAnd(bitXor(h, s.byte_at(i)) * FNV64_PRIME, MASK_U64);
+    .h' = bitAnd(bitXor(.h, s.byte_at(i)) * FNV64_PRIME, MASK_U64);
 }.h;

@@ -37,16 +37,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=20000000]) -> int[0..=20
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b is int[48..=57] {
-                    next = acc * DEC_BASE + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N { next } else { MAX_N };
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_BASE + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N { next } else { MAX_N };
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw { parsed.acc } else { fallback }
     }
@@ -57,14 +57,14 @@ gen_squares(n: int[0..=20000000]) -> [int[0..=1040400]] = loop i {
     initial .out: [int[0..=1040400]] = [];
     while i < n;
     r = i mod SQ_MOD;
-    out' = out.push(r * r);
+    .out' = .out.push(r * r);
 }.out;
 
 /// Consumer folding the sum of all elements in [zs].
 sum_all(zs: [int[0..=1040400]]) -> int[0..] = loop i {
     initial .acc: int[0..] = 0;
     while i < zs.len;
-    acc' = acc + zs[i];
+    .acc' = .acc + zs[i];
 }.acc;
 
 /// Composes the range generator and consumer without manual loop fusion.

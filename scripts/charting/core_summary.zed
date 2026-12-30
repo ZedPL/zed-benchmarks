@@ -58,14 +58,14 @@ local collect_geomean_rows(doc: JsonDoc, bnodes: [int]) -> ([Utf8String], [f64],
             l_ms = lang_cold_ms(doc, l_ln);
             c_in = lang_pmu_insns(doc, c_ln);
             l_in = lang_pmu_insns(doc, l_ln);
-            rs' = if c_ms > 0.0 && l_ms > 0.0 { rs.push(l_ms / c_ms) } else { rs };
-            ps' = if c_in > 0.0 && l_in > 0.0 { ps.push(l_in / c_in) } else { ps };
+            .rs' = if c_ms > 0.0 && l_ms > 0.0 { .rs.push(l_ms / c_ms) } else { .rs };
+            .ps' = if c_in > 0.0 && l_in > 0.0 { .ps.push(l_in / c_in) } else { .ps };
         };
         g_rt = safe_geomean(rats.rs);
         g_pm = safe_geomean(rats.ps);
-        ls' = if g_rt > 0.0 { ls.push(lk) } else { ls };
-        rt_gm' = if g_rt > 0.0 { rt_gm.push(g_rt) } else { rt_gm };
-        pmu_gm' = if g_rt > 0.0 { pmu_gm.push(g_pm) } else { pmu_gm };
+        .ls' = if g_rt > 0.0 { .ls.push(lk) } else { .ls };
+        .rt_gm' = if g_rt > 0.0 { .rt_gm.push(g_rt) } else { .rt_gm };
+        .pmu_gm' = if g_rt > 0.0 { .pmu_gm.push(g_pm) } else { .pmu_gm };
     };
     (res.ls, res.rt_gm, res.pmu_gm)
 }
@@ -86,7 +86,7 @@ local geomean_panel(
     tl = loop k {
         initial .acc: [Utf8String] = [];
         while k < tks.len;
-        acc' = acc.push(fmt_ratio(tks[k]));
+        .acc' = .acc.push(fmt_ratio(tks[k]));
     }.acc;
     ref_x = scale_map(sc, 1.0);
     chrome = tufte_panel(px, py, pw, ph, title, xs, [])
@@ -107,7 +107,7 @@ local geomean_panel(
         is_z = lk == "zed";
         clr = if is_z { COLORS[#zed] } else { COLORS[#ink] };
         p = pill_label(px + bw + 8.0, yc + 4.0, fmt_ratio(v), clr, is_z, #start, is_z);
-        acc' = acc
+        .acc' = .acc
             .push(txt_node(px - 10.0, yc + 4.0, lang_display(lk), FONT_TICK, is_z, clr, #end))
             .push(rect_node(px, yc - bh * 0.5, bw, bh, BAR_RX, bar_style(lk)))
             .concat(p);
@@ -149,11 +149,11 @@ local collect_binary_sizes(doc: JsonDoc, bnodes: [int]) -> ([Utf8String], [f64])
             bn = bnodes[bi];
             ln = json_get(doc, langs_map_node(doc, bn), lk);
             b = if ln >= 0 { json_f64(doc, json_get(doc, ln, "stripped_binary_bytes"), 0.0) } else { 0.0 };
-            vs' = if b > 0.0 { vs.push(b) } else { vs };
+            .vs' = if b > 0.0 { .vs.push(b) } else { .vs };
         }.vs;
         gm = safe_geomean(vals);
-        ls' = if gm > 0.0 { ls.push(lk) } else { ls };
-        sz' = if gm > 0.0 { sz.push(gm) } else { sz };
+        .ls' = if gm > 0.0 { .ls.push(lk) } else { .ls };
+        .sz' = if gm > 0.0 { .sz.push(gm) } else { .sz };
     };
     (res.ls, res.sz)
 }
@@ -196,7 +196,7 @@ render_binary_size_svg(doc: JsonDoc) -> AuditedSvg {
         is_z = lk == "zed";
         clr = if is_z { COLORS[#zed] } else { COLORS[#ink] };
         p = pill_label(px + bw + 8.0, yc + 4.0, fmt_bytes(sz), clr, is_z, #start, is_z);
-        acc' = acc
+        .acc' = .acc
             .push(txt_node(px - 10.0, yc + 4.0, lang_display(lk), FONT_TICK, is_z, clr, #end))
             .push(rect_node(px, yc - 13.0, bw, 26.0, BAR_RX, bar_style(lk)))
             .concat(p);

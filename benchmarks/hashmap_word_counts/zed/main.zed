@@ -106,16 +106,16 @@ local run_events(n: int, key_space: int[1..], hot_span: int[1..]) -> (Map(int, i
         initial .unique = 0;
         initial .hits = 0;
         while i < n;
-        s1 = next_rng(rng);
+        s1 = next_rng(.rng);
         s2 = next_rng(s1);
         s3 = next_rng(s2);
         key = if s1 mod PCT_MOD < HOT_KEY_PCT then s2 mod hot_span else s2 mod key_space;
         delta = s3 mod DELTA_SPAN + 1;
-        prev = counts.get(key) else #notFound -> @sentinel 0;
-        counts' = counts.set(key, prev + delta);
-        unique' = if prev == 0 then unique + 1 else unique;
-        hits' = if prev > 0 then hits + 1 else hits;
-        rng' = s3;
+        prev = .counts.get(key) else #notFound -> @sentinel 0;
+        .counts' = .counts.set(key, prev + delta);
+        .unique' = if prev == 0 then .unique + 1 else .unique;
+        .hits' = if prev > 0 then .hits + 1 else .hits;
+        .rng' = s3;
     };
     (res.counts, res.unique, res.hits)
 }
@@ -132,13 +132,13 @@ local fold_histogram(counts: Map(int, int), key_space: int[1..]) -> (int, int, i
         while k < key_space;
         cnt = counts.get(k) else #notFound -> @sentinel 0;
         if cnt > 0 {
-            total' = total + cnt;
-            max_cnt' = if cnt > max_cnt then cnt else max_cnt;
-            b_low' = if cnt <= HIST_LOW_MAX then b_low + 1 else b_low;
-            b_mid' = if cnt > HIST_LOW_MAX && cnt <= HIST_MID_MAX then b_mid + 1 else b_mid;
-            b_high' = if cnt > HIST_MID_MAX then b_high + 1 else b_high;
-            chk' = fnv1a_step(fnv1a_step(chk, k), cnt);
-        };
+            .total' = .total + cnt;
+            .max_cnt' = if cnt > .max_cnt then cnt else .max_cnt;
+            .b_low' = if cnt <= HIST_LOW_MAX then .b_low + 1 else .b_low;
+            .b_mid' = if cnt > HIST_LOW_MAX && cnt <= HIST_MID_MAX then .b_mid + 1 else .b_mid;
+            .b_high' = if cnt > HIST_MID_MAX then .b_high + 1 else .b_high;
+            .chk' = fnv1a_step(fnv1a_step(.chk, k), cnt);
+        }
     };
     (res.total, res.max_cnt, res.b_low, res.b_mid, res.b_high, res.chk)
 }
@@ -180,16 +180,16 @@ local parse_nonneg_int(s: Utf8String, fallback: int[0..=2000000]) -> int[0..=200
             initial .saw = false;
             initial .done = false;
             while i < len;
-            if !done {
+            if !.done {
                 b = s.byte_at(i);
                 if b >= ASCII_ZERO && b <= ASCII_NINE {
-                    next = acc * DEC_RADIX + (b - ASCII_ZERO);
-                    acc' = if next <= MAX_N then next else MAX_N;
-                    saw' = true;
-                } else if saw {
-                    done' = true;
-                };
-            };
+                    next = .acc * DEC_RADIX + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
         };
         if parsed.saw then parsed.acc else fallback
     }
