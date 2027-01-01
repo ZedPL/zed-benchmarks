@@ -1,0 +1,469 @@
+//! Faithful pure-Zed port of `FastFilter/xorfilter` `Xor8` static membership filter (`xorfilter`).
+//!
+//! Uses flat unboxed SoA arrays (`[u64]` / `[int]`) updated in place via Perceus `RC == 1` reuse with
+//! exact `splitmix64`/`murmur64` hashing, 3-block peeling, and reverse assignment (`PortCaps = []`).
+
+PortCaps = [];
+
+import hash_util.{
+    U64_ONE,
+    U64_ZERO,
+    alloc_zeros_int,
+    alloc_zeros_u64,
+    ceil_nonneg,
+    fingerprint8,
+    mixsplit,
+    prune_duplicates_u64,
+    reduce32,
+    rotl64_21_lo32,
+    rotl64_42_lo32,
+    splitmix64_next,
+};
+
+/// Maximum peeling seed retry iterations before failing.
+local XOR8_MAX_ITERS = 1024;
+
+/// Immutable 8-bit Xor filter (`~0.39%` false positive rate, `~9.84 bits/key`).
+struct Xor8 { seed: u64, block_len: int, block_len_u: u64, fingerprints: [int] }
+
+/// Extracts block-0 slot index `h0 in [0, block_len)` from 64-bit [hash].
+local x8_h0(hash: u64, bl_u: u64) -> int = reduce32(hash, bl_u);
+
+/// Extracts block-1 slot index `h1 in [0, block_len)` from 64-bit [hash].
+local x8_h1(hash: u64, bl_u: u64) -> int = reduce32(rotl64_21_lo32(hash), bl_u);
+
+/// Extracts block-2 slot index `h2 in [0, block_len)` from 64-bit [hash].
+local x8_h2(hash: u64, bl_u: u64) -> int = reduce32(rotl64_42_lo32(hash), bl_u);
+
+/// Returns `true` if [key] is likely a member of [f] (zero false negatives).
+xor8_contains(f: Xor8, key: u64) -> bool {
+    hash = mixsplit(key, f.seed);
+    fp = fingerprint8(hash);
+    bl = f.block_len;
+    bl_u = f.block_len_u;
+    h0 = reduce32(hash, bl_u);
+    h1 = reduce32(rotl64_21_lo32(hash), bl_u) + bl;
+    h2 = reduce32(rotl64_42_lo32(hash), bl_u) + bl + bl;
+    fps = f.fingerprints;
+    flen = fps.len;
+    f0 = if h0 >= 0 && h0 < flen then fps[h0] else 0;
+    f1 = if h1 >= 0 && h1 < flen then fps[h1] else 0;
+    f2 = if h2 >= 0 && h2 < flen then fps[h2] else 0;
+    fp == bitXor(bitXor(f0, f1), f2)
+}
+
+/// Scans one block's `(xormask, count)` arrays for degree-1 entries into `(q_idx, q_hash, q_sz)`.
+local scan_count_one(
+    q_idx0: [int],
+    q_hash0: [u64],
+    sxor: [u64],
+    scnt: [int],
+    bl: int,
+) -> ([int], [u64], int) {
+    res = loop i {
+        initial .qi = q_idx0;
+        initial .qh = q_hash0;
+        initial .sz = 0;
+        while i < bl;
+        if (scnt[i] else #outOfBounds -> @sentinel 0) == 1 {
+            h = sxor[i] else #outOfBounds -> @sentinel U64_ZERO;
+            pos = .sz;
+            if pos >= 0 && pos < .qi.len && pos < .qh.len {
+                .qi' = .qi.set(pos, i);
+                .qh' = .qh.set(pos, h);
+            }
+            .sz' = pos + 1;
+        }
+    };
+    (res.qi, res.qh, res.sz)
+}
+
+/// Hashes all [keys] into the 3 block `(xormask, count)` SoA tables for candidate [seed].
+local insert_all_keys(
+    keys: [u64],
+    seed: u64,
+    bl_u: u64,
+    s0x0: [u64],
+    s0c0: [int],
+    s1x0: [u64],
+    s1c0: [int],
+    s2x0: [u64],
+    s2c0: [int],
+) -> ([u64], [int], [u64], [int], [u64], [int]) {
+    n = keys.len;
+    res = loop i {
+        initial .s0x = s0x0;
+        initial .s0c = s0c0;
+        initial .s1x = s1x0;
+        initial .s1c = s1c0;
+        initial .s2x = s2x0;
+        initial .s2c = s2c0;
+        while i < n;
+        k = keys[i] else #outOfBounds -> @sentinel U64_ZERO;
+        h = mixsplit(k, seed);
+        h0 = x8_h0(h, bl_u);
+        h1 = x8_h1(h, bl_u);
+        h2 = x8_h2(h, bl_u);
+        if h0 >= 0 && h0 < .s0x.len && h0 < .s0c.len {
+            .s0x' = .s0x.set(h0, bitXor(.s0x[h0], h));
+            .s0c' = .s0c.set(h0, .s0c[h0] + 1);
+        }
+        if h1 >= 0 && h1 < .s1x.len && h1 < .s1c.len {
+            .s1x' = .s1x.set(h1, bitXor(.s1x[h1], h));
+            .s1c' = .s1c.set(h1, .s1c[h1] + 1);
+        }
+        if h2 >= 0 && h2 < .s2x.len && h2 < .s2c.len {
+            .s2x' = .s2x.set(h2, bitXor(.s2x[h2], h));
+            .s2c' = .s2c.set(h2, .s2c[h2] + 1);
+        }
+    };
+    (res.s0x, res.s0c, res.s1x, res.s1c, res.s2x, res.s2c)
+}
+
+/// Decrements one neighbor bucket `(sx, sc)` by XORing out [h] and pushes onto `(qi, qh, qsz)` if degree 1.
+local peel_dec_neighbor(
+    sx0: [u64],
+    sc0: [int],
+    qi0: [int],
+    qh0: [u64],
+    qsz0: int,
+    slot: int,
+    h: u64,
+) -> ([u64], [int], [int], [u64], int) = if slot >= 0 && slot < sx0.len && slot < sc0.len {
+    nx = bitXor(sx0[slot], h);
+    nc = sc0[slot] - 1;
+    sx1 = sx0.set(slot, nx);
+    sc1 = sc0.set(slot, nc);
+    if nc == 1 && qsz0 >= 0 && qsz0 < qi0.len && qsz0 < qh0.len {
+        (sx1, sc1, qi0.set(qsz0, slot), qh0.set(qsz0, nx), qsz0 + 1)
+    } else { (sx1, sc1, qi0, qh0, qsz0) }
+} else { (sx0, sc0, qi0, qh0, qsz0) };
+
+/// Drains queue `q0` (block 0) during 3-way hypergraph peeling.
+local drain_q0(
+    bl_u: u64, st_i0: [int], st_h0: [u64], st_sz0: int,
+    q0i: [int], q0h: [u64], q0sz0: int,
+    q1i0: [int], q1h0: [u64], q1sz0: int,
+    q2i0: [int], q2h0: [u64], q2sz0: int,
+    s0c: [int], s1x0: [u64], s1c0: [int], s2x0: [u64], s2c0: [int],
+) -> ([int], [u64], int, [int], [u64], int, [int], [u64], int, [u64], [int], [u64], [int]) {
+    res = loop {
+        initial .sti = st_i0;
+        initial .sth = st_h0;
+        initial .ssz = st_sz0;
+        initial .q0sz = q0sz0;
+        initial .q1i = q1i0;
+        initial .q1h = q1h0;
+        initial .q1sz = q1sz0;
+        initial .q2i = q2i0;
+        initial .q2h = q2h0;
+        initial .q2sz = q2sz0;
+        initial .s1x = s1x0;
+        initial .s1c = s1c0;
+        initial .s2x = s2x0;
+        initial .s2c = s2c0;
+        while .q0sz > 0;
+        p = .q0sz - 1;
+        .q0sz' = p;
+        idx = q0i[p] else #outOfBounds -> @sentinel 0;
+        if (s0c[idx] else #outOfBounds -> @sentinel 0) != 0 {
+            h = q0h[p] else #outOfBounds -> @sentinel U64_ZERO;
+            sp = .ssz;
+            if sp >= 0 && sp < .sti.len && sp < .sth.len {
+                .sti' = .sti.set(sp, idx);
+                .sth' = .sth.set(sp, h);
+            }
+            .ssz' = sp + 1;
+            (.s1x', .s1c', .q1i', .q1h', .q1sz') = peel_dec_neighbor(
+                .s1x, .s1c, .q1i, .q1h, .q1sz, x8_h1(h, bl_u), h,
+            );
+            (.s2x', .s2c', .q2i', .q2h', .q2sz') = peel_dec_neighbor(
+                .s2x, .s2c, .q2i, .q2h, .q2sz, x8_h2(h, bl_u), h,
+            );
+        }
+    };
+    (
+        res.sti, res.sth, res.ssz, res.q1i, res.q1h, res.q1sz, res.q2i, res.q2h, res.q2sz,
+        res.s1x, res.s1c, res.s2x, res.s2c,
+    )
+}
+
+/// Drains queue `q1` (block 1) during 3-way hypergraph peeling.
+local drain_q1(
+    bl: int, bl_u: u64, st_i0: [int], st_h0: [u64], st_sz0: int,
+    q0i0: [int], q0h0: [u64], q0sz0: int,
+    q1i: [int], q1h: [u64], q1sz0: int,
+    q2i0: [int], q2h0: [u64], q2sz0: int,
+    s0x0: [u64], s0c0: [int], s1c: [int], s2x0: [u64], s2c0: [int],
+) -> ([int], [u64], int, [int], [u64], int, [int], [u64], int, [u64], [int], [u64], [int]) {
+    res = loop {
+        initial .sti = st_i0;
+        initial .sth = st_h0;
+        initial .ssz = st_sz0;
+        initial .q0i = q0i0;
+        initial .q0h = q0h0;
+        initial .q0sz = q0sz0;
+        initial .q1sz = q1sz0;
+        initial .q2i = q2i0;
+        initial .q2h = q2h0;
+        initial .q2sz = q2sz0;
+        initial .s0x = s0x0;
+        initial .s0c = s0c0;
+        initial .s2x = s2x0;
+        initial .s2c = s2c0;
+        while .q1sz > 0;
+        p = .q1sz - 1;
+        .q1sz' = p;
+        idx = q1i[p] else #outOfBounds -> @sentinel 0;
+        if (s1c[idx] else #outOfBounds -> @sentinel 0) != 0 {
+            h = q1h[p] else #outOfBounds -> @sentinel U64_ZERO;
+            sp = .ssz;
+            if sp >= 0 && sp < .sti.len && sp < .sth.len {
+                .sti' = .sti.set(sp, idx + bl);
+                .sth' = .sth.set(sp, h);
+            }
+            .ssz' = sp + 1;
+            (.s0x', .s0c', .q0i', .q0h', .q0sz') = peel_dec_neighbor(
+                .s0x, .s0c, .q0i, .q0h, .q0sz, x8_h0(h, bl_u), h,
+            );
+            (.s2x', .s2c', .q2i', .q2h', .q2sz') = peel_dec_neighbor(
+                .s2x, .s2c, .q2i, .q2h, .q2sz, x8_h2(h, bl_u), h,
+            );
+        }
+    };
+    (
+        res.sti, res.sth, res.ssz, res.q0i, res.q0h, res.q0sz, res.q2i, res.q2h, res.q2sz,
+        res.s0x, res.s0c, res.s2x, res.s2c,
+    )
+}
+
+/// Drains queue `q2` (block 2) during 3-way hypergraph peeling.
+local drain_q2(
+    bl: int, bl_u: u64, st_i0: [int], st_h0: [u64], st_sz0: int,
+    q0i0: [int], q0h0: [u64], q0sz0: int,
+    q1i0: [int], q1h0: [u64], q1sz0: int,
+    q2i: [int], q2h: [u64], q2sz0: int,
+    s0x0: [u64], s0c0: [int], s1x0: [u64], s1c0: [int], s2c: [int],
+) -> ([int], [u64], int, [int], [u64], int, [int], [u64], int, [u64], [int], [u64], [int]) {
+    bl2 = bl + bl;
+    res = loop {
+        initial .sti = st_i0;
+        initial .sth = st_h0;
+        initial .ssz = st_sz0;
+        initial .q0i = q0i0;
+        initial .q0h = q0h0;
+        initial .q0sz = q0sz0;
+        initial .q1i = q1i0;
+        initial .q1h = q1h0;
+        initial .q1sz = q1sz0;
+        initial .q2sz = q2sz0;
+        initial .s0x = s0x0;
+        initial .s0c = s0c0;
+        initial .s1x = s1x0;
+        initial .s1c = s1c0;
+        while .q2sz > 0;
+        p = .q2sz - 1;
+        .q2sz' = p;
+        idx = q2i[p] else #outOfBounds -> @sentinel 0;
+        if (s2c[idx] else #outOfBounds -> @sentinel 0) != 0 {
+            h = q2h[p] else #outOfBounds -> @sentinel U64_ZERO;
+            sp = .ssz;
+            if sp >= 0 && sp < .sti.len && sp < .sth.len {
+                .sti' = .sti.set(sp, idx + bl2);
+                .sth' = .sth.set(sp, h);
+            }
+            .ssz' = sp + 1;
+            (.s0x', .s0c', .q0i', .q0h', .q0sz') = peel_dec_neighbor(
+                .s0x, .s0c, .q0i, .q0h, .q0sz, x8_h0(h, bl_u), h,
+            );
+            (.s1x', .s1c', .q1i', .q1h', .q1sz') = peel_dec_neighbor(
+                .s1x, .s1c, .q1i, .q1h, .q1sz, x8_h1(h, bl_u), h,
+            );
+        }
+    };
+    (
+        res.sti, res.sth, res.ssz, res.q0i, res.q0h, res.q0sz, res.q1i, res.q1h, res.q1sz,
+        res.s0x, res.s0c, res.s1x, res.s1c,
+    )
+}
+
+/// Runs one full peeling attempt for [keys] under [seed], returning `(stack_idx, stack_hash, stacksize)`.
+local run_peel_attempt(
+    keys: [u64],
+    seed: u64,
+    bl: int,
+    bl_u: u64,
+    sti0: [int],
+    sth0: [u64],
+    q0i0: [int],
+    q0h0: [u64],
+    q1i0: [int],
+    q1h0: [u64],
+    q2i0: [int],
+    q2h0: [u64],
+) -> ([int], [u64], int, [int], [u64], [int], [u64], [int], [u64]) {
+    (s0x, s0c, s1x, s1c, s2x, s2c) = insert_all_keys(
+        keys,
+        seed,
+        bl_u,
+        alloc_zeros_u64(bl),
+        alloc_zeros_int(bl),
+        alloc_zeros_u64(bl),
+        alloc_zeros_int(bl),
+        alloc_zeros_u64(bl),
+        alloc_zeros_int(bl),
+    );
+    (q0i1, q0h1, q0sz1) = scan_count_one(q0i0, q0h0, s0x, s0c, bl);
+    (q1i1, q1h1, q1sz1) = scan_count_one(q1i0, q1h0, s1x, s1c, bl);
+    (q2i1, q2h1, q2sz1) = scan_count_one(q2i0, q2h0, s2x, s2c, bl);
+    peel = loop {
+        initial .sti = sti0;
+        initial .sth = sth0;
+        initial .ssz = 0;
+        initial .q0i = q0i1;
+        initial .q0h = q0h1;
+        initial .q0sz = q0sz1;
+        initial .q1i = q1i1;
+        initial .q1h = q1h1;
+        initial .q1sz = q1sz1;
+        initial .q2i = q2i1;
+        initial .q2h = q2h1;
+        initial .q2sz = q2sz1;
+        initial .s0x = s0x;
+        initial .s0c = s0c;
+        initial .s1x = s1x;
+        initial .s1c = s1c;
+        initial .s2x = s2x;
+        initial .s2c = s2c;
+        while .q0sz + .q1sz + .q2sz > 0;
+        (a_sti, a_sth, a_ssz, a_q1i, a_q1h, a_q1sz, a_q2i, a_q2h, a_q2sz, a_s1x, a_s1c, a_s2x, a_s2c) =
+            drain_q0(
+                bl_u, .sti, .sth, .ssz, .q0i, .q0h, .q0sz, .q1i, .q1h, .q1sz, .q2i, .q2h, .q2sz,
+                .s0c, .s1x, .s1c, .s2x, .s2c,
+            );
+        (b_sti, b_sth, b_ssz, b_q0i, b_q0h, b_q0sz, b_q2i, b_q2h, b_q2sz, b_s0x, b_s0c, b_s2x, b_s2c) =
+            drain_q1(
+                bl, bl_u, a_sti, a_sth, a_ssz, .q0i, .q0h, 0, a_q1i, a_q1h, a_q1sz, a_q2i, a_q2h,
+                a_q2sz, .s0x, .s0c, a_s1c, a_s2x, a_s2c,
+            );
+        (c_sti, c_sth, c_ssz, c_q0i, c_q0h, c_q0sz, c_q1i, c_q1h, c_q1sz, c_s0x, c_s0c, c_s1x, c_s1c) =
+            drain_q2(
+                bl, bl_u, b_sti, b_sth, b_ssz, b_q0i, b_q0h, b_q0sz, a_q1i, a_q1h, 0, b_q2i, b_q2h,
+                b_q2sz, b_s0x, b_s0c, a_s1x, a_s1c, b_s2c,
+            );
+        .sti' = c_sti;
+        .sth' = c_sth;
+        .ssz' = c_ssz;
+        .q0i' = c_q0i;
+        .q0h' = c_q0h;
+        .q0sz' = c_q0sz;
+        .q1i' = c_q1i;
+        .q1h' = c_q1h;
+        .q1sz' = c_q1sz;
+        .q2i' = b_q2i;
+        .q2h' = b_q2h;
+        .q2sz' = 0;
+        .s0x' = c_s0x;
+        .s0c' = c_s0c;
+        .s1x' = c_s1x;
+        .s1c' = c_s1c;
+        .s2x' = b_s2x;
+        .s2c' = b_s2c;
+    };
+    (peel.sti, peel.sth, peel.ssz, peel.q0i, peel.q0h, peel.q1i, peel.q1h, peel.q2i, peel.q2h)
+}
+
+/// Assigns fingerprints in reverse peeling order, producing the final `Xor8.fingerprints` table.
+local assign_xor8_fingerprints(
+    sti: [int],
+    sth: [u64],
+    size: int,
+    bl: int,
+    bl_u: u64,
+    cap: int,
+) -> [int] {
+    bl2 = bl + bl;
+    loop {
+        initial .fp = alloc_zeros_int(cap);
+        initial .s = size;
+        while .s > 0;
+        p = .s - 1;
+        .s' = p;
+        idx = sti[p] else #outOfBounds -> @sentinel 0;
+        h = sth[p] else #outOfBounds -> @sentinel U64_ZERO;
+        v0 = fingerprint8(h);
+        val = if idx < bl {
+            f1 = .fp[x8_h1(h, bl_u) + bl] else #outOfBounds -> @sentinel 0;
+            f2 = .fp[x8_h2(h, bl_u) + bl2] else #outOfBounds -> @sentinel 0;
+            bitXor(v0, bitXor(f1, f2))
+        } else if idx < bl2 {
+            f0 = .fp[x8_h0(h, bl_u)] else #outOfBounds -> @sentinel 0;
+            f2 = .fp[x8_h2(h, bl_u) + bl2] else #outOfBounds -> @sentinel 0;
+            bitXor(v0, bitXor(f0, f2))
+        } else {
+            f0 = .fp[x8_h0(h, bl_u)] else #outOfBounds -> @sentinel 0;
+            f1 = .fp[x8_h1(h, bl_u) + bl] else #outOfBounds -> @sentinel 0;
+            bitXor(v0, bitXor(f0, f1))
+        };
+        if idx >= 0 && idx < .fp.len {
+            .fp' = .fp.set(idx, val);
+        }
+    }.fp
+}
+
+/// Builds an [Xor8] filter for [keys_in] matching `github.com/FastFilter/xorfilter.Populate`.
+xor8_populate(keys_in: [u64]) -> Xor8 | #err {
+    size0 = keys_in.len;
+    if size0 == 0 { #err } else {
+        cap0 = 32 + ceil_nonneg(1.23 * f64(size0));
+        cap = (cap0 div 3) * 3;
+        bl = cap div 3;
+        bl_u: u64 = u64(bl);
+        (rng0, seed0) = splitmix64_next(U64_ONE);
+        st = loop {
+            initial .iter = 0;
+            initial .done = false;
+            initial .keys = keys_in;
+            initial .rng = rng0;
+            initial .seed = seed0;
+            initial .sti = alloc_zeros_int(size0);
+            initial .sth = alloc_zeros_u64(size0);
+            initial .ssz = 0;
+            initial .q0i = alloc_zeros_int(bl);
+            initial .q0h = alloc_zeros_u64(bl);
+            initial .q1i = alloc_zeros_int(bl);
+            initial .q1h = alloc_zeros_u64(bl);
+            initial .q2i = alloc_zeros_int(bl);
+            initial .q2h = alloc_zeros_u64(bl);
+            while !.done && .iter < XOR8_MAX_ITERS;
+            it_n = .iter + 1;
+            .iter' = it_n;
+            (sti1, sth1, ssz1, q0i1, q0h1, q1i1, q1h1, q2i1, q2h1) = run_peel_attempt(
+                .keys, .seed, bl, bl_u, .sti, .sth, .q0i, .q0h, .q1i, .q1h, .q2i, .q2h,
+            );
+            .sti' = sti1;
+            .sth' = sth1;
+            .ssz' = ssz1;
+            .q0i' = q0i1;
+            .q0h' = q0h1;
+            .q1i' = q1i1;
+            .q1h' = q1h1;
+            .q2i' = q2i1;
+            .q2h' = q2h1;
+            if ssz1 == .keys.len {
+                .done' = true;
+            } else {
+                if it_n == 10 {
+                    .keys' = prune_duplicates_u64(.keys);
+                }
+                (nrng, nseed) = splitmix64_next(.rng);
+                .rng' = nrng;
+                .seed' = nseed;
+            }
+        };
+        if !st.done { #err } else {
+            fp = assign_xor8_fingerprints(st.sti, st.sth, st.keys.len, bl, bl_u, cap);
+            Xor8(seed: st.seed, block_len: bl, block_len_u: bl_u, fingerprints: fp)
+        }
+    }
+}

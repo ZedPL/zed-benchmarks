@@ -1,0 +1,377 @@
+//! Faithful pure-Zed port of `FastFilter/xorfilter` `BinaryFuse8` filter (`xorfilter`).
+//!
+//! Mirrors Daniel Lemire & Thomas Mueller Graf's 3-wise BinaryFuse8 filter (`~9.18 bits/key`, `~0.39%`
+//! false positive rate) with exact counting-sort bucketing, branchless peeling, and reverse assignment
+//! (`PortCaps = []`).
+
+PortCaps = [];
+
+import hash_util.{
+    BYTE_MASK,
+    U32_MASK64,
+    U64_ONE,
+    U64_ZERO,
+    alloc_zeros_int,
+    alloc_zeros_u64,
+    bf_calc_segment_length,
+    bf_calc_size_factor,
+    fingerprint8,
+    mixsplit,
+    prune_duplicates_u64,
+    round_nonneg,
+    set_i,
+    set_u,
+    splitmix64_next,
+    u64_lo32_int,
+    u64_mulhi_u32,
+    u64_shr18_lo32_int,
+};
+
+/// Maximum peeling seed retry iterations before failing.
+local BF8_MAX_ITERS = 1024;
+
+/// 32-bit unsigned bitmask (`0xFFFF_FFFF`).
+local MASK32 = 4294967295;
+
+/// Immutable 8-bit Binary Fuse filter (`~0.39%` false positive rate, `~9.18 bits/key`).
+struct BinaryFuse8 {
+    seed: u64,
+    seg_len: int,
+    seg_mask: int,
+    seg_cnt: int,
+    seg_cnt_len_u: u64,
+    fingerprints: [int],
+}
+
+/// Computes the 3 BinaryFuse8 slot indices `(h0, h1, h2)` from 64-bit [hash].
+local bf8_hashes(hash: u64, seg_len: int, seg_mask: int, seg_cnt_len_u: u64) -> (int, int, int) {
+    h0 = u64_mulhi_u32(hash, seg_cnt_len_u);
+    h1_base = h0 + seg_len;
+    h2_base = h1_base + seg_len;
+    h1 = bitXor(h1_base, bitAnd(u64_shr18_lo32_int(hash), seg_mask));
+    h2 = bitXor(h2_base, bitAnd(u64_lo32_int(hash), seg_mask));
+    (h0, h1, h2)
+}
+
+/// Returns `true` if [key] is likely a member of [f] (zero false negatives).
+bf8_contains(f: BinaryFuse8, key: u64) -> bool {
+    hash = mixsplit(key, f.seed);
+    fp = fingerprint8(hash);
+    (h0, h1, h2) = bf8_hashes(hash, f.seg_len, f.seg_mask, f.seg_cnt_len_u);
+    fps = f.fingerprints;
+    flen = fps.len;
+    f0 = if h0 >= 0 && h0 < flen then fps[h0] else 0;
+    f1 = if h1 >= 0 && h1 < flen then fps[h1] else 0;
+    f2 = if h2 >= 0 && h2 < flen then fps[h2] else 0;
+    bitXor(fp, bitXor(bitXor(f0, f1), f2)) == 0
+}
+
+/// Computes smallest `block_bits >= 1` with `(1 << block_bits) >= seg_cnt`.
+local calc_block_bits(seg_cnt: int) -> int[1..=30] {
+    loop {
+        initial .b: int[1..=30] = 1;
+        while shl(1, .b) < seg_cnt && .b < 30;
+        .b' = .b + 1;
+    }.b
+}
+
+/// Counting-sort buckets all [keys] into `reverse_order` using top `block_bits` of `mixsplit(k, seed)`.
+local bucket_keys(
+    keys: [u64],
+    seed: u64,
+    seg_cnt: int,
+    rev0: [u64],
+) -> [u64] {
+    size = keys.len;
+    bb = calc_block_bits(seg_cnt);
+    bcnt = shl(1, bb);
+    bmask = bcnt - 1;
+    bcnt_u: u64 = u64(bcnt);
+    sp0 = loop i {
+        initial .sp = alloc_zeros_int(bcnt);
+        while i < bcnt;
+        pos = shr(i * size, bb);
+        if i >= 0 && i < .sp.len {
+            .sp' = .sp.set(i, pos);
+        }
+    }.sp;
+    loop i {
+        initial .rev = rev0;
+        initial .sp = sp0;
+        while i < size;
+        k = keys[i] else #outOfBounds -> @sentinel U64_ZERO;
+        h = mixsplit(k, seed);
+        s0 = u64_mulhi_u32(h, bcnt_u);
+        s1 = loop {
+            initial .si = s0;
+            while (.rev[.sp[.si] else #outOfBounds -> @sentinel 0] else #outOfBounds -> @sentinel U64_ONE)
+                != U64_ZERO;
+            .si' = bitAnd(.si + 1, bmask);
+        }.si;
+        p = .sp[s1] else #outOfBounds -> @sentinel 0;
+        if p >= 0 && p < .rev.len {
+            .rev' = .rev.set(p, h);
+        }
+        if s1 >= 0 && s1 < .sp.len {
+            .sp' = .sp.set(s1, p + 1);
+        }
+    }.rev
+}
+
+/// Populates `(t2count, t2hash)` from bucketed hashes in [rev], detecting duplicates & count overflow.
+local fill_t2_tables(
+    rev: [u64],
+    size: int,
+    cap: int,
+    seg_len: int,
+    seg_mask: int,
+    seg_cnt_len_u: u64,
+) -> ([int], [u64], int, int) {
+    res = loop i {
+        initial .tc = alloc_zeros_int(cap);
+        initial .th = alloc_zeros_u64(cap);
+        initial .dups = 0;
+        initial .err = 0;
+        while i < size;
+        h = rev[i] else #outOfBounds -> @sentinel U64_ZERO;
+        (i1, i2, i3) = bf8_hashes(h, seg_len, seg_mask, seg_cnt_len_u);
+        c1 = bitAnd((.tc[i1] else #outOfBounds -> @sentinel 0) + 4, BYTE_MASK);
+        h1 = bitXor(.th[i1] else #outOfBounds -> @sentinel U64_ZERO, h);
+        c2 = bitXor(bitAnd((.tc[i2] else #outOfBounds -> @sentinel 0) + 4, BYTE_MASK), 1);
+        h2 = bitXor(.th[i2] else #outOfBounds -> @sentinel U64_ZERO, h);
+        c3 = bitXor(bitAnd((.tc[i3] else #outOfBounds -> @sentinel 0) + 4, BYTE_MASK), 2);
+        h3 = bitXor(.th[i3] else #outOfBounds -> @sentinel U64_ZERO, h);
+        is_dup = bitAnd(bitAnd(h1, h2), h3) == U64_ZERO
+            && (h1 == U64_ZERO && c1 == 8 || h2 == U64_ZERO && c2 == 8 || h3 == U64_ZERO && c3 == 8);
+        if is_dup {
+            .dups' = .dups + 1;
+            nc1 = bitAnd(c1 - 4, BYTE_MASK);
+            nc2 = bitXor(bitAnd(c2 - 4, BYTE_MASK), 1);
+            nc3 = bitXor(bitAnd(c3 - 4, BYTE_MASK), 2);
+            .tc' = set_i(set_i(set_i(.tc, i1, nc1), i2, nc2), i3, nc3);
+            if nc1 < 4 || nc2 < 4 || nc3 < 4 {
+                .err' = 1;
+            }
+        } else {
+            .tc' = set_i(set_i(set_i(.tc, i1, c1), i2, c2), i3, c3);
+            .th' = set_u(set_u(set_u(.th, i1, h1), i2, h2), i3, h3);
+            if c1 < 4 || c2 < 4 || c3 < 4 {
+                .err' = 1;
+            }
+        }
+    };
+    (res.tc, res.th, res.dups, res.err)
+}
+
+/// Scans `t2count` for degree-1 slots into `alone`, returning `(alone, qsize)`.
+local scan_alone(alone0: [int], tc: [int], cap: int) -> ([int], int) {
+    res = loop i {
+        initial .al = alone0;
+        initial .qsz = 0;
+        while i < cap;
+        pos = .qsz;
+        if pos >= 0 && pos < .al.len {
+            .al' = .al.set(pos, i);
+        }
+        if shr(tc[i] else #outOfBounds -> @sentinel 0, 2) == 1 {
+            .qsz' = pos + 1;
+        }
+    };
+    (res.al, res.qsz)
+}
+
+/// Branchlessly computes neighbor slots and XOR adjustments `(other1, other2, f1, f2)` for [found].
+local peel_neighbors(
+    idx: int,
+    hash: u64,
+    found: int,
+    seg_len: int,
+    seg_mask: int,
+    seg_xor_m2: int,
+) -> (int, int, int, int) {
+    h01 = bitAnd(u64_shr18_lo32_int(hash), seg_mask);
+    h02 = bitAnd(u64_lo32_int(hash), seg_mask);
+    is0 = if found == 0 then MASK32 else 0;
+    is1 = if bitAnd(found, 1) != 0 then MASK32 else 0;
+    is2 = if shr(found, 1) != 0 then MASK32 else 0;
+    n_is0 = bitXor(MASK32, is0);
+    n_is1 = bitXor(MASK32, is1);
+    n_is2 = bitXor(MASK32, is2);
+    o1_base = bitAnd(idx + bitXor(seg_len, bitAnd(seg_xor_m2, is2)), MASK32);
+    o2_base = bitAnd(idx - bitXor(seg_len, bitAnd(seg_xor_m2, is0)), MASK32);
+    other1 = bitXor(o1_base, bitXor(bitAnd(h01, n_is2), bitAnd(h02, n_is0)));
+    other2 = bitXor(o2_base, bitXor(bitAnd(h01, n_is0), bitAnd(h02, n_is1)));
+    f1 = bitOr(bitAnd(is0, 1), bitAnd(is1, 2));
+    f2 = bitOr(bitAnd(is0, 2), bitAnd(is2, 1));
+    (other1, other2, f1, f2)
+}
+
+/// Executes the branchless BinaryFuse8 peeling queue loop, returning `(rev_order, rev_h, stacksize)`.
+local peel_bf8_queue(
+    alone0: [int],
+    qsz0: int,
+    tc0: [int],
+    th0: [u64],
+    rev0: [u64],
+    revh0: [int],
+    seg_len: int,
+    seg_mask: int,
+) -> ([u64], [int], int, [int]) {
+    neg_2seg = bitAnd(0 - 2 * seg_len, MASK32);
+    seg_xor_m2 = bitXor(seg_len, neg_2seg);
+    res = loop {
+        initial .al = alone0;
+        initial .qsz = qsz0;
+        initial .tc = tc0;
+        initial .th = th0;
+        initial .rev = rev0;
+        initial .revh = revh0;
+        initial .ssz = 0;
+        while .qsz > 0;
+        p = .qsz - 1;
+        idx = .al[p] else #outOfBounds -> @sentinel 0;
+        c_idx = .tc[idx] else #outOfBounds -> @sentinel 0;
+        if shr(c_idx, 2) == 1 {
+            h = .th[idx] else #outOfBounds -> @sentinel U64_ZERO;
+            found = bitAnd(c_idx, 3);
+            sp = .ssz;
+            if sp >= 0 && sp < .revh.len && sp < .rev.len {
+                .revh' = .revh.set(sp, found);
+                .rev' = .rev.set(sp, h);
+            }
+            .ssz' = sp + 1;
+            (o1, o2, f1, f2) = peel_neighbors(idx, h, found, seg_len, seg_mask, seg_xor_m2);
+            al1 = if p >= 0 && p < .al.len then .al.set(p, o1) else .al;
+            c_o1 = .tc[o1] else #outOfBounds -> @sentinel 0;
+            q1 = if shr(c_o1, 2) == 2 then p + 1 else p;
+            tc1 = if o1 >= 0 && o1 < .tc.len then .tc.set(o1, bitXor(bitAnd(c_o1 - 4, BYTE_MASK), f1))
+                else .tc;
+            th1 = if o1 >= 0 && o1 < .th.len then .th.set(o1, bitXor(.th[o1], h)) else .th;
+            al2 = if q1 >= 0 && q1 < al1.len then al1.set(q1, o2) else al1;
+            c_o2 = tc1[o2] else #outOfBounds -> @sentinel 0;
+            q2 = if shr(c_o2, 2) == 2 then q1 + 1 else q1;
+            tc2 = if o2 >= 0 && o2 < tc1.len then tc1.set(o2, bitXor(bitAnd(c_o2 - 4, BYTE_MASK), f2))
+                else tc1;
+            th2 = if o2 >= 0 && o2 < th1.len then th1.set(o2, bitXor(th1[o2], h)) else th1;
+            .al' = al2;
+            .qsz' = q2;
+            .tc' = tc2;
+            .th' = th2;
+        } else {
+            .qsz' = p;
+        }
+    };
+    (res.rev, res.revh, res.ssz, res.al)
+}
+
+/// Assigns BinaryFuse8 fingerprints in reverse peeled order.
+local assign_bf8_fingerprints(
+    rev: [u64],
+    revh: [int],
+    size: int,
+    cap: int,
+    seg_len: int,
+    seg_mask: int,
+    seg_cnt_len_u: u64,
+) -> [int] = loop {
+    initial .fp = alloc_zeros_int(cap);
+    initial .i = size - 1;
+    while .i >= 0;
+    idx = .i;
+    .i' = idx - 1;
+    h = rev[idx] else #outOfBounds -> @sentinel U64_ZERO;
+    xor2 = fingerprint8(h);
+    (h0, h1, h2) = bf8_hashes(h, seg_len, seg_mask, seg_cnt_len_u);
+    found = revh[idx] else #outOfBounds -> @sentinel 0;
+    (dst, o1, o2) = if found == 0 { (h0, h1, h2) } else if found == 1 { (h1, h2, h0) } else {
+        (h2, h0, h1)
+    };
+    f1 = .fp[o1] else #outOfBounds -> @sentinel 0;
+    f2 = .fp[o2] else #outOfBounds -> @sentinel 0;
+    val = bitXor(xor2, bitXor(f1, f2));
+    if dst >= 0 && dst < .fp.len {
+        .fp' = .fp.set(dst, val);
+    }
+}.fp;
+
+/// Builds a [BinaryFuse8] filter for [keys_in] matching `github.com/FastFilter/xorfilter.NewBinaryFuse`.
+bf8_populate(keys_in: [u64]) -> BinaryFuse8 | #err {
+    size0 = keys_in.len;
+    sl0_pos = bf_calc_segment_length(size0);
+    sl0: int = sl0_pos;
+    cap_est = if size0 > 1 then round_nonneg(f64(size0) * bf_calc_size_factor(size0)) else 0;
+    tseg0 = (cap_est + sl0_pos - 1) div sl0_pos;
+    tseg = if tseg0 < 3 then 3 else tseg0;
+    sc0 = tseg - 2;
+    cap = tseg * sl0;
+    (rng0, seed0) = splitmix64_next(U64_ONE);
+    st = loop {
+        initial .iter = 0;
+        initial .done = false;
+        initial .keys = keys_in;
+        initial .rng = rng0;
+        initial .seed = seed0;
+        initial .sl = sl0;
+        initial .sm = sl0 - 1;
+        initial .sc = sc0;
+        initial .scl_u: u64 = u64(sc0 * sl0);
+        initial .al = alloc_zeros_int(cap);
+        initial .revh = alloc_zeros_int(if size0 > 0 then size0 else 1);
+        initial .rev = set_u(alloc_zeros_u64(size0 + 1), size0, U64_ONE);
+        initial .ssz = 0;
+        while !.done && .iter < BF8_MAX_ITERS;
+        it_n = .iter + 1;
+        .iter' = it_n;
+        sz = .keys.len;
+        (sl1, sm1, sc1) = if sz > 4 && sz < 1000000 && it_n mod 4 == 2 {
+            nsl = .sl div 2;
+            (nsl, nsl - 1, .sc * 2 + 2)
+        } else if sz > 4 && sz < 1000000 && it_n mod 4 == 3 {
+            nsl = .sl * 2;
+            (nsl, nsl - 1, .sc div 2 - 1)
+        } else { (.sl, .sm, .sc) };
+        scl_u1: u64 = u64(sc1 * sl1);
+        .sl' = sl1;
+        .sm' = sm1;
+        .sc' = sc1;
+        .scl_u' = scl_u1;
+        rev_b = bucket_keys(.keys, .seed, sc1, .rev);
+        (tc, th, dups, err) = fill_t2_tables(rev_b, sz, cap, sl1, sm1, scl_u1);
+        if err == 1 {
+            .rev' = set_u(alloc_zeros_u64(sz + 1), sz, U64_ONE);
+            (nrng, nseed) = splitmix64_next(.rng);
+            .rng' = nrng;
+            .seed' = nseed;
+        } else {
+            (al1, qsz) = scan_alone(.al, tc, cap);
+            (rev_p, revh_p, ssz, al2) = peel_bf8_queue(al1, qsz, tc, th, rev_b, .revh, sl1, sm1);
+            .al' = al2;
+            .revh' = revh_p;
+            .ssz' = ssz;
+            if ssz + dups == sz {
+                .rev' = rev_p;
+                .done' = true;
+            } else {
+                nk = if dups > 0 then prune_duplicates_u64(.keys) else .keys;
+                .keys' = nk;
+                .rev' = set_u(alloc_zeros_u64(nk.len + 1), nk.len, U64_ONE);
+                (nrng, nseed) = splitmix64_next(.rng);
+                .rng' = nrng;
+                .seed' = nseed;
+            }
+        }
+    };
+    if !st.done { #err } else {
+        fp = if st.ssz > 0 {
+            assign_bf8_fingerprints(st.rev, st.revh, st.ssz, cap, st.sl, st.sm, st.scl_u)
+        } else { alloc_zeros_int(cap) };
+        BinaryFuse8(
+            seed: st.seed,
+            seg_len: st.sl,
+            seg_mask: st.sm,
+            seg_cnt: st.sc,
+            seg_cnt_len_u: st.scl_u,
+            fingerprints: fp,
+        )
+    }
+}

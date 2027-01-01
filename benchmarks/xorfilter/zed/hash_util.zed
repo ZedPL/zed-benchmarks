@@ -1,0 +1,227 @@
+//! Exact 64-bit hashing, 128-bit multiply-high, FNV-1a, and BinaryFuse parameter helpers (`xorfilter`).
+//!
+//! Faithful port of the hashing and sizing primitives from `github.com/FastFilter/xorfilter` using Zed's
+//! native zero-BigInt `u64` / `u128` wrapping arithmetic (`PortCaps = []`).
+
+PortCaps = [];
+
+/// `2^64` modulus for exact native 64-bit wrapping addition and multiplication (`u128 -> u64`).
+U64_MOD: u128 = 18446744073709551616;
+
+/// Zero value typed as `u64`.
+U64_ZERO: u64 = 0;
+
+/// Unit value typed as `u64`.
+U64_ONE: u64 = 1;
+
+/// Lower 32-bit mask as `u64` (`0xFFFF_FFFF`).
+U32_MASK64: u64 = 4294967295;
+
+/// Lower 8-bit mask as `u64` (`0xFF`).
+U8_MASK64: u64 = 255;
+
+/// `u64` shift constants for zero-BigInt native `shl`/`shr`.
+U64_SH18: u64 = 18;
+U64_SH21: u64 = 21;
+U64_SH22: u64 = 22;
+U64_SH32: u64 = 32;
+U64_SH42: u64 = 42;
+U64_SH43: u64 = 43;
+
+/// Lower 8-bit mask (`0xFF`).
+BYTE_MASK = 255;
+
+/// Lower 32-bit mask (`0xFFFF_FFFF`) for FNV-1a.
+FNV_MASK32 = 4294967295;
+
+/// Canonical 32-bit FNV-1a offset basis (`0x811C_9DC5`).
+local FNV1A_OFFSET = 2166136261;
+
+/// Canonical 32-bit FNV-1a prime (`0x0100_0193`).
+local FNV1A_PRIME = 16777619;
+
+/// Murmur64 first mixing multiplier (`0xFF51_AFD7_ED55_8CCD`).
+local MURMUR_M1: u64 = 18397679294719823053;
+
+/// Murmur64 second mixing multiplier (`0xC4CE_B9FE_1A85_EC53`).
+local MURMUR_M2: u64 = 14181476777654086739;
+
+/// SplitMix64 golden-ratio increment (`0x9E37_79B9_7F4A_7C15`).
+local SM_INC: u64 = 11400714819323198485;
+
+/// SplitMix64 first multiplier (`0xBF58_476D_1CE4_E5B9`).
+local SM_M1: u64 = 13787848793156543929;
+
+/// SplitMix64 second multiplier (`0x94D0_49BB_1331_11EB`).
+local SM_M2: u64 = 10723151780598845931;
+
+/// Natural logarithm of 2 (`ln(2)`).
+local LN2 = 0.69314718055994530942;
+
+/// `sqrt(2)` threshold for IEEE-754 `ln` range reduction.
+local SQRT2 = 1.41421356237309504880;
+
+/// `sqrt(0.5)` threshold for IEEE-754 `ln` range reduction.
+local SQRT_HALF = 0.70710678118654752440;
+
+/// Wrapping 64-bit unsigned addition `(a + b) mod 2^64`.
+u64_add(a: u64, b: u64) -> u64 = (a + b) mod U64_MOD;
+
+/// Wrapping 64-bit unsigned multiplication `(a * b) mod 2^64`.
+u64_mul(a: u64, b: u64) -> u64 = (a * b) mod U64_MOD;
+
+/// High 64 bits of the 128-bit unsigned product `a * b` (`bits.Mul64(a, b)` high word), fitting in `u32`.
+u64_mulhi_u32(a: u64, b: u64) -> int {
+    hi_u: u64 = (a * b) div U64_MOD;
+    hi32: u32 = u32(bitAnd(hi_u, U32_MASK64));
+    int(hi32)
+}
+
+/// MurmurHash3 64-bit finalizer (`murmur64`).
+murmur64(h0: u64) -> u64 {
+    h1 = bitXor(h0, shr(h0, 33));
+    h2 = u64_mul(h1, MURMUR_M1);
+    h3 = bitXor(h2, shr(h2, 33));
+    h4 = u64_mul(h3, MURMUR_M2);
+    bitXor(h4, shr(h4, 33))
+}
+
+/// Advances SplitMix64 state [seed] and returns `(next_seed, next_val)`.
+splitmix64_next(seed: u64) -> (u64, u64) {
+    s = u64_add(seed, SM_INC);
+    z1 = u64_mul(bitXor(s, shr(s, 30)), SM_M1);
+    z2 = u64_mul(bitXor(z1, shr(z1, 27)), SM_M2);
+    (s, bitXor(z2, shr(z2, 31)))
+}
+
+/// Computes `murmur64(key + seed)` matching `FastFilter/xorfilter.mixsplit`.
+mixsplit(key: u64, seed: u64) -> u64 = murmur64(u64_add(key, seed));
+
+/// Extracts `uint32(rotl64(n, 21))` as a `u64` (`0..=2^32-1`) with native `u32`/`u64` ops (zero BigInt).
+rotl64_21_lo32(n: u64) -> u64 {
+    hi11: u32 = u32(bitAnd(n, 2047));
+    lo21: u64 = shr(n, 43);
+    bitOr(shl(hi11, 21), lo21)
+}
+
+/// Extracts `uint32(rotl64(n, 42))` as a `u64` (`0..=2^32-1`) — exact identity `uint32(n >> 22)`.
+rotl64_42_lo32(n: u64) -> u64 = bitAnd(shr(n, 22), U32_MASK64);
+
+/// Lemire fast-range reduction `((uint64(uint32(hash)) * uint64(n)) >> 32)`.
+reduce32(hash_lo: u64, bl_u: u64) -> int {
+    r: u64 = bitAnd(hash_lo, U32_MASK64);
+    q: u64 = shr(u64_mul(r, bl_u), 32);
+    v32: u32 = u32(bitAnd(q, U32_MASK64));
+    int(v32)
+}
+
+/// Extracts the 8-bit fingerprint byte `uint8(hash ^ (hash >> 32))`.
+fingerprint8(hash: u64) -> int {
+    b8: u8 = u8(bitAnd(bitXor(hash, shr(hash, 32)), U8_MASK64));
+    int(b8)
+}
+
+/// Extracts the low 32 bits of [h] as a non-negative `int` (`0..=2^32-1`) without BigInt promotion.
+u64_lo32_int(h: u64) -> int {
+    v32: u32 = u32(bitAnd(h, U32_MASK64));
+    int(v32)
+}
+
+/// Extracts `(h >> 18) & 0xFFFF_FFFF` as a non-negative `int` without BigInt promotion.
+u64_shr18_lo32_int(h: u64) -> int {
+    v32: u32 = u32(bitAnd(shr(h, 18), U32_MASK64));
+    int(v32)
+}
+
+/// Allocates a zero-initialized `[int]` array of length [n].
+alloc_zeros_int(n: int) -> [int] = for _ in 0..<n { 0 };
+
+/// Allocates a zero-initialized `[u64]` array of length [n].
+alloc_zeros_u64(n: int) -> [u64] = for _ in 0..<n { U64_ZERO };
+
+/// Bounds-checked in-place `[int]` update returning [a] unchanged if [idx] is out of range.
+set_i(a: [int], idx: int, v: int) -> [int] = if idx >= 0 && idx < a.len { a.set(idx, v) } else { a };
+
+/// Bounds-checked in-place `[u64]` update returning [a] unchanged if [idx] is out of range.
+set_u(a: [u64], idx: int, v: u64) -> [u64] = if idx >= 0 && idx < a.len { a.set(idx, v) } else { a };
+
+/// Computes the canonical 32-bit FNV-1a checksum over byte-valued array [bs].
+fnv1a_bytes(bs: [int]) -> int {
+    n = bs.len;
+    loop i {
+        initial .h = FNV1A_OFFSET;
+        while i < n;
+        b = bs[i] else #outOfBounds -> @sentinel 0;
+        .h' = bitAnd(bitXor(.h, bitAnd(b, BYTE_MASK)) * FNV1A_PRIME, FNV_MASK32);
+    }.h
+}
+
+/// Deterministic natural logarithm `ln(x)` for positive `x > 0` accurate to `< 1 ULP`.
+ln_pos_f64(x: f64) -> f64 {
+    red = loop {
+        initial .m = x;
+        initial .k = 0;
+        while .m >= SQRT2 || .m < SQRT_HALF;
+        if .m >= SQRT2 {
+            .m' = .m * 0.5;
+            .k' = .k + 1;
+        } else {
+            .m' = .m * 2.0;
+            .k' = .k - 1;
+        }
+    };
+    t = (red.m - 1.0) / (red.m + 1.0);
+    t2 = t * t;
+    poly = 1.0
+        + t2
+            * (1.0 / 3.0
+                + t2
+                    * (1.0 / 5.0
+                        + t2
+                            * (1.0 / 7.0
+                                + t2 * (1.0 / 9.0 + t2 * (1.0 / 11.0 + t2 * (1.0 / 13.0))))));
+    2.0 * t * poly + f64(red.k) * LN2
+}
+
+/// Computes `ceil(x)` for non-negative `x`.
+ceil_nonneg(x: f64) -> int {
+    i = int(x) else #notFinite -> @sentinel 0;
+    if f64(i) < x then i + 1 else i
+}
+
+/// Computes `floor(x)` for non-negative `x`.
+floor_nonneg(x: f64) -> int = int(x) else #notFinite -> @sentinel 0;
+
+/// Computes `round-half-away-from-zero(x)` for non-negative `x` (matching Go `math.Round` / C `llround`).
+round_nonneg(x: f64) -> int = int(x + 0.5) else #notFinite -> @sentinel 0;
+
+/// Computes BinaryFuse 3-wise segment length matching `calculateSegmentLength(3, size)`.
+bf_calc_segment_length(size: int) -> int[1..=262144] = if size <= 0 { 4 } else {
+    sh = floor_nonneg(ln_pos_f64(f64(size)) / ln_pos_f64(3.33) + 2.25);
+    s_clamped = if sh < 0 then 0 else if sh > 18 then 18 else sh;
+    v = shl(1, s_clamped);
+    if v < 1 then 1 else if v > 262144 then 262144 else v
+};
+
+/// Computes BinaryFuse 3-wise size factor matching `calculateSizeFactor(3, size)`.
+bf_calc_size_factor(size: int) -> f64 {
+    f = 0.875 + 0.25 * ln_pos_f64(1000000.0) / ln_pos_f64(f64(size));
+    if f > 1.125 then f else 1.125
+}
+
+/// Sorts [arr] and deduplicates equal `u64` keys in ascending order (fallback on rare duplicate retries).
+prune_duplicates_u64(arr: [u64]) -> [u64] {
+    if arr.len <= 1 { arr } else {
+        s = arr.sort();
+        loop i {
+            initial .out: [u64] = [s[0] else #outOfBounds -> @sentinel U64_ZERO];
+            initial .prev = s[0] else #outOfBounds -> @sentinel U64_ZERO;
+            while i < s.len;
+            cur = s[i] else #outOfBounds -> @sentinel U64_ZERO;
+            if i > 0 && cur != .prev {
+                .out' = .out.push(cur);
+                .prev' = cur;
+            }
+        }.out
+    }
+}

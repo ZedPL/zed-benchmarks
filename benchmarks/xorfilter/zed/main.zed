@@ -1,0 +1,188 @@
+//! Faithful pure-Zed port of `github.com/FastFilter/xorfilter` (`Xor8` & `BinaryFuse8`).
+//!
+//! Generates `N` deterministic 64-bit keys (`splitmix64` from `0x123456789ABCDEF0`) and `4N` disjoint
+//! non-member probes, constructs both an `Xor8` filter and a `BinaryFuse8` filter, verifies zero false
+//! negatives on all `N` keys, counts false positives across all `4N` probes, and prints bit-identical
+//! fingerprint FNV-1a checksums matching `c/main.c` and upstream Go `FastFilter/xorfilter`.
+
+import binary_fuse8.{BinaryFuse8, bf8_contains, bf8_populate};
+import hash_util.{U64_ZERO, alloc_zeros_u64, fnv1a_bytes, splitmix64_next};
+import xor8.{Xor8, xor8_contains, xor8_populate};
+
+/// Default key count when no CLI argument is supplied (`500,000`).
+local DEFAULT_N = 500000;
+
+/// Minimum clamped key count (`1`).
+local MIN_N = 1;
+
+/// Maximum clamped key count (`5,000,000`).
+local MAX_N = 5000000;
+
+/// Number of non-member probe keys per member key (`4`).
+local PROBE_MULT = 4;
+
+/// Deterministic SplitMix64 seed matching `c/main.c` and Go oracle (`0x123456789ABCDEF0`).
+local KEY_GEN_SEED: u64 = 1311768467463790320;
+
+/// Decimal radix (`10`).
+local DEC_RADIX = 10;
+
+/// Hexadecimal radix (`16`).
+local HEX_RADIX = 16;
+
+/// Hexadecimal nibble mask (`0xF`).
+local HEX_NIBBLE_MASK = 15;
+
+/// Number of hex digits in a 32-bit digest (`8`).
+local HEX32_DIGITS = 8;
+
+/// ASCII `'0'`.
+local ASCII_ZERO = 48;
+
+/// ASCII `'9'`.
+local ASCII_NINE = 57;
+
+/// ASCII offset mapping hex nibble `10..=15` to `'a'..'f'`.
+local ASCII_HEX_ALPHA = 87;
+
+/// Maps a decimal digit `0..=9` to its single ASCII character.
+local dec_digit(d: int[0..=9]) -> Utf8String = from_codepoint(ASCII_ZERO + d);
+
+/// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character.
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
+    if n < DEC_RADIX then ASCII_ZERO + n else ASCII_HEX_ALPHA + n,
+);
+
+/// Formats a non-negative integer in base-10 ASCII.
+local fmt_uint(v: int[0..]) -> Utf8String = if v < DEC_RADIX then dec_digit(v) else fmt_uint(v div DEC_RADIX)
+    ++ dec_digit(v mod DEC_RADIX);
+
+/// Formats a signed integer in base-10 ASCII.
+local fmt_int(v: int) -> Utf8String = if v < 0 then "-" ++ fmt_uint(abs(v)) else fmt_uint(v);
+
+/// Formats a 32-bit unsigned integer as exactly 8 lowercase hex digits.
+local fmt_hex8(v: int[0..], rem: int[0..=8], acc: Utf8String) -> Utf8String = if rem
+    == 0 then acc else fmt_hex8(v div HEX_RADIX, rem - 1, hex_nibble(bitAnd(v, HEX_NIBBLE_MASK)) ++ acc);
+
+/// Parses a leading non-negative integer from [s], clamped to `MIN_N..=MAX_N`.
+local parse_clamped_n(s: Utf8String, fallback: int[1..=5000000]) -> int[1..=5000000] {
+    len = s.byte_len;
+    if len <= 0 { fallback } else {
+        parsed = loop i {
+            initial .acc: int[0..=5000000] = 0;
+            initial .saw = false;
+            initial .done = false;
+            while i < len;
+            if !.done {
+                b = s.byte_at(i);
+                if b >= ASCII_ZERO && b <= ASCII_NINE {
+                    next = .acc * DEC_RADIX + (b - ASCII_ZERO);
+                    .acc' = if next <= MAX_N then next else MAX_N;
+                    .saw' = true;
+                } else if .saw {
+                    .done' = true;
+                }
+            }
+        };
+        if !parsed.saw { fallback } else if parsed.acc < MIN_N { MIN_N } else { parsed.acc }
+    }
+}
+
+/// Generates [n] deterministic SplitMix64 `u64` keys starting from [seed0], returning `(keys, next_seed)`.
+local gen_keys(n: int, seed0: u64) -> ([u64], u64) {
+    res = loop i {
+        initial .arr = alloc_zeros_u64(n);
+        initial .rng = seed0;
+        while i < n;
+        (nrng, val) = splitmix64_next(.rng);
+        .rng' = nrng;
+        if i >= 0 && i < .arr.len {
+            .arr' = .arr.set(i, val);
+        }
+    };
+    (res.arr, res.rng)
+}
+
+/// Counts how many keys in [qs] match [f] via `xor8_contains`.
+local count_xor8_matches(f: Xor8, qs: [u64]) -> int {
+    n = qs.len;
+    loop i {
+        initial .hits = 0;
+        while i < n;
+        k = qs[i] else #outOfBounds -> @sentinel U64_ZERO;
+        if xor8_contains(f, k) {
+            .hits' = .hits + 1;
+        }
+    }.hits
+}
+
+/// Counts how many keys in [qs] match [f] via `bf8_contains`.
+local count_bf8_matches(f: BinaryFuse8, qs: [u64]) -> int {
+    n = qs.len;
+    loop i {
+        initial .hits = 0;
+        while i < n;
+        k = qs[i] else #outOfBounds -> @sentinel U64_ZERO;
+        if bf8_contains(f, k) {
+            .hits' = .hits + 1;
+        }
+    }.hits
+}
+
+/// Executes the full Xor8 + BinaryFuse8 build, verification, and probe benchmark for [n] keys.
+run_bench(n: int[1..=5000000]) -> Utf8String {
+    (keys, rng1) = gen_keys(n, KEY_GEN_SEED);
+    (probes, _) = gen_keys(n * PROBE_MULT, rng1);
+    (x8_cap, x8_hits, x8_fp, x8_chk) = match xor8_populate(keys) {
+        #err -> (0, 0, 0, 0),
+        x8 -> (
+            x8.fingerprints.len,
+            count_xor8_matches(x8, keys),
+            count_xor8_matches(x8, probes),
+            fnv1a_bytes(x8.fingerprints),
+        ),
+    };
+    (bf8_cap, bf8_hits, bf8_fp, bf8_chk) = match bf8_populate(keys) {
+        #err -> (0, 0, 0, 0),
+        bf8 -> (
+            bf8.fingerprints.len,
+            count_bf8_matches(bf8, keys),
+            count_bf8_matches(bf8, probes),
+            fnv1a_bytes(bf8.fingerprints),
+        ),
+    };
+    x8_c: int[0..] = if x8_chk >= 0 then x8_chk else 0;
+    bf8_c: int[0..] = if bf8_chk >= 0 then bf8_chk else 0;
+    "n="
+        ++ fmt_int(n)
+        ++ " xor8_cap="
+        ++ fmt_int(x8_cap)
+        ++ " xor8_hits="
+        ++ fmt_int(x8_hits)
+        ++ " xor8_fp="
+        ++ fmt_int(x8_fp)
+        ++ " xor8_chk="
+        ++ fmt_hex8(x8_c, HEX32_DIGITS, "")
+        ++ " bf8_cap="
+        ++ fmt_int(bf8_cap)
+        ++ " bf8_hits="
+        ++ fmt_int(bf8_hits)
+        ++ " bf8_fp="
+        ++ fmt_int(bf8_fp)
+        ++ " bf8_chk="
+        ++ fmt_hex8(bf8_c, HEX32_DIGITS, "")
+        ++ "\n"
+}
+
+/// Benchmark entry point for `zedc bench --require-pmu` (`1x -> 8x` scaling).
+bench_xorfilter(n: int) -> int {
+    clamped: int[1..=5000000] = if n < MIN_N then MIN_N else if n > MAX_N then MAX_N else n;
+    run_bench(clamped).byte_len
+}
+
+/// CLI entry point reading `N` from `m.args[1]` (default `500000`) and writing to `m.stdout`.
+main(m: MainArgs) {
+    raw_n = if m.args.len > 1 { m.args[1] } else { "500000" };
+    n = parse_clamped_n(raw_n, DEFAULT_N);
+    m.stdout <- run_bench(n);
+}
