@@ -1,7 +1,17 @@
 //! Join, group/aggregate, OLTP, linear transaction, and map-store benchmark workloads for
 //! `zedqlite_vs_sqlite`.
 
-import bench_common.{exec_must, lcg_next, step_done_must, txn_rb_to_ok, txn_rel_ok, txn_report, txn_sp_ok};
+import bench_common.{
+    exec_must,
+    lcg_next,
+    step_done_must,
+    store_remove_must,
+    store_set_must,
+    txn_rb_to_ok,
+    txn_rel_ok,
+    txn_report,
+    txn_sp_ok,
+};
 import libzed_framework.src.zedqlite.value.{SqlValue, get_val, val_to_real};
 import libzed_framework.src.zedqlite.value_fmt.{fmt_sql_int, parse_sql_int_exact, safe_round};
 import libzed_framework.src.zedqlite.zedqlite.{
@@ -252,7 +262,7 @@ run_map_store_bench(n_kv: int, n_rm: int) -> int = match zedqlite_store_open(zed
         s1 = loop i {
             initial .cur = s0.begin;
             while i < n_kv;
-            .cur' = .cur.set("k_" ++ fmt_sql_int(i), fmt_sql_int(i * 7 + 3));
+            .cur' = store_set_must(.cur, "k_" ++ fmt_sql_int(i), fmt_sql_int(i * 7 + 3));
         }.cur.commit;
         g_chk = loop i {
             initial .rng = 271828;
@@ -269,7 +279,7 @@ run_map_store_bench(n_kv: int, n_rm: int) -> int = match zedqlite_store_open(zed
         s2 = loop i {
             initial .cur = s1.begin;
             while i < n_rm;
-            .cur' = .cur.remove("k_" ++ fmt_sql_int(i));
+            .cur' = store_remove_must(.cur, "k_" ++ fmt_sql_int(i));
         }.cur.commit;
         s3 = match zedqlite_store_begin_txn(s2) {
             #err(_) -> s2,

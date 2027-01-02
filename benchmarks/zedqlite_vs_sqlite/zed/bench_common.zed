@@ -12,6 +12,7 @@ import libzed_framework.src.zedqlite.zedqlite.{
     zedqlite_open_memory,
     zedqlite_step,
 };
+import libzed_framework.src.zedqlite.zedqlite_store.{ZedqliteMapStore};
 import libzed_framework.src.zedqlite.zedqlite_txn.{
     ZedqliteTxn,
     zedqlite_txn_exec,
@@ -171,6 +172,29 @@ txn_rel_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = txn_report(
     zedqlite_txn_release(tx, name),
     "release",
 );
+
+store_set_must(
+    s: ZedqliteMapStore,
+    k: Utf8String with taint(#untrusted),
+    v: Utf8String with taint(#untrusted),
+) -> ZedqliteMapStore = match s.set(k, v) {
+    #err(e) -> {
+        _ = writeStderr("zedqlite store set error: " ++ e ++ "\n");
+        s
+    },
+    s2 -> s2,
+};
+
+store_remove_must(
+    s: ZedqliteMapStore,
+    k: Utf8String with taint(#untrusted),
+) -> ZedqliteMapStore = match s.remove(k) {
+    #err(e) -> {
+        _ = writeStderr("zedqlite store remove error: " ++ e ++ "\n");
+        s
+    },
+    s2 -> s2,
+};
 
 opt_str(v: Utf8String | #notFound) -> Utf8String = match v { #notFound -> "NULL", s -> s };
 

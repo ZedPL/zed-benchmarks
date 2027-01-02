@@ -1,6 +1,15 @@
 //! Two-way SQLite 3 binary interoperability drivers (`--interop-write`, `--interop-read`).
 
-import bench_common.{dump_query, exec_must, opt_str, pad_int, read_disk_bytes, write_disk_bytes};
+import bench_common.{
+    dump_query,
+    exec_must,
+    opt_str,
+    pad_int,
+    read_disk_bytes,
+    store_remove_must,
+    store_set_must,
+    write_disk_bytes,
+};
 import libzed_framework.src.zedqlite.value_fmt.{fmt_sql_int};
 import libzed_framework.src.zedqlite.zedqlite.{
     zedqlite_bind_int,
@@ -95,15 +104,15 @@ run_interop_write(path: Utf8String) -> int {
                 initial .cur = ks0.begin;
                 while idx < 20;
                 i = idx + 1;
-                .cur' = .cur.set("k_" ++ pad_int(i, 2), "v_" ++ fmt_sql_int(i * 10));
+                .cur' = store_set_must(.cur, "k_" ++ pad_int(i, 2), "v_" ++ fmt_sql_int(i * 10));
             }.cur;
             ks2 = loop idx {
                 initial .cur = ks1;
                 while idx < 5;
                 i = idx + 1;
-                .cur' = .cur.set("k_" ++ pad_int(i, 2), "upd_" ++ fmt_sql_int(i * 100));
+                .cur' = store_set_must(.cur, "k_" ++ pad_int(i, 2), "upd_" ++ fmt_sql_int(i * 100));
             }.cur;
-            ks3 = ks2.remove("k_20").commit;
+            ks3 = store_remove_must(ks2, "k_20").commit;
             bs = zedqlite_store_export_bytes(ks3);
             _ = zedqlite_store_close(ks3);
             (bs, true)

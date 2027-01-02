@@ -8,6 +8,8 @@ import bench_common.{
     opt_str,
     pad_int,
     print_rows,
+    store_remove_must,
+    store_set_must,
     txn_exec_ok,
     txn_rb_to_ok,
     txn_rel_ok,
@@ -104,8 +106,15 @@ local run_correctness_store() -> int {
             1
         },
         s0 -> {
-            s1 = s0.set("gamma", "3").set("alpha", "10").set("O'Reilly", "a'b").remove("beta");
-            s2 = s1.begin.set("tmp", "gone").remove("alpha").rollback;
+            s1 = store_remove_must(
+                store_set_must(
+                    store_set_must(store_set_must(s0, "gamma", "3"), "alpha", "10"),
+                    "O'Reilly",
+                    "a'b",
+                ),
+                "beta",
+            );
+            s2 = store_remove_must(store_set_must(s1.begin, "tmp", "gone"), "alpha").rollback;
             s3 = match zedqlite_store_begin_txn(s2) {
                 #err(_) -> s2,
                 t0 -> {
