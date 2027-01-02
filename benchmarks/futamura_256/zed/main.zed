@@ -78,7 +78,7 @@ local xorshift56(x: u64) -> u64 {
 local mix_acc(acc: u64, val: u64) -> u64 = bitAnd(bitXor(shl(acc, 1), val), MASK56);
 
 /// Maps a 4-bit nibble `0..=15` to its lowercase ASCII hex character (`"0"`..`"f"`).
-local hex_nibble(n: int) -> Utf8String = from_codepoint(
+local hex_nibble(n: int[0..=15]) -> Utf8String = from_codepoint(
     if n < DEC_BASE then ASCII_ZERO + n else ASCII_HEX_A_OFF + n,
 );
 
