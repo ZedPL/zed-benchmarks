@@ -206,7 +206,7 @@ dfa_email_url(buf: ByteBuf) -> PackedRes {
 /// Minimal 2-state compiled DFA for adversarial `(a+)+b` with 7-byte `'a'` fast-skip.
 dfa_redos_ab(chunks: ChunkBuf, nbytes: Pos) -> PackedRes {
     nwords: Pos = min(max(chunks.len, 0), 149797);
-    full_words: Pos = min(nbytes / 7, nwords);
+    full_words: Pos = min(nbytes div 7, nwords);
     res = loop w {
         initial st: State = 0;
         initial mstart: Pos = 0;

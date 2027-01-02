@@ -28,14 +28,14 @@ local istr(n: int) -> Utf8String = if n == 0 { "0" } else {
         initial .out = "";
         while cur > 0;
         .out' = from_codepoint(48 + cur mod 10) ++ .out;
-        cur' = cur / 10;
+        cur' = cur div 10;
     }.out;
     if neg then "-" ++ ds else ds
 };
 
 /// Scales [val] linearly against [max_val] into `[4, K.bar_max_w]` pixels.
 local bar_w(val: int, max_val: int) -> int = if max_val <= 0 { 4 } else {
-    w = val * K.bar_max_w / max_val;
+    w = val * K.bar_max_w div max_val;
     if w < 4 then 4 else w
 };
 

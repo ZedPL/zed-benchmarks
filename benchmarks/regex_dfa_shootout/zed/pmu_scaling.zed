@@ -15,8 +15,8 @@ import dfa_workloads.{PackedRes, dfa_email_url, dfa_log_parse, dfa_redos_ab};
 
 /// Formats the ratio `hi / lo` to 2 decimal places (`0.00` when `lo <= 0`).
 local fmt_ratio(hi: int, lo: int) -> Utf8String {
-    scaled = if lo > 0 { (hi * 100 + lo / 2) / lo } else { 0 };
-    whole = scaled / 100;
+    scaled = if lo > 0 { (hi * 100 + lo div 2) div lo } else { 0 };
+    whole = scaled div 100;
     frac = scaled mod 100;
     fstr = if frac < 10 { "0" ++ int_to_str(frac) } else { int_to_str(frac) };
     int_to_str(whole) ++ "." ++ fstr

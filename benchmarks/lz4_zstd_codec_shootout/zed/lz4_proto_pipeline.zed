@@ -71,7 +71,7 @@ encode_proto_records(n: int) -> [int] = loop i {
     while i < n;
     // Repeating 8-record pattern yields genuine LZ4 back-reference matches across records.
     lane = i mod 8;
-    rec_id = 1000 + lane * 17 + i / 8 mod 4;
+    rec_id = 1000 + lane * 17 + i div 8 mod 4;
     metric = 64 + lane * 45 + i mod 3 * 19;
     flags = if lane mod 2 == 0 then 1 else 2;
     o1 = push_varint(.out.push(K.field1_tag), rec_id);

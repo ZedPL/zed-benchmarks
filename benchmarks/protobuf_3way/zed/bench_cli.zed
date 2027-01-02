@@ -17,7 +17,7 @@ local BUF_CAP: Pos = 8192;
 /// Formats a non-negative `f64` with 2 decimal places (`x100` integer formatting).
 local fmt_fixed2(v: f64) -> Utf8String {
     scaled = int(v * 100.0 + 0.5) else #notFinite -> @sentinel 0;
-    whole = scaled / 100;
+    whole = scaled div 100;
     frac = scaled mod 100;
     fstr = if frac < 10 { "0" ++ int_to_str(frac) } else { int_to_str(frac) };
     int_to_str(whole) ++ "." ++ fstr
@@ -26,7 +26,7 @@ local fmt_fixed2(v: f64) -> Utf8String {
 /// Formats a non-negative `f64` with 1 decimal place (`x10` integer formatting).
 local fmt_fixed1(v: f64) -> Utf8String {
     scaled = int(v * 10.0 + 0.5) else #notFinite -> @sentinel 0;
-    whole = scaled / 10;
+    whole = scaled div 10;
     frac = scaled mod 10;
     int_to_str(whole) ++ "." ++ fstr(frac)
 }
@@ -392,10 +392,10 @@ local bench_map(iters: int, inp: BenchInputs, pmu_fd: int) -> Utf8String {
 local run_all_benches(iters: int, pmu_fd: int) -> Utf8String {
     inp = build_bench_inputs();
     r1 = bench_tel(iters, inp, pmu_fd);
-    r2 = bench_packed(max(iters / 4, 1), inp, pmu_fd);
-    r3 = bench_tree(max(iters / 4, 1), pmu_fd);
+    r2 = bench_packed(max(iters div 4, 1), inp, pmu_fd);
+    r3 = bench_tree(max(iters div 4, 1), pmu_fd);
     r4 = bench_wide(iters, inp, pmu_fd);
-    r5 = bench_map(max(iters / 2, 1), inp, pmu_fd);
+    r5 = bench_map(max(iters div 2, 1), inp, pmu_fd);
     r1 ++ r2 ++ r3 ++ r4 ++ r5
 }
 

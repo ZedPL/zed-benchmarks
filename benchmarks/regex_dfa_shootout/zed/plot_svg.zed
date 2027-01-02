@@ -8,7 +8,7 @@ import dfa_core.{int_to_str};
 
 /// Maps millions of instructions (`m_insns`) to bar width in `[16, 460]` (linear scale).
 local bar_w(val_k: int, max_k: int) -> int {
-    scaled = if max_k > 0 { val_k * 460 / max_k } else { 16 };
+    scaled = if max_k > 0 { val_k * 460 div max_k } else { 16 };
     max(min(scaled, 460), 16)
 }
 

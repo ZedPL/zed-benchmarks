@@ -111,7 +111,7 @@ local fmt_nonneg(n: int[0..]) -> Utf8String {
                 8 -> "8",
                 _ -> "9",
             };
-            .rem' = .rem / DEC_BASE;
+            .rem' = .rem div DEC_BASE;
             .acc' = ch ++ .acc;
         }.acc
     }
@@ -192,7 +192,7 @@ local force_mass_2(
 
 /// Returns the dimensionless periodic velocity impulse magnitude at [step_idx].
 local impulse_mag(step_idx: int) -> f64 {
-    block = step_idx / IMPULSE_PERIOD;
+    block = step_idx div IMPULSE_PERIOD;
     if step_idx mod IMPULSE_PERIOD != ZERO_INT { ZERO_F64 } else if block mod PARITY_MOD == ZERO_INT {
         IMPULSE_VAL
     } else { -IMPULSE_VAL }

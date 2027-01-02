@@ -49,7 +49,7 @@ int_to_str(n: int) -> Utf8String {
             } else if d == 4 { "4" } else if d == 5 { "5" } else if d == 6 { "6" } else if d == 7 {
                 "7"
             } else if d == 8 { "8" } else { "9" };
-            v' = v / 10;
+            v' = v div 10;
             .s' = ch ++ .s;
         }.s;
         if neg { "-" ++ digits } else { digits }
@@ -88,7 +88,7 @@ make_zero_buf(n: Pos) -> ByteBuf {
 /// Packs a byte buffer into 7-byte little-endian `U56` words (padded with 0 bytes).
 pack_bytes_u56(raw: ByteBuf) -> ChunkBuf {
     n: Pos = min(max(raw.len, 0), 1048575);
-    nwords: Pos = min((n + 6) / 7, 149797);
+    nwords: Pos = min((n + 6) div 7, 149797);
     loop w {
         initial .out: ChunkBuf = [];
         while w < nwords;

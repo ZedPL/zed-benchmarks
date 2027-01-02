@@ -13,8 +13,8 @@ local SCALE_BUF_CAP: Pos = 32768;
 
 /// Formats `ratio = hi / lo` with 2 decimal places (`x100`).
 local fmt_ratio(hi: int, lo: int) -> Utf8String {
-    scaled = if lo > 0 { (hi * 100 + lo / 2) / lo } else { 0 };
-    whole = scaled / 100;
+    scaled = if lo > 0 { (hi * 100 + lo div 2) div lo } else { 0 };
+    whole = scaled div 100;
     frac = scaled mod 100;
     fstr = if frac < 10 { "0" ++ int_to_str(frac) } else { int_to_str(frac) };
     int_to_str(whole) ++ "." ++ fstr
