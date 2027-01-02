@@ -1,7 +1,7 @@
 //! Join, group/aggregate, OLTP, linear transaction, and map-store benchmark workloads for
 //! `zedqlite_vs_sqlite`.
 
-import bench_common.{exec_must, lcg_next, step_done_must, txn_rb_to_ok, txn_rel_ok, txn_sp_ok};
+import bench_common.{exec_must, lcg_next, step_done_must, txn_rb_to_ok, txn_rel_ok, txn_report, txn_sp_ok};
 import libzed_framework.src.zedqlite.value.{SqlValue, get_val, val_to_real};
 import libzed_framework.src.zedqlite.value_fmt.{fmt_sql_int, parse_sql_int_exact, safe_round};
 import libzed_framework.src.zedqlite.zedqlite.{
@@ -42,12 +42,12 @@ run_join_bench(db: ZedqliteDb) -> int = match zedqlite_prepare(
         ++ "INNER JOIN regions r ON a.region = r.id "
         ++ "WHERE a.balance >= 500.0",
 ) {
-    #err(_) -> 0,
+    (#dbClosed | #err(_)) -> 0,
     j1 -> match zedqlite_prepare(
         db,
         "SELECT a.id, l.delta FROM accounts a LEFT JOIN ledger l ON a.id = l.acct_id WHERE a.region <= 5",
     ) {
-        #err(_) -> 0,
+        (#dbClosed | #err(_)) -> 0,
         j2 -> {
             res = loop it {
                 initial .s1 = j1;
@@ -102,7 +102,7 @@ run_group_bench(db: ZedqliteDb) -> int = match zedqlite_prepare(
     "SELECT region, COUNT(*), SUM(balance), AVG(balance), MIN(balance), MAX(balance) "
         ++ "FROM accounts GROUP BY region ORDER BY region ASC",
 ) {
-    #err(_) -> 0,
+    (#dbClosed | #err(_)) -> 0,
     g0 -> {
         res = loop it {
             initial .st = g0;
@@ -139,14 +139,14 @@ run_oltp_bench(db0: ZedqliteDb, n: int, n_oltp: int) -> (ZedqliteDb, int) = matc
     db0,
     "UPDATE accounts SET balance = balance + 10.0 WHERE id = ?",
 ) {
-    #err(_) -> (db0, 0),
+    (#dbClosed | #err(_)) -> (db0, 0),
     su0 -> match zedqlite_prepare(db0, "DELETE FROM accounts WHERE id = ?") {
-        #err(_) -> (db0, 0),
+        (#dbClosed | #err(_)) -> (db0, 0),
         sd0 -> match zedqlite_prepare(
             db0,
             "INSERT INTO accounts (id, region, name, balance) VALUES (?, ?, ?, ?)",
         ) {
-            #err(_) -> (db0, 0),
+            (#dbClosed | #err(_)) -> (db0, 0),
             si0 -> {
                 db1 = exec_must(db0, "BEGIN;");
                 res = loop i {
@@ -189,15 +189,10 @@ run_oltp_bench(db0: ZedqliteDb, n: int, n_oltp: int) -> (ZedqliteDb, int) = matc
     },
 };
 
-local txn_query_dml(tx: ZedqliteTxn, sql: Utf8String, params: [SqlValue]) -> ZedqliteTxn {
-    match zedqlite_txn_query(tx, sql, params) {
-        #txnRows(t2, _, _) -> t2,
-        #txnQueryErr(t2, e) -> {
-            _ = writeStderr("txn_query_dml err: " ++ e ++ "\n");
-            t2
-        },
-    }
-}
+local txn_query_dml(tx: ZedqliteTxn, sql: Utf8String, params: [SqlValue]) -> ZedqliteTxn = txn_report(
+    zedqlite_txn_query(tx, sql, params),
+    "txn_query_dml",
+);
 
 local run_linear_txn_step(db0: ZedqliteDb, id_a: int, id_b: int) -> (ZedqliteDb, int) {
     (db1, add) = match zedqlite_begin_txn(db0) {
@@ -215,15 +210,12 @@ local run_linear_txn_step(db0: ZedqliteDb, id_a: int, id_b: int) -> (ZedqliteDb,
                 [#sqlInt(id_b)],
             );
             tx4 = txn_rel_ok(txn_rb_to_ok(tx3, "sp"), "sp");
-            (tx5, bal_q) = match zedqlite_txn_query(
-                tx4,
-                "SELECT balance FROM accounts WHERE id = ?;",
-                [#sqlInt(id_a)],
-            ) {
-                #txnQueryErr(t, _) -> (t, 0),
-                #txnRows(t, rows, _) -> {
+            tx5 = zedqlite_txn_query(tx4, "SELECT balance FROM accounts WHERE id = ?;", [#sqlInt(id_a)]);
+            bal_q = match tx5.last {
+                #txnErr(_) -> 0,
+                #txnOk(rows, _) -> {
                     r0 = rows.get(0) else #outOfBounds -> @sentinel [];
-                    (t, safe_round(val_to_real(get_val(r0, 0)) * 4.0))
+                    safe_round(val_to_real(get_val(r0, 0)) * 4.0)
                 },
             };
             match commit(tx5) { #err(_) -> (zedqlite_open_memory(), bal_q), d2 -> (d2, bal_q) }

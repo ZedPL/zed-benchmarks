@@ -60,19 +60,13 @@ local run_correctness_txn(db_in: ZedqliteDb) -> ZedqliteDb {
         },
         tx0 -> {
             tx1 = txn_exec_ok(tx0, "INSERT INTO dept VALUES (6, 'Platform', 2750.5);");
-            tx2 = match zedqlite_txn_query(
-                tx1,
-                "SELECT dname, budget FROM dept WHERE id = ?;",
-                [#sqlInt(6)],
-            ) {
-                #txnQueryErr(t, e) -> {
+            tx2 = zedqlite_txn_query(tx1, "SELECT dname, budget FROM dept WHERE id = ?;", [#sqlInt(6)]);
+            _ = match tx2.last {
+                #txnErr(e) -> {
                     _ = writeStderr("txn_q err: " ++ e ++ "\n");
-                    t
+                    0
                 },
-                #txnRows(t, rows, _) -> {
-                    _ = print_rows("txn_q", rows);
-                    t
-                },
+                #txnOk(rows, _) -> print_rows("txn_q", rows),
             };
             tx3 = txn_sp_ok(tx2, "tx_sp");
             tx4 = txn_exec_ok(
@@ -193,6 +187,10 @@ run_correctness() -> int {
         db2,
         "INSERT INTO emp (id, dept_id, name, score, salary) VALUES (?, ?, ?, ?, ?)",
     ) {
+        #dbClosed -> {
+            _ = writeStderr("prep ins err: database is closed\n");
+            db2
+        },
         #err(e) -> {
             _ = writeStderr("prep ins err: " ++ e ++ "\n");
             db2
@@ -331,7 +329,7 @@ run_correctness() -> int {
         db27,
         "SELECT id, name, score FROM emp WHERE id = :target AND score >= :min_s",
     ) {
-        #err(_) -> 0,
+        (#dbClosed | #err(_)) -> 0,
         nst -> {
             n1 = zedqlite_bind_named(zedqlite_bind_named(nst, ":target", #sqlInt(10)), ":min_s", #sqlInt(0));
             res = loop {

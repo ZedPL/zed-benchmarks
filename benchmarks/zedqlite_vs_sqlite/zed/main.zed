@@ -62,7 +62,7 @@ local run_bench(n: int) -> int {
         db4,
         "INSERT INTO accounts (id, region, name, balance) VALUES (?, ?, ?, ?)",
     ) {
-        #err(_) -> (db4, 424242, 0),
+        (#dbClosed | #err(_)) -> (db4, 424242, 0),
         st0 -> {
             res = loop idx {
                 initial .d = db4;
@@ -99,7 +99,7 @@ local run_bench(n: int) -> int {
     db7 = exec_must(db6, "BEGIN;");
     n_led = n div 2;
     db8 = match zedqlite_prepare(db7, "INSERT INTO ledger (id, acct_id, delta) VALUES (?, ?, ?)") {
-        #err(_) -> db7,
+        (#dbClosed | #err(_)) -> db7,
         st0 -> {
             res = loop idx {
                 initial .d = db7;
@@ -126,7 +126,7 @@ local run_bench(n: int) -> int {
     // Workload 2: Primary-key rowid point SELECT (N lookups)
     t2 = now();
     chk2 = match zedqlite_prepare(db9, "SELECT region, balance FROM accounts WHERE id = ?") {
-        #err(_) -> 0,
+        (#dbClosed | #err(_)) -> 0,
         st0 -> {
             res = loop idx {
                 initial .st = st0;
@@ -161,9 +161,9 @@ local run_bench(n: int) -> int {
     q_idx = if n div 10 < 20 then 20 else n div 10;
     t4 = now();
     chk3 = match zedqlite_prepare(db9, "SELECT id, balance FROM accounts WHERE region = ?") {
-        #err(_) -> 0,
+        (#dbClosed | #err(_)) -> 0,
         eq0 -> match zedqlite_prepare(db9, "SELECT id, balance FROM accounts WHERE region BETWEEN ? AND ?") {
-            #err(_) -> 0,
+            (#dbClosed | #err(_)) -> 0,
             rg0 -> {
                 res = loop idx {
                     initial .seq = eq0;

@@ -78,6 +78,10 @@ fmt_fixed(x: f64, decimals: int) -> Utf8String {
 }
 
 exec_must(db: ZedqliteDb, sql: Utf8String) -> ZedqliteDb = match zedqlite_exec(db, sql) {
+    #dbClosed -> {
+        _ = writeStderr("zedqlite exec error: database is closed\n");
+        zedqlite_open_memory()
+    },
     #err(e) -> {
         _ = writeStderr("zedqlite exec error: " ++ e ++ "\n");
         zedqlite_open_memory()
@@ -91,6 +95,10 @@ step_done_must(db: ZedqliteDb, st: ZedqliteStmt) -> (ZedqliteDb, ZedqliteStmt, i
 ) {
     #stepDone(d2, s2) -> (d2, s2, zedqlite_changes(d2)),
     #stepRow(d2, s2) -> (d2, s2, zedqlite_changes(d2)),
+    #dbClosed -> {
+        _ = writeStderr("zedqlite step error: database is closed\n");
+        (zedqlite_open_memory(), st, 0)
+    },
     #stepErr(e) -> {
         _ = writeStderr("zedqlite step error: " ++ e ++ "\n");
         (zedqlite_open_memory(), st, 0)
@@ -118,6 +126,10 @@ print_rows(tag: Utf8String, rows: [[SqlValue]]) -> int {
 }
 
 dump_query(db: ZedqliteDb, tag: Utf8String, sql: Utf8String) -> ZedqliteDb = match zedqlite_exec(db, sql) {
+    #dbClosed -> {
+        _ = writeStderr("zedqlite query error in " ++ tag ++ ": database is closed\n");
+        db
+    },
     #err(e) -> {
         _ = writeStderr("zedqlite query error in " ++ tag ++ ": " ++ e ++ "\n");
         db
@@ -128,37 +140,37 @@ dump_query(db: ZedqliteDb, tag: Utf8String, sql: Utf8String) -> ZedqliteDb = mat
     },
 };
 
-txn_exec_ok(tx: ZedqliteTxn, sql: Utf8String) -> ZedqliteTxn = match zedqlite_txn_exec(tx, sql) {
-    #txnOk(t2, _) -> t2,
-    #txnErr(t2, e) -> {
-        _ = writeStderr("zedqlite txn exec error: " ++ e ++ "\n");
-        t2
-    },
-};
+/// Reports a failed [what] operation of [tx] on stderr and returns [tx].
+txn_report(tx: ZedqliteTxn, what: Utf8String) -> ZedqliteTxn {
+    _ = match tx.last {
+        #txnOk(_, _) -> 0,
+        #txnErr(e) -> {
+            _ = writeStderr("zedqlite " ++ what ++ " error: " ++ e ++ "\n");
+            1
+        },
+    };
+    tx
+}
 
-txn_sp_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = match zedqlite_txn_savepoint(tx, name) {
-    #txnSpOk(t2) -> t2,
-    #txnSpErr(t2, e) -> {
-        _ = writeStderr("zedqlite savepoint error: " ++ e ++ "\n");
-        t2
-    },
-};
+txn_exec_ok(tx: ZedqliteTxn, sql: Utf8String) -> ZedqliteTxn = txn_report(
+    zedqlite_txn_exec(tx, sql),
+    "txn exec",
+);
 
-txn_rb_to_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = match zedqlite_txn_rollback_to(tx, name) {
-    #txnSpOk(t2) -> t2,
-    #txnSpErr(t2, e) -> {
-        _ = writeStderr("zedqlite rollback_to error: " ++ e ++ "\n");
-        t2
-    },
-};
+txn_sp_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = txn_report(
+    zedqlite_txn_savepoint(tx, name),
+    "savepoint",
+);
 
-txn_rel_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = match zedqlite_txn_release(tx, name) {
-    #txnSpOk(t2) -> t2,
-    #txnSpErr(t2, e) -> {
-        _ = writeStderr("zedqlite release error: " ++ e ++ "\n");
-        t2
-    },
-};
+txn_rb_to_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = txn_report(
+    zedqlite_txn_rollback_to(tx, name),
+    "rollback_to",
+);
+
+txn_rel_ok(tx: ZedqliteTxn, name: Utf8String) -> ZedqliteTxn = txn_report(
+    zedqlite_txn_release(tx, name),
+    "release",
+);
 
 opt_str(v: Utf8String | #notFound) -> Utf8String = match v { #notFound -> "NULL", s -> s };
 
