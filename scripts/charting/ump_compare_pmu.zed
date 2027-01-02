@@ -95,7 +95,7 @@ bench_alloc_ump_compare_and_markdown(n: int) -> int {
 
 /// Scales `summarize_rows` + audited speedup & heap-elision SVG rendering linearly across `n` repetitions.
 bench_alloc_ump_audited_svgs(n: int) -> int {
-    reps = max(1, n / UMP_PMU_K[#chartDiv]);
+    reps = max(1, n div UMP_PMU_K[#chartDiv]);
     rep = summarize_rows(build_n_rows(4));
     loop i {
         initial .acc = IDX_ZERO;
