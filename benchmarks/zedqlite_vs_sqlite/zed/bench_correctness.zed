@@ -97,9 +97,7 @@ local run_correctness_txn(db_in: ZedqliteDb) -> ZedqliteDb {
 }
 
 local run_correctness_store() -> int {
-    seed: Map(Utf8String, Utf8String) = Map().set("beta", "2").set("alpha", "1") with store(
-        zedqlite("kv_bench"),
-    );
+    seed: Map(Utf8String, Utf8String) = Map().set("beta", "2").set("alpha", "1");
     match zedqlite_store_from_map(seed, zedqlite("kv_bench")) {
         #err(e) -> {
             _ = writeStderr("store_from_map err: " ++ e ++ "\n");
