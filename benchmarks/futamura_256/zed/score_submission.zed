@@ -4,6 +4,7 @@
 //! classifier from `floor_solver.zed`, reads a Futamura 256 submission file, verifies all `256 x 8` truth
 //! tables, and reports exact operation counts and symmetry.
 
+import libzed.text.text.utf8_slices.{str_slice_bytes};
 import floor_solver.{arr_get, arr_set, compute_best, count_symmetry, make_arr};
 
 /// 8-bit all-ones truth-table mask (`0xFF`).
@@ -81,24 +82,24 @@ local tokenize_line(line: Utf8String) -> [Utf8String] {
         b = line.byte_at(i) else #outOfBounds -> CH_SPACE;
         if b == CH_HASH {
             if .start >= 0 {
-                .toks' = .toks.push(line.slice(.start, i) else #outOfBounds -> "");
+                .toks' = .toks.push(str_slice_bytes(line, .start, i));
                 .start' = -1;
             }
             .stop' = true;
         } else if b == CH_SPACE || b == CH_TAB || b == CH_CR {
             if .start >= 0 {
-                .toks' = .toks.push(line.slice(.start, i) else #outOfBounds -> "");
+                .toks' = .toks.push(str_slice_bytes(line, .start, i));
                 .start' = -1;
             }
         } else if b == CH_EQ {
-            t0 = if .start >= 0 then .toks.push(line.slice(.start, i) else #outOfBounds -> "") else .toks;
+            t0 = if .start >= 0 then .toks.push(str_slice_bytes(line, .start, i)) else .toks;
             .toks' = t0.push("=");
             .start' = -1;
         } else if .start < 0 {
             .start' = i;
         }
     };
-    if res.start >= 0 { res.toks.push(line.slice(res.start, len) else #outOfBounds -> "") } else { res.toks }
+    if res.start >= 0 { res.toks.push(str_slice_bytes(line, res.start, len)) } else { res.toks }
 }
 
 /// Splits [text] into lines on `'\n'`.
@@ -110,13 +111,11 @@ local split_lines(text: Utf8String) -> [Utf8String] {
         while i < len;
         b = text.byte_at(i) else #outOfBounds -> 0;
         if b == CH_LF {
-            .lines' = .lines.push(text.slice(.start, i) else #outOfBounds -> "");
+            .lines' = .lines.push(str_slice_bytes(text, .start, i));
             .start' = i + 1;
         }
     };
-    if res.start < len { res.lines.push(text.slice(res.start, len) else #outOfBounds -> "") } else {
-        res.lines
-    }
+    if res.start < len { res.lines.push(str_slice_bytes(text, res.start, len)) } else { res.lines }
 }
 
 /// Looks up [name] in parallel wire tables ([names], [vals]), returning `-1` if absent.
