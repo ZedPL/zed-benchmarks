@@ -93,9 +93,9 @@ local measure_point(
     require_pmu: bool,
 ) -> (Utf8String, Utf8String, f64, Utf8String, bool) {
     mask = cpu_mask_for(k, max_cpu);
-    env_p = "ZED_THREADS=${k} RAYON_NUM_THREADS=${k} ";
-    base_cmd = env_p ++ shell_quote(bin) ++ " ${n_val}";
-    cmd = "taskset -c " ++ mask ++ " " ++ base_cmd;
+    env_p = "ZED_THREADS=${k} ZED_JOBS=${k} RAYON_NUM_THREADS=${k} ";
+    base_cmd = shell_quote(bin) ++ " ${n_val}";
+    cmd = env_p ++ "taskset -c " ++ mask ++ " " ++ base_cmd;
     loop {
         initial w = IDX_ZERO;
         while w < warmup;
@@ -117,7 +117,7 @@ local measure_point(
         s' = s + STEP_ONE;
     };
     st = compute_stats(m.ts);
-    pmu = run_perf_stat(base_cmd, mask, "mp_" ++ bench);
+    pmu = run_perf_stat("env " ++ env_p ++ base_cmd, mask, "mp_" ++ bench);
     b_ms = if base_ms > 0.0 { base_ms } else { st.median_v };
     spd = if st.median_v > 0.0 { b_ms / st.median_v else #divByZero -> @sentinel 1.0 } else { 1.0 };
     eff = spd * f64(base_k) / f64(k) * PCT_SCALE else #divByZero -> @sentinel 0.0;
